@@ -44,6 +44,9 @@ The app is AGPL, so whoever gets it must be able to get its source.
 ### Source code
 
 - The About screen links to the repository; it must be public, or the source offered otherwise, before a build reaches anyone outside the publisher's own testing (AGPL section 6).
+- The repository never asks for money: no `FUNDING.yml` (which shows GitHub's Sponsor button), no donation link in the README, and no public `.github` repository on the publisher's account, whose `FUNDING.yml` GitHub would show here too.
+  Google Play forbids an app or its listing to lead to a payment outside its billing, donations included, even through a page it links to, and both the About screen and `gn33.eu/papricot/` link here.
+  `scripts/check-store-listing.py` fails on a `FUNDING.yml` or a request for money in the README; the account-wide file is outside the repository, so it is a rule only.
 
 ## Consequences
 

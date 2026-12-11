@@ -5,6 +5,8 @@
 
 Google Play refuses texts over its limits and pictures of the wrong size, and its metadata policy forbids naming
 other products; the privacy policy must keep saying what the app's About screen says.
+Google Play also forbids leading people to a payment outside its billing, donations included, through any page the app
+or its listing links to; the About screen and the website link to this repository, so it never asks for money.
 
     python3 -I scripts/check-store-listing.py              check the listing in this repository
     python3 -I scripts/check-store-listing.py --self-test  prove the checks catch what they should
@@ -128,6 +130,22 @@ def privacy_problems(policy: str, about: str) -> list[str]:
     return problems
 
 
+# What GitHub reads to show a Sponsor button: FUNDING.yml in any of these folders.
+FUNDING_FILES = [".github/FUNDING.yml", "FUNDING.yml", "docs/FUNDING.yml"]
+# Words that ask for money on the repository's front page, which About and gn33.eu/papricot/ open.
+PAYMENT_WORDS = re.compile(r"donat|sponsor|ko-?fi|paypal|patreon|liberapay|buymeacoffee|open ?collective", re.I)
+
+
+def payment_problems(root: Path) -> list[str]:
+    """Nothing the app or its listing links to may lead to a payment (docs/adr/0032-play-release.md)."""
+    problems = [f"{name} would show a Sponsor button on the repository" for name in FUNDING_FILES
+                if (root / name).exists()]
+    readme = root / "README.md"
+    if readme.exists() and (found := PAYMENT_WORDS.search(readme.read_text(encoding="utf-8"))):
+        problems.append(f"README.md asks for money ('{found.group(0)}'), and the app links to it")
+    return problems
+
+
 def png(width: int, height: int, color_type: int) -> bytes:
     def chunk(kind: bytes, body: bytes) -> bytes:
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
@@ -172,6 +190,16 @@ def self_test() -> None:
     assert privacy_problems(policy, about) == [], privacy_problems(policy, about)
     assert any("no ads" in p for p in privacy_problems(policy.replace("no ads", "some ads"), about))
     assert any("Last updated" in p for p in privacy_problems(policy.replace("9 December", "December"), about))
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary)
+        (root / "README.md").write_text("# Papricot\n\nA PDF reader. Contributions are welcome.\n")
+        assert payment_problems(root) == [], payment_problems(root)
+        (root / ".github").mkdir()
+        (root / ".github/FUNDING.yml").write_text("github: someone\n")
+        assert any("Sponsor button" in p for p in payment_problems(root))
+        (root / ".github/FUNDING.yml").unlink()
+        (root / "README.md").write_text("# Papricot\n\nBuy me a coffee on Ko-fi.\n")
+        assert any("Ko-fi" in p for p in payment_problems(root))
     print("OK    store listing check self-test")
 
 
@@ -186,7 +214,7 @@ def main() -> int:
     policy = (ROOT / "docs/PRIVACY.md").read_text(encoding="utf-8")
     about = (ROOT / "feature/settings/src/main/res/values/strings.xml").read_text(encoding="utf-8")
     problems = text_problems(listing) + picture_problems(ROOT / "store", len(captions(listing)))
-    problems += privacy_problems(policy, about)
+    problems += privacy_problems(policy, about) + payment_problems(ROOT)
     for problem in problems:
         print(f"FAIL  {problem}", file=sys.stderr)
     if problems:
