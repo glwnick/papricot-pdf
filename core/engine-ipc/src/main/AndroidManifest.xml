@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!--
+            The PDF engine. isolatedProcess runs it under a fresh, random UID with no permissions and no access to
+            app files; documents arrive only as file descriptors or shared memory handed over by the app.
+        -->
+        <service
+            android:name=".EngineService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":engine" />
+    </application>
+
+</manifest>

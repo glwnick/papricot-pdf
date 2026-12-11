@@ -1,0 +1,29 @@
+# Gradle and build output
+.gradle/
+build/
+.kotlin/
+/local.properties
+/captures/
+.externalNativeBuild/
+.cxx/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Signing material must never be committed
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# Python and Node tooling for validators
+.venv/
+__pycache__/
+node_modules/
+
+# OS files
+.DS_Store
+Thumbs.db
+

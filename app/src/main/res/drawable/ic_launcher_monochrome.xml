@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon layer (Android 13+): the page as an outline, with the apricot's two halves, its stem and its leaf solid inside. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Scaled to keep every corner inside the 66dp safe zone of any mask shape (31.5 of 33 from the center). -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.92"
+        android:scaleY="0.92">
+        <!-- Page outline, its folded corner included -->
+        <path
+            android:pathData="M34.5,30a1.5,1.5 0,0 1,1.5 -1.5L62.4,28.5L73.5,39.6L73.5,78a1.5,1.5 0,0 1,-1.5 1.5L36,79.5a1.5,1.5 0,0 1,-1.5 -1.5Z M63,28.5L63,36a3,3 0,0 0,3 3L73.5,39"
+            android:strokeWidth="3"
+            android:strokeColor="#FF000000"
+            android:strokeLineJoin="round"
+            android:strokeLineCap="round" />
+        <!-- Apricot, placed as in the foreground -->
+        <group
+            android:pivotX="55"
+            android:pivotY="51"
+            android:scaleX="0.67"
+            android:scaleY="0.67"
+            android:translateX="-2"
+            android:translateY="7.5">
+            <path
+                android:pathData="M55,39.5C55.2,35 54.3,31.5 52.3,29"
+                android:strokeWidth="2.6"
+                android:strokeColor="#FF000000"
+                android:strokeLineCap="round" />
+            <!-- The fruit's two halves, apart along its cleft (whole, it reads as an apple) -->
+            <path
+                android:fillColor="#FF000000"
+                android:pathData="M54.3,39C47,33.5 31,37 31,56C31,71.5 42,81 55,81C55.6,81 56.1,81 56.6,80.9C61,64 59.6,47.8 54.3,39Z" />
+            <path
+                android:fillColor="#FF000000"
+                android:pathData="M56.2,38.1C63.5,33.4 79,37.5 79,56C79,71.2 68.5,80.5 59.1,80.7C63.6,63.5 62,47 56.2,40.2Z" />
+            <path
+                android:fillColor="#FF000000"
+                android:pathData="M53.6,32.6C57,25 66,21.6 75.5,23.6C72.4,31.8 63,35.6 53.6,32.6Z" />
+        </group>
+    </group>
+</vector>

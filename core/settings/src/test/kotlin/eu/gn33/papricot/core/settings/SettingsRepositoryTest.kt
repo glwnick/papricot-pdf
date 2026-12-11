@@ -1,0 +1,140 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.settings
+
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SettingsRepositoryTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val file: File get() = File(folder.root, "settings.pb")
+
+    private fun TestScope.repository() = SettingsRepository.create(file, backgroundScope)
+
+    @Test
+    fun startsWithTheDefaultsTheAppShipsWith() = runTest {
+        assertThat(repository().settings.first()).isEqualTo(Settings())
+    }
+
+    @Test
+    fun changesAreKeptInTheFile() = runTest {
+        // The first store lives in its own scope, closed before the file is read again, as when the app restarts.
+        val firstRun = CoroutineScope(coroutineContext + Job())
+        SettingsRepository.create(file, firstRun).apply {
+            setHistoryOff(true)
+            setHideFromScreenshots(true)
+            readingColors.keep(READING)
+            readingOptions.change { OPTIONS }
+            setTheme(Theme.Dark)
+            setWallpaperColors(false)
+        }
+        firstRun.coroutineContext[Job]!!.cancelAndJoin()
+
+        val reread = SettingsRepository.create(file, backgroundScope).settings.first()
+        assertThat(reread).isEqualTo(
+            Settings(
+                historyOff = true,
+                hideFromScreenshots = true,
+                readingColors = READING,
+                readingOptions = OPTIONS,
+                appearance = Appearance(Theme.Dark, wallpaperColors = false),
+            ),
+        )
+    }
+
+    @Test
+    fun readingColorsAreAStoreOfTheirOwn() = runTest {
+        val repository = repository()
+        assertThat(repository.readingColors.colors.first()).isEqualTo(ReadingColors())
+        repository.readingColors.keep(ReadingColors(ReadingMode.Night))
+        assertThat(repository.readingColors.colors.first()).isEqualTo(ReadingColors(ReadingMode.Night))
+        // Another mode keeps the custom colors for later.
+        repository.readingColors.keep(READING)
+        repository.readingColors.keep(READING.copy(mode = ReadingMode.Sepia))
+        assertThat(repository.settings.first().readingColors).isEqualTo(READING.copy(mode = ReadingMode.Sepia))
+    }
+
+    @Test
+    fun readingOptionsAreAStoreOfTheirOwn() = runTest {
+        val repository = repository()
+        assertThat(repository.readingOptions.options.first()).isEqualTo(ReadingOptions())
+        repository.readingOptions.change { OPTIONS }
+        assertThat(repository.readingOptions.options.first()).isEqualTo(OPTIONS)
+        // A change starts from the options kept.
+        repository.readingOptions.change { it.copy(keepScreenOn = false) }
+        assertThat(repository.readingOptions.options.first()).isEqualTo(OPTIONS.copy(keepScreenOn = false))
+        repository.readingOptions.change { OPTIONS }
+        // The other settings are left as they were.
+        assertThat(repository.settings.first()).isEqualTo(Settings(readingOptions = OPTIONS))
+        for (lock in OrientationLock.entries) {
+            repository.readingOptions.change { ReadingOptions(orientationLock = lock) }
+            assertThat(repository.readingOptions.options.first().orientationLock).isEqualTo(lock)
+        }
+    }
+
+    @Test
+    fun anOrientationLockFromANewerVersionReadsAsNone() = runTest {
+        // Field 8 (orientation_lock) with the value 9, which this version does not know, and field 6 on.
+        file.writeBytes(byteArrayOf(0x40, 0x09, 0x30, 0x01))
+        assertThat(repository().settings.first().readingOptions).isEqualTo(ReadingOptions(volumeKeysTurnPages = true))
+    }
+
+    @Test
+    fun aReadingModeFromANewerVersionReadsAsTheOriginalColors() = runTest {
+        // Field 3 (reading_mode) with the value 9, which this version does not know.
+        file.writeBytes(byteArrayOf(0x18, 0x09))
+        assertThat(repository().settings.first().readingColors).isEqualTo(ReadingColors())
+    }
+
+    @Test
+    fun aThemeFromANewerVersionReadsAsTheSystemsAndKeepsTheOtherAppearance() = runTest {
+        // Field 9 (theme) with the value 9, which this version does not know, and field 10 (wallpaper_colors_off) on.
+        file.writeBytes(byteArrayOf(0x48, 0x09, 0x50, 0x01))
+        assertThat(repository().settings.first().appearance).isEqualTo(Appearance(Theme.System, wallpaperColors = false))
+    }
+
+    @Test
+    fun appearanceIsAFlowOfItsOwn() = runTest {
+        val repository = repository()
+        assertThat(repository.appearance.first()).isEqualTo(Appearance())
+        repository.setTheme(Theme.Light)
+        assertThat(repository.appearance.first()).isEqualTo(Appearance(Theme.Light))
+    }
+
+    @Test
+    fun resetGoesBackToTheDefaults() = runTest {
+        val repository = repository()
+        repository.setHistoryOff(true)
+        repository.readingColors.keep(READING)
+        repository.readingOptions.change { OPTIONS }
+        repository.setTheme(Theme.Dark)
+        repository.setWallpaperColors(false)
+        repository.reset()
+        assertThat(repository.settings.first()).isEqualTo(Settings())
+    }
+
+    @Test
+    fun aDamagedFileFallsBackToTheDefaults() = runTest {
+        file.writeBytes(byteArrayOf(0x0A, 0x7F, 0x01))
+        assertThat(repository().settings.first()).isEqualTo(Settings())
+    }
+
+    private companion object {
+        val READING = ReadingColors(ReadingMode.Custom, CustomColors(0xFF12203A.toInt(), 0xFFFFC870.toInt()))
+        val OPTIONS = ReadingOptions(volumeKeysTurnPages = true, keepScreenOn = true, orientationLock = OrientationLock.ReverseLandscape)
+    }
+}

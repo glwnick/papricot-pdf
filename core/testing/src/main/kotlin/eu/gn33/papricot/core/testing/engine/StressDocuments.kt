@@ -1,0 +1,142 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.testing.engine
+
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.OutputStream
+
+/**
+ * Documents too large to keep as files (`PLAN.md` section 7: 5,000 pages, 1 GB), written by the tests that need them
+ * straight to disk, so writing one needs no more memory than one page.
+ *
+ * Pages are A4 and say their number in large type, so a test can tell which page it sees.
+ * Pages sit in a tree of [PAGES_PER_BRANCH] pages a branch, as in files from real producers, so finding a page takes a
+ * walk down the tree.
+ */
+object StressDocuments {
+    /** A text document of [pages] pages, each with its number and a few lines of text, like a long book. */
+    fun text(file: File, pages: Int) = write(file, pages) { writer, page ->
+        val lines = (0 until TEXT_LINES).joinToString("\n") { line ->
+            "BT /F1 11 Tf 56 ${TEXT_TOP - line * LEADING} Td " +
+                "(Line ${line + 1} of page ${page + 1}: the quick brown fox jumps over the lazy dog.) Tj ET"
+        }
+        writer.page(number(page) + "\n" + lines, image = null)
+    }
+
+    /**
+     * A document of at least [bytes] bytes made of whole-page JPEG images, like a long scan: page after page takes one of
+     * [jpegs] in turn, each page its own copy, so the file is as large as it says and every page is read from a
+     * different place in it. [width] and [height] are the images' size in pixels.
+     */
+    fun scan(file: File, bytes: Long, jpegs: List<ByteArray>, width: Int, height: Int): Int {
+        require(jpegs.isNotEmpty()) { "No images" }
+        val average = jpegs.sumOf { it.size.toLong() } / jpegs.size
+        val pages = ((bytes + average - 1) / average).toInt()
+        write(file, pages) { writer, page ->
+            val image = writer.stream(
+                jpegs[page % jpegs.size],
+                "/Type /XObject /Subtype /Image /Width $width /Height $height /ColorSpace /DeviceRGB " +
+                    "/BitsPerComponent 8 /Filter /DCTDecode",
+            )
+            writer.page("q $A4_WIDTH 0 0 $A4_HEIGHT 0 0 cm /Im1 Do Q\n" + number(page), image)
+        }
+        check(file.length() >= bytes) { "Wrote ${file.length()} bytes, wanted $bytes" }
+        return pages
+    }
+
+    private fun number(page: Int) = "BT /F1 72 Tf 56 700 Td (${page + 1}) Tj ET"
+
+    private fun write(file: File, pages: Int, page: (Writer, Int) -> Unit) {
+        BufferedOutputStream(file.outputStream(), BUFFER_BYTES).use { out ->
+            val writer = Writer(out)
+            writer.header()
+            val catalog = writer.reserve()
+            val root = writer.reserve()
+            val font = writer.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+            val branches = (0 until pages step PAGES_PER_BRANCH).map { first ->
+                val branch = writer.reserve()
+                val kids = (first until minOf(first + PAGES_PER_BRANCH, pages)).map { index ->
+                    writer.parent = branch
+                    writer.font = font
+                    page(writer, index)
+                    writer.lastPage
+                }
+                val references = kids.joinToString(" ") { "$it 0 R" }
+                writer.set(branch, "<< /Type /Pages /Parent $root 0 R /Count ${kids.size} /Kids [$references] >>")
+                branch
+            }
+            writer.set(root, "<< /Type /Pages /Count $pages /Kids [${branches.joinToString(" ") { "$it 0 R" }}] >>")
+            writer.set(catalog, "<< /Type /Catalog /Pages $root 0 R >>")
+            writer.finish(catalog)
+        }
+    }
+
+    /** Writes numbered objects as they come, remembering where each starts for the cross-reference table. */
+    private class Writer(private val out: OutputStream) {
+        private val offsets = mutableListOf<Long>()
+        private var position = 0L
+        var parent = 0
+        var font = 0
+        var lastPage = 0
+            private set
+
+        fun header() = text("%PDF-1.7\n%âãÏÓ\n")
+
+        /** A number for an object written later with [set]. */
+        fun reserve(): Int {
+            offsets += -1L
+            return offsets.size
+        }
+
+        fun set(number: Int, content: String) {
+            offsets[number - 1] = position
+            text("$number 0 obj\n$content\nendobj\n")
+        }
+
+        fun add(content: String): Int = reserve().also { set(it, content) }
+
+        fun stream(data: ByteArray, dictionary: String): Int {
+            val number = reserve()
+            offsets[number - 1] = position
+            text("$number 0 obj\n<< $dictionary /Length ${data.size} >>\nstream\n")
+            bytes(data)
+            text("\nendstream\nendobj\n")
+            return number
+        }
+
+        fun page(content: String, image: Int?) {
+            val contents = stream(content.toByteArray(Charsets.ISO_8859_1), "")
+            val images = if (image == null) "" else " /XObject << /Im1 $image 0 R >>"
+            lastPage = add(
+                "<< /Type /Page /Parent $parent 0 R /MediaBox [0 0 $A4_WIDTH $A4_HEIGHT] " +
+                    "/Resources << /Font << /F1 $font 0 R >>$images >> /Contents $contents 0 R >>",
+            )
+        }
+
+        fun finish(catalog: Int) {
+            check(offsets.none { it < 0 }) { "An object was reserved and never written" }
+            val xref = position
+            text("xref\n0 ${offsets.size + 1}\n0000000000 65535 f \n")
+            offsets.forEach { text("${it.toString().padStart(OFFSET_DIGITS, '0')} 00000 n \n") }
+            text("trailer\n<< /Size ${offsets.size + 1} /Root $catalog 0 R >>\nstartxref\n$xref\n%%EOF\n")
+        }
+
+        private fun text(text: String) = bytes(text.toByteArray(Charsets.ISO_8859_1))
+
+        private fun bytes(data: ByteArray) {
+            out.write(data)
+            position += data.size
+        }
+    }
+
+    const val A4_WIDTH = 595
+    const val A4_HEIGHT = 842
+    private const val PAGES_PER_BRANCH = 100
+    private const val TEXT_LINES = 40
+    private const val TEXT_TOP = 640
+    private const val LEADING = 14
+    private const val OFFSET_DIGITS = 10
+    private const val BUFFER_BYTES = 1 shl 20
+}

@@ -1,0 +1,68 @@
+# SPDX-FileCopyrightText: 2026 The Papricot Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# detekt configuration. It builds on detekt's defaults (--build-upon-default-config), so only changes are listed,
+# each with its reason. There is no baseline: every finding is fixed or, rarely, suppressed in code with a comment.
+
+config:
+  validation: true
+
+build:
+  maxIssues: 0
+
+complexity:
+  LongParameterList:
+    # Compose state hoisting passes each callback separately; grouping them only hides the same coupling.
+    ignoreAnnotated: ['Composable']
+  TooManyFunctions:
+    # Functions an interface requires are not a design choice of the implementing class.
+    ignoreOverridden: true
+    # A ViewModel has one function per user action; 15 still flags classes that do too much.
+    thresholdInClasses: 15
+
+naming:
+  FunctionNaming:
+    # Composable functions are nouns in PascalCase by Compose convention.
+    ignoreAnnotated: ['Composable']
+
+style:
+  MagicNumber:
+    # Test support code (fixtures, contract tests) is held to the same rules detekt applies to test directories.
+    excludes: ['**/test/**', '**/androidTest/**', '**/core/testing/**', '**/*.kts']
+    # Named values such as theme colors are already documented by their property name.
+    ignorePropertyDeclaration: true
+  MaxLineLength:
+    # Matches .editorconfig (max_line_length = 140 for Kotlin).
+    maxLineLength: 140
+  ReturnCount:
+    # Early exits keep the main path flat; three returns still read clearly.
+    max: 3
+    excludeGuardClauses: true
+  ThrowsCount:
+    excludeGuardClauses: true
+  UnusedPrivateMember:
+    # Compose previews are used by the IDE, not by code.
+    ignoreAnnotated: ['Preview']
+
+formatting:
+  active: true
+  autoCorrect: false
+  # Every rule that wraps lines has its own limit (120 by default); all use the project's 140.
+  ArgumentListWrapping:
+    maxLineLength: 140
+  ContextReceiverMapping:
+    maxLineLength: 140
+  FunctionReturnTypeSpacing:
+    maxLineLength: 140
+  FunctionSignature:
+    maxLineLength: 140
+  MaximumLineLength:
+    maxLineLength: 140
+  ParameterListWrapping:
+    maxLineLength: 140
+  ParameterWrapping:
+    maxLineLength: 140
+  PropertyWrapping:
+    maxLineLength: 140
+  Wrapping:
+    maxLineLength: 140

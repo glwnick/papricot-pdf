@@ -1,0 +1,56 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+syntax = "proto3";
+
+option java_package = "eu.gn33.papricot.core.settings.proto";
+option java_multiple_files = true;
+
+// Settings the user chooses, stored in app-private storage only (PLAN.md section 5.5).
+// Every field's zero value (false, 0, empty) is what the app ships with, so new fields need no migration.
+// Field numbers are never reused: a removed field's number is listed as reserved.
+message StoredSettings {
+  // Recents and remembered positions are not kept (PLAN.md section 2.8).
+  bool history_off = 1;
+  // Document content is hidden from screenshots and the recents screen (FLAG_SECURE, PLAN.md section 4.1).
+  bool hide_from_screenshots = 2;
+  // How pages are colored for reading (ADR 0025).
+  ReadingMode reading_mode = 3;
+  // The custom mode's paper and ink as opaque ARGB colors; 0 for the app's default ones.
+  fixed32 custom_paper = 4;
+  fixed32 custom_ink = 5;
+  // The volume keys turn pages while a document is shown (ADR 0029).
+  bool volume_keys_turn_pages = 6;
+  // The screen stays on while a document is shown (ADR 0029).
+  bool keep_screen_on = 7;
+  // The screen's orientation while a document is shown, or none to follow the device (ADR 0029).
+  OrientationLock orientation_lock = 8;
+  // The app's own theme, light or dark or as the system is; never the pages' colors (docs/design.md section 3).
+  Theme theme = 9;
+  // The brand colors instead of the wallpaper's on Android 12 and newer (docs/design.md section 3.1).
+  bool wallpaper_colors_off = 10;
+  // Nothing is added to the history while it is on: no recent files, places, thumbnails or bookmarks; what the history
+  // holds already stays (PLAN.md section 4.1, ADR 0031).
+  bool incognito = 11;
+}
+
+enum Theme {
+  THEME_SYSTEM = 0;
+  THEME_LIGHT = 1;
+  THEME_DARK = 2;
+}
+
+enum ReadingMode {
+  READING_MODE_ORIGINAL = 0;
+  READING_MODE_NIGHT = 1;
+  READING_MODE_SEPIA = 2;
+  READING_MODE_CUSTOM = 3;
+}
+
+enum OrientationLock {
+  ORIENTATION_LOCK_OFF = 0;
+  ORIENTATION_LOCK_PORTRAIT = 1;
+  ORIENTATION_LOCK_LANDSCAPE = 2;
+  ORIENTATION_LOCK_REVERSE_PORTRAIT = 3;
+  ORIENTATION_LOCK_REVERSE_LANDSCAPE = 4;
+}

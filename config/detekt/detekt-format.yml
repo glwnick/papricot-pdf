@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 The Papricot Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Added on top of detekt.yml by `./gradlew detektFormat` only: lets the formatting rules rewrite files.
+formatting:
+  autoCorrect: true

@@ -1,0 +1,229 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /Outlines 5 0 R /Names << /Dests 4 0 R >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R] /Count 6 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Names [(methods) [12 0 R /FitH 450]] >>
+endobj
+5 0 obj
+<< /Type /Outlines /First 50 0 R /Last 56 0 R /Count 7 >>
+endobj
+10 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 595] /Resources << /Font << /F1 3 0 R >> >> /Contents 20 0 R /Annots [30 0 R 31 0 R 32 0 R 33 0 R 34 0 R 35 0 R] >>
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 595] /Resources << /Font << /F1 3 0 R >> >> /Contents 21 0 R >>
+endobj
+12 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 595] /Resources << /Font << /F1 3 0 R >> >> /Contents 22 0 R >>
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 595] /Resources << /Font << /F1 3 0 R >> >> /Contents 23 0 R >>
+endobj
+14 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 595] /Resources << /Font << /F1 3 0 R >> >> /Contents 24 0 R >>
+endobj
+15 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 420 595] /Resources << /Font << /F1 3 0 R >> >> /Contents 25 0 R >>
+endobj
+20 0 obj
+<< /Length 315 >>
+stream
+BT /F1 18 Tf 40 540 Td (Contents) Tj ET
+BT /F1 12 Tf 40 500 Td (1 Introduction) Tj ET
+BT /F1 12 Tf 40 470 Td (2 Methods) Tj ET
+BT /F1 12 Tf 40 440 Td (Last page) Tj ET
+BT /F1 12 Tf 40 410 Td (https://example.org/a?b=c) Tj ET
+BT /F1 12 Tf 40 380 Td (www.example.com) Tj ET
+BT /F1 12 Tf 40 350 Td (Run a script) Tj ET
+endstream
+endobj
+21 0 obj
+<< /Length 1064 >>
+stream
+BT /F1 18 Tf 40 482 Td (1 Introduction) Tj ET
+BT /F1 18 Tf 40 232 Td (1.1 Purpose) Tj ET
+BT /F1 10 Tf 40 460 Td (Text of this section, line 1.) Tj ET
+BT /F1 10 Tf 40 446 Td (Text of this section, line 2.) Tj ET
+BT /F1 10 Tf 40 432 Td (Text of this section, line 3.) Tj ET
+BT /F1 10 Tf 40 418 Td (Text of this section, line 4.) Tj ET
+BT /F1 10 Tf 40 404 Td (Text of this section, line 5.) Tj ET
+BT /F1 10 Tf 40 390 Td (Text of this section, line 6.) Tj ET
+BT /F1 10 Tf 40 376 Td (Text of this section, line 7.) Tj ET
+BT /F1 10 Tf 40 362 Td (Text of this section, line 8.) Tj ET
+BT /F1 10 Tf 40 210 Td (Text of this section, line 1.) Tj ET
+BT /F1 10 Tf 40 196 Td (Text of this section, line 2.) Tj ET
+BT /F1 10 Tf 40 182 Td (Text of this section, line 3.) Tj ET
+BT /F1 10 Tf 40 168 Td (Text of this section, line 4.) Tj ET
+BT /F1 10 Tf 40 154 Td (Text of this section, line 5.) Tj ET
+BT /F1 10 Tf 40 140 Td (Text of this section, line 6.) Tj ET
+BT /F1 10 Tf 40 126 Td (Text of this section, line 7.) Tj ET
+BT /F1 10 Tf 40 112 Td (Text of this section, line 8.) Tj ET
+endstream
+endobj
+22 0 obj
+<< /Length 528 >>
+stream
+BT /F1 18 Tf 40 432 Td (2 Methods) Tj ET
+BT /F1 10 Tf 40 410 Td (Text of this section, line 1.) Tj ET
+BT /F1 10 Tf 40 396 Td (Text of this section, line 2.) Tj ET
+BT /F1 10 Tf 40 382 Td (Text of this section, line 3.) Tj ET
+BT /F1 10 Tf 40 368 Td (Text of this section, line 4.) Tj ET
+BT /F1 10 Tf 40 354 Td (Text of this section, line 5.) Tj ET
+BT /F1 10 Tf 40 340 Td (Text of this section, line 6.) Tj ET
+BT /F1 10 Tf 40 326 Td (Text of this section, line 7.) Tj ET
+BT /F1 10 Tf 40 312 Td (Text of this section, line 8.) Tj ET
+endstream
+endobj
+23 0 obj
+<< /Length 530 >>
+stream
+BT /F1 18 Tf 40 522 Td (2.1 Details) Tj ET
+BT /F1 10 Tf 40 500 Td (Text of this section, line 1.) Tj ET
+BT /F1 10 Tf 40 486 Td (Text of this section, line 2.) Tj ET
+BT /F1 10 Tf 40 472 Td (Text of this section, line 3.) Tj ET
+BT /F1 10 Tf 40 458 Td (Text of this section, line 4.) Tj ET
+BT /F1 10 Tf 40 444 Td (Text of this section, line 5.) Tj ET
+BT /F1 10 Tf 40 430 Td (Text of this section, line 6.) Tj ET
+BT /F1 10 Tf 40 416 Td (Text of this section, line 7.) Tj ET
+BT /F1 10 Tf 40 402 Td (Text of this section, line 8.) Tj ET
+endstream
+endobj
+24 0 obj
+<< /Length 533 >>
+stream
+BT /F1 18 Tf 40 382 Td (2.1.1 A figure) Tj ET
+BT /F1 10 Tf 40 360 Td (Text of this section, line 1.) Tj ET
+BT /F1 10 Tf 40 346 Td (Text of this section, line 2.) Tj ET
+BT /F1 10 Tf 40 332 Td (Text of this section, line 3.) Tj ET
+BT /F1 10 Tf 40 318 Td (Text of this section, line 4.) Tj ET
+BT /F1 10 Tf 40 304 Td (Text of this section, line 5.) Tj ET
+BT /F1 10 Tf 40 290 Td (Text of this section, line 6.) Tj ET
+BT /F1 10 Tf 40 276 Td (Text of this section, line 7.) Tj ET
+BT /F1 10 Tf 40 262 Td (Text of this section, line 8.) Tj ET
+endstream
+endobj
+25 0 obj
+<< /Length 524 >>
+stream
+BT /F1 18 Tf 40 522 Td (Notes) Tj ET
+BT /F1 10 Tf 40 500 Td (Text of this section, line 1.) Tj ET
+BT /F1 10 Tf 40 486 Td (Text of this section, line 2.) Tj ET
+BT /F1 10 Tf 40 472 Td (Text of this section, line 3.) Tj ET
+BT /F1 10 Tf 40 458 Td (Text of this section, line 4.) Tj ET
+BT /F1 10 Tf 40 444 Td (Text of this section, line 5.) Tj ET
+BT /F1 10 Tf 40 430 Td (Text of this section, line 6.) Tj ET
+BT /F1 10 Tf 40 416 Td (Text of this section, line 7.) Tj ET
+BT /F1 10 Tf 40 402 Td (Text of this section, line 8.) Tj ET
+endstream
+endobj
+30 0 obj
+<< /Type /Annot /Subtype /Link /Rect [40 496 240 512] /Border [0 0 0] /Dest [11 0 R /XYZ 40 500 null] >>
+endobj
+31 0 obj
+<< /Type /Annot /Subtype /Link /Rect [40 466 240 482] /Border [0 0 0] /Dest (methods) >>
+endobj
+32 0 obj
+<< /Type /Annot /Subtype /Link /Rect [40 436 240 452] /Border [0 0 0] /A << /S /Named /N /LastPage >> >>
+endobj
+33 0 obj
+<< /Type /Annot /Subtype /Link /Rect [40 406 240 422] /Border [0 0 0] /A << /S /URI /URI (https://example.org/a?b=c) >> >>
+endobj
+34 0 obj
+<< /Type /Annot /Subtype /Link /Rect [40 376 240 392] /Border [0 0 0] /A << /S /URI /URI (www.example.com/page) >> >>
+endobj
+35 0 obj
+<< /Type /Annot /Subtype /Link /Rect [40 346 240 362] /Border [0 0 0] /A << /S /URI /URI (javascript:alert\(1\)) >> >>
+endobj
+50 0 obj
+<< /Title (1 Introduction) /Parent 5 0 R /Next 52 0 R /First 51 0 R /Last 51 0 R /Count 1 /Dest [11 0 R /XYZ 40 500 null] >>
+endobj
+51 0 obj
+<< /Title (1.1 Purpose) /Parent 50 0 R /Dest [11 0 R /XYZ null 250 null] >>
+endobj
+52 0 obj
+<< /Title <FEFF00320020004D006500740068006F0064007300202013002000DC0062006500720062006C00690063006B> /Parent 5 0 R /Prev 50 0 R /Next 55 0 R /First 53 0 R /Last 53 0 R /Count 2 /A << /S /GoTo /D (methods) >> >>
+endobj
+53 0 obj
+<< /Title (2.1 Details) /Parent 52 0 R /First 54 0 R /Last 54 0 R /Count 1 /Dest [13 0 R /Fit] >>
+endobj
+54 0 obj
+<< /Title (2.1.1 A figure) /Parent 53 0 R /Dest [14 0 R /FitR 100 200 300 400] >>
+endobj
+55 0 obj
+<< /Title (Website) /Parent 5 0 R /Prev 52 0 R /Next 56 0 R /A << /S /URI /URI (https://example.org/a?b=c) >> >>
+endobj
+56 0 obj
+<< /Title (Notes) /Parent 5 0 R /Prev 55 0 R  >>
+endobj
+xref
+0 57
+0000000000 65535 f 
+0000000015 00000 n 
+0000000106 00000 n 
+0000000199 00000 n 
+0000000269 00000 n 
+0000000328 00000 n 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000401 00000 n 
+0000000581 00000 n 
+0000000709 00000 n 
+0000000837 00000 n 
+0000000965 00000 n 
+0000001093 00000 n 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000001221 00000 n 
+0000001588 00000 n 
+0000002705 00000 n 
+0000003285 00000 n 
+0000003867 00000 n 
+0000004452 00000 n 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000005028 00000 n 
+0000005149 00000 n 
+0000005254 00000 n 
+0000005375 00000 n 
+0000005514 00000 n 
+0000005648 00000 n 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000005783 00000 n 
+0000005924 00000 n 
+0000006016 00000 n 
+0000006243 00000 n 
+0000006357 00000 n 
+0000006455 00000 n 
+0000006584 00000 n 
+trailer
+<< /Size 57 /Root 1 0 R >>
+startxref
+6649
+%%EOF

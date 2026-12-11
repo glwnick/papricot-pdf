@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_back">Back</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System default</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_pages">Pages keep their own colors in every theme. Reading modes are in the menu of an open document.</string>
+    <string name="settings_wallpaper_colors">Colors from your wallpaper</string>
+    <string name="settings_reading">Reading</string>
+    <string name="settings_volume_keys">Turn pages with the volume keys</string>
+    <string name="settings_screen_on">Keep the screen on while reading</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_keep_recents">Keep recent files</string>
+    <string name="settings_keep_recents_on">Recent files, their thumbnails, places and bookmarks stay on this device</string>
+    <string name="settings_keep_recents_off">The app does not remember the files you open</string>
+    <string name="settings_clear_recents">Clear recent files</string>
+    <string name="settings_incognito">Incognito</string>
+    <string name="settings_incognito_summary">Files you open aren’t remembered, and keyboards are asked not to learn what you type</string>
+    <string name="settings_hide_screenshots">Hide from screenshots</string>
+    <string name="settings_hide_screenshots_summary">Screenshots, screen recordings and the recent apps screen show the app blank</string>
+    <string name="settings_delete_all_data">Delete all app data</string>
+    <string name="settings_delete_all_data_summary">Recent files, bookmarks, settings and crash reports</string>
+    <string name="settings_crash_reports">Crash reports</string>
+    <string name="settings_crash_reports_none">None</string>
+    <plurals name="settings_crash_reports_count">
+        <item quantity="one">%1$d report, kept on this device</item>
+        <item quantity="other">%1$d reports, kept on this device</item>
+    </plurals>
+    <string name="settings_about">About Papricot</string>
+    <string name="settings_not_saved">The change was not saved. Your storage may be full.</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_clear_title">Clear recent files?</string>
+    <string name="settings_clear_message">The list, its thumbnails and bookmarks, and the app’s access to these files are deleted. The files themselves stay as they are.</string>
+    <string name="settings_clear">Clear</string>
+    <string name="settings_history_off_title">Stop keeping recent files?</string>
+    <string name="settings_history_off_message">The app stops remembering the files you open, and deletes the list, its thumbnails and bookmarks, and its access to these files. The files themselves stay as they are.</string>
+    <string name="settings_history_off">Turn off</string>
+    <string name="settings_delete_all_title">Delete all app data?</string>
+    <string name="settings_delete_all_message">Recent files, bookmarks, settings, crash reports and the app’s access to your files are deleted, and Papricot closes. Your files themselves stay as they are.</string>
+    <string name="settings_delete_all">Delete</string>
+
+    <string name="about_title">About</string>
+    <string name="about_app_name" translatable="false">Papricot</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_tagline">Private PDF reader and editor</string>
+    <string name="about_privacy">Your privacy</string>
+    <string name="about_privacy_network">Papricot cannot use the internet: it never asks Android for access, so it cannot send anything anywhere.</string>
+    <string name="about_privacy_collect">It collects nothing about you and shows no ads.</string>
+    <string name="about_privacy_device">Your files stay where they are. On this device, the app keeps only what it needs to work: your settings, your recent files with their thumbnails, places and bookmarks, and crash reports. None of it goes into cloud backups; when you move to a new device, only your settings come along. Uninstalling the app deletes all of it.</string>
+    <string name="about_privacy_crashes">If the app crashes, the report stays on this device. You can read it and choose to share it in Settings, under Crash reports.</string>
+    <string name="about_privacy_others">Some things are up to other apps: a link you open goes to your browser or another app, and a file you open from a cloud storage app is fetched by that app.</string>
+    <string name="about_privacy_policy">Privacy policy</string>
+    <string name="about_source_code">Source code</string>
+    <string name="about_license">License</string>
+    <string name="about_license_name">GNU Affero General Public License, version 3 or later</string>
+    <string name="about_third_party">Third-party licenses</string>
+    <string name="about_third_party_summary">The software and fonts Papricot is built with</string>
+
+    <string name="licenses_title">Third-party licenses</string>
+    <string name="licenses_version">Version %1$s</string>
+    <string name="licenses_website">Website</string>
+    <string name="licenses_libraries">Libraries</string>
+    <string name="licenses_text">License text</string>
+    <string name="licenses_unreadable">This license text cannot be shown.</string>
+
+    <string name="crash_title">Crash reports</string>
+    <string name="crash_explanation">Reports stay on this device. They show where in the app a problem happened, and may name a file you had open. Nothing is sent unless you share it.</string>
+    <string name="crash_empty_title">No crash reports</string>
+    <string name="crash_empty_message">If the app ever crashes, a report appears here. It stays on this device.</string>
+    <string name="crash_report_title">Crash report</string>
+    <string name="crash_share">Share</string>
+    <string name="crash_share_subject">Papricot crash report</string>
+    <string name="crash_delete">Delete</string>
+    <string name="crash_delete_all">Delete all</string>
+    <string name="crash_deleted">Crash report deleted</string>
+    <plurals name="crash_deleted_all">
+        <item quantity="one">%1$d crash report deleted</item>
+        <item quantity="other">%1$d crash reports deleted</item>
+    </plurals>
+    <string name="crash_undo">Undo</string>
+    <string name="crash_no_share_app">No app on this device can share text.</string>
+</resources>

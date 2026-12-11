@@ -1,0 +1,64 @@
+version = 1
+SPDX-PackageName = "Papricot"
+SPDX-PackageDownloadLocation = "Not published yet"
+
+# Source files carry their own SPDX headers.
+# This file covers files that cannot carry a header (documentation, configuration, generated and binary files).
+
+[[annotations]]
+path = [
+  "**/*.md",
+  "**/*.toml",
+  "**/*.properties",
+  "**/*.pro",
+  "**/*.json",
+  "**/*.xml",
+  ".gitignore",
+  "**/.gitignore",
+  ".editorconfig",
+  "gradle/wrapper/gradle-wrapper.properties",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 The Papricot Authors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+[[annotations]]
+path = ["**/*.png", "**/*.webp", "**/*.jpg", "**/*.svg"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 The Papricot Authors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Test fixtures created by this project are dedicated to the public domain so they can be reused anywhere.
+[[annotations]]
+path = ["**/src/test*/resources/**", "**/src/androidTest*/assets/**", "core/testing/src/main/assets/**"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 The Papricot Authors"
+SPDX-License-Identifier = "CC0-1.0"
+
+# Exodus Privacy's tracker list, used only by scripts/check-trackers.py; see tools/trackers/README.md.
+[[annotations]]
+path = "tools/trackers/exodus-trackers.json"
+precedence = "override"
+SPDX-FileCopyrightText = "Exodus Privacy"
+SPDX-License-Identifier = "LicenseRef-ExodusPrivacy-Trackers"
+
+# The Gradle wrapper (scripts and launcher jar) is Gradle's own code, distributed under Apache-2.0.
+# The scripts carry their own header; the jar cannot, so it is annotated here.
+[[annotations]]
+path = ["gradle/wrapper/gradle-wrapper.jar", "gradlew", "gradlew.bat"]
+precedence = "closest"
+SPDX-FileCopyrightText = "2015 the original authors of Gradle"
+SPDX-License-Identifier = "Apache-2.0"
+
+# Third-party license texts shown on the app's licenses screen (app/third-party.toml), copied from their projects.
+[[annotations]]
+path = "app/licenses/protobuf.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2008 Google Inc."
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "app/licenses/adobe-cmap-resources.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "1990-2017 Adobe Systems Incorporated"
+SPDX-License-Identifier = "BSD-3-Clause"

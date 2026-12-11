@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 The Papricot Authors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Serves the benchmark documents to the app the way a file manager does: by a granted content URI. -->
+        <provider
+            android:name=".BenchmarkDocumentsProvider"
+            android:authorities="eu.gn33.papricot.benchmark.startup.documents"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+
+</manifest>

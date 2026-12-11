@@ -1,0 +1,276 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.ipc
+
+import android.os.SharedMemory
+import android.system.ErrnoException
+import android.system.OsConstants
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.OpenFailure
+import eu.gn33.papricot.core.engine.api.OpenResult
+import eu.gn33.papricot.core.engine.api.PixelRegion
+import eu.gn33.papricot.core.engine.api.RenderRequest
+import eu.gn33.papricot.core.engine.api.SearchHit
+import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.model.DocumentInfo
+import eu.gn33.papricot.core.model.DocumentMetadata
+import eu.gn33.papricot.core.model.DocumentPermission
+import eu.gn33.papricot.core.model.DocumentSecurity
+import eu.gn33.papricot.core.model.Encryption
+import eu.gn33.papricot.core.model.EncryptionMethod
+import eu.gn33.papricot.core.model.LinkTarget
+import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.testing.engine.assertThrowsSuspending
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * A document that took over the engine process can make it answer anything, and memory can run out. The app then says
+ * that the document cannot be read, or that the engine stopped; only the errors the engine API documents may reach the
+ * viewer, since any other stops the app.
+ */
+@RunWith(AndroidJUnit4::class)
+class HostileEngineTest {
+    private val engine = RemoteDocumentEngine(InstrumentationRegistry.getInstrumentation().targetContext)
+    private val info = DocumentInfo(pageCount = 3, metadata = DocumentMetadata())
+
+    private fun session(pool: SharedMemoryPool = SharedMemoryPool(0), remote: IEngineSession) = RemoteSession(remote, info, pool)
+
+    private fun open(reply: OpenReply) = engine.openBlocking(
+        object : IEngineService.Default() {
+            override fun openMemory(document: SharedMemory, password: String?) = reply
+        },
+        ZerosSource(size = 10),
+        password = null,
+    )
+
+    @Test
+    fun anOpenReplyWithoutASessionOrPagesIsUnreadable() {
+        var closed = 0
+        val remote = object : IEngineSession.Default() {
+            override fun close() {
+                closed++
+            }
+        }
+        val replies = listOf(
+            OpenReply().apply { pageCount = 3 },
+            OpenReply().apply { session = remote },
+            OpenReply().apply {
+                session = remote
+                pageCount = -1
+            },
+        )
+        for (reply in replies) assertThat(open(reply)).isEqualTo(OpenResult.Failed(OpenFailure.Unreadable))
+        assertThat(closed).isEqualTo(2)
+    }
+
+    @Test
+    fun aVersionOrSecurityTheEngineMakesUpIsUnknown() {
+        val reply = OpenReply().apply {
+            session = object : IEngineSession.Default() {}
+            pageCount = 1
+            versionMajor = -3
+            versionMinor = 7
+            encryptionMethod = 99
+            encryptionKeyBits = -128
+            deniedPermissions = -1
+        }
+        val session = (open(reply) as OpenResult.Opened).session
+        assertThat(session.info.version).isNull()
+        // Every bit set denies every permission there is, and nothing else.
+        val everything = DocumentPermission.entries.toSet()
+        assertThat(session.info.security).isEqualTo(DocumentSecurity(Encryption(EncryptionMethod.Unknown), everything))
+        session.close()
+    }
+
+    @Test
+    fun anExceptionFromTheEngineWhileOpeningIsUnreadable() {
+        val service = object : IEngineService.Default() {
+            override fun openMemory(document: SharedMemory, password: String?): OpenReply = error("hostile")
+        }
+        assertThat(engine.openBlocking(service, ZerosSource(size = 10), null)).isEqualTo(OpenResult.Failed(OpenFailure.Unreadable))
+    }
+
+    @Test
+    fun aFileTooLargeForSharedMemoryIsAReadError() = runTest {
+        assertThat(engine.open(ZerosSource(size = 3L * 1024 * 1024 * 1024))).isEqualTo(OpenResult.Failed(OpenFailure.ReadError))
+        engine.close()
+    }
+
+    @Test
+    fun searchLeavesOutHitsThatAreNotQuadsInAText() = runTest {
+        fun hit(quads: FloatArray, text: String? = "cat", start: Int = 0, end: Int = 3) = SearchHitParcel().also {
+            it.quads = quads
+            it.excerpt = text
+            it.start = start
+            it.end = end
+        }
+        val good = FloatArray(16) { it.toFloat() }
+        val hits = listOf(good, FloatArray(0), FloatArray(7), FloatArray(9), FloatArray(8) { Float.NaN })
+        val outOfText = listOf(hit(good, end = 4), hit(good, start = -1), hit(good, start = 3), hit(good, text = null))
+        val session = session(
+            remote = object : IEngineSession.Default() {
+                override fun search(requestId: Long, page: Int, text: String, matchCase: Boolean, wholeWords: Boolean, first: Int) =
+                    SearchReply().apply { this.hits = (hits.map { hit(it) } + outOfText).toTypedArray() }
+            }
+        )
+        assertThat(session.search(PageIndex(0), SearchQuery("x")).map { it.quads.size }).containsExactly(2)
+    }
+
+    @Test
+    fun aTextLayoutThatIsNoneOrHasNoEndIsDamage() = runTest {
+        fun layout(text: String?, corners: FloatArray?, isEndless: Boolean = false) = session(
+            remote = object : IEngineSession.Default() {
+                override fun textLayout(requestId: Long, page: Int, first: Int) = TextLayoutReply().apply {
+                    this.text = text
+                    this.corners = corners
+                    more = isEndless
+                }
+            }
+        )
+        assertThat(layout("ab", FloatArray(16)).textLayout(PageIndex(0)).text).isEqualTo("ab")
+        assertThat(layout(null, null).textLayout(PageIndex(0)).text).isEmpty()
+        val many = "x".repeat(50_000)
+        val none = listOf(
+            layout("ab", FloatArray(15)),
+            layout("ab", null),
+            layout(null, FloatArray(8)),
+            layout("a", FloatArray(8) { Float.NaN }),
+            layout(many, FloatArray(many.length * 8), isEndless = true),
+        )
+        for (session in none) assertThrowsSuspending<DocumentDamagedException> { session.textLayout(PageIndex(0)) }
+    }
+
+    @Test
+    fun matchesWithoutEndAreCutOff() = runTest {
+        val some = Array(1_500) {
+            SearchHitParcel().apply {
+                quads = FloatArray(8)
+                excerpt = "cat"
+                end = 3
+            }
+        }
+        val session = session(
+            remote = object : IEngineSession.Default() {
+                override fun search(requestId: Long, page: Int, text: String, matchCase: Boolean, wholeWords: Boolean, first: Int) =
+                    SearchReply().apply {
+                        hits = some
+                        more = true
+                    }
+            }
+        )
+        assertThat(session.search(PageIndex(0), SearchQuery("x"))).hasSize(SearchHit.MAX_ON_PAGE)
+    }
+
+    @Test
+    fun linksLeavesOutBoxesAndPagesThatDoNotExist() = runTest {
+        fun link(right: Float, page: Int, x: Float = Float.NaN) = LinkParcel().apply {
+            left = 10f
+            top = 10f
+            this.right = right
+            bottom = 20f
+            this.page = page
+            this.x = x
+            y = x
+        }
+        val session = session(
+            remote = object : IEngineSession.Default() {
+                override fun links(page: Int) = LinksReply().apply {
+                    links = arrayOf(link(20f, 1), link(5f, 1), link(Float.NaN, 1), link(20f, 3), link(20f, 2, Float.POSITIVE_INFINITY))
+                }
+            }
+        )
+        assertThat(session.links(PageIndex(0)).map { it.target })
+            .containsExactly(LinkTarget.Page(PageIndex(1), null), LinkTarget.Page(PageIndex(2), null)).inOrder()
+    }
+
+    @Test
+    fun anOutlineNestedWithoutEndIsCutOff() = runTest {
+        val session = session(
+            remote = object : IEngineSession.Default() {
+                override fun outline(requestId: Long, first: Int) = OutlineReply().apply {
+                    entries = Array(DEEP) { index ->
+                        OutlineEntryParcel().apply {
+                            depth = index
+                            title = "$index"
+                            page = -1
+                        }
+                    }
+                }
+            }
+        )
+        val outline = session.outline()
+        assertThat(outline.single().title).isEqualTo("0")
+    }
+
+    @Test
+    fun anOutlineWithoutEndIsCutOff() = runTest {
+        var replies = 0
+        val session = session(
+            remote = object : IEngineSession.Default() {
+                override fun outline(requestId: Long, first: Int) = OutlineReply().apply {
+                    replies++
+                    more = true
+                    entries = Array(DEEP) {
+                        OutlineEntryParcel().apply {
+                            title = "again"
+                            page = 0
+                        }
+                    }
+                }
+            }
+        )
+        assertThat(session.outline().size).isAtLeast(DEEP)
+        assertThat(replies).isLessThan(10)
+    }
+
+    @Test
+    fun anExceptionFromTheEngineIsDamageAndAfterClosingTheSessionIsClosed() = runTest {
+        val session = session(
+            remote = object : IEngineSession.Default() {
+                override fun text(page: Int): TextReply = error("hostile")
+
+                override fun links(page: Int): LinksReply = throw UnsupportedOperationException("hostile")
+            }
+        )
+        assertThrowsSuspending<DocumentDamagedException> { session.text(PageIndex(0)) }
+        assertThrowsSuspending<DocumentDamagedException> { session.links(PageIndex(0)) }
+        session.close()
+        assertThrowsSuspending<IllegalStateException> { session.text(PageIndex(0)) }
+    }
+
+    @Test
+    fun aRenderWithoutMemoryTriesAgainWithoutThePoolAndThenGivesUp() = runTest {
+        var failures = 1
+        val pool = SharedMemoryPool(maxBytes = 1024) { size ->
+            if (failures-- > 0) throw ErrnoException("ashmem", OsConstants.EMFILE)
+            SharedMemory.create("test", size)
+        }
+        val session = session(pool, object : IEngineSession.Default() {})
+        val request = RenderRequest(PageIndex(0), 1f, PixelRegion(0, 0, 4, 4))
+        session.render(request).close()
+
+        failures = Int.MAX_VALUE
+        pool.clear()
+        assertThrowsSuspending<EngineDiedException> { session.render(request) }
+    }
+
+    private class ZerosSource(override val size: Long) : DocumentSource {
+        override val name = "zeros.pdf"
+
+        override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int = length
+
+        override fun close() = Unit
+    }
+
+    private companion object {
+        const val DEEP = 20_000
+    }
+}

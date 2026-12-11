@@ -1,0 +1,56 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.ipc;
+
+import eu.gn33.papricot.core.engine.ipc.LinksReply;
+import eu.gn33.papricot.core.engine.ipc.OutlineReply;
+import eu.gn33.papricot.core.engine.ipc.PageLabelsReply;
+import eu.gn33.papricot.core.engine.ipc.PageSizeReply;
+import eu.gn33.papricot.core.engine.ipc.PageSizesReply;
+import eu.gn33.papricot.core.engine.ipc.SearchReply;
+import eu.gn33.papricot.core.engine.ipc.BoxesReply;
+import eu.gn33.papricot.core.engine.ipc.TextLayoutReply;
+import eu.gn33.papricot.core.engine.ipc.TextReply;
+
+/**
+ * One open document in the engine process.
+ * Invalid arguments throw IllegalArgumentException and calls after close throw IllegalStateException; both cross
+ * binder unchanged. Engine failures are reported as an EngineProtocol error code, never as other exceptions.
+ */
+interface IEngineSession {
+    PageSizeReply pageSize(int page);
+
+    /** Sizes of count pages from first; cancel(requestId) aborts it. */
+    PageSizesReply pageSizes(long requestId, int first, int count);
+
+    /**
+     * Renders into target as tightly packed RGBA_8888 premultiplied rows and returns an error code.
+     * cancel(requestId) aborts it. Request ids are shared with pageSizes.
+     */
+    int render(long requestId, int page, float zoom, int left, int top, int width, int height, in SharedMemory target);
+
+    oneway void cancel(long requestId);
+
+    TextReply text(int page);
+
+    /** The first areas of the page of a kind, by the ordinal of PageAreaKind, at most its max. */
+    BoxesReply areas(int page, int kind);
+
+    /** The page's text from the char with index first on, as much as fits a reply; cancel(requestId) aborts it. */
+    TextLayoutReply textLayout(long requestId, int page, int first);
+
+    /** The matches of the page from the one with index first on, as many as fit a reply; cancel(requestId) aborts it. */
+    SearchReply search(long requestId, int page, String text, boolean matchCase, boolean wholeWords, int first);
+
+    /** The first links of the page, as many as fit a reply; a real page has far fewer. */
+    LinksReply links(int page);
+
+    /** The outline's entries from first, as many as fit a reply; cancel(requestId) aborts it. */
+    OutlineReply outline(long requestId, int first);
+
+    /** cancel(requestId) aborts it. */
+    PageLabelsReply pageLabels(long requestId);
+
+    oneway void close();
+}

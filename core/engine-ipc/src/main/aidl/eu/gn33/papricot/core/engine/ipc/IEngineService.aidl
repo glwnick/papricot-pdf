@@ -1,0 +1,22 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.ipc;
+
+import eu.gn33.papricot.core.engine.ipc.EngineProcessInfo;
+import eu.gn33.papricot.core.engine.ipc.OpenReply;
+
+/** Entry point of the isolated engine process. Implemented by EngineService, used by RemoteDocumentEngine. */
+interface IEngineService {
+    /** Opens the document read from a seekable file descriptor. The engine keeps its own copy of the descriptor. */
+    OpenReply openFile(in ParcelFileDescriptor document, @nullable String password);
+
+    /** Opens the document held in shared memory, for sources that are not files. */
+    OpenReply openMemory(in SharedMemory document, @nullable String password);
+
+    /** Facts about the engine process, used by tests and diagnostics. */
+    EngineProcessInfo describeProcess();
+
+    /** Debuggable builds only: crashes the engine process with SIGSEGV, like a native crash. */
+    void crashForTesting();
+}

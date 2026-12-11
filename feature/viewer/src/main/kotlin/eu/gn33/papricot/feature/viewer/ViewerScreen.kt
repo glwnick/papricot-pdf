@@ -1,0 +1,482 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.feature.viewer
+
+import android.content.ComponentCallbacks2
+import android.content.res.Configuration
+import android.net.Uri
+import androidx.activity.compose.ReportDrawnWhen
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DividerDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import eu.gn33.papricot.core.settings.ReadingColors
+import eu.gn33.papricot.core.settings.ReadingOptions
+import eu.gn33.papricot.core.ui.ExternalLinkDialog
+import eu.gn33.papricot.core.ui.FilledButton
+import eu.gn33.papricot.core.ui.PlainButton
+import eu.gn33.papricot.core.ui.rememberPdfPicker
+import eu.gn33.papricot.feature.viewer.canvas.CanvasLinks
+import eu.gn33.papricot.feature.viewer.canvas.CanvasTap
+import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvas
+import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
+import eu.gn33.papricot.feature.viewer.canvas.LayoutMode
+import eu.gn33.papricot.feature.viewer.canvas.LocalPageColors
+import eu.gn33.papricot.feature.viewer.canvas.PageColors
+import eu.gn33.papricot.feature.viewer.canvas.PageScroller
+import eu.gn33.papricot.feature.viewer.canvas.PageView
+import eu.gn33.papricot.feature.viewer.canvas.defaultLayoutMode
+import eu.gn33.papricot.feature.viewer.canvas.documentKeys
+import eu.gn33.papricot.feature.viewer.canvas.rememberDocumentCanvasState
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import eu.gn33.papricot.core.ui.R as UiR
+
+/**
+ * The viewer of the document [viewModel] holds (it is opened by the app, before this screen exists).
+ * "Open another" picks a file through the system picker and hands it to [onOpenAnother]; [onClose] leaves the
+ * viewer, as the top bar's back button does and as giving up on a password does. [onLeft] runs once this screen is
+ * gone for good (its navigation entry left the back stack; not when the activity is recreated), so the app can close
+ * the document. [onPickerLaunching] runs as the picker opens, so the app can start the engine while the user chooses a
+ * file. Pages are drawn in the colors [reading] holds (ADR 0025), with the reading [options] (ADR 0029).
+ */
+@Composable
+fun ViewerRoute(
+    viewModel: ViewerViewModel,
+    reading: ReadingColorsViewModel,
+    options: ReadingOptionsViewModel,
+    onOpenAnother: (Uri) -> Unit,
+    onClose: () -> Unit,
+    onLeft: () -> Unit,
+    modifier: Modifier = Modifier,
+    onPickerLaunching: () -> Unit = {},
+) {
+    // Owned by the screen's navigation entry, unlike the document's ViewModel, which belongs to the activity.
+    viewModel<ViewerScreenViewModel>().onLeft = onLeft
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val readingColors by reading.colors.collectAsStateWithLifecycle()
+    val readingOptions by options.options.collectAsStateWithLifecycle()
+    // Tells Android (and startup benchmarks) when the screen is complete: the pages on screen drawn.
+    ReportDrawnWhen { state.isComplete }
+    GiveMemoryBack(viewModel)
+    // Android may stop the app any time from here on.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { viewModel.onShownChange(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { viewModel.onShownChange(true) }
+    val messages = remember { SnackbarHostState() }
+    val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
+    ViewerScreen(
+        state = state,
+        onOpenClick = rememberPdfPicker(
+            onLaunching = onPickerLaunching,
+            onMissing = {
+                scope.launch {
+                    messages.currentSnackbarData?.dismiss()
+                    messages.showSnackbar(resources.getString(UiR.string.ui_no_picker), duration = SnackbarDuration.Long)
+                }
+            },
+            onPicked = onOpenAnother,
+        ),
+        onPasswordSubmit = viewModel::submitPassword,
+        onPasswordCancel = {
+            viewModel.cancelPassword()
+            onClose()
+        },
+        onRetry = viewModel::retry,
+        modifier = modifier,
+        onBack = onClose,
+        messages = messages,
+        readingColors = readingColors,
+        onReadingColorsChange = reading::choose,
+        readingOptions = readingOptions,
+        onReadingOptionsChange = options::change,
+    )
+}
+
+/** Hands Android's requests to use less memory to [viewModel] while the viewer is shown. */
+@Composable
+private fun GiveMemoryBack(viewModel: ViewerViewModel) {
+    val context = LocalContext.current
+    DisposableEffect(context, viewModel) {
+        val callbacks = object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) = viewModel.onTrimMemory(level)
+
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() = Unit
+        }
+        context.registerComponentCallbacks(callbacks)
+        onDispose { context.unregisterComponentCallbacks(callbacks) }
+    }
+}
+
+@Composable
+internal fun ViewerScreen(
+    state: ViewerUiState,
+    onOpenClick: () -> Unit,
+    onPasswordSubmit: (String) -> Unit,
+    onPasswordCancel: () -> Unit,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    onBack: () -> Unit = {},
+    messages: SnackbarHostState = remember { SnackbarHostState() },
+    readingColors: ReadingColors? = ReadingColors(),
+    onReadingColorsChange: (ReadingColors) -> Unit = {},
+    readingOptions: ReadingOptions = ReadingOptions(),
+    onReadingOptionsChange: (change: (ReadingOptions) -> ReadingOptions) -> Unit = {},
+) {
+    // UI Automator finds the canvas by its test tag (benchmarks fling it).
+    Surface(modifier = modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
+        Box {
+            when (state) {
+                // Only for a moment, before the app hands the viewer its document.
+                ViewerUiState.Empty -> Unit
+                ViewerUiState.Opening -> AfterShortDelay {
+                    Centered {
+                        CircularProgressIndicator()
+                        Message(stringResource(R.string.viewer_opening), Modifier.padding(top = 16.dp))
+                    }
+                }
+                is ViewerUiState.NeedsPassword -> PasswordPrompt(state, onPasswordSubmit, onPasswordCancel)
+                // Pages are drawn in the reading colors from the first, so a document waits for them, which takes a moment at most.
+                is ViewerUiState.Showing -> if (readingColors != null) {
+                    DocumentView(
+                        state.document,
+                        state.bookmarks,
+                        onBack,
+                        onOpenClick,
+                        messages,
+                        Reading(readingColors, onReadingColorsChange, readingOptions, onReadingOptionsChange)
+                    )
+                    RepairNotice(state.document, messages)
+                }
+                is ViewerUiState.Failed -> Failure(state.reason, onOpenClick, onRetry)
+            }
+            ViewerMessages(messages)
+        }
+    }
+}
+
+@Composable
+private fun Failure(reason: ViewerUiState.Failed.Reason, onOpenClick: () -> Unit, onRetry: () -> Unit) {
+    Centered {
+        Message(
+            text = stringResource(
+                when (reason) {
+                    ViewerUiState.Failed.Reason.Unreadable -> R.string.viewer_error_unreadable
+                    ViewerUiState.Failed.Reason.ReadError -> R.string.viewer_error_read
+                    ViewerUiState.Failed.Reason.EngineStopped -> R.string.viewer_error_engine
+                },
+            ),
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        // One below the other when large text leaves no room for both.
+        FlowRow(
+            modifier = Modifier.padding(top = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+        ) {
+            if (reason == ViewerUiState.Failed.Reason.Unreadable) {
+                // Trying the same file again cannot help, so opening another one is the main action.
+                FilledButton(onClick = onOpenClick) { Text(stringResource(R.string.viewer_open_another)) }
+            } else {
+                PlainButton(onClick = onOpenClick) { Text(stringResource(R.string.viewer_open_another)) }
+                FilledButton(onClick = onRetry) { Text(stringResource(R.string.viewer_try_again)) }
+            }
+        }
+    }
+}
+
+/**
+ * The document under the viewer's bars, which a tap shows or hides (with the system bars); they hide by themselves
+ * once the reader moves the document, so reading is immersive. The canvas leaves room for the bars whether they are
+ * shown or not, so the page never moves when they come or go.
+ *
+ * Pages are reached by scrolling, the page scroller on the end edge, "Go to page" in the bar's menu, and the keys
+ * Page Up, Page Down, Home and End (ADR 0014), by their thumbnails, over the document or beside it (ADR 0020), by the
+ * table of contents in the same place, by the links on the pages, with a way back (ADR 0021), and by searching (ADR 0022),
+ * while which the bars stay. A long press selects text (ADR 0023). Pages are bookmarked from the top bar, and found again
+ * in a panel like the table of contents (ADR 0026).
+ */
+@Composable
+private fun DocumentView(
+    document: ShownDocument,
+    bookmarkList: DocumentBookmarks,
+    onBack: () -> Unit,
+    onOpenClick: () -> Unit,
+    messages: SnackbarHostState,
+    reading: Reading
+) {
+    val canvas = rememberDocumentCanvasState(document) { document.place.anchor }
+    val scope = rememberCoroutineScope()
+    var barsShown by rememberSaveable(document) { mutableStateOf(true) }
+    var panel by rememberSaveable(document) { mutableStateOf(Panel.None) }
+    var sidePanel by rememberSaveable(document) { mutableStateOf(Panel.None) }
+    // The reader's choice for this document; null until they make one, for the default of the screen (ADR 0015).
+    var chosenLayout by rememberSaveable(document, stateSaver = LayoutWords.ChosenSaver) { mutableStateOf(document.place.layout) }
+    // For the window, not for what a panel beside the document leaves of it, so opening one never changes the mode.
+    val layout = chosenLayout ?: LocalDensity.current.defaultLayoutMode(LocalWindowInfo.current.containerSize)
+    TellPlace(document) { ReadingPlace(canvas.anchor(), chosenLayout) }
+    val room = BarRoom.current()
+    // Going to a page moves the document, which hides the bars, as reading on from there does.
+    val goTo = rememberJumps(canvas, document.renderer) { barsShown = false }
+    val goToPage = { page: Int -> goTo(page, PageView.Top) }
+    val links = rememberLinkFollower(document, canvas, goTo)
+    val search = rememberSearchMode(document, canvas, links.wayBack, goTo)
+    val selection = rememberSelectionMode(document, messages)
+    val bookmarks = rememberBookmarkCommands(document, bookmarkList, messages)
+    WhileReading(reading.options, canvas) { barsShown = false }
+    val closeSearch = {
+        search.close()
+        if (sidePanel == Panel.SearchResults) sidePanel = Panel.None
+    }
+    val controlsShown = barsShown || search.isOpen
+    SystemBars(controlsShown)
+    val side = rememberSidePanel(sidePanel, document, canvas, links, search, bookmarks, goToPage)
+    val togglePanel = { chosen: Panel -> sidePanel = if (sidePanel == chosen) Panel.None else chosen }
+    val keys = Modifier.selectionKeys(selection, canvas) { search.isTyping }.searchKeys(search, closeSearch)
+        .bookmarkKey(bookmarks) { canvas.currentPage }
+        .documentKeys(canvas, scope, { search.isTyping }) { barsShown = false }
+    // The thumbnails beside the document and the page scroller's previews show pages in the reading colors too.
+    CompositionLocalProvider(LocalPageColors provides PageColors.of(reading.colors)) {
+        WithSidePanel(side, onClose = { sidePanel = Panel.None }, keys) {
+            TopBarOverDocument(controlsShown) {
+                if (search.isOpen) {
+                    SearchBar(search, room.rowHeight, closeSearch)
+                } else {
+                    val actions = rememberDocumentBarActions(onBack, onOpenClick, search::open, canvas, document)
+                    DocumentTopBar(
+                        document,
+                        canvas,
+                        bookmarks,
+                        room.rowHeight,
+                        actions
+                    ) { if (it.isAtSide) togglePanel(it) else panel = it }
+                }
+            }
+            Document(document, canvas, layout, reading.colors, room, links, search, selection, barsShown, goToPage) { barsShown = it }
+            if (!search.isOpen) BackToPlace(links.wayBack, canvas, barsShown, document.pageLabels, goTo)
+            SearchResultsBar(search, document.pageLabels) { togglePanel(Panel.SearchResults) }
+            SearchBackHandler(search, closeSearch)
+            SelectionBackHandler(selection)
+        }
+    }
+    // Over the document and a panel beside it alike, as the navigation bar is.
+    NavigationBarBackdrop(controlsShown)
+    OpenPanel(panel, document, { canvas.currentPage }, layout, { chosenLayout = it }, reading, goToPage) { panel = Panel.None }
+    BookmarkNaming(bookmarks, document)
+    links.address?.let { address ->
+        ExternalLinkDialog(address, onMessage = { scope.launch { messages.showSnackbar(it) } }, onClose = links::forgetAddress)
+    }
+}
+
+/**
+ * The pages and the page scroller; a tap calls [showBars], as moving the document does to hide them. While the reader
+ * searches, both only put the keyboard away, and with text selected, a tap gives the selection up.
+ */
+@Composable
+private fun Document(
+    document: ShownDocument,
+    canvas: DocumentCanvasState,
+    layout: LayoutMode,
+    reading: ReadingColors,
+    room: BarRoom,
+    links: LinkFollower,
+    search: SearchMode,
+    selection: SelectionMode,
+    barsShown: Boolean,
+    goToPage: (page: Int) -> Unit,
+    showBars: (Boolean) -> Unit,
+) {
+    val horizontalInsets = Modifier.windowInsetsPadding(ViewerBars.insets.only(WindowInsetsSides.Horizontal))
+    DocumentCanvas(
+        pageSizes = document.pageSizes,
+        renderer = document.renderer,
+        state = canvas,
+        modifier = Modifier
+            .fillMaxSize()
+            .then(horizontalInsets),
+        pageLabels = document.pageLabels,
+        layoutMode = layout,
+        textBlocks = document.contents.textBlocks,
+        topInset = room.top,
+        bottomInset = room.bottom,
+        tap = when {
+            selection.isActive -> CanvasTap(stringResource(R.string.viewer_selection_clear), CanvasTap.Links.All, selection::clear)
+            !search.isOpen -> CanvasTap(
+                stringResource(if (barsShown) R.string.viewer_hide_controls else R.string.viewer_show_controls),
+                before = if (barsShown) CanvasTap.Links.None else CanvasTap.Links.Large,
+            ) { showBars(!barsShown) }
+            search.isTyping -> CanvasTap(stringResource(R.string.viewer_search_hide_keyboard)) { search.leaveField() }
+            else -> null
+        },
+        onMove = { if (search.isOpen) search.leaveField() else showBars(false) },
+        links = remember(document, links) { CanvasLinks(document.contents.links) { links.follow(it, keepPlace = true) } },
+        marks = search.marks,
+        selection = selection.selection,
+        texts = document.contents.texts,
+        bottomCover = if (search.isOpen) room.underSearch() else 0.dp,
+        focus = search.canvasFocus,
+        colors = PageColors.of(reading),
+        pictures = document.contents.pictures,
+    )
+    SelectionMenu(selection, canvas, horizontalInsets)
+    PageScroller(
+        state = canvas,
+        labels = document.pageLabels,
+        previews = document.previews,
+        shown = barsShown || search.isOpen,
+        label = stringResource(R.string.viewer_page_scroller),
+        onGoTo = goToPage,
+        modifier = horizontalInsets,
+        pictures = document.contents.pictures,
+        topInset = room.top,
+        bottomInset = room.bottom,
+    )
+}
+
+/**
+ * The reading [colors] the reader chose, which [onChange] changes (ADR 0025), and the reading [options], which
+ * [onOptionsChange] changes from the ones kept (ADR 0029).
+ */
+internal class Reading(
+    val colors: ReadingColors,
+    val onChange: (ReadingColors) -> Unit,
+    val options: ReadingOptions,
+    val onOptionsChange: (change: (ReadingOptions) -> ReadingOptions) -> Unit,
+)
+
+/** Lets [document] know the [place] on screen, for as long as this screen shows it (ADR 0018). */
+@Composable
+private fun TellPlace(document: ShownDocument, place: () -> ReadingPlace) {
+    val currentPlace by rememberUpdatedState(place)
+    DisposableEffect(document) {
+        val screen = { currentPlace() }
+        document.livePlace.follow(screen)
+        onDispose { document.livePlace.unfollow(screen) }
+    }
+}
+
+/**
+ * The room the canvas keeps for the bars: the status bar, the top bar's row ([rowHeight]) and its hairline at the
+ * [top], the navigation bar at the [bottom] (ADR 0013).
+ */
+private class BarRoom(val top: Dp, val bottom: Dp, val rowHeight: Dp) {
+    /**
+     * What else covers the document at the bottom while the reader searches: the keyboard, once it is all there, and the bar
+     * with what was found.
+     */
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    fun underSearch(): Dp {
+        val keyboard = with(LocalDensity.current) { WindowInsets.imeAnimationTarget.getBottom(this).toDp() }
+        return max(0.dp, keyboard - bottom) + SearchResultsBar.HEIGHT + SearchResultsBar.MARGIN * 2
+    }
+
+    companion object {
+        @Composable
+        fun current(): BarRoom {
+            val insets = ViewerBars.insets
+            val rowHeight = ViewerBars.rowHeight
+            val density = LocalDensity.current
+            val top = with(density) { insets.getTop(this).toDp() } + rowHeight + DividerDefaults.Thickness
+            return BarRoom(top, with(density) { insets.getBottom(this).toDp() }, rowHeight)
+        }
+    }
+}
+
+/** Shows [content] only if it is still in the composition after a moment, so fast operations show no spinner flash. */
+@Composable
+internal fun AfterShortDelay(content: @Composable () -> Unit) {
+    var visible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(PROGRESS_DELAY_MS)
+        visible = true
+    }
+    if (visible) content()
+}
+
+/** [content] in the middle of the screen; where it does not fit (large text, the keyboard open), it scrolls. */
+@Composable
+internal fun Centered(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 32.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Messages and forms stay readable on wide screens (docs/design.md, section 2.2).
+        Column(modifier = Modifier.widthIn(max = MAX_MESSAGE_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun Message(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        modifier = modifier,
+        style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Paragraph),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+    )
+}
+
+private const val PROGRESS_DELAY_MS = 400L
+
+private val MAX_MESSAGE_WIDTH = 400.dp

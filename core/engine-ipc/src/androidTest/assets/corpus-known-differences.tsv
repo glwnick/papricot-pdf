@@ -1,0 +1,12 @@
+# Corpus files where the engine differs from qpdf for an understood reason (CorpusEngineTest).
+# One line per file: path<TAB>problem exactly as the test reports it<TAB>reason.
+# A difference not listed here fails the test, and so does a listed one that no longer happens.
+pdfium/encrypted_hello_world_r2_bad_okey.pdf	unreadable; qpdf reads it	Deliberately corrupt owner key: MuPDF requires a 32-byte /O for revision 2 and rejects the file (pdf-crypt.c), qpdf tolerates it.
+pdfium/encrypted_hello_world_r3_bad_okey.pdf	unreadable; qpdf reads it	Same corrupt owner key as the revision 2 file, for revision 3.
+qpdf/qpdf/bad-encryption-length.pdf	asks for a password; qpdf needs none	The key length is misspelled (/Wength 128): MuPDF uses the specification's 40-bit default, so the empty user password does not unlock it; qpdf guesses 128.
+qpdf/qpdf/no-space-in-xref.pdf	repaired; qpdf finds it valid	The cross-reference entries are a byte too short; MuPDF rebuilds the table, qpdf tolerates it.
+verapdf/Isartor test files/PDFA-1b/6.1 File structure/6.1.4 Cross reference trailer/isartor-6-1-4-t01-fail-a.pdf	repaired; qpdf finds it valid	Deliberately breaks the cross-reference table's format (clause 6.1.4); MuPDF rebuilds it, qpdf tolerates it.
+verapdf/PDF_A-1b/6.1 File structure/6.1.4 Cross reference table/veraPDF test suite 6-1-4-t01-fail-a.pdf	repaired; qpdf finds it valid	Deliberately breaks the cross-reference table's format (clause 6.1.4); MuPDF rebuilds it, qpdf tolerates it.
+verapdf/PDF_A-1b/6.1 File structure/6.1.4 Cross reference table/veraPDF test suite 6-1-4-t01-fail-b.pdf	repaired; qpdf finds it valid	Deliberately breaks the cross-reference table's format (clause 6.1.4); MuPDF rebuilds it, qpdf tolerates it.
+verapdf/PDF_UA-1/7.2 Text/7.2-t30-fail-a.pdf	engine crash while reading the text of page 1	Debug builds only: an ActualText that ends before the text it replaces trips an assertion in MuPDF (stext-device.c:1339, "z != 0"); release builds compile it out (NDEBUG), and the code after it stops safely at the end of the string.
+verapdf/PDF_UA-1/7.2 Text/7.2-t30-pass-a.pdf	engine crash while reading the text of page 1	Debug builds only: an ActualText that ends before the text it replaces trips an assertion in MuPDF (stext-device.c:1339, "z != 0"); release builds compile it out (NDEBUG), and the code after it stops safely at the end of the string.

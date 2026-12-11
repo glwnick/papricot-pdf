@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 The Papricot Authors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The app under test: its launch intent and its strings, which the tests read to follow its wording. -->
+    <queries>
+        <package android:name="eu.gn33.papricot" />
+    </queries>
+
+    <application>
+        <!-- Another app that takes the text the reader selected, sent to it or shared. -->
+        <activity
+            android:name="eu.gn33.papricot.e2e.DictionaryActivity"
+            android:exported="true"
+            android:label="Test lookup">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- A printer that keeps what it is sent, for the print test. -->
+        <service
+            android:name="eu.gn33.papricot.e2e.TestPrintService"
+            android:exported="true"
+            android:permission="android.permission.BIND_PRINT_SERVICE">
+            <intent-filter>
+                <action android:name="android.printservice.PrintService" />
+            </intent-filter>
+        </service>
+    </application>
+
+</manifest>

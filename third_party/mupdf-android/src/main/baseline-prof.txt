@@ -1,0 +1,9 @@
+# SPDX-FileCopyrightText: 2026 The Papricot Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Baseline Profile rules for this module (docs/adr/0010-startup.md), merged into the app's profile.
+# MuPDF's Java bindings run only in the isolated engine process, which cannot record profiles.
+# The generated app profile cannot cover it, so the whole package is listed: all of it takes part in opening and
+# rendering a document, and Android compiles it ahead of time at install.
+HSPLcom/artifex/mupdf/fitz/**->**(**)**
+Lcom/artifex/mupdf/fitz/**;

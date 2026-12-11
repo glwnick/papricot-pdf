@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 The Papricot Authors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  Search: a magnifying glass.
+  Drawn for this project in the weight of the Material Symbols around it.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+  <path
+      android:pathData="M4,9.5 A5.5,5.5 0 1,1 15,9.5 A5.5,5.5 0 1,1 4,9.5 Z"
+      android:strokeColor="@android:color/white"
+      android:strokeWidth="2"/>
+  <path
+      android:pathData="M13.4,13.4 L20.3,20.3"
+      android:strokeColor="@android:color/white"
+      android:strokeWidth="2"/>
+</vector>

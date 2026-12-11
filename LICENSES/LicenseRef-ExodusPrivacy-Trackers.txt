@@ -1,0 +1,9 @@
+Exodus Privacy tracker list (tools/trackers/exodus-trackers.json)
+
+Source: https://reports.exodus-privacy.eu.org/api/trackers
+Publisher: Exodus Privacy (https://exodus-privacy.eu.org)
+
+The data is reported to be available under the Open Database License 1.0, with its contents under the Database
+Contents License 1.0. That statement comes from a third-party project's license file; Exodus Privacy's own statement
+has not been confirmed yet. Until it is, this file records the source and is used only as build tooling: it is never
+shipped in the app.

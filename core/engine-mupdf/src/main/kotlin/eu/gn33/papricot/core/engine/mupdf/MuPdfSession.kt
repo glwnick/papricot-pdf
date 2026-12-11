@@ -1,0 +1,637 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.mupdf
+
+import com.artifex.mupdf.fitz.Cookie
+import com.artifex.mupdf.fitz.DisplayList
+import com.artifex.mupdf.fitz.DisplayListDevice
+import com.artifex.mupdf.fitz.Document
+import com.artifex.mupdf.fitz.Font
+import com.artifex.mupdf.fitz.Image
+import com.artifex.mupdf.fitz.Matrix
+import com.artifex.mupdf.fitz.Page
+import com.artifex.mupdf.fitz.StructuredTextWalker
+import com.artifex.mupdf.fitz.android.AndroidDrawDevice
+import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.PageAreaKind
+import eu.gn33.papricot.core.engine.api.RenderRequest
+import eu.gn33.papricot.core.engine.api.RenderedPixels
+import eu.gn33.papricot.core.engine.api.SearchHit
+import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.model.DocumentInfo
+import eu.gn33.papricot.core.model.Link
+import eu.gn33.papricot.core.model.OutlineItem
+import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageLabels
+import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.Quad
+import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.TextLayout
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.nio.Buffer
+import java.nio.ByteBuffer
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import com.artifex.mupdf.fitz.Point as FitzPoint
+import com.artifex.mupdf.fitz.Quad as FitzQuad
+import com.artifex.mupdf.fitz.Rect as FitzRect
+
+/**
+ * One MuPDF document (ADR 0008).
+ *
+ * A document may be used by one thread at a time (ADR 0002), so every call that touches it takes [mutex], on
+ * [dispatcher]. Recently used pages stay loaded ([pages], only touched under [mutex]). Rendering interprets a page once
+ * into a display list ([displayLists]) under [mutex], then replays the list on [renderDispatcher] outside it, so tiles
+ * render in parallel on all cores and a replay only draws what falls inside its tile.
+ */
+class MuPdfSession internal constructor(
+    private val document: Document,
+    override val info: DocumentInfo,
+    private val dispatcher: CoroutineDispatcher,
+    private val renderDispatcher: CoroutineDispatcher = Dispatchers.Default,
+) : DocumentSession {
+    private val mutex = Mutex()
+    private val closed = AtomicBoolean(false)
+
+    @Volatile
+    private var destroyed = false
+
+    /** Closed once the document is destroyed ([closeAndRelease]). */
+    private val releasedAfterDestroy = AtomicReference<AutoCloseable?>(null)
+    private val pages = object : LinkedHashMap<Int, Page>(PAGE_CACHE_SIZE, LOAD_FACTOR, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, Page>): Boolean =
+            (size > PAGE_CACHE_SIZE).also { evict -> if (evict) eldest.value.destroy() }
+    }
+    private val displayLists = DisplayListCache(DISPLAY_LIST_CACHE_SIZE)
+    private val targets = LinkTargets(document, info.pageCount)
+
+    /** Whether pages can be read with their structure ([StructureNames]); null until known. Only touched under [mutex]. */
+    private var isStructureReadable: Boolean? = null
+
+    // Counted last, once nothing in making the session can fail: a session that never was is never destroyed.
+    init {
+        opened()
+    }
+
+    override suspend fun pageSize(page: PageIndex): PageSize = onPage(page, damagedIsFatal = false) { loaded, _ ->
+        sizeOf(loaded) ?: throw DocumentDamagedException(page)
+    }
+
+    /**
+     * One pass under the document lock. Pages already loaded are used as they are; the others are loaded only for their
+     * size and dropped again, so a long document does not push the visible pages out of [pages].
+     */
+    override suspend fun pageSizes(first: PageIndex, count: Int): List<PageSize?> {
+        DocumentSession.requirePageRange(first, count, info.pageCount)
+        return access(cancellable = true) { abort ->
+            val sizes = ArrayList<PageSize?>(count)
+            for (index in first.value until first.value + count) {
+                // An abandoned call stops early; runAbortable then throws the cancellation instead of returning.
+                if (abort.requested) break
+                sizes += pages[index]?.let(::sizeOf) ?: loadedOnlyForSize(index)
+            }
+            sizes
+        }
+    }
+
+    private fun loadedOnlyForSize(index: Int): PageSize? {
+        val page = try {
+            document.loadPage(index)
+        } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
+            return null
+        }
+        return try {
+            sizeOf(page)
+        } finally {
+            page.destroy()
+        }
+    }
+
+    override suspend fun render(request: RenderRequest): RenderedPixels {
+        val region = request.region
+        val buffer = ByteBuffer.allocateDirect(region.width * region.height * BYTES_PER_PIXEL)
+        renderInto(request, buffer)
+        return HeapRenderedPixels(region.width, region.height, buffer)
+    }
+
+    /**
+     * Renders [request] into [target] as tightly packed RGBA_8888 premultiplied rows, starting at index 0.
+     * [target] needs `width * height * 4` bytes; its position is not changed.
+     * Used by the engine process to render straight into shared memory.
+     */
+    suspend fun renderInto(request: RenderRequest, target: ByteBuffer) {
+        val region = request.region
+        val bytes = region.width * region.height * BYTES_PER_PIXEL
+        require(target.capacity() >= bytes) { "Target holds ${target.capacity()} bytes, the region needs $bytes" }
+        val entry = displayListOf(request.page)
+        try {
+            require(request.fitsInside(entry.size)) { "Region $region is outside the page at zoom ${request.zoom}" }
+            replay(entry, request, target)
+        } finally {
+            displayLists.release(entry)
+            if (closed.get()) tryDestroy()
+        }
+    }
+
+    /** Draws [entry] for [request] on [renderDispatcher], outside the document lock; cancelling aborts MuPDF. */
+    private suspend fun replay(entry: DisplayListCache.Entry, request: RenderRequest, target: ByteBuffer) = withContext(renderDispatcher) {
+        val abort = Abort(Cookie())
+        try {
+            runAbortable(
+                abort,
+                block = {
+                    try {
+                        draw(entry, request, target, it.cookie)
+                    } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+                        // A page whose drawing fails is damaged; a cancellation still wins (runAbortable checks first).
+                        throw DocumentDamagedException(request.page, e)
+                    }
+                },
+                discard = {},
+            )
+        } finally {
+            abort.cookie.destroy()
+        }
+    }
+
+    /** The display list of [page], counted as in use until [DisplayListCache.release]; built under the document lock. */
+    private suspend fun displayListOf(page: PageIndex): DisplayListCache.Entry {
+        require(page.value < info.pageCount) { "$page is outside the document (${info.pageCount} pages)" }
+        check(!closed.get()) { "The session is closed" }
+        displayLists.acquire(page.value)?.let { return it }
+        val entry = onPage(page, damagedIsFatal = true, discard = { it?.let(displayLists::release) }) { loaded, abort ->
+            displayLists.acquire(page.value) ?: buildDisplayList(loaded, abort)?.let { displayLists.add(page.value, it) }
+        }
+        // Null only if the build was aborted, in which case onPage has already thrown the cancellation.
+        return checkNotNull(entry) { "Display list of $page was not built" }
+    }
+
+    /** Interprets [page] into a new display list; null if the build was aborted, since a partial list must not be kept. */
+    private fun buildDisplayList(page: Page, abort: Abort): DisplayListCache.Entry? {
+        val bounds = page.bounds
+        // onPage reports this as damage of the page.
+        val size = sizeOf(page) ?: error("Unusable page bounds $bounds")
+        val list = DisplayList(bounds)
+        val device = DisplayListDevice(list)
+        try {
+            page.run(device, Matrix.Identity(), abort.cookie)
+            device.close()
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+            list.destroy()
+            throw e
+        } finally {
+            device.destroy()
+        }
+        if (abort.requested) {
+            list.destroy()
+            return null
+        }
+        return DisplayListCache.Entry(list, DisplayListCache.Origin(bounds.x0, bounds.y0), size)
+    }
+
+    /** Replays [entry] into a reused bitmap, skipping everything outside the tile, and copies the pixels to [target]. */
+    private fun draw(entry: DisplayListCache.Entry, request: RenderRequest, target: ByteBuffer, cookie: Cookie) {
+        val region = request.region
+        val bitmap = bitmaps.take(region.width, region.height)
+        try {
+            val device = AndroidDrawDevice(bitmap, region.left, region.top, 0, 0, region.width, region.height, true)
+            try {
+                val zoom = request.zoom
+                val transform = Matrix(zoom, 0f, 0f, zoom, -entry.origin.x * zoom, -entry.origin.y * zoom)
+                val tile = FitzRect(
+                    region.left.toFloat(),
+                    region.top.toFloat(),
+                    (region.left + region.width).toFloat(),
+                    (region.top + region.height).toFloat(),
+                )
+                entry.list.run(device, transform, tile, cookie)
+                device.close()
+            } finally {
+                device.destroy()
+            }
+            // The Buffer cast avoids ByteBuffer.clear(), which only exists from API 34.
+            val view = target.duplicate()
+            val viewAsBuffer: Buffer = view
+            viewAsBuffer.clear()
+            bitmap.copyPixelsToBuffer(view)
+        } finally {
+            bitmaps.give(bitmap)
+        }
+    }
+
+    override suspend fun text(page: PageIndex): String = onPage(page, damagedIsFatal = true) { loaded, _ ->
+        val text = loaded.toStructuredText()
+        try {
+            text.asText()
+        } finally {
+            text.destroy()
+        }
+    }
+
+    override suspend fun areas(page: PageIndex, kind: PageAreaKind): List<Rect> = when (kind) {
+        PageAreaKind.TextBlocks -> textBlocks(page)
+        PageAreaKind.Pictures -> pictures(page)
+    }.take(kind.max)
+
+    private suspend fun textBlocks(page: PageIndex): List<Rect> = onPage(page, damagedIsFatal = true) { loaded, _ ->
+        val origin = loaded.bounds
+        // Without segmenting, MuPDF joins lines at the same height across columns into one block.
+        val text = loaded.toStructuredText(TEXT_BLOCK_OPTIONS)
+        try {
+            val walker = BlockBoxes()
+            text.walk(walker)
+            walker.boxes.mapNotNull { it.toModelOrNull(origin) }
+        } finally {
+            text.destroy()
+        }
+    }
+
+    /**
+     * Reads the images from the page's display list, outside the document lock as a render does, so finding the pictures
+     * of a page that was just rendered costs no second interpretation of its content.
+     */
+    private suspend fun pictures(page: PageIndex): List<Rect> {
+        val entry = displayListOf(page)
+        try {
+            return withContext(renderDispatcher) {
+                val text = try {
+                    entry.list.toStructuredText(PICTURE_OPTIONS)
+                } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+                    throw DocumentDamagedException(page, e)
+                }
+                try {
+                    val walker = Pictures()
+                    text.walk(walker)
+                    val origin = FitzRect(entry.origin.x, entry.origin.y, entry.origin.x, entry.origin.y)
+                    walker.boxes.asSequence()
+                        .mapNotNull { it.toModelOrNull(origin) }
+                        .filter { it.right > it.left && it.bottom > it.top }
+                        .take(PageAreaKind.Pictures.max)
+                        .toList()
+                } finally {
+                    text.destroy()
+                }
+            }
+        } finally {
+            displayLists.release(entry)
+            if (closed.get()) tryDestroy()
+        }
+    }
+
+    override suspend fun textLayout(page: PageIndex): TextLayout = onPage(page, damagedIsFatal = true) { loaded, abort ->
+        val origin = loaded.bounds
+        val structured = isStructureReadable ?: StructureNames.areReadable(document) { abort.requested }?.also { isStructureReadable = it }
+        TextLayoutReader(structured == true, { abort.requested }) { it.toModel(origin) }.read(loaded)
+    }
+
+    override suspend fun search(page: PageIndex, query: SearchQuery): List<SearchHit> =
+        onPage(page, damagedIsFatal = true, keep = false) { loaded, abort ->
+            val origin = loaded.bounds
+            PageSearch(query).hitsOn(loaded) { abort.requested }.map { (quads, excerpt) ->
+                SearchHit(quads.map { it.toModel(origin) }, excerpt)
+            }
+        }
+
+    override suspend fun links(page: PageIndex): List<Link> = onPage(page, damagedIsFatal = true) { loaded, _ ->
+        val origin = loaded.bounds
+        loaded.links.orEmpty().mapNotNull { link ->
+            try {
+                val bounds = link.bounds.toModelOrNull(origin)
+                val target = targets.of(link.uri)
+                if (bounds != null && target != null) Link(bounds, target) else null
+            } finally {
+                link.destroy()
+            }
+        }
+    }
+
+    override suspend fun outline(): List<OutlineItem> = access(cancellable = true) { abort ->
+        OutlineReader(targets) { abort.requested }.read(document)
+    }
+
+    override suspend fun pageLabels(): PageLabels = access(cancellable = true) { abort ->
+        PageLabels.of(PageLabelTree.read(document) { abort.requested }, info.pageCount)
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        tryDestroy()
+    }
+
+    /**
+     * Closes this session, and [source] once the document is destroyed: at once if no call or render is using it,
+     * otherwise when the last of them finishes. MuPDF reads the document from its source while it renders, so closing
+     * the source earlier would make a render that is still running fail as if its page were damaged.
+     */
+    fun closeAndRelease(source: AutoCloseable) {
+        check(releasedAfterDestroy.compareAndSet(null, source)) { "A source to release was already given" }
+        closed.set(true)
+        // Also releases the source if the session was closed and its document destroyed before.
+        tryDestroy()
+    }
+
+    /**
+     * Runs [block] on the loaded [index] under the document lock. If the call is cancelled after [block] produced a
+     * result, [discard] receives it. Without [keep], the page is loaded for this call alone, so work that goes through the
+     * whole document does not push the visible pages out of [pages].
+     */
+    private suspend fun <T> onPage(
+        index: PageIndex,
+        damagedIsFatal: Boolean,
+        keep: Boolean = true,
+        discard: (T) -> Unit = {},
+        block: (Page, Abort) -> T,
+    ): T {
+        require(index.value < info.pageCount) { "$index is outside the document (${info.pageCount} pages)" }
+        return access(cancellable = true, discard) { abort ->
+            var page: Page? = null
+            try {
+                val loaded = pages[index.value] ?: document.loadPage(index.value).also { if (keep) pages[index.value] = it }
+                page = loaded
+                block(loaded, abort)
+            } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+                // The caller's arguments were checked before; MuPDF's argument errors come from the file (a page tree
+                // that promises pages it does not hold reports "page number out of range"), so they are damage too.
+                // A page that cannot even be loaded is damaged; later failures count as damage only where asked.
+                throw if (page == null || damagedIsFatal) DocumentDamagedException(index, e) else e
+            } finally {
+                if (!keep && page !== pages[index.value]) page?.destroy()
+            }
+        }
+    }
+
+    /**
+     * Runs [block] with exclusive use of the document on [dispatcher].
+     * With [cancellable], cancelling the caller aborts MuPDF through the cookie.
+     */
+    private suspend fun <T> access(cancellable: Boolean, discard: (T) -> Unit = {}, block: (Abort) -> T): T {
+        check(!closed.get()) { "The session is closed" }
+        try {
+            return withContext(dispatcher) {
+                mutex.withLock {
+                    check(!closed.get()) { "The session is closed" }
+                    val abort = Abort(Cookie())
+                    try {
+                        if (cancellable) runAbortable(abort, block, discard) else block(abort)
+                    } finally {
+                        abort.cookie.destroy()
+                    }
+                }
+            }
+        } finally {
+            if (closed.get()) tryDestroy()
+        }
+    }
+
+    /**
+     * Runs [block], aborting MuPDF through the cookie if the caller is cancelled meanwhile. A result produced while the
+     * call was being cancelled is handed to [discard], since nobody will receive it.
+     */
+    private suspend fun <T> runAbortable(abort: Abort, block: (Abort) -> T, discard: (T) -> Unit): T = coroutineScope {
+        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                abort.requested = true
+                abort.cookie.abort()
+            }
+        }
+        try {
+            val result = block(abort)
+            try {
+                currentCoroutineContext().ensureActive()
+            } catch (e: CancellationException) {
+                discard(result)
+                throw e
+            }
+            result
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            // An aborted render surfaces as a MuPDF error, possibly reported as damage; it is the cancellation it is.
+            currentCoroutineContext().ensureActive()
+            throw e
+        } finally {
+            // The cookie must outlive the watcher, which may still call abort().
+            withContext(NonCancellable) {
+                watcher.cancel()
+                watcher.join()
+            }
+        }
+    }
+
+    /**
+     * Destroys the document unless a call or a render is using it; the last of them destroys it when it finishes.
+     * Display lists go first, because they refer to the document's fonts and images. Then the source given to
+     * [closeAndRelease] is closed.
+     *
+     * Whoever finds the lock taken leaves the work to its holder, so the holder looks again after letting go: a render
+     * may have finished meanwhile, found the lock taken, and left the document to it.
+     */
+    private fun tryDestroy() {
+        while (mutex.tryLock()) {
+            try {
+                destroyIfUnused()
+            } finally {
+                mutex.unlock()
+            }
+            val workLeft = if (destroyed) releasedAfterDestroy.get() != null else !displayLists.inUse
+            if (!workLeft) return
+        }
+    }
+
+    /** Called under [mutex]. */
+    private fun destroyIfUnused() {
+        displayLists.retireAll()
+        if (!destroyed && !displayLists.inUse) {
+            destroyed = true
+            pages.values.forEach { it.destroy() }
+            pages.clear()
+            document.destroy()
+            destroyed()
+        }
+        if (destroyed) releasedAfterDestroy.getAndSet(null)?.let(::closeQuietly)
+    }
+
+    /** Collects only the boxes of text blocks, without the line and character objects MuPDF's own walker makes. */
+    private class BlockBoxes : StructuredTextWalker {
+        val boxes = mutableListOf<FitzRect>()
+
+        override fun beginTextBlock(bbox: FitzRect, flags: Int) {
+            boxes += bbox
+        }
+
+        override fun onImageBlock(bbox: FitzRect?, transform: Matrix?, image: Image?) = Unit
+
+        override fun endTextBlock() = Unit
+
+        override fun beginLine(bbox: FitzRect?, wmode: Int, dir: FitzPoint?) = Unit
+
+        override fun endLine() = Unit
+
+        override fun onChar(c: Int, origin: FitzPoint?, font: Font?, size: Float, q: FitzQuad?, argb: Int, flags: Int, bidi: Int) = Unit
+
+        override fun beginStruct(standard: String?, raw: String?, index: Int) = Unit
+
+        override fun endStruct() = Unit
+
+        override fun onVector(bbox: FitzRect?, info: StructuredTextWalker.VectorInfo?, argb: Int) = Unit
+    }
+
+    /**
+     * Collects the boxes of images that are pictures: not image masks or one-bit gray images, which are drawn in one color
+     * like text. MuPDF itself leaves out images drawn less than half opaque.
+     */
+    private class Pictures : StructuredTextWalker {
+        val boxes = mutableListOf<FitzRect>()
+
+        override fun onImageBlock(bbox: FitzRect, transform: Matrix?, image: Image) {
+            try {
+                val isPicture = !image.imageMask && (image.bitsPerComponent > 1 || image.numberOfComponents > 1)
+                if (isPicture) boxes += bbox
+            } finally {
+                image.destroy()
+            }
+        }
+
+        override fun beginTextBlock(bbox: FitzRect?, flags: Int) = Unit
+
+        override fun endTextBlock() = Unit
+
+        override fun beginLine(bbox: FitzRect?, wmode: Int, dir: FitzPoint?) = Unit
+
+        override fun endLine() = Unit
+
+        override fun onChar(c: Int, origin: FitzPoint?, font: Font?, size: Float, q: FitzQuad?, argb: Int, flags: Int, bidi: Int) = Unit
+
+        override fun beginStruct(standard: String?, raw: String?, index: Int) = Unit
+
+        override fun endStruct() = Unit
+
+        override fun onVector(bbox: FitzRect?, info: StructuredTextWalker.VectorInfo?, argb: Int) = Unit
+    }
+
+    private class HeapRenderedPixels(override val width: Int, override val height: Int, private val buffer: ByteBuffer) :
+        RenderedPixels {
+        @Volatile
+        private var closed = false
+
+        override val rowBytes: Int = width * BYTES_PER_PIXEL
+
+        override val pixels: ByteBuffer
+            get() {
+                check(!closed) { "RenderedPixels is closed" }
+                return buffer.asReadOnlyBuffer()
+            }
+
+        override fun close() {
+            closed = true
+        }
+    }
+
+    /** A MuPDF cookie, and whether the caller asked to abort the work it belongs to. */
+    private class Abort(val cookie: Cookie) {
+        @Volatile
+        var requested = false
+    }
+
+    private companion object {
+        /** Closing a source only gives back its file or memory; if that fails, nothing is left to do about it. */
+        fun closeQuietly(source: AutoCloseable) {
+            try {
+                source.close()
+            } catch (@Suppress("TooGenericExceptionCaught") expected: Exception) {
+                // Nothing reads the source any more.
+            }
+        }
+
+        const val BYTES_PER_PIXEL = 4
+
+        /** Structured text options for [textBlocks]: regions such as columns, broken at paragraphs. */
+        const val TEXT_BLOCK_OPTIONS = "segment,paragraph-break"
+
+        /** Structured text options for [pictures]: images kept, as much of each as its clipping shows. */
+        const val PICTURE_OPTIONS = "preserve-images,clip"
+
+        /** Pages kept loaded and display lists kept per document: the visible pages and their neighbors. */
+        const val PAGE_CACHE_SIZE = 8
+        const val DISPLAY_LIST_CACHE_SIZE = 8
+        const val LOAD_FACTOR = 0.75f
+
+        /** Bitmaps kept for reuse across the process: tiles of a few sizes, plus a phone-width page or two. */
+        const val RENDER_BITMAP_BYTES = 48L * 1024 * 1024
+        val bitmaps = RenderBitmaps(RENDER_BITMAP_BYTES)
+
+        /** Sessions whose document is not destroyed yet. */
+        private val open = AtomicInteger()
+
+        /** Frees what is kept for reuse once no document has been open for [IDLE_MS]; a document opening cancels it. */
+        private val idle = ScheduledThreadPoolExecutor(1) { task -> Thread(task, "PapricotEngineIdle").apply { isDaemon = true } }
+            .apply { removeOnCancelPolicy = true }
+        private var giveBack: ScheduledFuture<*>? = null
+
+        private fun opened() = synchronized(idle) {
+            open.incrementAndGet()
+            giveBack?.cancel(false)
+            giveBack = null
+        }
+
+        private fun destroyed() = synchronized(idle) {
+            if (open.decrementAndGet() == 0) giveBack = idle.schedule(::giveMemoryBackIfIdle, IDLE_MS, TimeUnit.MILLISECONDS)
+        }
+
+        /**
+         * With no document left, nothing kept for reuse is of use: the bitmaps and MuPDF's store go, so an engine left
+         * running between documents holds little more than its code. Not at once: a reader going from one document to
+         * the next would otherwise pay for making them again (+40% for the first page's text on Android 9).
+         */
+        private fun giveMemoryBackIfIdle() = synchronized(idle) {
+            if (open.get() != 0) return@synchronized
+            bitmaps.clear()
+            MuPdfDocumentEngine.trimStore(everything = true)
+        }
+
+        /** How long the engine keeps its caches with no document open. */
+        const val IDLE_MS = 5_000L
+
+        /** The displayed size of [page]; null if MuPDF reports bounds no page can have (for example an infinite UserUnit). */
+        fun sizeOf(page: Page): PageSize? {
+            val bounds = page.bounds
+            return PageSize.orNull(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0)
+        }
+
+        /** Converts a rectangle written in the file, which may be inverted or not finite; null if unusable. */
+        fun FitzRect.toModelOrNull(origin: FitzRect): Rect? {
+            val left = x0 - origin.x0
+            val top = y0 - origin.y0
+            val right = x1 - origin.x0
+            val bottom = y1 - origin.y0
+            if (!listOf(left, top, right, bottom).all { it.isFinite() }) return null
+            return Rect(minOf(left, right), minOf(top, bottom), maxOf(left, right), maxOf(top, bottom))
+        }
+
+        fun FitzQuad.toModel(origin: FitzRect): Quad = Quad(
+            upperLeft = Point(ul_x - origin.x0, ul_y - origin.y0),
+            upperRight = Point(ur_x - origin.x0, ur_y - origin.y0),
+            lowerLeft = Point(ll_x - origin.x0, ll_y - origin.y0),
+            lowerRight = Point(lr_x - origin.x0, lr_y - origin.y0),
+        )
+    }
+}

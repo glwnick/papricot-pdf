@@ -1,0 +1,396 @@
+# Every component built into the app, with its license, for the licenses screen (About > Third-party licenses).
+# docs/adr/0030-settings-about-licenses.md explains the checks:
+# - The build fails when a library in a variant's runtime classpath has no entry here (maven), or an entry names a
+#   group or module the app no longer bundles (ThirdPartyLicensesTask in build-logic, which also writes the screen's
+#   assets).
+# - scripts/check-licenses.py fails when code linked into MuPDF's native library comes from a folder no entry names
+#   (native, read from the library's debug information), when the app holds another native library no entry names
+#   (prebuilt, shipped inside a Maven library), or when a file in a main source set carries another holder's copyright
+#   and no entry names it (files).
+# Paths are relative to the repository; native paths are relative to third_party/mupdf.
+# Licenses were taken from each library's own license file or published POM (checked 2026-12-08).
+
+[[component]]
+name = "MuPDF"
+version = "1.28.6"
+license = "AGPL-3.0-or-later"
+website = "https://mupdf.com"
+texts = ["third_party/mupdf/COPYING"]
+native = ["source/", "platform/java/"]
+
+[[component]]
+name = "Adobe CMap resources"
+license = "BSD-3-Clause"
+website = "https://github.com/adobe-type-tools/cmap-resources"
+texts = ["app/licenses/adobe-cmap-resources.txt"]
+native = ["source/pdf/pdf-cmap-load.c"]
+
+[[component]]
+name = "URW++ base fonts (Nimbus)"
+license = "OFL-1.1"
+website = "https://github.com/ArtifexSoftware/urw-base35-fonts"
+texts = ["third_party/mupdf/resources/fonts/urw/OFL.txt"]
+native = ["generated/resources/fonts/urw/"]
+
+[[component]]
+name = "Brotli"
+license = "MIT"
+website = "https://github.com/google/brotli"
+texts = ["third_party/mupdf/thirdparty/brotli/LICENSE"]
+native = ["thirdparty/brotli/"]
+
+[[component]]
+name = "FreeType"
+license = "FTL"
+website = "https://freetype.org"
+notice = "Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved."
+texts = ["third_party/mupdf/thirdparty/freetype/docs/FTL.TXT"]
+native = ["thirdparty/freetype/"]
+
+[[component]]
+name = "Gumbo HTML parser"
+license = "Apache-2.0"
+website = "https://github.com/google/gumbo-parser"
+texts = ["third_party/mupdf/thirdparty/gumbo-parser/COPYING"]
+native = ["thirdparty/gumbo-parser/"]
+
+[[component]]
+name = "HarfBuzz"
+license = "MIT-Modern-Variant AND MIT"
+website = "https://harfbuzz.github.io"
+texts = ["third_party/mupdf/thirdparty/harfbuzz/COPYING", "third_party/mupdf/thirdparty/harfbuzz/src/ms-use/COPYING"]
+native = ["thirdparty/harfbuzz/"]
+
+[[component]]
+name = "jbig2dec"
+license = "AGPL-3.0-or-later"
+website = "https://jbig2dec.com"
+texts = ["third_party/mupdf/thirdparty/jbig2dec/LICENSE"]
+native = ["thirdparty/jbig2dec/"]
+
+[[component]]
+name = "Little CMS (lcms2mt)"
+license = "MIT"
+website = "https://github.com/ArtifexSoftware/thirdparty-lcms2"
+texts = ["third_party/mupdf/thirdparty/lcms2/LICENSE"]
+native = ["thirdparty/lcms2/"]
+
+[[component]]
+name = "libjpeg"
+license = "IJG"
+website = "https://ijg.org"
+notice = "This software is based in part on the work of the Independent JPEG Group."
+texts = ["third_party/mupdf/thirdparty/libjpeg/README"]
+native = ["thirdparty/libjpeg/"]
+
+[[component]]
+name = "MuJS"
+license = "ISC"
+website = "https://mujs.com"
+texts = ["third_party/mupdf/thirdparty/mujs/COPYING"]
+native = ["thirdparty/mujs/"]
+
+[[component]]
+name = "OpenJPEG"
+license = "BSD-2-Clause"
+website = "https://www.openjpeg.org"
+texts = ["third_party/mupdf/thirdparty/openjpeg/LICENSE"]
+native = ["thirdparty/openjpeg/"]
+
+[[component]]
+name = "Material Symbols"
+license = "Apache-2.0"
+website = "https://fonts.google.com/icons"
+texts = ["LICENSES/Apache-2.0.txt"]
+files = ["core/ui/src/main/res/drawable/"]
+
+[[component]]
+name = "AndroidX Activity"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/activity"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.activity"]
+
+[[component]]
+name = "AndroidX Annotation"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/annotation"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.annotation"]
+
+[[component]]
+name = "AndroidX Architecture Components"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/arch-core"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.arch.core"]
+
+[[component]]
+name = "AndroidX Autofill"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/autofill"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.autofill"]
+
+[[component]]
+name = "AndroidX Collection"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/collection"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.collection"]
+
+[[component]]
+name = "Jetpack Compose"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/compose"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = [
+  "androidx.compose",
+  "androidx.compose.animation",
+  "androidx.compose.foundation",
+  "androidx.compose.material",
+  "androidx.compose.runtime",
+  "androidx.compose.ui",
+]
+
+[[component]]
+name = "Compose Material 3"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/compose-material3"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.compose.material3"]
+
+[[component]]
+name = "AndroidX Concurrent"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/concurrent"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.concurrent"]
+
+[[component]]
+name = "AndroidX Core"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/core"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.core"]
+
+[[component]]
+name = "AndroidX Custom View"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/customview"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.customview"]
+
+[[component]]
+name = "AndroidX DataStore"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/datastore"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.datastore"]
+prebuilt = ["libdatastore_shared_counter.so"]
+
+[[component]]
+name = "AndroidX Emoji2"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/emoji2"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.emoji2"]
+
+[[component]]
+name = "AndroidX Fragment"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/fragment"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.fragment"]
+
+[[component]]
+name = "AndroidX Graphics"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/graphics"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.graphics"]
+prebuilt = ["libandroidx.graphics.path.so"]
+
+[[component]]
+name = "AndroidX Interpolator"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/interpolator"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.interpolator"]
+
+[[component]]
+name = "AndroidX Lifecycle"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/lifecycle"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.lifecycle"]
+
+[[component]]
+name = "AndroidX Loader"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/loader"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.loader"]
+
+[[component]]
+name = "AndroidX Navigation"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/navigation"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.navigation", "androidx.navigationevent"]
+
+[[component]]
+name = "AndroidX Profile Installer"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/profileinstaller"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.profileinstaller"]
+
+[[component]]
+name = "AndroidX Room"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/room"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.room"]
+
+[[component]]
+name = "AndroidX Saved State"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/savedstate"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.savedstate"]
+
+[[component]]
+name = "AndroidX SQLite"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/sqlite"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.sqlite"]
+
+[[component]]
+name = "AndroidX Startup"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/startup"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.startup"]
+
+[[component]]
+name = "AndroidX Tracing"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/tracing"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.tracing"]
+
+[[component]]
+name = "AndroidX Versioned Parcelable"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/versionedparcelable"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.versionedparcelable"]
+
+[[component]]
+name = "AndroidX ViewPager"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/viewpager"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.viewpager"]
+
+[[component]]
+name = "AndroidX WindowManager"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/window"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.window"]
+
+[[component]]
+name = "Dagger and Hilt"
+license = "Apache-2.0"
+website = "https://dagger.dev"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["com.google.dagger"]
+
+[[component]]
+name = "Guava ListenableFuture"
+license = "Apache-2.0"
+website = "https://github.com/google/guava"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["com.google.guava:listenablefuture"]
+
+[[component]]
+name = "JSR 305 annotations"
+license = "Apache-2.0"
+website = "https://github.com/findbugsproject/findbugs"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["com.google.code.findbugs:jsr305"]
+
+[[component]]
+name = "Protocol Buffers"
+license = "BSD-3-Clause"
+website = "https://protobuf.dev"
+texts = ["app/licenses/protobuf.txt"]
+maven = ["com.google.protobuf:protobuf-javalite"]
+
+[[component]]
+name = "Okio"
+license = "Apache-2.0"
+website = "https://square.github.io/okio/"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["com.squareup.okio"]
+
+[[component]]
+name = "Jakarta Dependency Injection"
+license = "Apache-2.0"
+website = "https://github.com/jakartaee/inject"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["jakarta.inject:jakarta.inject-api"]
+
+[[component]]
+name = "javax.inject"
+license = "Apache-2.0"
+website = "https://github.com/javax-inject/javax-inject"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["javax.inject:javax.inject"]
+
+[[component]]
+name = "JetBrains Java Annotations"
+license = "Apache-2.0"
+website = "https://github.com/JetBrains/java-annotations"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["org.jetbrains:annotations"]
+
+[[component]]
+name = "Kotlin standard library"
+license = "Apache-2.0"
+website = "https://kotlinlang.org"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["org.jetbrains.kotlin"]
+
+[[component]]
+name = "Kotlin coroutines"
+license = "Apache-2.0"
+website = "https://github.com/Kotlin/kotlinx.coroutines"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = [
+  "org.jetbrains.kotlinx:kotlinx-coroutines-android",
+  "org.jetbrains.kotlinx:kotlinx-coroutines-bom",
+  "org.jetbrains.kotlinx:kotlinx-coroutines-core",
+  "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm",
+]
+
+[[component]]
+name = "Kotlin serialization"
+license = "Apache-2.0"
+website = "https://github.com/Kotlin/kotlinx.serialization"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = [
+  "org.jetbrains.kotlinx:kotlinx-serialization-bom",
+  "org.jetbrains.kotlinx:kotlinx-serialization-core",
+  "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm",
+]
+
+[[component]]
+name = "JSpecify"
+license = "Apache-2.0"
+website = "https://jspecify.dev"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["org.jspecify:jspecify"]

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_no_picker">This device has no app to choose files with. Open a PDF from another app instead.</string>
+    <string name="ui_link_title">Open this link?</string>
+    <string name="ui_link_outside">It opens in your browser or another app.</string>
+    <string name="ui_link_open">Open</string>
+    <string name="ui_link_copy">Copy</string>
+    <string name="ui_link_copied">Address copied</string>
+    <string name="ui_link_no_app">No app on this device can open this link.</string>
+    <string name="ui_link_blocked_title">This link can’t be opened</string>
+    <string name="ui_link_blocked">Only web, email and phone links open from documents.</string>
+    <string name="ui_cancel">Cancel</string>
+    <string name="ui_close">Close</string>
+    <string name="ui_ok">OK</string>
+    <string name="ui_incognito_on">Incognito is on</string>
+    <string name="ui_incognito_explained">Files you open aren’t added to your recent files, and no places, thumbnails or bookmarks are kept. Your keyboard is asked not to learn what you type. Your recent files stay as they were.</string>
+    <string name="ui_incognito_turn_off">Turn off</string>
+</resources>

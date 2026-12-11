@@ -1,0 +1,312 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.ipc
+
+import android.os.SharedMemory
+import android.util.Log
+import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.PageAreaKind
+import eu.gn33.papricot.core.engine.api.PixelRegion
+import eu.gn33.papricot.core.engine.api.RenderRequest
+import eu.gn33.papricot.core.engine.api.SearchHit
+import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.engine.mupdf.MuPdfSession
+import eu.gn33.papricot.core.model.LinkTarget
+import eu.gn33.papricot.core.model.OutlineItem
+import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.TextLayout
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.min
+
+/**
+ * Engine side of one open document. Owns [session] and [source] and closes both when the app closes the session
+ * (the source only once nothing reads the document any more).
+ *
+ * Binder carries only a few exception types, so argument and state errors are thrown as they are and every other
+ * failure becomes an error code in the reply. A bug in the engine therefore never crashes it with an exception binder
+ * cannot carry.
+ */
+internal class EngineSessionBinder(private val session: MuPdfSession, private val source: AutoCloseable) : IEngineSession.Stub() {
+    /** Calls the app may cancel, by request id. */
+    private val cancellable = ConcurrentHashMap<Long, Deferred<Unit>>()
+
+    /** The outline while the app reads it in parts. */
+    @Volatile
+    private var outline: List<OutlineEntryParcel>? = null
+
+    /** The matches of a page while the app reads them in parts. */
+    @Volatile
+    private var matches: PageMatches? = null
+
+    /** The text of a page while the app reads it in parts. */
+    @Volatile
+    private var layout: PageLayout? = null
+
+    private class PageLayout(val page: Int, val text: TextLayout)
+
+    private class PageMatches(val page: Int, val query: SearchQuery, val hits: List<SearchHitParcel>)
+
+    override fun pageSize(page: Int): PageSizeReply {
+        val reply = PageSizeReply()
+        reply.error = call {
+            val size = session.pageSize(PageIndex(page))
+            reply.width = size.width
+            reply.height = size.height
+        }
+        return reply
+    }
+
+    override fun pageSizes(requestId: Long, first: Int, count: Int): PageSizesReply {
+        val reply = PageSizesReply()
+        reply.error = call {
+            cancellableCall(requestId) {
+                val sizes = session.pageSizes(PageIndex(first), count)
+                reply.sizes = FloatArray(sizes.size * 2) { index ->
+                    val size = sizes[index / 2]
+                    when {
+                        size == null -> Float.NaN
+                        index % 2 == 0 -> size.width
+                        else -> size.height
+                    }
+                }
+            }
+        }
+        return reply
+    }
+
+    override fun render(requestId: Long, page: Int, zoom: Float, left: Int, top: Int, width: Int, height: Int, target: SharedMemory): Int =
+        target.use { memory ->
+            val request = RenderRequest(PageIndex(page), zoom, PixelRegion(left, top, width, height))
+            val buffer = memory.mapReadWrite()
+            try {
+                call { cancellableCall(requestId) { session.renderInto(request, buffer) } }
+            } finally {
+                SharedMemory.unmap(buffer)
+            }
+        }
+
+    override fun cancel(requestId: Long) {
+        cancellable[requestId]?.cancel()
+    }
+
+    /** Runs [block] so that cancel([requestId]) aborts it. */
+    private suspend fun CoroutineScope.cancellableCall(requestId: Long, block: suspend () -> Unit) {
+        val work = async { block() }
+        cancellable[requestId] = work
+        try {
+            work.await()
+        } finally {
+            cancellable.remove(requestId)
+        }
+    }
+
+    override fun text(page: Int): TextReply {
+        val reply = TextReply()
+        reply.error = call { reply.text = session.text(PageIndex(page)) }
+        return reply
+    }
+
+    override fun areas(page: Int, kind: Int): BoxesReply {
+        val areaKind = requireNotNull(PageAreaKind.entries.getOrNull(kind)) { "Unknown kind of area: $kind" }
+        val reply = BoxesReply()
+        // At most a small part of binder's 1 MB.
+        reply.error = call { reply.boxes = flatten(session.areas(PageIndex(page), areaKind).take(areaKind.max)) }
+        return reply
+    }
+
+    /** Boxes as four floats each: left, top, right and bottom. */
+    private fun flatten(boxes: List<Rect>): FloatArray = FloatArray(boxes.size * FLOATS_PER_BOX) { index ->
+        val box = boxes[index / FLOATS_PER_BOX]
+        when (index % FLOATS_PER_BOX) {
+            0 -> box.left
+            1 -> box.top
+            2 -> box.right
+            else -> box.bottom
+        }
+    }
+
+    override fun textLayout(requestId: Long, page: Int, first: Int): TextLayoutReply {
+        val reply = TextLayoutReply()
+        reply.error = call {
+            cancellableCall(requestId) {
+                val known = layout?.takeIf { first > 0 && it.page == page }
+                val text = known?.text ?: session.textLayout(PageIndex(page))
+                require(first in 0..text.length) { "Character $first of ${text.length}" }
+                val end = min(text.length, first + MAX_LAYOUT_CHARS)
+                reply.text = text.text.substring(first, end)
+                reply.corners = text.corners(first, end)
+                reply.more = end < text.length
+                layout = if (reply.more) known ?: PageLayout(page, text) else null
+            }
+        }
+        return reply
+    }
+
+    override fun search(requestId: Long, page: Int, text: String, matchCase: Boolean, wholeWords: Boolean, first: Int): SearchReply {
+        val reply = SearchReply()
+        reply.error = call {
+            cancellableCall(requestId) {
+                val query = SearchQuery(text, matchCase, wholeWords)
+                val known = matches?.takeIf { first > 0 && it.page == page && it.query == query }
+                val hits = known?.hits ?: session.search(PageIndex(page), query).map(::parcelOf)
+                require(first in 0..hits.size) { "Match $first of ${hits.size}" }
+                val sent = fitting(hits.subList(first, hits.size)) {
+                    ENTRY_BYTES + it.quads.size * Float.SIZE_BYTES + textBytes(it.excerpt)
+                }
+                reply.hits = sent.toTypedArray()
+                reply.more = first + sent.size < hits.size
+                matches = if (reply.more) known ?: PageMatches(page, query, hits) else null
+            }
+        }
+        return reply
+    }
+
+    override fun links(page: Int): LinksReply {
+        val reply = LinksReply()
+        reply.error = call {
+            val links = session.links(PageIndex(page)).map { link ->
+                LinkParcel().apply {
+                    left = link.bounds.left
+                    top = link.bounds.top
+                    right = link.bounds.right
+                    bottom = link.bounds.bottom
+                    val target = Target.of(link.target)
+                    this.page = target.page
+                    x = target.x
+                    y = target.y
+                    uri = target.uri
+                }
+            }
+            reply.links = fitting(links) { ENTRY_BYTES + textBytes(it.uri) }.toTypedArray()
+        }
+        return reply
+    }
+
+    override fun outline(requestId: Long, first: Int): OutlineReply {
+        val reply = OutlineReply()
+        reply.error = call {
+            cancellableCall(requestId) {
+                val entries = outline ?: flattened(session.outline()).also { outline = it }
+                require(first in 0..entries.size) { "Outline entry $first of ${entries.size}" }
+                val sent = fitting(entries.subList(first, entries.size)) { ENTRY_BYTES + textBytes(it.title) + textBytes(it.uri) }
+                reply.entries = sent.toTypedArray()
+                reply.more = first + sent.size < entries.size
+                // Read again if it is ever asked for again, rather than kept for that.
+                if (!reply.more) outline = null
+            }
+        }
+        return reply
+    }
+
+    override fun pageLabels(requestId: Long): PageLabelsReply {
+        val reply = PageLabelsReply()
+        reply.error = call {
+            cancellableCall(requestId) {
+                // Binder transactions are limited to 1 MB for the whole process; labels too large to send are left
+                // out, so pages are numbered, rather than failing as if the engine had died.
+                val ranges = session.pageLabels().ranges.takeIf { ranges ->
+                    ranges.sumOf { it.prefix.length.toLong() * Char.SIZE_BYTES + LABEL_RANGE_BYTES } <= MAX_LABEL_BYTES
+                }.orEmpty()
+                reply.firsts = IntArray(ranges.size) { ranges[it].first.value }
+                reply.styles = IntArray(ranges.size) { EngineProtocol.encodeLabelStyle(ranges[it].style) }
+                reply.prefixes = Array(ranges.size) { ranges[it].prefix }
+                reply.starts = IntArray(ranges.size) { ranges[it].start }
+            }
+        }
+        return reply
+    }
+
+    /** The source closes once the session's last running call or render has finished with the document. */
+    override fun close() = session.closeAndRelease(source)
+
+    /** Runs [block] on this binder thread and returns an EngineProtocol error code. */
+    private fun call(block: suspend CoroutineScope.() -> Unit): Int = try {
+        runBlocking(block = block)
+        EngineProtocol.OK
+    } catch (expected: CancellationException) {
+        EngineProtocol.ERROR_CANCELLED
+    } catch (e: IllegalArgumentException) {
+        throw e
+    } catch (e: IllegalStateException) {
+        throw e
+    } catch (expected: DocumentDamagedException) {
+        EngineProtocol.ERROR_DAMAGED
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+        Log.w(TAG, "Unexpected engine failure", e)
+        EngineProtocol.ERROR_INTERNAL
+    }
+
+    /** A link target flattened into parcel fields: page -1 means none or external, NaN means no point. */
+    private class Target(val page: Int, val x: Float, val y: Float, val uri: String?) {
+        companion object {
+            fun of(target: LinkTarget?): Target = when (target) {
+                is LinkTarget.Page -> Target(target.page.value, target.point?.x ?: Float.NaN, target.point?.y ?: Float.NaN, null)
+                is LinkTarget.External -> Target(-1, Float.NaN, Float.NaN, target.uri)
+                null -> Target(-1, Float.NaN, Float.NaN, null)
+            }
+        }
+    }
+
+    private companion object {
+        const val TAG = "PapricotEngine"
+
+        /** What a link or an outline entry costs in a reply besides its texts: its numbers, and the sizes binder writes. */
+        const val ENTRY_BYTES = 48L
+
+        /** Binder transactions are limited to 1 MB for the whole process; links and outlines use a quarter of it. */
+        const val MAX_REPLY_BYTES = 256L * 1024
+
+        /** A char of a page's text is two bytes and its corners. */
+        const val MAX_LAYOUT_CHARS = (MAX_REPLY_BYTES / (Char.SIZE_BYTES + TextLayout.FLOATS_PER_CHAR * Float.SIZE_BYTES)).toInt()
+
+        fun textBytes(text: String?): Long = (text?.length ?: 0).toLong() * Char.SIZE_BYTES
+
+        /** The first of [items] that fit a reply, each of [bytes]; at least one, since the engine bounds each text. */
+        fun <T> fitting(items: List<T>, bytes: (T) -> Long): List<T> {
+            var total = 0L
+            return items.takeWhile { item -> (total == 0L || total + bytes(item) <= MAX_REPLY_BYTES).also { total += bytes(item) } }
+        }
+
+        fun parcelOf(hit: SearchHit) = SearchHitParcel().apply {
+            quads = EngineProtocol.encodeQuads(hit.quads)
+            excerpt = hit.excerpt.text
+            start = hit.excerpt.start
+            end = hit.excerpt.end
+        }
+
+        /** [items] and everything below them, each before its own. */
+        fun flattened(items: List<OutlineItem>): List<OutlineEntryParcel> = buildList {
+            fun add(items: List<OutlineItem>, depth: Int) {
+                for (item in items) {
+                    val target = Target.of(item.target)
+                    this += OutlineEntryParcel().apply {
+                        this.depth = depth
+                        title = item.title
+                        page = target.page
+                        x = target.x
+                        y = target.y
+                        uri = target.uri
+                    }
+                    add(item.children, depth + 1)
+                }
+            }
+            add(items, depth = 0)
+        }
+
+        /** What a range costs in a reply besides its prefix: three ints, and a string's length and padding. */
+        const val LABEL_RANGE_BYTES = 20L
+
+        /** A small part of binder's 1 MB; real documents need a few hundred bytes. */
+        const val MAX_LABEL_BYTES = 128L * 1024
+
+        /** 128 KB of boxes; a dense page has a few hundred blocks. */
+        const val FLOATS_PER_BOX = 4
+    }
+}

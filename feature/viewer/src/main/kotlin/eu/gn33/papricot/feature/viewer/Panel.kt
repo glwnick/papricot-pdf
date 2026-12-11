@@ -1,0 +1,66 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.feature.viewer
+
+import androidx.compose.runtime.Composable
+import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
+import eu.gn33.papricot.feature.viewer.canvas.LayoutMode
+
+/** What the bar's menu opens: something over the document, or a side panel, which may stay beside it ([WithSidePanel]). */
+internal enum class Panel(val isAtSide: Boolean = false) {
+    None,
+    GoToPage,
+    Outline(isAtSide = true),
+    Bookmarks(isAtSide = true),
+    Thumbnails(isAtSide = true),
+    SearchResults(isAtSide = true),
+    PageLayout,
+    ReadingMode,
+    ReadingOptions,
+    Properties,
+}
+
+/**
+ * Shows [panel] over [document]: the "Go to page" dialog ([goTo] a page), the page layout sheet ([mode], changed by
+ * [onLayout]), the reading mode and reading options sheets ([reading]), or the properties sheet, which tells the
+ * size of the [page] the reader is on.
+ */
+@Composable
+internal fun OpenPanel(
+    panel: Panel,
+    document: ShownDocument,
+    page: () -> Int,
+    mode: LayoutMode,
+    onLayout: (LayoutMode) -> Unit,
+    reading: Reading,
+    goTo: (page: Int) -> Unit,
+    onClose: () -> Unit,
+) {
+    when (panel) {
+        Panel.None, Panel.Outline, Panel.Bookmarks, Panel.Thumbnails, Panel.SearchResults -> Unit
+        Panel.GoToPage -> GoToPageDialog(document.pageLabels, onGo = { target -> onClose().also { goTo(target) } }, onDismiss = onClose)
+        Panel.PageLayout -> PageLayoutSheet(mode, onChange = onLayout, onDismiss = onClose)
+        Panel.ReadingMode -> ReadingModeSheet(reading.colors, onChange = reading.onChange, onDismiss = onClose)
+        Panel.ReadingOptions -> ReadingOptionsSheet(reading.options, onChange = reading.onOptionsChange, onDismiss = onClose)
+        Panel.Properties -> PropertiesSheet(document, page, onDismiss = onClose)
+    }
+}
+
+/** The side panel [chosen], if it is one, which goes to places in [document] as [canvas] shows it. */
+@Composable
+internal fun rememberSidePanel(
+    chosen: Panel,
+    document: ShownDocument,
+    canvas: DocumentCanvasState,
+    links: LinkFollower,
+    search: SearchMode,
+    bookmarks: BookmarkCommands,
+    goToPage: (page: Int) -> Unit,
+): SidePanel? = when (chosen) {
+    Panel.Thumbnails -> rememberThumbnails(document, canvas, goToPage)
+    Panel.Outline -> rememberOutlinePanel(document, canvas) { links.follow(it, keepPlace = false) }
+    Panel.Bookmarks -> rememberBookmarksPanel(document, canvas, bookmarks, goToPage)
+    Panel.SearchResults -> rememberSearchResultsPanel(document, search)
+    else -> null
+}

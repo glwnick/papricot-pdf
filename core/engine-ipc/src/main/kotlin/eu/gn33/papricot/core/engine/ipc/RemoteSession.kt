@@ -1,0 +1,332 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.ipc
+
+import android.os.RemoteException
+import android.os.SharedMemory
+import android.system.ErrnoException
+import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.EngineException
+import eu.gn33.papricot.core.engine.api.PageAreaKind
+import eu.gn33.papricot.core.engine.api.RenderRequest
+import eu.gn33.papricot.core.engine.api.RenderedPixels
+import eu.gn33.papricot.core.engine.api.SearchExcerpt
+import eu.gn33.papricot.core.engine.api.SearchHit
+import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.model.DocumentInfo
+import eu.gn33.papricot.core.model.Link
+import eu.gn33.papricot.core.model.LinkTarget
+import eu.gn33.papricot.core.model.OutlineItem
+import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageLabelRange
+import eu.gn33.papricot.core.model.PageLabels
+import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.TextLayout
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+
+/** App side of one document open in the engine process. */
+internal class RemoteSession(
+    private val remote: IEngineSession,
+    override val info: DocumentInfo,
+    private val memoryPool: SharedMemoryPool,
+) : DocumentSession {
+    private val closed = AtomicBoolean(false)
+    private val nextRequestId = AtomicLong()
+
+    override suspend fun pageSize(page: PageIndex): PageSize {
+        val reply = call { remote.pageSize(page.value).also { check(page, it.error) } }
+        return PageSize.orNull(reply.width, reply.height) ?: throw DocumentDamagedException(page)
+    }
+
+    override suspend fun pageSizes(first: PageIndex, count: Int): List<PageSize?> {
+        DocumentSession.requirePageRange(first, count, info.pageCount)
+        val id = nextRequestId.incrementAndGet()
+        val reply = call(onCancel = { remote.cancel(id) }) { remote.pageSizes(id, first.value, count).also { check(null, it.error) } }
+        val sizes = reply.sizes
+        // The engine is the untrusted side: a reply of the wrong shape counts as damage, and unusable sizes as unknown.
+        if (sizes == null || sizes.size != count * 2) throw DocumentDamagedException(null)
+        return List(count) { index -> PageSize.orNull(sizes[index * 2], sizes[index * 2 + 1]) }
+    }
+
+    override suspend fun render(request: RenderRequest): RenderedPixels {
+        checkOpen()
+        val region = request.region
+        val memory = ofMemory { memoryPool.take(region.width * region.height * BYTES_PER_PIXEL) }
+        var handedOut = false
+        try {
+            val id = nextRequestId.incrementAndGet()
+            call(onCancel = { remote.cancel(id) }) {
+                val error = remote.render(
+                    id,
+                    request.page.value,
+                    request.zoom,
+                    region.left,
+                    region.top,
+                    region.width,
+                    region.height,
+                    memory
+                )
+                check(request.page, error)
+            }
+            val pixels = SharedRenderedPixels(region.width, region.height, memory, ofMemory { memory.mapReadOnly() }, memoryPool)
+            handedOut = true
+            return pixels
+        } finally {
+            // A failed or cancelled render's region may still be written by the engine; it is not reused.
+            if (!handedOut) memory.close()
+        }
+    }
+
+    /** Without memory to share with the engine it is as good as gone: the document must be closed, which frees some. */
+    private inline fun <T> ofMemory(get: () -> T): T = try {
+        get()
+    } catch (e: ErrnoException) {
+        throw EngineDiedException(e)
+    }
+
+    override suspend fun text(page: PageIndex): String =
+        call { remote.text(page.value).also { check(page, it.error) } }.text.orEmpty()
+
+    override suspend fun areas(page: PageIndex, kind: PageAreaKind): List<Rect> =
+        boxesOf(page, call { remote.areas(page.value, kind.ordinal).also { check(page, it.error) } }).take(kind.max)
+
+    /** The engine is the untrusted side: a reply of the wrong shape counts as damage, and unusable boxes are left out. */
+    private fun boxesOf(page: PageIndex, reply: BoxesReply): List<Rect> {
+        val boxes = reply.boxes ?: FloatArray(0)
+        if (boxes.size % FLOATS_PER_BOX != 0) throw DocumentDamagedException(page)
+        return boxes.asList().chunked(FLOATS_PER_BOX).mapNotNull(::usableBox)
+    }
+
+    override suspend fun textLayout(page: PageIndex): TextLayout {
+        val text = StringBuilder()
+        val parts = mutableListOf<FloatArray>()
+        do {
+            val id = nextRequestId.incrementAndGet()
+            val reply = call(onCancel = { remote.cancel(id) }) {
+                remote.textLayout(id, page.value, text.length).also { check(page, it.error) }
+            }
+            val part = reply.text.orEmpty()
+            val corners = reply.corners ?: FloatArray(0)
+            // The engine is the untrusted side: what is not characters with places counts as damage, and text without end ends.
+            val isLayout = corners.size == part.length * TextLayout.FLOATS_PER_CHAR && corners.all { it.isFinite() }
+            if (!isLayout || text.length + part.length > TextLayout.MAX_LENGTH) throw DocumentDamagedException(page)
+            text.append(part)
+            parts += corners
+        } while (reply.more && part.isNotEmpty())
+        val all = FloatArray(text.length * TextLayout.FLOATS_PER_CHAR)
+        var at = 0
+        for (part in parts) {
+            part.copyInto(all, at)
+            at += part.size
+        }
+        return TextLayout(text.toString(), all)
+    }
+
+    override suspend fun search(page: PageIndex, query: SearchQuery): List<SearchHit> {
+        val hits = mutableListOf<SearchHitParcel>()
+        do {
+            val id = nextRequestId.incrementAndGet()
+            val reply = call(onCancel = { remote.cancel(id) }) {
+                remote.search(id, page.value, query.text, query.matchCase, query.wholeWords, hits.size).also { check(page, it.error) }
+            }
+            val part = reply.hits.orEmpty().filterNotNull()
+            hits += part
+            // The engine is the untrusted side: matches without end end here.
+        } while (reply.more && part.isNotEmpty() && hits.size < SearchHit.MAX_ON_PAGE)
+        // Nor does it say what is a match: those that are not quads in a text are left out.
+        return hits.take(SearchHit.MAX_ON_PAGE).mapNotNull(::usableHit)
+    }
+
+    private fun usableHit(hit: SearchHitParcel): SearchHit? {
+        val quads = hit.quads ?: FloatArray(0)
+        val text = hit.excerpt.orEmpty()
+        val areQuads = quads.isNotEmpty() && quads.size % EngineProtocol.FLOATS_PER_QUAD == 0 && quads.all { it.isFinite() }
+        val isInText = hit.start in 0 until hit.end && hit.end <= text.length
+        return if (areQuads && isInText) SearchHit(EngineProtocol.decodeQuads(quads), SearchExcerpt(text, hit.start, hit.end)) else null
+    }
+
+    override suspend fun links(page: PageIndex): List<Link> {
+        val reply = call { remote.links(page.value).also { check(page, it.error) } }
+        return reply.links.orEmpty().filterNotNull().mapNotNull { link ->
+            val target = targetOf(link.page, link.x, link.y, link.uri)
+            val bounds = usableBox(listOf(link.left, link.top, link.right, link.bottom))
+            if (target != null && bounds != null) Link(bounds, target) else null
+        }
+    }
+
+    override suspend fun outline(): List<OutlineItem> {
+        val entries = outlineEntries()
+        var index = 0
+        fun build(depth: Int): List<OutlineItem> {
+            val items = mutableListOf<OutlineItem>()
+            while (index < entries.size && entries[index].depth == depth) {
+                val entry = entries[index++]
+                val target = targetOf(entry.page, entry.x, entry.y, entry.uri)
+                // The engine is the untrusted side: nesting beyond any real outline ends the outline there.
+                items += OutlineItem(entry.title.orEmpty(), target, if (depth < MAX_OUTLINE_DEPTH) build(depth + 1) else emptyList())
+            }
+            return items
+        }
+        return build(depth = 0)
+    }
+
+    /** The outline's entries in order; the engine sends as many at a time as fit a reply. */
+    private suspend fun outlineEntries(): List<OutlineEntryParcel> {
+        val entries = mutableListOf<OutlineEntryParcel>()
+        do {
+            val id = nextRequestId.incrementAndGet()
+            val reply = call(onCancel = { remote.cancel(id) }) { remote.outline(id, entries.size).also { check(null, it.error) } }
+            val part = reply.entries.orEmpty().filterNotNull()
+            entries += part
+            // The engine is the untrusted side: an outline without end ends here.
+        } while (reply.more && part.isNotEmpty() && entries.size < MAX_OUTLINE_ENTRIES)
+        return entries
+    }
+
+    override suspend fun pageLabels(): PageLabels {
+        val id = nextRequestId.incrementAndGet()
+        val reply = call(onCancel = { remote.cancel(id) }) { remote.pageLabels(id).also { check(null, it.error) } }
+        val firsts = reply.firsts ?: IntArray(0)
+        val count = firsts.size
+        // The engine is the untrusted side: a reply of the wrong shape counts as damage, and PageLabels.of drops ranges
+        // outside the document.
+        val styles = reply.styles?.takeIf { it.size == count } ?: throw DocumentDamagedException(null)
+        val prefixes = reply.prefixes?.takeIf { it.size == count } ?: throw DocumentDamagedException(null)
+        val starts = reply.starts?.takeIf { it.size == count } ?: throw DocumentDamagedException(null)
+        val ranges = (0 until count).filter { firsts[it] >= 0 }.map { index ->
+            PageLabelRange(
+                PageIndex(firsts[index]),
+                EngineProtocol.decodeLabelStyle(styles[index]),
+                prefixes[index].orEmpty(),
+                starts[index]
+            )
+        }
+        return PageLabels.of(ranges, info.pageCount)
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        try {
+            remote.close()
+        } catch (expected: RemoteException) {
+            // The engine is gone, and the document with it.
+        }
+    }
+
+    private fun checkOpen() = check(!closed.get()) { "The session is closed" }
+
+    /**
+     * Makes a blocking binder call on the IO dispatcher and maps binder failures to the engine API's errors.
+     * With [onCancel], cancelling the caller asks the engine to abort, then waits for the call to return.
+     * Without, cancelling the caller waits for the call all the same: a binder call cannot be interrupted.
+     */
+    private suspend fun <T> call(onCancel: (() -> Unit)? = null, block: () -> T): T {
+        checkOpen()
+        try {
+            val result = if (onCancel == null) {
+                withContext(Dispatchers.IO) { block() }
+            } else {
+                coroutineScope {
+                    val call = async(Dispatchers.IO) { block() }
+                    try {
+                        call.await()
+                    } catch (e: CancellationException) {
+                        try {
+                            onCancel()
+                        } catch (ignored: RemoteException) {
+                            // The engine is gone; nothing to abort.
+                        }
+                        throw e
+                    }
+                }
+            }
+            currentCoroutineContext().ensureActive()
+            return result
+        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+            throw engineErrorOf(e)
+        }
+    }
+
+    /** What a call that ended with [e] reports. */
+    private fun engineErrorOf(e: Exception): Exception = when {
+        e is RemoteException -> EngineDiedException(e)
+        // An illegal argument is the caller's: the engine checks what only it knows, such as whether a region is on its
+        // page. The other two are the API's own.
+        e is CancellationException || e is EngineException || e is IllegalArgumentException -> e
+        closed.get() -> IllegalStateException("The session is closed", e)
+        // The engine, the untrusted side, sent what it never should.
+        else -> DocumentDamagedException(null, e)
+    }
+
+    /** Turns an error code from the engine into the engine API's exception. */
+    private fun check(page: PageIndex?, error: Int) {
+        when (error) {
+            EngineProtocol.OK -> Unit
+            // Only reported when this side asked to cancel; the coroutine is cancelled and the result is discarded.
+            EngineProtocol.ERROR_CANCELLED -> throw CancellationException("The engine aborted the call")
+            else -> throw DocumentDamagedException(page)
+        }
+    }
+
+    private fun targetOf(page: Int, x: Float, y: Float, uri: String?): LinkTarget? = when {
+        uri != null -> LinkTarget.External(uri)
+        page in 0 until info.pageCount -> LinkTarget.Page(PageIndex(page), if (x.isFinite() && y.isFinite()) Point(x, y) else null)
+        else -> null
+    }
+
+    private class SharedRenderedPixels(
+        override val width: Int,
+        override val height: Int,
+        private val memory: SharedMemory,
+        private val mapping: ByteBuffer,
+        private val pool: SharedMemoryPool,
+    ) : RenderedPixels {
+        private val closed = AtomicBoolean(false)
+
+        override val rowBytes: Int = width * BYTES_PER_PIXEL
+
+        override val pixels: ByteBuffer
+            get() {
+                check(!closed.get()) { "RenderedPixels is closed" }
+                return mapping.asReadOnlyBuffer()
+            }
+
+        override fun close() {
+            if (!closed.compareAndSet(false, true)) return
+            SharedMemory.unmap(mapping)
+            pool.give(memory)
+        }
+    }
+
+    private companion object {
+        const val BYTES_PER_PIXEL = 4
+        const val FLOATS_PER_BOX = 4
+
+        /** A box from its left, top, right and bottom, or null if it is not a rectangle. */
+        fun usableBox(box: List<Float>): Rect? {
+            val (left, top, right) = box
+            val bottom = box.last()
+            return if (box.all { it.isFinite() } && left <= right && top <= bottom) Rect(left, top, right, bottom) else null
+        }
+
+        /** Deeper than any outline a reader could use. */
+        const val MAX_OUTLINE_DEPTH = 64
+
+        /** More than the engine ever sends. */
+        const val MAX_OUTLINE_ENTRIES = 100_000
+    }
+}

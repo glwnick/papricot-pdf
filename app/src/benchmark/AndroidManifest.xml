@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 The Papricot Authors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  Benchmark build only: lets the shell (adb, Macrobenchmark) trace and profile the app on Android 10 and newer,
+  and lets the startup benchmark fill the recent documents (SeedRecentsActivity). The release build has neither.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <profileable
+            android:shell="true"
+            tools:targetApi="29" />
+
+        <!--
+          Started by the startup benchmark from the shell (which may start exported activities only); it leaves no
+          trace in the task, so Android never creates it again on its own.
+        -->
+        <activity
+            android:name=".SeedRecentsActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true" />
+    </application>
+
+</manifest>

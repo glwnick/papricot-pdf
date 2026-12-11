@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 The Papricot Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Test documents are compared byte for byte; line endings are never converted.
+* -text

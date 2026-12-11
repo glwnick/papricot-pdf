@@ -1,0 +1,63 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.ipc
+
+import android.content.pm.ApplicationInfo
+import eu.gn33.papricot.core.model.PageLabelStyle
+import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.Quad
+
+/** Constants shared by both sides of the engine binder protocol. */
+internal object EngineProtocol {
+    // OpenReply.status
+    const val OPENED = 0
+    const val PASSWORD_REQUIRED = 1
+    const val INCORRECT_PASSWORD = 2
+    const val UNREADABLE = 3
+    const val READ_ERROR = 4
+
+    // Error codes in session replies
+    const val OK = 0
+    const val ERROR_DAMAGED = 1
+    const val ERROR_CANCELLED = 2
+    const val ERROR_INTERNAL = 3
+
+    /** Page label styles in PageLabelsReply: the names the PDF format uses, as characters. */
+    private val LABEL_STYLES = mapOf(
+        PageLabelStyle.None to 0,
+        PageLabelStyle.Decimal to 'D'.code,
+        PageLabelStyle.UpperRoman to 'R'.code,
+        PageLabelStyle.LowerRoman to 'r'.code,
+        PageLabelStyle.UpperLetters to 'A'.code,
+        PageLabelStyle.LowerLetters to 'a'.code,
+    )
+    private val LABEL_STYLES_BY_CODE = LABEL_STYLES.entries.associate { (style, code) -> code to style }
+
+    fun encodeLabelStyle(style: PageLabelStyle): Int = LABEL_STYLES.getValue(style)
+
+    /** An unknown code labels with the prefix alone, as the engine does for a style it does not know. */
+    fun decodeLabelStyle(code: Int): PageLabelStyle = LABEL_STYLES_BY_CODE[code] ?: PageLabelStyle.None
+
+    const val MUPDF_LIBRARY = "libmupdf_java.so"
+
+    /** A quad travels as 8 floats: x and y of the upper-left, upper-right, lower-left and lower-right corners. */
+    private const val FLOATS_PER_POINT = 2
+    private const val POINTS_PER_QUAD = 4
+    const val FLOATS_PER_QUAD = FLOATS_PER_POINT * POINTS_PER_QUAD
+
+    fun encodeQuads(quads: List<Quad>): FloatArray =
+        quads.flatMap { listOf(it.upperLeft, it.upperRight, it.lowerLeft, it.lowerRight) }.flatMap { listOf(it.x, it.y) }.toFloatArray()
+
+    fun decodeQuads(floats: FloatArray): List<Quad> = floats.toList()
+        .chunked(FLOATS_PER_POINT) { (x, y) -> Point(x, y) }
+        .chunked(POINTS_PER_QUAD) { corners -> Quad(corners[UPPER_LEFT], corners[UPPER_RIGHT], corners[LOWER_LEFT], corners[LOWER_RIGHT]) }
+
+    private const val UPPER_LEFT = 0
+    private const val UPPER_RIGHT = 1
+    private const val LOWER_LEFT = 2
+    private const val LOWER_RIGHT = 3
+
+    /** The APK files of the app, where native libraries are stored. */
+    fun apkPaths(info: ApplicationInfo): List<String> = listOf(info.sourceDir) + info.splitSourceDirs.orEmpty()
+}

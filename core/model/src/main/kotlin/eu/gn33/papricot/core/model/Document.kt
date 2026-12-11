@@ -1,0 +1,85 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.model
+
+/**
+ * Facts about an open document that do not change while it is open.
+ * [repaired] is true if the file is damaged and the engine had to repair it to open it (in memory; the file itself is
+ * not changed), so content may be missing. [version] is the PDF version the file declares, if the engine knows it, and
+ * [security] how it is encrypted and what it does not allow.
+ */
+data class DocumentInfo(
+    val pageCount: Int,
+    val metadata: DocumentMetadata = DocumentMetadata(),
+    val repaired: Boolean = false,
+    val version: PdfVersion? = null,
+    val security: DocumentSecurity = DocumentSecurity(),
+) {
+    init {
+        require(pageCount >= 1) { "A document has at least one page: $pageCount" }
+    }
+}
+
+/**
+ * The document information dictionary, exactly as written in the file.
+ * Every field is optional; dates keep the PDF date syntax (for example `D:20261126120000Z`).
+ */
+data class DocumentMetadata(
+    val title: String? = null,
+    val author: String? = null,
+    val subject: String? = null,
+    val keywords: String? = null,
+    val creator: String? = null,
+    val producer: String? = null,
+    val creationDate: String? = null,
+    val modificationDate: String? = null,
+)
+
+/** A PDF version, as in "1.7" ([major] 1, [minor] 7) or "2.0". */
+data class PdfVersion(val major: Int, val minor: Int) {
+    init {
+        require(major >= 0 && minor >= 0) { "Not a version: $major.$minor" }
+    }
+
+    override fun toString(): String = "$major.$minor"
+}
+
+/**
+ * How a document is protected: its [encryption], if it is encrypted, and the uses its author does not allow ([denied]),
+ * as they apply to the reader: a document opened with its owner password denies nothing.
+ */
+data class DocumentSecurity(val encryption: Encryption? = null, val denied: Set<DocumentPermission> = emptySet())
+
+/** How a document is encrypted: with [method], using a key of [keyBits] bits, if that is known. */
+data class Encryption(val method: EncryptionMethod, val keyBits: Int? = null)
+
+enum class EncryptionMethod { Rc4, Aes, Unknown }
+
+/** What the author of a document can allow or deny (PDF 32000-2, table 22). */
+enum class DocumentPermission { Print, PrintHighQuality, Copy, Accessibility, Edit, Annotate, FillForms, Assemble }
+
+/** Where a link or outline entry leads. */
+sealed interface LinkTarget {
+    /**
+     * A place inside the same document; [point] is the top left of the destination view, if the file says how far down the
+     * page that is (one that gives no more is at the page's left edge).
+     */
+    data class Page(val page: PageIndex, val point: Point? = null) : LinkTarget
+
+    /**
+     * A URI outside the document. It is shown to the user in full and never opened automatically. A website written
+     * without its scheme ("www.example.com") is completed with https.
+     */
+    data class External(val uri: String) : LinkTarget
+}
+
+/** A clickable area on a page. */
+data class Link(val bounds: Rect, val target: LinkTarget)
+
+/** One entry of the document outline (table of contents). */
+data class OutlineItem(
+    val title: String,
+    val target: LinkTarget?,
+    val children: List<OutlineItem> = emptyList(),
+)

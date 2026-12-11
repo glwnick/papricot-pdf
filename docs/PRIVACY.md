@@ -1,0 +1,120 @@
+# Privacy policy
+
+The privacy policy for Papricot's page on gn33.eu (`https://gn33.eu/papricot/privacy.html`), which the Play Console and the app's About screen link to.
+The app is published by a private person under the name GN33, so the policy is written in the publisher's own voice, and the publisher is the one responsible for it (the GDPR's data controller).
+It has not been reviewed by a lawyer.
+The page itself is `public/papricot/privacy.html` in the `gn33-site` repository; change both together, and the date at the top of both.
+`scripts/check-store-listing.py` checks that this text and the About screen's privacy statement do not drift apart on the essentials.
+Keep it true: if the app ever adds anything that sends data or asks for a permission, update this page and the Data safety answers in `docs/STORE.md` first.
+It describes what the app does today; the planned features that store more on the device (saved signatures, for example, `PLAN.md` section 4.1) are added here in the version that brings them.
+Everything below the line is the page itself.
+
+---
+
+# Papricot - Privacy Policy
+
+Last updated: 9 December 2026
+
+## Who is responsible
+
+Papricot ("the app") is made and published by Nicu Glavan, an independent developer, under the name GN33.
+I am responsible for the app and for this policy.
+If you have any question about it, write to me at contact.gn33@gmail.com.
+
+## In short
+
+The app collects no personal data.
+It has no ads, no analytics, no accounts and no payments, and it has no permission to use the internet, so it cannot send anything anywhere.
+Your documents stay where they are, and what the app remembers about them stays on your device, where I never see it.
+
+## Your documents
+
+The app opens only the files you choose: in Android's file picker, from another app that sends or opens a file with it, or from your list of recent files.
+It reads the file where it is and does not copy it elsewhere.
+When another app hands it a file it can only stream, the app keeps a temporary copy in its own private storage while the document is open and deletes it when you leave.
+Documents are read in a separate, isolated part of the app that has no access to anything but the file it is given.
+
+If a document has a password, you type it in the app, which uses it only to open that document and keeps it in memory until you close it.
+It is never saved.
+
+## What the app keeps on your device
+
+So that you can find your way back to your documents, the app saves a few things in its own private storage:
+
+- your settings, such as the theme, reading colors and how pages are laid out;
+- your recent files: each file's name, where it is, when you last opened it, a small picture of its first page, whether you marked it as a favorite, the page and zoom where you left it, and your bookmarks in it;
+- the permission Android gives the app to open those files again;
+- crash reports, if the app ever crashes (see below).
+
+You can turn the history off, or use incognito mode, in which the app remembers nothing new about the files you open.
+You can remove one file from the list, clear the whole list, or delete all of the app's data in Settings.
+Uninstalling the app, or clearing its data in your phone's settings, also deletes all of it.
+
+## Crash reports
+
+If the app crashes, it writes a report on your device: the app and Android versions, the device model, the time and the technical details of the error.
+It holds no content of your documents, though an error's details can name a file.
+The report stays on your device; you can read it in Settings, under Crash reports, and delete it there.
+It leaves your device only if you choose to share it, through Android's share menu, with an app and a person you pick.
+
+## Android's backup
+
+Nothing the app keeps is copied to your Google account by Android's cloud backup.
+When you move to a new device with a cable or directly from your old one, Android carries over your settings, and nothing else: your recent files, places and bookmarks stay behind.
+
+## Things other apps do
+
+Some features hand something to another app on your device, only when you ask for it:
+
+- A link in a document opens only after the app shows you its full address and you confirm; your browser or another app then opens it.
+- Text you select can be copied to the clipboard, shared with an app you pick, or sent to an app that offers to process it, such as a dictionary or a translator.
+- Printing sends the document to the print service you choose.
+- A file you open from a cloud storage app is fetched by that app.
+
+What those apps do with it is covered by their own privacy policies.
+
+## Your keyboard
+
+When you type a document password, and everywhere in the app while incognito mode is on, the app asks your keyboard not to learn from what you type.
+
+## What the app does not do
+
+- It has no permission to use the internet, so it cannot send or receive anything.
+- It does not show ads and contains no advertising, analytics or tracking code.
+- It does not use crash-reporting services; crash reports stay on your device as described above.
+- It does not ask for an account, an email address or any other contact details.
+- It sells nothing: there are no payments, subscriptions or in-app purchases.
+- It asks for no permission to your files, photos, contacts, location, camera or microphone: it sees only the files you open with it.
+
+## This website
+
+This website sets no cookies, has no analytics or tracking, and loads nothing from other sites.
+Like any web server, the company that hosts it keeps short-lived technical logs of requests (such as the IP address, the time and the page asked for) to keep the service running and secure.
+I do not use these logs to identify anyone.
+
+## Google Play
+
+When you download the app from Google Play, Google processes data under its own [privacy policy](https://policies.google.com/privacy).
+Google gives me statistics about the app, such as how many people installed it.
+If you allowed your phone to share usage and diagnostics data with Google, Google may also give me reports of crashes and freezes, which include technical details such as the device model and Android version.
+These reports do not include your name, your contact details or your documents, and I use them only to fix problems in the app.
+
+## Children
+
+The app is not aimed at children, and it collects no personal data from anyone, including children.
+
+## Your rights
+
+Under data protection laws such as the EU's General Data Protection Regulation (GDPR), you have the right to ask what personal data I hold about you, and to have it corrected or deleted.
+Through the app I hold no personal data about you, as everything stays on your device.
+If you email me, I use your email address and your message only to answer you, and delete them when the conversation is over.
+You can also complain to the data protection authority in your country.
+
+## Changes to this policy
+
+If the app changes in a way that affects your privacy, I will update this page before that version of the app is released, and change the date at the top.
+
+## Contact
+
+Nicu Glavan
+contact.gn33@gmail.com

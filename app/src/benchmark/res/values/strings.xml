@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 The Papricot Authors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+-->
+<resources>
+    <!-- SeedRecentsActivity, benchmark build only; read by the startup benchmark, never shown to users. -->
+    <string name="benchmark_seeding" translatable="false">Seeding</string>
+    <string name="benchmark_seeded" translatable="false">Seeded %1$d</string>
+</resources>

@@ -1,0 +1,280 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.feature.viewer.canvas
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.RenderedPixels
+import eu.gn33.papricot.core.model.PageSize
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Turns rendered pixels into an image the canvas can draw. */
+fun interface ImageFactory<I : Any> {
+    fun create(pixels: RenderedPixels): I
+
+    /** Frees the memory of [image], which is not drawn again. What was drawn with it stays as it is. */
+    fun free(image: I): Unit = Unit
+}
+
+/**
+ * Makes an image from [pixels] on [dispatcher], closes them, and hands it to [keep], which says whether it took it. One
+ * that was not taken is freed, also when the caller is cancelled while it is being made.
+ */
+internal suspend fun <I : Any> ImageFactory<I>.createFrom(pixels: RenderedPixels, dispatcher: CoroutineDispatcher, keep: (I) -> Boolean) {
+    // Not the result of withContext: that is lost when the caller is cancelled.
+    var made: I? = null
+    try {
+        try {
+            withContext(dispatcher) { made = create(pixels) }
+        } finally {
+            pixels.close()
+        }
+        if (made?.let(keep) == true) made = null
+    } finally {
+        made?.let(::free)
+    }
+}
+
+/**
+ * Renders what the view needs, into a [PageImageCache] (ADR 0009).
+ *
+ * [update] hands it the newest [RenderPlan]; it cancels renders the plan no longer has, starts the most important
+ * missing images, at most [MAX_IN_FLIGHT] at a time, and stops planning ahead where the images would not fit the
+ * cache's budget.
+ * A page is rendered only once its size is known ([learnSizes]) and the plan has it right: the canvas lays pages out
+ * with an estimate until then (`ShownDocument`), and the engine refuses to render outside a page.
+ * Nothing planned ahead starts while a visible page is still waiting for its base image.
+ * Thumbnails ([updateThumbnails], ADR 0020) come after all of that, and stop for a visible page that waits.
+ * Images are made from the engine's pixels on [imageDispatcher].
+ *
+ * Every function is called on the main thread, and [scope] must run its coroutines there. Compose reads [generation],
+ * [damagedPages] and [isViewComplete], so a change redraws the canvas, and [thumbnailGeneration] for the thumbnails.
+ */
+class PageRenderer<I : Any>(
+    private val session: DocumentSession,
+    private val images: ImageFactory<I>,
+    private val scope: CoroutineScope,
+    budgetBytes: Long,
+    private val imageDispatcher: CoroutineDispatcher,
+    private val onEngineDied: () -> Unit,
+) {
+    val cache = PageImageCache<I>(budgetBytes, images::free)
+
+    /** Changes whenever an image arrives or a page turns out to be damaged. */
+    var generation: Int by mutableIntStateOf(0)
+        private set
+
+    /** Changes whenever a thumbnail arrives, so that the panel is drawn again and the document is not. */
+    var thumbnailGeneration: Int by mutableIntStateOf(0)
+        private set
+
+    /** Pages that could not be rendered because they are damaged. */
+    var damagedPages: Set<Int> by mutableStateOf(emptySet())
+        private set
+
+    /** True once every visible page of the latest plan has its base image or is known to be damaged. */
+    var isViewComplete: Boolean by mutableStateOf(false)
+        private set
+
+    /** How many images the view on screen needs: what trimming memory keeps while the app is shown, thumbnails aside. */
+    val requiredCount: Int get() = plan.requiredCount
+
+    private var plan = RenderPlan.EMPTY
+    private var thumbnails = RenderPlan.EMPTY
+    private val firstView = CompletableDeferred<Unit>()
+    private val sizesWanted = CompletableDeferred<Unit>()
+    private val sizes = arrayOfNulls<PageSize>(session.info.pageCount)
+    private val inFlight = HashMap<PageImageKey, Job>()
+    private var closed = false
+
+    /** Whether nothing is rendered until [resume]. */
+    private var paused = false
+
+    /**
+     * The view memory was last trimmed for: until the reader moves on from it, only what it shows is rendered, so the
+     * memory given back is not taken right back by the pages ahead.
+     */
+    private var trimmedView: Set<PageImageKey>? = null
+
+    /** Renders for [plan] from now on. */
+    fun update(plan: RenderPlan) {
+        if (closed) return
+        this.plan = plan
+        if (trimmedView != null && plan.required.mapTo(HashSet()) { it.key } != trimmedView) trimmedView = null
+        schedule()
+    }
+
+    /** Renders these [thumbnails] too, whenever the document itself needs nothing; those required are on screen. */
+    fun updateThumbnails(thumbnails: RenderPlan) {
+        if (closed) return
+        this.thumbnails = thumbnails
+        schedule()
+    }
+
+    /** Returns once the first view has been complete, so work that can wait does not delay it. */
+    suspend fun awaitFirstView() = firstView.await()
+
+    /**
+     * Returns once the sizes not read yet are the next thing to do: the first view has been complete, or it waits for
+     * the size of a page in it, because the reader went on to that page before.
+     */
+    suspend fun awaitSizesWanted() = sizesWanted.await()
+
+    /**
+     * The pages from [first] have these [sizes]; null for one too damaged to load, which is never rendered. Told before
+     * the canvas lays the pages out with them.
+     */
+    fun learnSizes(first: Int, sizes: List<PageSize?>) {
+        sizes.forEachIndexed { index, size -> this.sizes[first + index] = size }
+        val damaged = sizes.indices.filter { sizes[it] == null }.map { first + it }
+        if (!damagedPages.containsAll(damaged)) {
+            damagedPages = damagedPages + damaged
+            generation++
+        }
+        schedule()
+    }
+
+    /**
+     * Gives memory back: everything except what is on screen when the app is only hidden, everything when it is in the
+     * background. What is on screen is rendered again: at once, or with [pause], for an app that is hidden, after
+     * [resume], since rendering it there would take the memory right back. Pages ahead wait until the reader moves on.
+     */
+    fun trimMemory(everything: Boolean, pause: Boolean = false) {
+        paused = paused || pause
+        trimmedView = plan.required.mapTo(HashSet()) { it.key }
+        if (everything) cache.clear() else cache.retainOnly((plan.required + thumbnails.required).mapTo(HashSet()) { it.key })
+        generation++
+        thumbnailGeneration++
+        schedule()
+    }
+
+    /** Renders again after [trimMemory] paused it: the document is on screen. */
+    fun resume() {
+        if (!paused) return
+        paused = false
+        schedule()
+    }
+
+    /** Stops all work; the session can be closed afterwards. */
+    fun close() {
+        closed = true
+        inFlight.values.forEach { it.cancel() }
+        inFlight.clear()
+        cache.clear()
+    }
+
+    private fun schedule() {
+        if (closed) return
+        val affordable = if (paused) emptyList() else affordable()
+        val wanted = affordable.mapTo(HashSet()) { it.key }
+        // Until the pages on screen are drawn, they have the engine to themselves: nothing planned ahead competes.
+        val required = plan.required.mapTo(HashSet()) { it.key }
+        val viewPending = plan.required.any { !isDone(it) }
+        cancelRenders { it !in wanted || viewPending && it.isThumbnail }
+        // While paused, what was kept is all there is.
+        if (!paused) cache.trim(wanted)
+        val missing = affordable.filter { it.key !in inFlight && !isDone(it) }
+        val next = if (viewPending) missing.filter { it.key in required } else missing
+        for (image in next.filter { sizes[it.key.page] == it.pageSize }.take((MAX_IN_FLIGHT - inFlight.size).coerceAtLeast(0))) {
+            // Started lazily, so the job is registered before it can finish.
+            val job = scope.launch(start = CoroutineStart.LAZY) { render(image) }
+            inFlight[image.key] = job
+            job.start()
+        }
+        isViewComplete = plan.hasView && plan.required.all(::isDone)
+        if (isViewComplete) firstView.complete(Unit)
+        if (isViewComplete || plan.required.any { !isDone(it) && sizes[it.key.page] == null }) sizesWanted.complete(Unit)
+    }
+
+    private fun cancelRenders(stale: (PageImageKey) -> Boolean) {
+        inFlight.entries.removeAll { (key, job) -> stale(key).also { if (it) job.cancel() } }
+    }
+
+    /** Whether there is nothing left to render for [image]: it is in the cache, or its page is damaged. */
+    private fun isDone(image: PlannedImage): Boolean = image.key in cache || image.key.page in damagedPages
+
+    /**
+     * What fits the cache's budget: the visible pages' base images always, then the thumbnails' share, then the rest of
+     * the plan. In the order to render them, which puts the thumbnails last.
+     */
+    private fun affordable(): List<PlannedImage> {
+        if (trimmedView != null) return plan.required + thumbnails.required
+        val shown = thumbnails.images.within(cache.budgetBytes / THUMBNAIL_SHARE)
+        return plan.images.within(cache.budgetBytes - shown.sumOf { it.bytes }, plan.requiredCount) + shown
+    }
+
+    private suspend fun render(image: PlannedImage) {
+        val key = image.key
+        val job = currentCoroutineContext().job
+        try {
+            images.createFrom(session.render(image.request), imageDispatcher) { created ->
+                finish(key, job) { cache.put(key, created, image.bytes) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (expected: DocumentDamagedException) {
+            finish(key, job) {
+                damagedPages = damagedPages + key.page
+                // Also when its thumbnail was the first to find out.
+                generation++
+            }
+        } catch (expected: EngineDiedException) {
+            if (!closed) onEngineDied()
+        } catch (e: IllegalStateException) {
+            // The session was closed under a render that was already on its way; anything else is a bug.
+            if (!closed) throw e
+        }
+    }
+
+    /**
+     * Records the result of [job], the render of [key], and plans the next renders. A job that is no longer the one
+     * registered for [key] was abandoned, and its result is dropped: false.
+     */
+    private inline fun finish(key: PageImageKey, job: Job, record: () -> Unit): Boolean {
+        if (closed || inFlight[key] !== job) return false
+        inFlight.remove(key)
+        record()
+        if (key.isThumbnail) thumbnailGeneration++ else generation++
+        schedule()
+        return true
+    }
+
+    companion object {
+        /** Renders running at once: enough to keep the engine's cores busy, few enough to cancel quickly on a fling. */
+        const val MAX_IN_FLIGHT: Int = 4
+
+        /** The thumbnails wanted now may take this fraction of the memory budget: one in four bytes. */
+        private const val THUMBNAIL_SHARE = 4
+    }
+}
+
+/** The first images that fit [budget] together, and the first [always] in any case. */
+private fun List<PlannedImage>.within(budget: Long, always: Int = 0): List<PlannedImage> {
+    var bytes = 0L
+    return filterIndexed { index, image ->
+        bytes += image.bytes
+        index < always || bytes <= budget
+    }
+}
+
+/** Returns once the pages on screen are drawn, for work that goes on for long to let them go first. */
+internal suspend fun PageRenderer<*>.awaitView() {
+    if (!isViewComplete) snapshotFlow { isViewComplete }.first { it }
+}

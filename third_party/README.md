@@ -1,0 +1,41 @@
+# Vendored third-party code
+
+Code in this folder is copied unmodified from upstream.
+Never edit files under `third_party/mupdf/`; if a change is ever needed, keep it as a patch file next to it and document it here.
+`scripts/verify-vendored.sh` checks that the vendored tree still matches the recorded hash.
+
+## MuPDF 1.28.6
+
+| Field | Value |
+|---|---|
+| Upstream | Artifex Software, https://mupdf.com |
+| License | AGPL-3.0-or-later (bundled libraries in `mupdf/thirdparty/` keep their own licenses) |
+| Source | https://mupdf.com/downloads/archive/mupdf-1.28.6-source.tar.gz |
+| Archive SHA-256 | `dc85000640a45d90ca9b77b061f6ca67cce0c4d4fbecf8819647baf573eef101` |
+| Tree hash | `e981d20a4b88595e760bffd2df89f5cfb43e85d9fbad4804482f13a1725ae478` (8016 files) |
+| Vendored on | 2026-11-26 |
+
+Verification at vendoring time: Artifex publishes no checksum, so five files (`source/pdf/pdf-write.c`, `source/fitz/draw-device.c`, `include/mupdf/fitz/version.h`, `platform/java/jni/document.c`, `Makelists`) were compared byte for byte with the `1.28.6` tag on https://github.com/ArtifexSoftware/mupdf and all matched.
+
+Tree hash definition: SHA-256 of the `sha256sum` listing of every file sorted in byte order (`LC_ALL=C`), computed inside `third_party/mupdf`; `scripts/verify-vendored.sh` computes it.
+
+In git (since 2026-12-03) the folder is committed as it is, byte for byte, so a clone passes `scripts/verify-vendored.sh`.
+MuPDF's own `.gitignore` and `.gitattributes` files would leave files out and convert line endings, so after an update add it with:
+
+```bash
+echo 'third_party/mupdf/** -text -ident -filter' >> .git/info/attributes   # once per clone
+git add --force --all third_party/mupdf
+```
+
+## How it is built
+
+`third_party/mupdf-android/` is the Gradle module (`:third_party:mupdf-android`) that compiles MuPDF's own `platform/java/Android.mk` with ndk-build and packages the official Java bindings (`com.artifex.mupdf.fitz`).
+Only `:core:engine-mupdf` may depend on it.
+Our strict lint rules do not apply to vendored code; they apply to everything we write.
+
+## Updating
+
+1. Download the new source archive from https://mupdf.com/releases and record its SHA-256.
+2. Cross-check several files against the matching git tag on GitHub.
+3. Replace `third_party/mupdf/` completely, update the table above, and run `scripts/verify-vendored.sh --update`.
+4. Read the upstream `CHANGES` file for security fixes and API changes, then run `scripts/check-all.sh --device`.
