@@ -5,6 +5,10 @@ The commit is the source of that build, which the AGPL asks that users can get.
 
 | Version | Version code | Date | Track | Commit | Bundle SHA-256 |
 |---|---|---|---|---|---|
+| 0.2.0 | 3 | 2026-12-12 | Closed testing | `dfcd689e3dde87dfb70246cf5b36bc750683dd0c` | `415e709b290465ffd8a07d0ebc8a4041549fcca4c8b36054788b2d0c7a7ee33d` |
+
+Version code 1 (0.1.0) was uploaded before this repository was published, from a commit of its earlier private history that was not recorded here; the first public commit, `6016831`, has the source as it stood when the repository was published.
+Version code 2 (0.1.1) was built but never uploaded.
 
 ## Release notes
 
