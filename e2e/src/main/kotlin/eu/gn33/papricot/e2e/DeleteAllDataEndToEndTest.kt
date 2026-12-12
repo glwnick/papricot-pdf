@@ -67,11 +67,14 @@ class DeleteAllDataEndToEndTest {
         app.find(deleteAll).click()
         app.find(By.text(app.string("settings_delete_all_title")))
         assertThat(storedFiles()).isNotEmpty()
+        // A full cache of page images, as a reader of many documents has: Android takes a while to delete it.
+        keepManyFiles()
         app.find(By.text(app.string("settings_delete_all"))).click()
 
+        // Android ends the app first and then deletes its data and permissions, which takes a while for many files.
         app.waitUntilEnded()
-        assertWithMessage("Files the app still keeps").that(storedFiles()).isEmpty()
-        assertWithMessage("Files the app can still read").that(heldPermissions()).isEmpty()
+        assertWithMessage("Files the app still keeps").that(afterDeleting { storedFiles() }).isEmpty()
+        assertWithMessage("Files the app can still read").that(afterDeleting { heldPermissions() }).isEmpty()
 
         // Started again, it is as just installed: no recent files, no incognito, no crash reports.
         app.start()
@@ -81,6 +84,27 @@ class DeleteAllDataEndToEndTest {
         app.find(By.desc(app.string("home_more_options"))).click()
         app.find(By.text(app.string("home_settings"))).click()
         app.find(By.text(app.string("settings_crash_reports_none")))
+    }
+
+    /** What [left] finds once it finds nothing, or after [DELETING_TIMEOUT_MS] if it still finds something. */
+    private fun afterDeleting(left: () -> List<String>): List<String> {
+        val deadline = System.nanoTime() + DELETING_TIMEOUT_MS * NANOS_PER_MS
+        var found = left()
+        while (found.isNotEmpty() && System.nanoTime() < deadline) {
+            Thread.sleep(POLL_MS)
+            found = left()
+        }
+        return found
+    }
+
+    /** Puts [MANY_FILES] small files in the app's cache, as its own (run-as), in a few shell commands. */
+    private fun keepManyFiles() {
+        val _ = app.shell("run-as $PACKAGE mkdir -p cache/many")
+        for (first in 0 until MANY_FILES step FILES_PER_COMMAND) {
+            val names = (first until minOf(first + FILES_PER_COMMAND, MANY_FILES)).joinToString(" ") { "cache/many/$it" }
+            val _ = app.shell("run-as $PACKAGE touch $names")
+        }
+        assertThat(storedFiles().size).isGreaterThan(MANY_FILES)
     }
 
     /** Every file in the app's private storage but its compiled code, which Android keeps (debug builds only). */
@@ -95,5 +119,10 @@ class DeleteAllDataEndToEndTest {
 
     private companion object {
         const val PACKAGE = "eu.gn33.papricot"
+        const val MANY_FILES = 20_000
+        const val FILES_PER_COMMAND = 2_000
+        const val DELETING_TIMEOUT_MS = 30_000L
+        const val NANOS_PER_MS = 1_000_000L
+        const val POLL_MS = 100L
     }
 }
