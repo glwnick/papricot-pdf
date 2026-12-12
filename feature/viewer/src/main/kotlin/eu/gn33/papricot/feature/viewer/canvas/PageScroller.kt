@@ -75,9 +75,10 @@ const val PAGE_SCROLLER_TAG: String = "page_scroller"
  * let go ([onGoTo]); the document does not move while dragging, so nothing is rendered for the pages passed on the way.
  *
  * It shows with the viewer's bars ([shown]), and while the document moves and for a moment after, so it can be grabbed
- * mid-fling; it keeps to the space between [topInset] and [bottomInset], below and above the bars. TalkBack sees an
- * adjustable control named [label] whose value is the current page: swiping up or down turns one page, or as many as
- * it takes to change the current one where several are on screen.
+ * mid-fling, with the [PageCounter] beside the thumb while it is not dragged; it keeps to the space between [topInset]
+ * and [bottomInset], below and above the bars. TalkBack sees an adjustable control named [label] whose value is the
+ * current page: swiping up or down turns one page, or as many as it takes to change the current one where several are
+ * on screen.
  */
 @Composable
 fun PageScroller(
@@ -144,22 +145,25 @@ private fun Track(
     Layout(
         content = {
             Thumb(state, labels, label, dragged, span, onDrag, onRelease, onGoTo)
-            if (dragged != null) Bubble(state.pageAtProgress(dragged), state, labels, previews)
+            // Dragged, the bubble takes the counter's place: it names the page the thumb points at.
+            if (dragged != null) Bubble(state.pageAtProgress(dragged), state, labels, previews) else PageCounter(state.currentPage, labels)
         },
     ) { measurables, constraints ->
-        val gap = BUBBLE_GAP.roundToPx()
         val thumb = measurables[0].measure(Constraints.fixed(THUMB_TOUCH_WIDTH.roundToPx(), THUMB_TOUCH_HEIGHT.roundToPx()))
-        val bubble = measurables.getOrNull(1)?.measure(Constraints(maxWidth = max(0, constraints.maxWidth - thumb.width - 2 * gap)))
+        // The bubble keeps clear of the finger on the thumb; the counter sits right beside the pill.
+        val besideEnd = if (dragged != null) {
+            thumb.width + BUBBLE_GAP.roundToPx()
+        } else {
+            (PILL_END_MARGIN + PILL_WIDTH + COUNTER_GAP).roundToPx()
+        }
+        val item = measurables[1].measure(Constraints(maxWidth = max(0, constraints.maxWidth - besideEnd - BUBBLE_GAP.roundToPx())))
         val height = constraints.maxHeight
         span.pixels = max(1, height - thumb.height)
         val thumbY = ((dragged ?: state.progress) * span.pixels).roundToInt()
         layout(constraints.maxWidth, height) {
             // Placed relative to the start, so in right-to-left layouts the thumb is on the left edge, the end.
             thumb.placeRelative(constraints.maxWidth - thumb.width, thumbY)
-            bubble?.let {
-                val y = (thumbY + thumb.height / 2 - it.height / 2).coerceIn(0, max(0, height - it.height))
-                it.placeRelative(constraints.maxWidth - thumb.width - gap - it.width, y)
-            }
+            item.placeRelative(constraints.maxWidth - besideEnd - item.width, besideThumb(thumbY, thumb.height, item.height, height))
         }
     }
 }

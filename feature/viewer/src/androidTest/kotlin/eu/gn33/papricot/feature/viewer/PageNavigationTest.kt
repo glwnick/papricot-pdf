@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -46,6 +47,7 @@ import eu.gn33.papricot.core.testing.engine.FakePage
 import eu.gn33.papricot.core.testing.engine.PageLabelsDocument
 import eu.gn33.papricot.core.ui.theme.PapricotTheme
 import eu.gn33.papricot.feature.viewer.canvas.DOCUMENT_CANVAS_TAG
+import eu.gn33.papricot.feature.viewer.canvas.PAGE_COUNTER_TAG
 import eu.gn33.papricot.feature.viewer.canvas.PAGE_SCROLLER_TAG
 import org.junit.After
 import org.junit.Before
@@ -199,6 +201,77 @@ class PageNavigationTest {
         scroller.assertExists()
         // And it fades a moment after the document stops.
         composeRule.waitUntilDoesNotExist(hasTestTag(PAGE_SCROLLER_TAG), TIMEOUT_MS)
+    }
+
+    @Test
+    fun thePageCounterShowsWhileScrollingAndHidesWithTheScroller() {
+        open()
+        val counter = composeRule.onNodeWithTag(PAGE_COUNTER_TAG)
+        // With the bars, beside the thumb (its pill appears a frame or so after the scroller, the first time).
+        composeRule.waitUntil(TIMEOUT_MS) { counterText() == context.getString(R.string.viewer_page_counter, 1, PAGES) }
+        counter.assertIsDisplayed()
+        canvas.performTouchInput { click(center) }
+        composeRule.waitUntilDoesNotExist(hasTestTag(PAGE_SCROLLER_TAG), TIMEOUT_MS)
+        counter.assertDoesNotExist()
+
+        // While the document moves, with the current page; then it fades with the scroller, never apart from it.
+        canvas.performTouchInput { swipeUp(durationMillis = 800) }
+        scroller.assertExists()
+        composeRule.waitUntil(TIMEOUT_MS) { counterText() != null }
+        val page = scroller.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current.toInt()
+        assertThat(page).isGreaterThan(0)
+        assertThat(counterText()).isEqualTo(context.getString(R.string.viewer_page_counter, page + 1, PAGES))
+        assertThat(currentPosition()).isEqualTo(context.getString(R.string.viewer_page_of, page + 1, PAGES))
+        var apart = false
+        composeRule.waitUntil(TIMEOUT_MS) {
+            val scrollerShown = composeRule.onAllNodes(hasTestTag(PAGE_SCROLLER_TAG)).fetchSemanticsNodes().isNotEmpty()
+            val counterShown = composeRule.onAllNodes(hasTestTag(PAGE_COUNTER_TAG)).fetchSemanticsNodes().isNotEmpty()
+            apart = apart || scrollerShown != counterShown
+            !scrollerShown
+        }
+        assertThat(apart).isFalse()
+        counter.assertDoesNotExist()
+    }
+
+    @Test
+    fun theBubbleTakesTheCountersPlaceWhileDraggingAndTalkBackDoesNotReadIt() {
+        open(PageLabelsDocument.fake)
+        val count = PageLabelsDocument.LABELS.size
+        // The first page's label, once the labels have arrived right after the first view.
+        composeRule.waitUntil(TIMEOUT_MS) { counterText() == context.getString(R.string.viewer_page_label_counter, "Cover", 1, count) }
+        // The scroller already says the page: screen readers skip the counter, which is neither visible nor important to them.
+        accessibilityNodeWithText(checkNotNull(counterText()))?.let { node ->
+            assertThat(node.isVisibleToUser).isFalse()
+            assertThat(node.isImportantForAccessibility).isFalse()
+        }
+
+        scroller.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, viewConfiguration.touchSlop + 1f))
+            moveBy(Offset(0f, height * 100f))
+        }
+        composeRule.onNodeWithTag(PAGE_COUNTER_TAG).assertDoesNotExist()
+        scroller.performTouchInput { up() }
+        composeRule.waitUntil(TIMEOUT_MS) { counterText()?.endsWith("($count / $count)") == true }
+    }
+
+    /** What the page counter says, or null while it is not there. */
+    private fun counterText(): String? = composeRule
+        .onAllNodes(hasAnyAncestor(hasTestTag(PAGE_COUNTER_TAG)), useUnmergedTree = true)
+        .fetchSemanticsNodes()
+        .firstNotNullOfOrNull { node -> node.config.getOrElseNullable(SemanticsProperties.Text) { null }?.joinToString("") }
+
+    /** The node of the window's accessibility tree, as accessibility services see it, that shows [text], if any. */
+    private fun accessibilityNodeWithText(text: String): AccessibilityNodeInfo? {
+        var root: AccessibilityNodeInfo? = null
+        composeRule.waitUntil(TIMEOUT_MS) {
+            root = instrumentation.uiAutomation.rootInActiveWindow
+            root != null
+        }
+        fun find(node: AccessibilityNodeInfo): AccessibilityNodeInfo? =
+            node.takeIf { it.text?.toString() == text || it.contentDescription?.toString() == text }
+                ?: (0 until node.childCount).firstNotNullOfOrNull { index -> node.getChild(index)?.let(::find) }
+        return find(checkNotNull(root))
     }
 
     @Test

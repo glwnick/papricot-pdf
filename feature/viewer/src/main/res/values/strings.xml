@@ -16,6 +16,10 @@
     <string name="viewer_go_to_page_none">No such page. Pages go from 1 to %1$d.</string>
     <string name="viewer_go">Go</string>
     <string name="viewer_page_scroller">Page scroller</string>
+    <!-- Beside the page scroller: the current page and the number of pages, as short as it can be ("12 / 340"). -->
+    <string name="viewer_page_counter">%1$d / %2$d</string>
+    <!-- Beside the page scroller, for a page the document labels other than by its number: "iv (4 / 20)". -->
+    <string name="viewer_page_label_counter">%1$s (%2$d / %3$d)</string>
     <string name="viewer_outline">Table of contents</string>
     <string name="viewer_outline_none">This document has no table of contents.</string>
     <string name="viewer_outline_unreadable">The table of contents is damaged and can’t be shown.</string>

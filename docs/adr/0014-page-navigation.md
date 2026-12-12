@@ -72,3 +72,4 @@ Page labels ("iv" for a preface, "A-3" for an appendix) are defined by a PDF's `
 - The overflow menu exists now; later commands (search, document properties, print) join it.
 - The thumbnails panel (item 14) can reuse `PagePreviews`' approach for low-priority renders, and the outline (item 15) goes to pages with `DocumentCanvasState.goTo`.
 - The outline reply has no size bound yet; it gets one with item 15, as the labels reply has.
+- Beside the thumb, a counter says the current page while the scroller shows (`docs/adr/0034-page-counter.md`).

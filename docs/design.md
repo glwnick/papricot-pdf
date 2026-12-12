@@ -107,6 +107,7 @@ Always use `MaterialTheme.colorScheme` roles; never hard-code a color in a scree
 
 - The table of contents shows rows at least 48 dp high, 16 dp further in for each level up to the fifth, titles on up to four lines, and the page at the end in `onSurfaceVariant`; the current section has a `secondaryContainer` background with 24 dp corners, inset 12 dp.
 - "Back to page N" after following a link is a filled tonal button, centered 16 dp above the navigation bar.
+- Beside the page scroller's thumb, while it shows and is not dragged, a counter says the current page and the number of pages ("12 / 340", or "iv (4 / 20)" with the document's own label): `bodySmall` with tabular figures in `onSurface` on a `surfaceContainerHigh` pill, 8 dp from the thumb's pill and centered on it; left to right unless its text starts with right-to-left letters, and not read by TalkBack, as the scroller says the same (ADR 0034).
 - The top bar's bookmark button shows an outlined ribbon for a page without a bookmark and a filled one for a bookmarked page (ADR 0026); bookmarking says so in a message that offers "Name it", and removing offers "Undo".
 - The bookmarks panel shows rows at least 56 dp high, by page: the name (or the page as the top bar names it) in `bodyLarge` on up to three lines, a named one's page label at the end in `onSurfaceVariant`, and a 48 dp menu button; the bookmark on a page on screen is marked like the current section of the table of contents.
   A bookmark removed in the panel leaves a row with "Undo" in its place until the panel closes.
