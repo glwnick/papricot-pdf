@@ -27,7 +27,7 @@ It is built to be fast: documents open in a moment, pages stay sharp at any zoom
 Reading
 - Scroll continuously, turn single pages, or see two pages side by side, with right-to-left page order for books that need it.
 - Double tap to zoom into the column or paragraph under your finger.
-- Jump to any page with the page scroller and its previews, or by page number and page label.
+- See the page you are on and how many there are beside the scroll bar, and jump to any page with its previews, or by page number and page label.
 - Page thumbnails, the table of contents, and links that jump within the document, with a way back.
 - Search the whole document as you type, with match case and whole words.
 - Select text to copy it, share it, or look it up in a dictionary or translator app you have.

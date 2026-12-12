@@ -12,8 +12,8 @@ android {
     defaultConfig {
         // Semantic version; the version code goes up by one with every bundle uploaded to Google Play
         // (docs/adr/0032-play-release.md), which refuses a code it has seen.
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
     }
 }
 
