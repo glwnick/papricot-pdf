@@ -14,6 +14,10 @@ Version code 2 (0.1.1) was built but never uploaded.
 
 The "What's new" text for each version, as entered in the Play Console (at most 500 characters).
 
+### 0.2.1
+
+- The app is now called Papricot PDF, so it is easy to tell what it is on your home screen.
+
 ### 0.2.0
 
 - While you scroll, the page you are on and the number of pages show beside the scroll bar, and hide with it.
