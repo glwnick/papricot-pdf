@@ -7,7 +7,11 @@ import android.os.RemoteException
 import android.os.SharedMemory
 import android.system.ErrnoException
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.DocumentEditing
 import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.EditResult
+import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.engine.api.PageAreaKind
@@ -16,6 +20,7 @@ import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.engine.api.SearchExcerpt
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.Link
 import eu.gn33.papricot.core.model.LinkTarget
@@ -29,6 +34,7 @@ import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -195,6 +201,52 @@ internal class RemoteSession(
             // The engine is the untrusted side: an outline without end ends here.
         } while (reply.more && part.isNotEmpty() && entries.size < MAX_OUTLINE_ENTRIES)
         return entries
+    }
+
+    override suspend fun annotations(page: PageIndex): List<Annotation> {
+        val annotations = mutableListOf<Annotation>()
+        do {
+            val reply = call { remote.annotations(page.value, annotations.size).also { check(page, it.error) } }
+            val part = reply.annotations.orEmpty().filterNotNull()
+            // The engine is the untrusted side: an annotation of the wrong shape counts as damage, and a list without end ends.
+            annotations += part.map { parcel -> decoded(page) { AnnotationParcels.decodeAnnotation(parcel) } }
+        } while (reply.more && part.isNotEmpty() && annotations.size < DocumentEditing.MAX_ANNOTATIONS)
+        return annotations.take(DocumentEditing.MAX_ANNOTATIONS)
+    }
+
+    override suspend fun edit(edit: DocumentEdit): EditResult {
+        require(edit.page.value < info.pageCount) { "${edit.page} is outside the document (${info.pageCount} pages)" }
+        val page = edit.page.value
+        return editResult(edit.page) {
+            when (edit) {
+                is DocumentEdit.AddAnnotation -> remote.edit(page, EngineProtocol.EDIT_ADD, 0, AnnotationParcels.encode(edit.content))
+                is DocumentEdit.ChangeAnnotation ->
+                    remote.edit(page, EngineProtocol.EDIT_CHANGE, edit.id.value, AnnotationParcels.encode(edit.content))
+                is DocumentEdit.DeleteAnnotation -> remote.edit(page, EngineProtocol.EDIT_DELETE, edit.id.value, null)
+            }
+        }
+    }
+
+    override suspend fun undo(): EditResult = editResult(null) { remote.undo() }
+
+    override suspend fun redo(): EditResult = editResult(null) { remote.redo() }
+
+    override suspend fun editState(): EditState =
+        EditReplies.decodeState(call { remote.editState().also { check(null, it.error) } })
+
+    /** Sends an edit, undo or redo, which the engine makes whole or not at all, so it is not cancelled once sent. */
+    private suspend fun editResult(page: PageIndex?, send: () -> EditReply): EditResult {
+        val reply = withContext(NonCancellable) { call { send() } }
+        check(reply.error != EngineProtocol.ERROR_NO_STEP) { "There is nothing to undo or redo" }
+        check(page, reply.error)
+        return decoded(page) { EditReplies.decodeResult(reply, info.pageCount) }
+    }
+
+    /** The engine is the untrusted side: what does not decode counts as damage. */
+    private inline fun <T> decoded(page: PageIndex?, decode: () -> T): T = try {
+        decode()
+    } catch (e: IllegalArgumentException) {
+        throw DocumentDamagedException(page, e)
     }
 
     override suspend fun pageLabels(): PageLabels {

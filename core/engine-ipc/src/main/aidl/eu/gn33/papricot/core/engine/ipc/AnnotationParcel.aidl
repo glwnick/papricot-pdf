@@ -1,0 +1,32 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.ipc;
+
+/**
+ * An annotation, or what one shows (with id 0), as AnnotationParcels encodes it: kind by the ordinal of AnnotationKind;
+ * colors as 0xRRGGBB, -1 for none; points as x, y pairs; quads as 8 floats each (upper-left, upper-right, lower-left,
+ * lower-right); inkSizes the points of each stroke; line 4 floats or none; dates in milliseconds, Long.MIN_VALUE for none.
+ */
+parcelable AnnotationParcel {
+    int id;
+    int kind;
+    float left;
+    float top;
+    float right;
+    float bottom;
+    int color;
+    int interiorColor;
+    float opacity;
+    float borderWidth;
+    @nullable String text;
+    @nullable String author;
+    int inReplyTo;
+    @nullable float[] quads;
+    @nullable int[] inkSizes;
+    @nullable float[] ink;
+    @nullable float[] vertices;
+    @nullable float[] line;
+    long created;
+    long modified;
+}

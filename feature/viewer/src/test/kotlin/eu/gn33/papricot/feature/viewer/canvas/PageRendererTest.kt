@@ -5,8 +5,14 @@ package eu.gn33.papricot.feature.viewer.canvas
 
 import androidx.compose.ui.unit.IntSize
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.PageChange
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
@@ -117,6 +123,42 @@ class PageRendererTest {
         assertThat(engine.renderRequests.map { it.page.value }).containsNoneOf(10, 4)
         assertThat(engine.renderRequests.map { it.page.value }).containsAtLeast(11, 12)
         assertThat(renderer.isViewComplete).isFalse()
+    }
+
+    @Test
+    fun anEditRendersAgainOnlyWhatItChangedAndDrawsTheOldImageUntilThen() = test { fixture ->
+        val renderer = fixture.renderer
+        renderer.update(fixture.planAt(0.0))
+        advanceUntilIdle()
+        val rendered = engine.renderRequests.size
+        val base = PageImageKey.base(1, 1f)
+
+        val square = AnnotationContent(AnnotationKind.Square, Rect(10f, 10f, 50f, 50f), interiorColor = 0xFF0000)
+        renderer.redraw(fixture.session.edit(DocumentEdit.AddAnnotation(PageIndex(1), square)).changes)
+        assertThat(renderer.isViewComplete).isFalse()
+        assertThat(renderer.cache[base]).isNotNull()
+        assertThat(renderer.cache.isFresh(base)).isFalse()
+
+        advanceUntilIdle()
+        assertThat(engine.renderRequests.drop(rendered).map { it.page.value }).containsExactly(1)
+        assertThat(renderer.cache.isFresh(base)).isTrue()
+        assertThat(renderer.isViewComplete).isTrue()
+    }
+
+    @Test
+    fun aRenderOnItsWayWhenTheEditCameIsStartedAgain() = test { fixture ->
+        val gate = CompletableDeferred<Unit>()
+        engine.beforeRender = { gate.await() }
+        val renderer = fixture.renderer
+        renderer.update(fixture.planAt(0.0))
+        advanceUntilIdle()
+        val started = engine.renderRequests.count { it.page.value == 1 }
+
+        renderer.redraw(listOf(PageChange(PageIndex(1), listOf(Rect(0f, 0f, 10f, 10f)))))
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(engine.renderRequests.count { it.page.value == 1 }).isEqualTo(started + 1)
+        assertThat(renderer.cache.isFresh(PageImageKey.base(1, 1f))).isTrue()
     }
 
     @Test

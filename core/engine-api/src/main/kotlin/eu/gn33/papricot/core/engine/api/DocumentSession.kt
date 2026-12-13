@@ -24,8 +24,10 @@ import eu.gn33.papricot.core.model.TextLayout
  * - Any call after [close] throws [IllegalStateException].
  * - [DocumentDamagedException] when the content needed for the call is broken.
  * - [EngineDiedException] when the engine process stopped; the session is unusable and the document must be reopened.
+ *
+ * How a session reads annotations and edits the document is [DocumentEditing].
  */
-interface DocumentSession : AutoCloseable {
+interface DocumentSession : DocumentEditing, AutoCloseable {
     /** Read when the document was opened; available without suspending. */
     val info: DocumentInfo
 

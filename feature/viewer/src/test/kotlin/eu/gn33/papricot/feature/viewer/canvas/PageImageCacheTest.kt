@@ -4,12 +4,44 @@
 package eu.gn33.papricot.feature.viewer.canvas
 
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.PixelRegion
+import eu.gn33.papricot.core.model.Rect
 import org.junit.Test
 
 class PageImageCacheTest {
     private val cache = PageImageCache<String>(budgetBytes = 100)
 
     private fun key(page: Int) = PageImageKey.base(page, 1f)
+
+    @Test
+    fun anEditMakesStaleOnlyTheImagesOfItsAreaAndKeepsThemUntilReplaced() {
+        // Page 0 at zoom 2: a base image and two tiles of 100 by 100 pixels, the second right of the first.
+        val tileZoom = 2f
+        val left = PageImageKey(0, tileZoom, 0, 0)
+        val right = PageImageKey(0, tileZoom, 1, 0)
+        cache.put(key(0), "base", 10)
+        cache.put(left, "left", 10, PixelRegion(0, 0, 100, 100))
+        cache.put(right, "right", 10, PixelRegion(100, 0, 100, 100))
+        cache.put(key(1), "other page", 10)
+
+        // Points 60 to 70 are pixels 120 to 140 at zoom 2: inside the right tile only.
+        assertThat(cache.markStale(0, Rect(60f, 10f, 70f, 20f))).containsExactly(key(0), right)
+        assertThat(cache.isFresh(left)).isTrue()
+        assertThat(cache.isFresh(right)).isFalse()
+        assertThat(cache.isFresh(key(1))).isTrue()
+        assertThat(cache[right]).isEqualTo("right")
+
+        cache.put(right, "right again", 10, PixelRegion(100, 0, 100, 100))
+        assertThat(cache.isFresh(right)).isTrue()
+    }
+
+    @Test
+    fun anAreaWithinAPixelOfAnImageTouchesIt() {
+        val tile = PageImageKey(0, 1f, 1, 0)
+        cache.put(tile, "tile", 10, PixelRegion(100, 0, 100, 100))
+        assertThat(cache.markStale(0, Rect(98f, 0f, 99.5f, 10f))).containsExactly(tile)
+        assertThat(cache.markStale(0, Rect(50f, 0f, 98f, 10f))).isEmpty()
+    }
 
     @Test
     fun evictsTheLeastRecentlyUsedImagesFirst() {

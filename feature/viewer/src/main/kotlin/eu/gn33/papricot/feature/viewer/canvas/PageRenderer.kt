@@ -11,6 +11,7 @@ import androidx.compose.runtime.snapshotFlow
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.PageChange
 import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.model.PageSize
 import kotlinx.coroutines.CancellationException
@@ -63,6 +64,8 @@ internal suspend fun <I : Any> ImageFactory<I>.createFrom(pixels: RenderedPixels
  * Nothing planned ahead starts while a visible page is still waiting for its base image.
  * Thumbnails ([updateThumbnails], ADR 0020) come after all of that, and stop for a visible page that waits.
  * Images are made from the engine's pixels on [imageDispatcher].
+ *
+ * After an edit, [redraw] renders again the images it changed (ADR 0035), drawing the old ones until then.
  *
  * Every function is called on the main thread, and [scope] must run its coroutines there. Compose reads [generation],
  * [damagedPages] and [isViewComplete], so a change redraws the canvas, and [thumbnailGeneration] for the thumbnails.
@@ -172,6 +175,24 @@ class PageRenderer<I : Any>(
         schedule()
     }
 
+    /**
+     * Renders again the images that show what [changes] changed, the visible ones first, as for any image missing; until
+     * each new one arrives, its old one is drawn. Renders of those pages already on their way began before the change
+     * and are started again.
+     */
+    fun redraw(changes: List<PageChange>) {
+        if (closed) return
+        val pages = changes.mapTo(HashSet()) { it.page.value }
+        for (change in changes) {
+            for (area in change.areas) {
+                val _ = cache.markStale(change.page.value, area)
+            }
+        }
+        cancelRenders { it.page in pages }
+        // The view is complete again only once its new images are drawn.
+        schedule()
+    }
+
     /** Stops all work; the session can be closed afterwards. */
     fun close() {
         closed = true
@@ -180,17 +201,20 @@ class PageRenderer<I : Any>(
         cache.clear()
     }
 
+    /** Whether there is nothing left to render for this image: it is in the cache as the page is now, or its page is damaged. */
+    private val PlannedImage.isDone: Boolean get() = cache.isFresh(key) || key.page in damagedPages
+
     private fun schedule() {
         if (closed) return
         val affordable = if (paused) emptyList() else affordable()
         val wanted = affordable.mapTo(HashSet()) { it.key }
         // Until the pages on screen are drawn, they have the engine to themselves: nothing planned ahead competes.
         val required = plan.required.mapTo(HashSet()) { it.key }
-        val viewPending = plan.required.any { !isDone(it) }
+        val viewPending = plan.required.any { !it.isDone }
         cancelRenders { it !in wanted || viewPending && it.isThumbnail }
         // While paused, what was kept is all there is.
         if (!paused) cache.trim(wanted)
-        val missing = affordable.filter { it.key !in inFlight && !isDone(it) }
+        val missing = affordable.filter { it.key !in inFlight && !it.isDone }
         val next = if (viewPending) missing.filter { it.key in required } else missing
         for (image in next.filter { sizes[it.key.page] == it.pageSize }.take((MAX_IN_FLIGHT - inFlight.size).coerceAtLeast(0))) {
             // Started lazily, so the job is registered before it can finish.
@@ -198,17 +222,14 @@ class PageRenderer<I : Any>(
             inFlight[image.key] = job
             job.start()
         }
-        isViewComplete = plan.hasView && plan.required.all(::isDone)
+        isViewComplete = plan.hasView && plan.required.all { it.isDone }
         if (isViewComplete) firstView.complete(Unit)
-        if (isViewComplete || plan.required.any { !isDone(it) && sizes[it.key.page] == null }) sizesWanted.complete(Unit)
+        if (isViewComplete || plan.required.any { !it.isDone && sizes[it.key.page] == null }) sizesWanted.complete(Unit)
     }
 
     private fun cancelRenders(stale: (PageImageKey) -> Boolean) {
         inFlight.entries.removeAll { (key, job) -> stale(key).also { if (it) job.cancel() } }
     }
-
-    /** Whether there is nothing left to render for [image]: it is in the cache, or its page is damaged. */
-    private fun isDone(image: PlannedImage): Boolean = image.key in cache || image.key.page in damagedPages
 
     /**
      * What fits the cache's budget: the visible pages' base images always, then the thumbnails' share, then the rest of
@@ -225,7 +246,7 @@ class PageRenderer<I : Any>(
         val job = currentCoroutineContext().job
         try {
             images.createFrom(session.render(image.request), imageDispatcher) { created ->
-                finish(key, job) { cache.put(key, created, image.bytes) }
+                finish(key, job) { cache.put(key, created, image.bytes, image.request.region) }
             }
         } catch (e: CancellationException) {
             throw e

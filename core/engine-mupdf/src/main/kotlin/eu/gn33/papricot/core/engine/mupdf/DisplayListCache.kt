@@ -11,7 +11,7 @@ import eu.gn33.papricot.core.model.PageSize
  * page under the document lock, then replayed for every tile and zoom from any thread (ADR 0002, ADR 0008).
  *
  * A list in use by a render is never destroyed under it: [acquire] and [add] count a use, [release] ends it, and a
- * list that was evicted or [retireAll]ed is destroyed when its last use ends. Thread-safe.
+ * list that was evicted, [retire]d or [retireAll]ed is destroyed when its last use ends. Thread-safe.
  */
 internal class DisplayListCache(private val capacity: Int) {
     class Entry internal constructor(val list: DisplayList, val origin: Origin, val size: PageSize) {
@@ -51,6 +51,11 @@ internal class DisplayListCache(private val capacity: Int) {
         entry.uses--
         usesInProgress--
         if (entry.retired && entry.uses == 0) entry.list.destroy()
+    }
+
+    /** Drops the list of [page], which changed; if in use, it is destroyed when its render finishes. */
+    fun retire(page: Int) = synchronized(this) {
+        entries.remove(page)?.let(::retire)
     }
 
     /** Drops every list; those in use are destroyed when their render finishes. */

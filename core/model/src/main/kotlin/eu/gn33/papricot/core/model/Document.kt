@@ -7,7 +7,8 @@ package eu.gn33.papricot.core.model
  * Facts about an open document that do not change while it is open.
  * [repaired] is true if the file is damaged and the engine had to repair it to open it (in memory; the file itself is
  * not changed), so content may be missing. [version] is the PDF version the file declares, if the engine knows it, and
- * [security] how it is encrypted and what it does not allow.
+ * [security] how it is encrypted and what it does not allow. [signatureCount] is the number of signature fields the
+ * document has, signed or not; an edit saved over a signed document can break its signatures.
  */
 data class DocumentInfo(
     val pageCount: Int,
@@ -15,9 +16,11 @@ data class DocumentInfo(
     val repaired: Boolean = false,
     val version: PdfVersion? = null,
     val security: DocumentSecurity = DocumentSecurity(),
+    val signatureCount: Int = 0,
 ) {
     init {
         require(pageCount >= 1) { "A document has at least one page: $pageCount" }
+        require(signatureCount >= 0) { "Signature count must not be negative: $signatureCount" }
     }
 }
 

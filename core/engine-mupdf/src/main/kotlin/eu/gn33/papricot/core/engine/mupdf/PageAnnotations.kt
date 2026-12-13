@@ -1,0 +1,195 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.mupdf
+
+import com.artifex.mupdf.fitz.PDFAnnotation
+import com.artifex.mupdf.fitz.PDFDocument
+import com.artifex.mupdf.fitz.PDFPage
+import eu.gn33.papricot.core.engine.mupdf.AnnotationValues.colorOf
+import eu.gn33.papricot.core.engine.mupdf.AnnotationValues.idOf
+import eu.gn33.papricot.core.engine.mupdf.AnnotationValues.instantOf
+import eu.gn33.papricot.core.engine.mupdf.AnnotationValues.kindOf
+import eu.gn33.papricot.core.engine.mupdf.AnnotationValues.rgbOf
+import eu.gn33.papricot.core.model.Annotation
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.LineSegment
+import eu.gn33.papricot.core.model.Rect
+import java.util.Date
+import com.artifex.mupdf.fitz.Rect as FitzRect
+
+/**
+ * Reads and writes the annotations of one PDF page (ADR 0035), in page coordinates: MuPDF's own, moved so that the page's
+ * top-left corner is (0, 0) ([origin] is the page's bounds in MuPDF's coordinates).
+ *
+ * An annotation's id is the number of its object in the file. Links, form fields and pop-up windows are not annotations
+ * a reader makes, and an annotation written straight into the page's list without an object of its own cannot be named,
+ * so neither is reported. Called under the document lock.
+ */
+internal class PageAnnotations(private val page: PDFPage, private val origin: FitzRect = page.bounds) {
+    /**
+     * The reported annotations, in the file's order, at most [limit]. One larger than [AnnotationContent.MAX_TEXT] or
+     * [AnnotationContent.MAX_POINTS] allows is left out: no app makes one, and it could not pass between processes.
+     */
+    fun read(limit: Int): List<Annotation> {
+        // MuPDF works out how annotations without an appearance of their own look, and with it the shape inside their
+        // rectangle, when it loads or draws the page, but not after an undo: done here, reading never depends on that.
+        val _ = page.update()
+        return withAnnotations { annotations ->
+            annotations.asSequence()
+                .mapNotNull { annotation ->
+                    val id = idOf(annotation) ?: return@mapNotNull null
+                    val content = contentOf(annotation) ?: return@mapNotNull null
+                    Annotation(id, content, instantOf(annotation.creationDate), instantOf(annotation.modificationDate))
+                }
+                .take(limit)
+                .toList()
+        }
+    }
+
+    /** Runs [block] with the reported annotation [id], or throws [IllegalArgumentException] if there is none. */
+    fun <T> withAnnotation(id: AnnotationId, block: (PDFAnnotation) -> T): T = withAnnotations { annotations ->
+        val annotation = requireNotNull(annotations.firstOrNull { idOf(it) == id }) { "No annotation $id on this page" }
+        block(annotation)
+    }
+
+    /** The area [annotation] covers on screen. */
+    fun coverOf(annotation: PDFAnnotation): Rect? = annotation.bounds.toModelOrNull(origin)
+
+    /**
+     * Makes an annotation with [content] and returns its id and the area it covers. Called inside a journal operation.
+     */
+    fun add(document: PDFDocument, content: AnnotationContent, now: Date): Pair<AnnotationId, Rect?> {
+        val annotation = page.createAnnotation(AnnotationValues.typeOf(content.kind))
+        try {
+            annotation.creationDate = now
+            write(document, annotation, content, now)
+            val id = checkNotNull(idOf(annotation)) { "A new annotation has no object of its own" }
+            return id to coverOf(annotation)
+        } finally {
+            annotation.destroy()
+        }
+    }
+
+    /** Gives [annotation] [content], whose kind is its own, and draws it again. Called inside a journal operation. */
+    fun write(document: PDFDocument, annotation: PDFAnnotation, content: AnnotationContent, now: Date) {
+        val kept = content.normalized()
+        annotation.color = colorOf(kept.color)
+        if (annotation.hasInteriorColor()) annotation.interiorColor = colorOf(kept.interiorColor)
+        annotation.opacity = kept.opacity
+        if (annotation.hasBorder()) annotation.borderWidth = kept.borderWidth
+        annotation.contents = kept.text
+        if (annotation.hasAuthor()) annotation.author = kept.author
+        replyTo(document, annotation, kept.inReplyTo)
+        writeShape(annotation, kept)
+        annotation.modificationDate = now
+        val _ = annotation.update()
+        val _ = page.update()
+    }
+
+    private fun writeShape(annotation: PDFAnnotation, content: AnnotationContent) {
+        when {
+            annotation.hasQuadPoints() -> annotation.quadPoints = content.quads.map { it.toFitz(origin) }.toTypedArray()
+            annotation.hasInkList() ->
+                annotation.inkList = content.ink.map { stroke -> stroke.map { it.toFitz(origin) }.toTypedArray() }.toTypedArray()
+            annotation.hasVertices() -> annotation.vertices = content.vertices.map { it.toFitz(origin) }.toTypedArray()
+            annotation.hasLine() -> content.line?.let { annotation.setLine(it.start.toFitz(origin), it.end.toFitz(origin)) }
+            annotation.hasRect() -> annotation.rect = content.bounds.toFitz(origin)
+        }
+    }
+
+    private fun replyTo(document: PDFDocument, annotation: PDFAnnotation, inReplyTo: AnnotationId?) {
+        val dictionary = annotation.getObject()
+        try {
+            if (inReplyTo == null) {
+                dictionary.delete(IN_REPLY_TO)
+            } else {
+                val target = document.newIndirect(inReplyTo.value, 0)
+                try {
+                    dictionary.put(IN_REPLY_TO, target)
+                } finally {
+                    target.destroy()
+                }
+            }
+        } finally {
+            dictionary.destroy()
+        }
+    }
+
+    /** Runs [block] with the page's reported annotations, and destroys every annotation object afterwards. */
+    private fun <T> withAnnotations(block: (List<PDFAnnotation>) -> T): T {
+        val annotations = page.annotations.orEmpty().toList()
+        try {
+            return block(annotations.filter { it.type !in AnnotationValues.UNREPORTED })
+        } finally {
+            annotations.forEach { it.destroy() }
+        }
+    }
+
+    /** What [annotation] shows and says; null if it is too large to report. */
+    private fun contentOf(annotation: PDFAnnotation): AnnotationContent? {
+        val text = annotation.contents.orEmpty()
+        val author = if (annotation.hasAuthor()) annotation.author.orEmpty() else ""
+        val tooLarge = text.length + author.length > AnnotationContent.MAX_TEXT || pointCountOf(annotation) > AnnotationContent.MAX_POINTS
+        if (tooLarge) return null
+        val box = if (annotation.hasRect()) annotation.rect else annotation.bounds
+        val borderWidth = if (annotation.hasBorder()) annotation.borderWidth else 0f
+        return withShapeOf(
+            annotation,
+            AnnotationContent(
+                kind = kindOf(annotation),
+                bounds = box.toModelOrNull(origin) ?: Rect(0f, 0f, 0f, 0f),
+                color = rgbOf(annotation.color),
+                interiorColor = if (annotation.hasInteriorColor()) rgbOf(annotation.interiorColor) else null,
+                opacity = annotation.opacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f,
+                borderWidth = borderWidth.takeIf { it.isFinite() && it >= 0f } ?: 0f,
+                text = text,
+                author = author,
+                inReplyTo = replyOf(annotation),
+            ),
+        )
+    }
+
+    /** [content] with the points [annotation] is drawn through. */
+    private fun withShapeOf(annotation: PDFAnnotation, content: AnnotationContent): AnnotationContent = when {
+        annotation.hasQuadPoints() -> content.copy(quads = annotation.quadPoints.orEmpty().map { it.toModel(origin) })
+        annotation.hasInkList() ->
+            content.copy(ink = annotation.inkList.orEmpty().map { stroke -> stroke.orEmpty().map { it.toModel(origin) } })
+        annotation.hasVertices() -> content.copy(vertices = annotation.vertices.orEmpty().map { it.toModel(origin) })
+        annotation.hasLine() -> content.copy(
+            line = annotation.line?.takeIf { it.size == 2 }?.let { LineSegment(it[0].toModel(origin), it[1].toModel(origin)) },
+        )
+        else -> content
+    }
+
+    /** Counted before the points are read, so a file with millions of them costs no memory for them. */
+    private fun pointCountOf(annotation: PDFAnnotation): Long {
+        var count = 0L
+        if (annotation.hasQuadPoints()) count += annotation.quadPointCount.toLong() * CORNERS_PER_QUAD
+        if (annotation.hasInkList()) {
+            for (stroke in 0 until annotation.inkListCount) count += annotation.getInkListStrokeCount(stroke)
+        }
+        if (annotation.hasVertices()) count += annotation.vertexCount
+        return count
+    }
+
+    private fun replyOf(annotation: PDFAnnotation): AnnotationId? {
+        val dictionary = annotation.getObject()
+        try {
+            val target = dictionary.get(IN_REPLY_TO)
+            try {
+                return if (target.isIndirect) target.asIndirect().takeIf { it > 0 }?.let(::AnnotationId) else null
+            } finally {
+                target.destroy()
+            }
+        } finally {
+            dictionary.destroy()
+        }
+    }
+
+    private companion object {
+        const val IN_REPLY_TO = "IRT"
+        const val CORNERS_PER_QUAD = 4
+    }
+}

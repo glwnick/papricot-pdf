@@ -4,19 +4,28 @@
 package eu.gn33.papricot.core.testing.engine
 
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.DocumentEditing
 import eu.gn33.papricot.core.engine.api.DocumentEngine
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.EditResult
+import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.PageAreaKind
+import eu.gn33.papricot.core.engine.api.PageChange
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.engine.api.SearchExcerpt
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.model.Annotation
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.Link
 import eu.gn33.papricot.core.model.OutlineItem
@@ -31,6 +40,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.nio.ByteBuffer
 import java.text.Normalizer
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 /**
  * In-memory [DocumentEngine] for fast JVM tests. It passes the same `DocumentEngineContract` as the real engine.
@@ -44,6 +55,9 @@ import java.text.Normalizer
  * - [beforeTextLayout] does the same for text layouts.
  * - [beforeSearch] does the same for the search of a page.
  * - [simulateEngineDeath] makes every open session fail like a crashed engine process.
+ *
+ * Edits change a copy of the document's annotations held by the session, with an undo history of whole pages; an
+ * annotation made from points gets the bounds of its points, widened by half its border.
  * - [assertNoLeaks] fails if a session or rendered pixels were not closed.
  */
 class FakeDocumentEngine : DocumentEngine {
@@ -116,7 +130,14 @@ class FakeDocumentEngine : DocumentEngine {
         private var closed = false
 
         override val info: DocumentInfo =
-            DocumentInfo(document.pages.size, document.metadata, document.repaired, document.version, document.security)
+            DocumentInfo(
+                document.pages.size,
+                document.metadata,
+                document.repaired,
+                document.version,
+                document.security,
+                document.signatureCount,
+            )
 
         override suspend fun pageSize(page: PageIndex): PageSize {
             val fake = pageOf(page)
@@ -138,7 +159,7 @@ class FakeDocumentEngine : DocumentEngine {
             beforeRender(request)
             currentCoroutineContext().ensureActive()
             checkUsable()
-            val pixels = FakeRenderedPixels(request.region.width, request.region.height, paint(page, request))
+            val pixels = FakeRenderedPixels(request.region.width, request.region.height, paint(page, annotationsOn(request.page), request))
             synchronized(lock) { openPixels += pixels }
             return pixels
         }
@@ -186,6 +207,89 @@ class FakeDocumentEngine : DocumentEngine {
             return PageLabels.of(document.pageLabels, document.pages.size)
         }
 
+        /** The annotations of each page as edits left them; guarded by [edits], as are the histories. */
+        private val annotationsByPage: MutableList<List<Annotation>> = document.pages.mapTo(mutableListOf()) { it.annotations }
+        private val undoSteps = ArrayDeque<Step>()
+        private val redoSteps = ArrayDeque<Step>()
+        private var changed = false
+        private var nextId = maxOf(FIRST_NEW_ID, (document.pages.flatMap { it.annotations }.maxOfOrNull { it.id.value } ?: 0) + 1)
+        private val edits = Any()
+
+        override suspend fun annotations(page: PageIndex): List<Annotation> {
+            contentOf(page)
+            return annotationsOn(page).take(DocumentEditing.MAX_ANNOTATIONS)
+        }
+
+        fun annotationsOn(page: PageIndex): List<Annotation> = synchronized(edits) { annotationsByPage[page.value] }
+
+        override suspend fun edit(edit: DocumentEdit): EditResult {
+            contentOf(edit.page)
+            val page = edit.page.value
+            return synchronized(edits) {
+                val before = annotationsByPage[page]
+                val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+                var added: AnnotationId? = null
+                val (after, areas) = when (edit) {
+                    is DocumentEdit.AddAnnotation -> {
+                        val id = AnnotationId(nextId++).also { added = it }
+                        val content = shaped(edit.content)
+                        (before + Annotation(id, content, created = now, modified = now)) to listOf(content.bounds)
+                    }
+                    is DocumentEdit.ChangeAnnotation -> {
+                        val index = indexIn(before, edit.page, edit.id)
+                        val old = before[index]
+                        require(edit.content.kind == old.content.kind) { "An annotation's kind cannot change" }
+                        val content = shaped(edit.content)
+                        before.toMutableList().apply { set(index, old.copy(content = content, modified = now)) } to
+                            listOf(old.content.bounds, content.bounds)
+                    }
+                    is DocumentEdit.DeleteAnnotation -> {
+                        val old = before[indexIn(before, edit.page, edit.id)]
+                        (before - old) to listOf(old.content.bounds)
+                    }
+                }
+                annotationsByPage[page] = after
+                val step = Step(edit.page, before, after, areas)
+                undoSteps.addLast(step)
+                redoSteps.clear()
+                changed = true
+                EditResult(listOf(step.change), state(), added)
+            }
+        }
+
+        override suspend fun undo(): EditResult {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            return synchronized(edits) {
+                val step = checkNotNull(undoSteps.removeLastOrNull()) { "There is nothing to undo" }
+                annotationsByPage[step.page.value] = step.before
+                redoSteps.addLast(step)
+                EditResult(listOf(step.change), state())
+            }
+        }
+
+        override suspend fun redo(): EditResult {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            return synchronized(edits) {
+                val step = checkNotNull(redoSteps.removeLastOrNull()) { "There is nothing to redo" }
+                annotationsByPage[step.page.value] = step.after
+                undoSteps.addLast(step)
+                EditResult(listOf(step.change), state())
+            }
+        }
+
+        override suspend fun editState(): EditState {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            return synchronized(edits) { state() }
+        }
+
+        private fun state() = EditState(canUndo = undoSteps.isNotEmpty(), canRedo = redoSteps.isNotEmpty(), hasUnsavedChanges = changed)
+
+        private fun indexIn(annotations: List<Annotation>, page: PageIndex, id: AnnotationId): Int =
+            annotations.indexOfFirst { it.id == id }.also { require(it >= 0) { "No annotation $id on page ${page.number}" } }
+
         override fun close() {
             synchronized(lock) {
                 if (closed) return
@@ -215,6 +319,11 @@ class FakeDocumentEngine : DocumentEngine {
 
     private fun currentGeneration(): Int = synchronized(lock) { generation }
 
+    /** One edit: how its page's annotations were before and after, and where it changed the page. */
+    private class Step(val page: PageIndex, val before: List<Annotation>, val after: List<Annotation>, areas: List<Rect>) {
+        val change = PageChange(page, areas)
+    }
+
     private inner class FakeRenderedPixels(
         override val width: Int,
         override val height: Int,
@@ -242,20 +351,47 @@ class FakeDocumentEngine : DocumentEngine {
 
     private companion object {
         const val BYTES_PER_PIXEL = 4
+        const val OPAQUE = 0xFF shl 24
+
+        /** Ids of annotations made in a session start here, above those of the fake documents' own. */
+        const val FIRST_NEW_ID = 1_000
+
+        /**
+         * [content] as kept: only what its kind has, and for a kind drawn through points, the bounds of its points
+         * widened by half its border, as a real engine works them out.
+         */
+        fun shaped(content: AnnotationContent): AnnotationContent {
+            val kept = content.normalized()
+            val points = kept.quads.flatMap { listOf(it.upperLeft, it.upperRight, it.lowerLeft, it.lowerRight) } + kept.ink.flatten() +
+                kept.vertices + listOfNotNull(kept.line?.start, kept.line?.end)
+            if (points.isEmpty() || kept.kind == AnnotationKind.Text || kept.kind == AnnotationKind.FreeText) return kept
+            val margin = kept.borderWidth / 2
+            return kept.copy(
+                bounds = Rect(
+                    points.minOf { it.x } - margin,
+                    points.minOf { it.y } - margin,
+                    points.maxOf { it.x } + margin,
+                    points.maxOf { it.y } + margin,
+                ),
+            )
+        }
 
         /**
          * Paints the requested region: paper first, then boxes, sampling each pixel at its center.
          * Uses absolute writes so the buffer stays at position 0.
          */
-        fun paint(page: FakePage, request: RenderRequest): ByteBuffer {
+        fun paint(page: FakePage, annotations: List<Annotation>, request: RenderRequest): ByteBuffer {
             val region = request.region
+            val boxes = page.boxes + annotations.mapNotNull { annotation ->
+                annotation.content.interiorColor?.let { FakeBox(annotation.content.bounds, OPAQUE or it) }
+            }
             val buffer = ByteBuffer.allocate(region.width * region.height * BYTES_PER_PIXEL)
             var index = 0
             for (y in 0 until region.height) {
                 val pageY = (region.top + y + 0.5f) / request.zoom
                 for (x in 0 until region.width) {
                     val point = Point((region.left + x + 0.5f) / request.zoom, pageY)
-                    val color = page.boxes.lastOrNull { point in it.bounds }?.color ?: page.paperColor
+                    val color = boxes.lastOrNull { point in it.bounds }?.color ?: page.paperColor
                     putPremultipliedRgba(buffer, index, color)
                     index += BYTES_PER_PIXEL
                 }

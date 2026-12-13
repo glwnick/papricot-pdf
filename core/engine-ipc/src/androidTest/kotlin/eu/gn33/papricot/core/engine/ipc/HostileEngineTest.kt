@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentEditing
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.OpenFailure
@@ -18,6 +19,8 @@ import eu.gn33.papricot.core.engine.api.PixelRegion
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.DocumentPermission
@@ -26,6 +29,7 @@ import eu.gn33.papricot.core.model.Encryption
 import eu.gn33.papricot.core.model.EncryptionMethod
 import eu.gn33.papricot.core.model.LinkTarget
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.testing.engine.assertThrowsSuspending
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -229,6 +233,74 @@ class HostileEngineTest {
         )
         assertThat(session.outline().size).isAtLeast(DEEP)
         assertThat(replies).isLessThan(10)
+    }
+
+    @Test
+    fun annotationsOfTheWrongShapeAreDamage() = runTest {
+        val square = AnnotationParcels.encode(AnnotationContent(AnnotationKind.Square, Rect(10f, 10f, 20f, 20f))).apply { id = 10 }
+        val shapes = listOf(
+            AnnotationParcel().apply { kind = AnnotationKind.entries.size },
+            AnnotationParcels.encode(AnnotationContent(AnnotationKind.Ink, Rect(0f, 0f, 1f, 1f))).apply {
+                id = 11
+                inkSizes = intArrayOf(5)
+                ink = floatArrayOf(1f, 2f)
+            },
+            square.apply { left = 30f },
+            AnnotationParcels.encode(AnnotationContent(AnnotationKind.Text, Rect(0f, 0f, 1f, 1f))).apply { id = -4 },
+        )
+        for (shape in shapes) {
+            val session = session(
+                remote = object : IEngineSession.Default() {
+                    override fun annotations(page: Int, first: Int) = AnnotationsReply().apply { annotations = arrayOf(shape) }
+                }
+            )
+            assertThrowsSuspending<DocumentDamagedException> { session.annotations(PageIndex(0)) }
+        }
+    }
+
+    @Test
+    fun annotationsWithoutEndAreCutOff() = runTest {
+        val note = AnnotationParcels.encode(AnnotationContent(AnnotationKind.Text, Rect(10f, 10f, 20f, 20f))).apply { id = 10 }
+        var replies = 0
+        val session = session(
+            remote = object : IEngineSession.Default() {
+                override fun annotations(page: Int, first: Int) = AnnotationsReply().apply {
+                    replies++
+                    more = true
+                    annotations = Array(DEEP) { note }
+                }
+            }
+        )
+        assertThat(session.annotations(PageIndex(0)).size).isEqualTo(DocumentEditing.MAX_ANNOTATIONS)
+        assertThat(replies).isAtMost(DocumentEditing.MAX_ANNOTATIONS / DEEP + 1)
+    }
+
+    @Test
+    fun editOutcomesOfTheWrongShapeAreDamageAndNothingToUndoIsTheCallersError() = runTest {
+        val outcomes = listOf(
+            EditReply().apply { changedPages = intArrayOf(3) },
+            EditReply().apply {
+                changedPages = intArrayOf(0)
+                areaCounts = intArrayOf(2)
+                areas = floatArrayOf(0f, 0f, 1f, 1f)
+            },
+            EditReply().apply {
+                changedPages = intArrayOf(0)
+                areaCounts = intArrayOf(1)
+                areas = floatArrayOf(5f, 0f, 1f, 1f)
+            },
+            EditReply().apply { error = EngineProtocol.ERROR_INTERNAL },
+        )
+        for (outcome in outcomes) {
+            val session = session(remote = object : IEngineSession.Default() { override fun undo() = outcome })
+            assertThrowsSuspending<DocumentDamagedException> { session.undo() }
+        }
+        val session = session(
+            remote = object : IEngineSession.Default() {
+                override fun undo() = EditReply().apply { error = EngineProtocol.ERROR_NO_STEP }
+            }
+        )
+        assertThrowsSuspending<IllegalStateException> { session.undo() }
     }
 
     @Test

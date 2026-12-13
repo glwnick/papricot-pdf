@@ -28,4 +28,6 @@ parcelable OpenReply {
     int encryptionKeyBits = -1;
     /** The denied DocumentPermissions, one bit per ordinal. */
     int deniedPermissions;
+    /** Signature fields in the document. */
+    int signatureCount;
 }

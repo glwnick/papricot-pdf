@@ -110,6 +110,7 @@ class CorpusEngineTest {
                         ?: pageSizesProblem(engine, session)
                         ?: pageLabelsProblem(engine, session)
                         ?: textProblem(engine, session)
+                        ?: annotationsProblem(engine, session)
                 }
             } else {
                 refusalProblem(result, kind)
@@ -173,6 +174,22 @@ class CorpusEngineTest {
         null
     } catch (expected: EngineDiedException) {
         "engine crash while reading the text of page 1"
+    }
+
+    /** The annotations of the first [ANNOTATED_PAGES] pages, read as the annotation list does (ADR 0035); damage ends only a page. */
+    private suspend fun annotationsProblem(engine: RemoteDocumentEngine, session: DocumentSession): String? {
+        for (index in 0 until min(session.info.pageCount, ANNOTATED_PAGES)) {
+            try {
+                if (withinBudget(engine) { session.annotations(PageIndex(index)) } == null) {
+                    return "engine hang while reading the annotations of page ${index + 1}"
+                }
+            } catch (expected: DocumentDamagedException) {
+                // A damaged page has no annotations to read.
+            } catch (expected: EngineDiedException) {
+                return "engine crash while reading the annotations of page ${index + 1}"
+            }
+        }
+        return null
     }
 
     /**
@@ -246,6 +263,10 @@ class CorpusEngineTest {
         )
         const val THUMBNAIL_WIDTH = 256f
         const val SIZED_PAGES = 64
+
+        /** Pages whose annotations are read: those of a commented document are mostly near its start. */
+        const val ANNOTATED_PAGES = 10
+
         val BUDGET = 30.seconds
         val FIRST_PAGE = PageIndex(0)
     }

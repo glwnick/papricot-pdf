@@ -5,10 +5,13 @@ package eu.gn33.papricot.feature.viewer
 
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -49,6 +52,9 @@ internal fun ReadingOptionsSheet(
         modifier = Modifier.testTag(READING_OPTIONS_SHEET_TAG),
         // Hidden until shown, then only fully open: no half-open stop.
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
+        // The sheet reaches the bottom edge, and its content keeps clear of the navigation bar itself: with the default,
+        // the sheet stops above the bar and leaves there a strip of its scrim, too small a target to tap.
+        contentWindowInsets = { BottomSheetDefaults.modalWindowInsets.only(WindowInsetsSides.Top) },
     ) {
         Column(
             modifier = Modifier

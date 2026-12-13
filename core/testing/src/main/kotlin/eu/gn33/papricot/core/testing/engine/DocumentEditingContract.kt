@@ -1,0 +1,449 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.testing.engine
+
+import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.DocumentEngine
+import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.EditResult
+import eu.gn33.papricot.core.engine.api.EditState
+import eu.gn33.papricot.core.engine.api.RenderRequest
+import eu.gn33.papricot.core.model.Annotation
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.LineSegment
+import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.Quad
+import eu.gn33.papricot.core.model.Rect
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Test
+import kotlin.math.abs
+
+/**
+ * How every [DocumentEngine] reads annotations and edits documents (ADR 0035), checked against `annotations.pdf`
+ * ([AnnotationsDocument]) and `smoke.pdf` ([SmokeDocument]).
+ *
+ * Subclass it once per engine, like [DocumentEngineContract]: the fake on the JVM, MuPDF in process and across
+ * processes in instrumented tests.
+ */
+@Suppress("TooManyFunctions")
+abstract class DocumentEditingContract {
+    /** Called once per test. */
+    protected abstract fun createEngine(): DocumentEngine
+
+    /** A new source with the content of `smoke.pdf`. */
+    protected abstract fun smokeSource(): DocumentSource
+
+    /** A new source with the content of `annotations.pdf`. */
+    protected abstract fun annotationsSource(): DocumentSource
+
+    /** Runs after each test once its sources are closed; the fake checks for leaked sessions and pixels here. */
+    protected open fun verifyAfterTest() = Unit
+
+    protected val engine: DocumentEngine by lazy { createEngine() }
+
+    private val sources = mutableListOf<DocumentSource>()
+
+    private fun smoke(): DocumentSource = smokeSource().also(sources::add)
+
+    private fun annotated(): DocumentSource = annotationsSource().also(sources::add)
+
+    @After
+    fun closeSourcesAndVerify() {
+        sources.forEach { it.close() }
+        verifyAfterTest()
+    }
+
+    @Test
+    fun readsTheAnnotationsOtherAppsMade() = runTest {
+        engine.openOrFail(annotated()).use { session ->
+            assertAnnotationsNear(session.annotations(PageIndex(0)), AnnotationsDocument.PAGE_ONE)
+            assertAnnotationsNear(session.annotations(PageIndex(1)), AnnotationsDocument.PAGE_TWO)
+        }
+    }
+
+    @Test
+    fun aPageWithoutAnnotationsHasNone() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            assertThat(session.annotations(PageIndex(0))).isEmpty()
+            assertThat(session.annotations(PageIndex(1))).isEmpty()
+        }
+    }
+
+    @Test
+    fun readingAnnotationsChangesNothing() = runTest {
+        engine.openOrFail(annotated()).use { session ->
+            val _ = session.annotations(PageIndex(0))
+            session.render(RenderRequest.wholePage(PageIndex(0), session.pageSize(PageIndex(0)), zoom = 1f)).close()
+            assertThat(session.editState()).isEqualTo(EditState.Unchanged)
+        }
+    }
+
+    @Test
+    fun signatureFieldsAreCounted() = runTest {
+        engine.openOrFail(smoke()).use { session -> assertThat(session.info.signatureCount).isEqualTo(0) }
+        engine.openOrFail(annotated()).use { session ->
+            assertThat(session.info.signatureCount).isEqualTo(AnnotationsDocument.SIGNATURE_FIELDS)
+        }
+    }
+
+    @Test
+    fun anAddedAnnotationIsReadAndDrawnAndCanBeUndoneAndRedone() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            assertThat(session.editState()).isEqualTo(EditState.Unchanged)
+
+            val added = session.edit(DocumentEdit.AddAnnotation(PAGE, RED_SQUARE))
+            val id = checkNotNull(added.added) { "An added annotation has an id" }
+            assertCovers(added, RED_SQUARE.bounds)
+            assertThat(added.state).isEqualTo(EditState(canUndo = true, canRedo = false, hasUnsavedChanges = true))
+            val read = session.annotations(PAGE).single()
+            assertThat(read.id).isEqualTo(id)
+            assertContentNear(read.content, RED_SQUARE, "added")
+            assertColorAt(session, SQUARE_CENTER, RED)
+
+            val undone = session.undo()
+            assertCovers(undone, RED_SQUARE.bounds)
+            assertThat(undone.added).isNull()
+            assertThat(undone.state.canUndo).isFalse()
+            assertThat(undone.state.canRedo).isTrue()
+            assertThat(session.annotations(PAGE)).isEmpty()
+            assertColorAt(session, SQUARE_CENTER, WHITE)
+
+            val redone = session.redo()
+            assertCovers(redone, RED_SQUARE.bounds)
+            assertThat(redone.state.canUndo).isTrue()
+            assertThat(redone.state.canRedo).isFalse()
+            assertThat(session.annotations(PAGE).map { it.id }).containsExactly(id)
+            assertColorAt(session, SQUARE_CENTER, RED)
+        }
+    }
+
+    @Test
+    fun aChangedAnnotationKeepsItsIdAndCoversOldAndNewPlaces() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, RED_SQUARE)).added)
+            val moved = RED_SQUARE.copy(bounds = MOVED, interiorColor = BLUE_RGB, color = BLUE_RGB, text = "Moved", author = "Sam")
+
+            val changed = session.edit(DocumentEdit.ChangeAnnotation(PAGE, id, moved))
+            assertThat(changed.added).isNull()
+            assertCovers(changed, RED_SQUARE.bounds)
+            assertCovers(changed, MOVED)
+            val read = session.annotations(PAGE).single()
+            assertThat(read.id).isEqualTo(id)
+            assertContentNear(read.content, moved, "changed")
+            assertColorAt(session, SQUARE_CENTER, WHITE)
+            assertColorAt(session, MOVED_CENTER, BLUE)
+
+            session.undo()
+            assertContentNear(session.annotations(PAGE).single().content, RED_SQUARE, "after undo")
+            assertColorAt(session, SQUARE_CENTER, RED)
+        }
+    }
+
+    @Test
+    fun aDeletedAnnotationComesBackWithItsIdOnUndo() = runTest {
+        engine.openOrFail(annotated()).use { session ->
+            val deleted = session.edit(DocumentEdit.DeleteAnnotation(PAGE, AnnotationsDocument.SQUARE.id))
+            assertCovers(deleted, AnnotationsDocument.SQUARE.content.bounds)
+            assertThat(session.annotations(PAGE).map { it.id }).doesNotContain(AnnotationsDocument.SQUARE.id)
+
+            session.undo()
+            assertAnnotationsNear(session.annotations(PAGE), AnnotationsDocument.PAGE_ONE)
+        }
+    }
+
+    @Test
+    fun annotationsOfEveryKindTheEngineMakesKeepTheirPoints() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            for (content in MADE) {
+                val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, content)).added)
+                val read = session.annotations(PAGE).single { it.id == id }
+                assertContentNear(read.content, content, content.kind.name, boundsFromPoints = true)
+            }
+            assertThat(session.annotations(PAGE)).hasSize(MADE.size)
+        }
+    }
+
+    @Test
+    fun whatAKindDoesNotHaveIsNotKept() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val note = AnnotationContent(
+                kind = AnnotationKind.Text,
+                bounds = Rect(400f, 400f, 420f, 420f),
+                interiorColor = 0x00FF00,
+                borderWidth = 5f,
+                text = "A note",
+            )
+            val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, note)).added)
+            val read = session.annotations(PAGE).single { it.id == id }.content
+            assertThat(read.interiorColor).isNull()
+            assertThat(read.borderWidth).isEqualTo(0f)
+        }
+    }
+
+    @Test
+    fun aReplyPointsToTheAnnotationItAnswers() = runTest {
+        engine.openOrFail(annotated()).use { session ->
+            val reply = AnnotationContent(
+                kind = AnnotationKind.Text,
+                bounds = AnnotationsDocument.NOTE.content.bounds,
+                text = "Agreed",
+                author = "Noa",
+                inReplyTo = AnnotationsDocument.NOTE.id,
+            )
+            val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, reply)).added)
+            assertThat(session.annotations(PAGE).single { it.id == id }.content.inReplyTo).isEqualTo(AnnotationsDocument.NOTE.id)
+        }
+    }
+
+    @Test
+    fun anEditAfterAnUndoDropsWhatCouldBeRedone() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val _ = session.edit(DocumentEdit.AddAnnotation(PAGE, RED_SQUARE))
+            val _ = session.undo()
+            val after = session.edit(DocumentEdit.AddAnnotation(PAGE, RED_SQUARE.copy(bounds = MOVED)))
+            assertThat(after.state.canRedo).isFalse()
+            assertThat(session.annotations(PAGE).map { it.content.bounds.left }).containsExactly(MOVED.left)
+        }
+    }
+
+    @Test
+    fun editsOnOnePageChangeOnlyThatPage() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val result = session.edit(DocumentEdit.AddAnnotation(PageIndex(1), RED_SQUARE))
+            assertThat(result.changes.map { it.page }.distinct()).containsExactly(PageIndex(1))
+            assertThat(session.annotations(PageIndex(0))).isEmpty()
+            assertThat(session.annotations(PageIndex(1))).hasSize(1)
+        }
+    }
+
+    @Test
+    fun undoAndRedoWithNothingToTakeBackFail() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            assertThrowsSuspending<IllegalStateException> { session.undo() }
+            assertThrowsSuspending<IllegalStateException> { session.redo() }
+            val _ = session.edit(DocumentEdit.AddAnnotation(PAGE, RED_SQUARE))
+            assertThrowsSuspending<IllegalStateException> { session.redo() }
+        }
+    }
+
+    @Test
+    fun editsOfAnnotationsThatAreNotThereFail() = runTest {
+        engine.openOrFail(annotated()).use { session ->
+            val missing = AnnotationId(9_999)
+            assertThrowsSuspending<IllegalArgumentException> { session.edit(DocumentEdit.DeleteAnnotation(PAGE, missing)) }
+            assertThrowsSuspending<IllegalArgumentException> {
+                session.edit(DocumentEdit.ChangeAnnotation(PAGE, missing, RED_SQUARE))
+            }
+            // On another page than the one it is on.
+            assertThrowsSuspending<IllegalArgumentException> {
+                session.edit(DocumentEdit.DeleteAnnotation(PageIndex(1), AnnotationsDocument.SQUARE.id))
+            }
+            // A link is an annotation in the file, but not one a reader edits.
+            assertThrowsSuspending<IllegalArgumentException> { session.edit(DocumentEdit.DeleteAnnotation(PAGE, AnnotationId(16))) }
+            assertThat(session.editState()).isEqualTo(EditState.Unchanged)
+        }
+    }
+
+    @Test
+    fun anAnnotationsKindCannotChange() = runTest {
+        engine.openOrFail(annotated()).use { session ->
+            val asCircle = AnnotationsDocument.SQUARE.content.copy(kind = AnnotationKind.Circle)
+            assertThrowsSuspending<IllegalArgumentException> {
+                session.edit(DocumentEdit.ChangeAnnotation(PAGE, AnnotationsDocument.SQUARE.id, asCircle))
+            }
+            assertThat(session.editState()).isEqualTo(EditState.Unchanged)
+        }
+    }
+
+    @Test
+    fun editsOutsideTheDocumentFail() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            assertThrowsSuspending<IllegalArgumentException> {
+                session.edit(DocumentEdit.AddAnnotation(PageIndex(SmokeDocument.PAGE_COUNT), RED_SQUARE))
+            }
+            assertThrowsSuspending<IllegalArgumentException> { session.annotations(PageIndex(SmokeDocument.PAGE_COUNT)) }
+        }
+    }
+
+    @Test
+    fun aClosedSessionCannotBeEdited() = runTest {
+        val session = engine.openOrFail(smoke())
+        session.close()
+        assertThrowsSuspending<IllegalStateException> { session.edit(DocumentEdit.AddAnnotation(PAGE, RED_SQUARE)) }
+        assertThrowsSuspending<IllegalStateException> { session.annotations(PAGE) }
+        assertThrowsSuspending<IllegalStateException> { session.undo() }
+        assertThrowsSuspending<IllegalStateException> { session.editState() }
+    }
+
+    @Test
+    fun manyStepsUndoAndRedoInOrder() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val steps = 20
+            val lefts = (0 until steps).map { 40f + it * 25f }
+            for (left in lefts) session.edit(DocumentEdit.AddAnnotation(PAGE, RED_SQUARE.copy(bounds = Rect(left, 500f, left + 20f, 520f))))
+            for (count in steps - 1 downTo 0) {
+                session.undo()
+                assertWithMessage("after undoing to $count").that(session.annotations(PAGE)).hasSize(count)
+            }
+            assertThat(session.editState().canUndo).isFalse()
+            repeat(steps) { session.redo() }
+            assertThat(session.annotations(PAGE).map { it.content.bounds.left }).containsExactlyElementsIn(lefts).inOrder()
+        }
+    }
+
+    private suspend fun assertColorAt(session: DocumentSession, point: Point, expected: Int) {
+        session.render(RenderRequest.wholePage(PAGE, session.pageSize(PAGE), zoom = 1f)).use { pixels ->
+            assertColorNear(pixels.argbAt(point.x.toInt(), point.y.toInt()), expected, tolerance = COLOR_TOLERANCE, where = "$point")
+        }
+    }
+
+    private fun assertCovers(result: EditResult, area: Rect) {
+        val covered = result.changes.filter { it.page == PAGE }.flatMap { it.areas }
+        assertWithMessage("${result.changes} covers $area").that(covered.any { it.coversNear(area) }).isTrue()
+    }
+
+    private fun assertAnnotationsNear(actual: List<Annotation>, expected: List<Annotation>) {
+        assertThat(actual.map { it.id }).containsExactlyElementsIn(expected.map { it.id }).inOrder()
+        for ((read, wanted) in actual.zip(expected)) {
+            // The area of an annotation drawn through points is the engine's to work out.
+            val fromPoints = wanted.content.pointCount > 0
+            assertContentNear(read.content, wanted.content, "${wanted.id}", boundsFromPoints = fromPoints)
+            assertWithMessage("${wanted.id} created").that(read.created).isEqualTo(wanted.created)
+            assertWithMessage("${wanted.id} modified").that(read.modified).isEqualTo(wanted.modified)
+        }
+    }
+
+    /** Equal, except that places may differ by [POINT_TOLERANCE]; with [boundsFromPoints], the engine chose the bounds. */
+    private fun assertContentNear(
+        actual: AnnotationContent,
+        expected: AnnotationContent,
+        where: String,
+        boundsFromPoints: Boolean = false
+    ) {
+        val wanted = expected.normalized()
+        assertWithMessage("$where kind").that(actual.kind).isEqualTo(wanted.kind)
+        assertWithMessage("$where colors").that(listOf(actual.color, actual.interiorColor))
+            .isEqualTo(listOf(wanted.color, wanted.interiorColor))
+        assertWithMessage("$where opacity").that(abs(actual.opacity - wanted.opacity)).isAtMost(OPACITY_TOLERANCE)
+        assertWithMessage("$where border").that(actual.borderWidth).isEqualTo(wanted.borderWidth)
+        assertWithMessage("$where text").that(listOf(actual.text, actual.author)).isEqualTo(listOf(wanted.text, wanted.author))
+        assertWithMessage("$where reply").that(actual.inReplyTo).isEqualTo(wanted.inReplyTo)
+        if (!boundsFromPoints) {
+            assertWithMessage("$where bounds ${actual.bounds}").that(actual.bounds.isNear(wanted.bounds)).isTrue()
+        }
+        assertWithMessage("$where quads ${actual.quads}").that(actual.quads.size).isEqualTo(wanted.quads.size)
+        actual.quads.zip(wanted.quads).forEach { (a, b) -> assertWithMessage("$where quad $a").that(a.isNear(b)).isTrue() }
+        assertWithMessage("$where ink ${actual.ink}").that(actual.ink.map { it.size }).isEqualTo(wanted.ink.map { it.size })
+        actual.ink.flatten().zip(wanted.ink.flatten()).forEach { (a, b) -> assertWithMessage("$where ink $a").that(a.isNear(b)).isTrue() }
+        assertWithMessage("$where vertices ${actual.vertices}").that(actual.vertices.size).isEqualTo(wanted.vertices.size)
+        actual.vertices.zip(wanted.vertices).forEach { (a, b) -> assertWithMessage("$where vertex $a").that(a.isNear(b)).isTrue() }
+        val line = actual.line
+        val wantedLine = wanted.line
+        assertWithMessage("$where line $line").that(line == null).isEqualTo(wantedLine == null)
+        if (line != null && wantedLine != null) {
+            assertWithMessage("$where line $line").that(line.start.isNear(wantedLine.start) && line.end.isNear(wantedLine.end)).isTrue()
+        }
+        if (boundsFromPoints) {
+            val points = wanted.quads.flatMap { listOf(it.upperLeft, it.lowerRight) } + wanted.ink.flatten() + wanted.vertices +
+                listOfNotNull(wanted.line?.start, wanted.line?.end)
+            for (point in points) {
+                assertWithMessage("$where bounds ${actual.bounds} hold $point").that(actual.bounds.holdsNear(point)).isTrue()
+            }
+        }
+    }
+
+    private fun Point.isNear(other: Point): Boolean = abs(x - other.x) <= POINT_TOLERANCE && abs(y - other.y) <= POINT_TOLERANCE
+
+    private fun Quad.isNear(other: Quad): Boolean = upperLeft.isNear(other.upperLeft) && upperRight.isNear(other.upperRight) &&
+        lowerLeft.isNear(other.lowerLeft) && lowerRight.isNear(other.lowerRight)
+
+    private fun Rect.isNear(other: Rect): Boolean = listOf(left - other.left, top - other.top, right - other.right, bottom - other.bottom)
+        .all { abs(it) <= POINT_TOLERANCE }
+
+    private fun Rect.holdsNear(point: Point): Boolean = point.x >= left - POINT_TOLERANCE && point.x <= right + POINT_TOLERANCE &&
+        point.y >= top - POINT_TOLERANCE && point.y <= bottom + POINT_TOLERANCE
+
+    private fun Rect.coversNear(other: Rect): Boolean = left <= other.left + POINT_TOLERANCE && top <= other.top + POINT_TOLERANCE &&
+        right >= other.right - POINT_TOLERANCE && bottom >= other.bottom - POINT_TOLERANCE
+
+    private companion object {
+        val PAGE = PageIndex(0)
+
+        const val WHITE: Int = -0x1
+        const val RED: Int = 0xFFFF0000.toInt()
+        const val BLUE: Int = 0xFF0000FF.toInt()
+        const val BLUE_RGB: Int = 0x0000FF
+
+        /** A filled square below the smoke document's green box, where the page is white. */
+        val RED_SQUARE = AnnotationContent(
+            kind = AnnotationKind.Square,
+            bounds = Rect(100f, 400f, 200f, 500f),
+            color = 0xFF0000,
+            interiorColor = 0xFF0000,
+            borderWidth = 2f,
+            text = "A square",
+            author = "Dana Levi",
+        )
+        val SQUARE_CENTER = Point(150f, 450f)
+        val MOVED = Rect(300f, 600f, 400f, 700f)
+        val MOVED_CENTER = Point(350f, 650f)
+
+        /** One annotation of each kind the engine makes whose shape comes from points, and a note and a text box. */
+        val MADE: List<AnnotationContent> = listOf(
+            AnnotationContent(
+                kind = AnnotationKind.Highlight,
+                bounds = Rect(72f, 58f, 330f, 90f),
+                color = 0xFFFF00,
+                quads = listOf(Quad.of(Rect(72f, 58f, 330f, 90f))),
+            ),
+            AnnotationContent(
+                kind = AnnotationKind.StrikeOut,
+                bounds = Rect(72f, 58f, 200f, 90f),
+                color = 0xFF0000,
+                quads = listOf(Quad.of(Rect(72f, 58f, 200f, 90f))),
+            ),
+            AnnotationContent(
+                kind = AnnotationKind.Ink,
+                bounds = Rect(300f, 400f, 400f, 500f),
+                color = 0x0000FF,
+                borderWidth = 3f,
+                ink = listOf(
+                    listOf(Point(310f, 410f), Point(350f, 490f), Point(390f, 410f)),
+                    listOf(Point(320f, 450f), Point(380f, 450f)),
+                ),
+            ),
+            AnnotationContent(
+                kind = AnnotationKind.Line,
+                bounds = Rect(100f, 600f, 300f, 700f),
+                color = 0x000000,
+                line = LineSegment(Point(110f, 690f), Point(290f, 610f)),
+            ),
+            AnnotationContent(
+                kind = AnnotationKind.Polygon,
+                bounds = Rect(350f, 600f, 500f, 750f),
+                color = 0x00FF00,
+                interiorColor = 0x0000FF,
+                vertices = listOf(Point(360f, 740f), Point(490f, 740f), Point(425f, 610f)),
+            ),
+            AnnotationContent(kind = AnnotationKind.Text, bounds = Rect(500f, 100f, 520f, 120f), color = 0xFFCC00, text = "A note"),
+            AnnotationContent(kind = AnnotationKind.FreeText, bounds = Rect(100f, 760f, 300f, 800f), text = "Text box"),
+        )
+
+        /** In points: places go through float arithmetic in the engine's own coordinates. */
+        const val POINT_TOLERANCE = 0.01f
+
+        /** Opacity is stored in the file with limited precision. */
+        const val OPACITY_TOLERANCE = 0.01f
+
+        /** An annotation's border and fill are drawn with anti-aliasing; the middle of a filled square is exact. */
+        const val COLOR_TOLERANCE = 4
+    }
+}

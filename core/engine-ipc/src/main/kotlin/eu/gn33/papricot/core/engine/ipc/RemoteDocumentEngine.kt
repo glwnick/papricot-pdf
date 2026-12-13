@@ -260,6 +260,8 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
                 },
                 denied = DocumentPermission.entries.filterTo(mutableSetOf()) { deniedPermissions and (1 shl it.ordinal) != 0 },
             ),
+            // From the engine's process: a negative count is no signature at all.
+            signatureCount = signatureCount.coerceAtLeast(0),
         )
     }
 }

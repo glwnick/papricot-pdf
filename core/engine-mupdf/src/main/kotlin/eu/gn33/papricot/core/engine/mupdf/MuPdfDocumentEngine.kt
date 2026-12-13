@@ -67,8 +67,15 @@ class MuPdfDocumentEngine(private val dispatcher: CoroutineDispatcher = Dispatch
         val metadata = readMetadata(document)
         // Asked last: MuPDF repairs a file when it first meets the damage, which may be while counting pages.
         val repaired = (document as? PDFDocument)?.wasRepaired() == true
-        val info = DocumentInfo(pageCount, metadata, repaired, versionOf(document), securityOf(document))
+        val info = DocumentInfo(pageCount, metadata, repaired, versionOf(document), securityOf(document), signatureCountOf(document))
         return OpenResult.Opened(MuPdfSession(document, info, dispatcher))
+    }
+
+    /** Signature fields of the document; none where the form cannot be read, which then has no usable signatures either. */
+    private fun signatureCountOf(document: Document): Int = try {
+        (document as? PDFDocument)?.countSignatures()?.coerceAtLeast(0) ?: 0
+    } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
+        0
     }
 
     private fun readMetadata(document: Document): DocumentMetadata {

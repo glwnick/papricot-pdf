@@ -10,24 +10,29 @@ import com.artifex.mupdf.fitz.Document
 import com.artifex.mupdf.fitz.Font
 import com.artifex.mupdf.fitz.Image
 import com.artifex.mupdf.fitz.Matrix
+import com.artifex.mupdf.fitz.PDFDocument
+import com.artifex.mupdf.fitz.PDFPage
 import com.artifex.mupdf.fitz.Page
 import com.artifex.mupdf.fitz.StructuredTextWalker
 import com.artifex.mupdf.fitz.android.AndroidDrawDevice
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.DocumentEditing
 import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.EditResult
+import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.Link
 import eu.gn33.papricot.core.model.OutlineItem
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.PageSize
-import eu.gn33.papricot.core.model.Point
-import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
 import kotlinx.coroutines.CancellationException
@@ -62,6 +67,8 @@ import com.artifex.mupdf.fitz.Rect as FitzRect
  * [dispatcher]. Recently used pages stay loaded ([pages], only touched under [mutex]). Rendering interprets a page once
  * into a display list ([displayLists]) under [mutex], then replays the list on [renderDispatcher] outside it, so tiles
  * render in parallel on all cores and a replay only draws what falls inside its tile.
+ *
+ * Edits go through MuPDF's journal ([DocumentJournal], ADR 0035).
  */
 class MuPdfSession internal constructor(
     private val document: Document,
@@ -83,6 +90,10 @@ class MuPdfSession internal constructor(
     }
     private val displayLists = DisplayListCache(DISPLAY_LIST_CACHE_SIZE)
     private val targets = LinkTargets(document, info.pageCount)
+
+    /** The edits of a PDF document (ADR 0035); only used under [mutex]. Other documents cannot be edited. */
+    private val journal = (document as? PDFDocument)?.let(::DocumentJournal)
+    private val editableJournal: DocumentJournal get() = checkNotNull(journal) { NOT_EDITABLE }
 
     /** Whether pages can be read with their structure ([StructureNames]); null until known. Only touched under [mutex]. */
     private var isStructureReadable: Boolean? = null
@@ -332,6 +343,39 @@ class MuPdfSession internal constructor(
         PageLabels.of(PageLabelTree.read(document) { abort.requested }, info.pageCount)
     }
 
+    override suspend fun annotations(page: PageIndex): List<Annotation> = onPage(page, damagedIsFatal = true) { loaded, _ ->
+        (loaded as? PDFPage)?.let { PageAnnotations(it).read(DocumentEditing.MAX_ANNOTATIONS) }.orEmpty()
+    }
+
+    /**
+     * Not cancellable once it holds the document: an edit is made whole or not at all. Its page is kept loaded, as
+     * [onPage] keeps pages.
+     */
+    override suspend fun edit(edit: DocumentEdit): EditResult {
+        val index = edit.page.value
+        require(index < info.pageCount) { "${edit.page} is outside the document (${info.pageCount} pages)" }
+        return access(cancellable = false) {
+            val journal = editableJournal
+            val loaded = try {
+                pages[index] ?: document.loadPage(index).also { pages[index] = it }
+            } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+                throw DocumentDamagedException(edit.page, e)
+            }
+            journal.edit(checkNotNull(loaded as? PDFPage) { NOT_EDITABLE }, edit).also { displayLists.retire(index) }
+        }
+    }
+
+    /** MuPDF applies an undo or redo to the whole document, so every display list is built again. */
+    override suspend fun undo(): EditResult = access(cancellable = false) {
+        editableJournal.undo().also { displayLists.retireAll() }
+    }
+
+    override suspend fun redo(): EditResult = access(cancellable = false) {
+        editableJournal.redo().also { displayLists.retireAll() }
+    }
+
+    override suspend fun editState(): EditState = access(cancellable = false) { journal?.state() ?: EditState.Unchanged }
+
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
         tryDestroy()
@@ -564,6 +608,8 @@ class MuPdfSession internal constructor(
 
         const val BYTES_PER_PIXEL = 4
 
+        const val NOT_EDITABLE = "Only PDF documents can be edited"
+
         /** Structured text options for [textBlocks]: regions such as columns, broken at paragraphs. */
         const val TEXT_BLOCK_OPTIONS = "segment,paragraph-break"
 
@@ -616,22 +662,5 @@ class MuPdfSession internal constructor(
             val bounds = page.bounds
             return PageSize.orNull(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0)
         }
-
-        /** Converts a rectangle written in the file, which may be inverted or not finite; null if unusable. */
-        fun FitzRect.toModelOrNull(origin: FitzRect): Rect? {
-            val left = x0 - origin.x0
-            val top = y0 - origin.y0
-            val right = x1 - origin.x0
-            val bottom = y1 - origin.y0
-            if (!listOf(left, top, right, bottom).all { it.isFinite() }) return null
-            return Rect(minOf(left, right), minOf(top, bottom), maxOf(left, right), maxOf(top, bottom))
-        }
-
-        fun FitzQuad.toModel(origin: FitzRect): Quad = Quad(
-            upperLeft = Point(ul_x - origin.x0, ul_y - origin.y0),
-            upperRight = Point(ur_x - origin.x0, ur_y - origin.y0),
-            lowerLeft = Point(ll_x - origin.x0, ll_y - origin.y0),
-            lowerRight = Point(lr_x - origin.x0, lr_y - origin.y0),
-        )
     }
 }

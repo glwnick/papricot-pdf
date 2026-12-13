@@ -4,6 +4,7 @@
 package eu.gn33.papricot.core.testing.engine
 
 import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.DocumentSecurity
 import eu.gn33.papricot.core.model.Link
@@ -29,6 +30,7 @@ data class FakeDocument(
     val security: DocumentSecurity = DocumentSecurity(),
     /** Opens a document that has a [password] too, as its owner, which denies nothing. */
     val ownerPassword: String? = null,
+    val signatureCount: Int = 0,
 ) {
     init {
         require(pages.isNotEmpty()) { "A document has at least one page" }
@@ -41,7 +43,8 @@ data class FakeDocument(
 /**
  * One page of a [FakeDocument].
  *
- * Rendering paints [paperColor], then each of [boxes] in order, so later boxes cover earlier ones.
+ * Rendering paints [paperColor], then each of [boxes] in order, so later boxes cover earlier ones, then the
+ * [annotations] that have an interior color, each as an opaque box of that color over its bounds.
  * Text is not painted; [text] only feeds text extraction and search.
  * A [damaged] page has a size, but rendering, text, search and links fail with `DocumentDamagedException`.
  * An [unloadable] page is damaged so badly that it cannot be loaded at all: even `pageSize` fails, and `pageSizes`
@@ -53,6 +56,7 @@ data class FakePage(
     val boxes: List<FakeBox> = emptyList(),
     val text: List<FakeTextRun> = emptyList(),
     val links: List<Link> = emptyList(),
+    val annotations: List<Annotation> = emptyList(),
     val damaged: Boolean = false,
     val unloadable: Boolean = false,
 ) {

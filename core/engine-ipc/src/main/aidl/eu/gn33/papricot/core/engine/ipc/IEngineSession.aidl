@@ -3,6 +3,9 @@
 
 package eu.gn33.papricot.core.engine.ipc;
 
+import eu.gn33.papricot.core.engine.ipc.AnnotationParcel;
+import eu.gn33.papricot.core.engine.ipc.AnnotationsReply;
+import eu.gn33.papricot.core.engine.ipc.EditReply;
 import eu.gn33.papricot.core.engine.ipc.LinksReply;
 import eu.gn33.papricot.core.engine.ipc.OutlineReply;
 import eu.gn33.papricot.core.engine.ipc.PageLabelsReply;
@@ -51,6 +54,18 @@ interface IEngineSession {
 
     /** cancel(requestId) aborts it. */
     PageLabelsReply pageLabels(long requestId);
+
+    /** The page's annotations from the one with index first on, as many as fit a reply. */
+    AnnotationsReply annotations(int page, int first);
+
+    /** An edit of the page by EngineProtocol's EDIT_ action: content for adding and changing, id for changing and deleting. */
+    EditReply edit(int page, int action, int id, in @nullable AnnotationParcel content);
+
+    EditReply undo();
+
+    EditReply redo();
+
+    EditReply editState();
 
     oneway void close();
 }

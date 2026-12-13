@@ -23,6 +23,14 @@ internal object EngineProtocol {
     const val ERROR_CANCELLED = 2
     const val ERROR_INTERNAL = 3
 
+    /** In EditReply: there was nothing to undo or redo. */
+    const val ERROR_NO_STEP = 4
+
+    // IEngineSession.edit actions
+    const val EDIT_ADD = 0
+    const val EDIT_CHANGE = 1
+    const val EDIT_DELETE = 2
+
     /** Page label styles in PageLabelsReply: the names the PDF format uses, as characters. */
     private val LABEL_STYLES = mapOf(
         PageLabelStyle.None to 0,

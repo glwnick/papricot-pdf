@@ -1,0 +1,85 @@
+%PDF-1.7
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [21 0 R] /SigFlags 1 >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 5 0 R /Annots [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R 21 0 R] >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [100 100 695 942] /Resources << >> /Contents 5 0 R /Annots [20 0 R] >>
+endobj
+5 0 obj
+<< /Length 0 >>
+stream
+
+endstream
+endobj
+10 0 obj
+<< /Type /Annot /Subtype /Square /Rect [100 600 250 700] /C [1 0 0] /IC [0 0 1] /BS << /W 2 >> /CA 0.5 /Contents (A square) /T (Dana Levi) /CreationDate (D:20261130080000Z) /M (D:20261201120000Z) /P 3 0 R >>
+endobj
+11 0 obj
+<< /Type /Annot /Subtype /Highlight /Rect [72 750 200 770] /QuadPoints [72 770 200 770 72 750 200 750] /C [1 1 0] /T (Dana Levi) /P 3 0 R >>
+endobj
+12 0 obj
+<< /Type /Annot /Subtype /Ink /Rect [300 400 400 500] /InkList [[310 410 350 490 390 410]] /C [0 0.5 0] /BS << /W 3 >> /P 3 0 R >>
+endobj
+13 0 obj
+<< /Type /Annot /Subtype /Text /Rect [450 700 470 720] /C [1 0.8 0] /Contents (A note) /T (Dana Levi) /Popup 14 0 R /P 3 0 R >>
+endobj
+14 0 obj
+<< /Type /Annot /Subtype /Popup /Rect [470 620 590 720] /Parent 13 0 R /P 3 0 R >>
+endobj
+15 0 obj
+<< /Type /Annot /Subtype /Text /Rect [450 700 470 720] /IRT 13 0 R /Contents <FEFF0041006E0073007700650072003A002005DB05DF> /T (Sam) /P 3 0 R >>
+endobj
+16 0 obj
+<< /Type /Annot /Subtype /Link /Rect [72 50 200 70] /A << /S /URI /URI (https://example.org) >> /P 3 0 R >>
+endobj
+17 0 obj
+<< /Type /Annot /Subtype /FreeText /Rect [100 300 300 340] /Contents (Text box) /DA (/Helv 12 Tf 0 0 0 rg) /P 3 0 R >>
+endobj
+18 0 obj
+<< /Type /Annot /Subtype /Line /Rect [100 100 300 200] /L [110 110 290 190] /C [0 0 0] /P 3 0 R >>
+endobj
+19 0 obj
+<< /Type /Annot /Subtype /Polygon /Rect [350 100 500 250] /Vertices [360 110 490 110 425 240] /C [0 0 1] /P 3 0 R >>
+endobj
+20 0 obj
+<< /Type /Annot /Subtype /Square /Rect [200 800 300 900] /C [0 0 0] /P 4 0 R >>
+endobj
+21 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Sig /T (Signature) /F 4 /Rect [400 30 550 70] /P 3 0 R >>
+endobj
+xref
+0 22
+0000000000 65535 f 
+0000000015 00000 n 
+0000000109 00000 n 
+0000000172 00000 n 
+0000000363 00000 n 
+0000000488 00000 n 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000000 65535 f 
+0000000537 00000 n 
+0000000761 00000 n 
+0000000918 00000 n 
+0000001065 00000 n 
+0000001209 00000 n 
+0000001308 00000 n 
+0000001469 00000 n 
+0000001593 00000 n 
+0000001728 00000 n 
+0000001843 00000 n 
+0000001976 00000 n 
+0000002072 00000 n 
+trailer
+<< /Size 22 /Root 1 0 R >>
+startxref
+2184
+%%EOF

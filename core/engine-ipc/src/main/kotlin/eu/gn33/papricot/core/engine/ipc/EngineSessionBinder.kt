@@ -6,12 +6,15 @@ package eu.gn33.papricot.core.engine.ipc
 import android.os.SharedMemory
 import android.util.Log
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.PixelRegion
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
 import eu.gn33.papricot.core.engine.mupdf.MuPdfSession
+import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.LinkTarget
 import eu.gn33.papricot.core.model.OutlineItem
 import eu.gn33.papricot.core.model.PageIndex
@@ -49,7 +52,13 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
     @Volatile
     private var layout: PageLayout? = null
 
+    /** The annotations of a page while the app reads them in parts; dropped by every edit. */
+    @Volatile
+    private var annotations: PageAnnotationParts? = null
+
     private class PageLayout(val page: Int, val text: TextLayout)
+
+    private class PageAnnotationParts(val page: Int, val annotations: List<AnnotationParcel>)
 
     private class PageMatches(val page: Int, val query: SearchQuery, val hits: List<SearchHitParcel>)
 
@@ -219,6 +228,59 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
                 reply.prefixes = Array(ranges.size) { ranges[it].prefix }
                 reply.starts = IntArray(ranges.size) { ranges[it].start }
             }
+        }
+        return reply
+    }
+
+    override fun annotations(page: Int, first: Int): AnnotationsReply {
+        val reply = AnnotationsReply()
+        reply.error = call {
+            val known = annotations?.takeIf { first > 0 && it.page == page }
+            val all = known?.annotations ?: session.annotations(PageIndex(page)).map(AnnotationParcels::encode)
+            require(first in 0..all.size) { "Annotation $first of ${all.size}" }
+            // Each annotation fits a reply on its own (AnnotationContent's limits).
+            val sent = fitting(all.subList(first, all.size), AnnotationParcels::bytesOf)
+            reply.annotations = sent.toTypedArray()
+            reply.more = first + sent.size < all.size
+            annotations = if (reply.more) known ?: PageAnnotationParts(page, all) else null
+        }
+        return reply
+    }
+
+    override fun edit(page: Int, action: Int, id: Int, content: AnnotationParcel?): EditReply {
+        val index = PageIndex(page)
+        val edit = when (action) {
+            EngineProtocol.EDIT_ADD -> DocumentEdit.AddAnnotation(index, AnnotationParcels.decodeContent(requireNotNull(content)))
+            EngineProtocol.EDIT_CHANGE ->
+                DocumentEdit.ChangeAnnotation(index, AnnotationId(id), AnnotationParcels.decodeContent(requireNotNull(content)))
+            EngineProtocol.EDIT_DELETE -> DocumentEdit.DeleteAnnotation(index, AnnotationId(id))
+            else -> throw IllegalArgumentException("Unknown edit: $action")
+        }
+        return editReply { session.edit(edit) }
+    }
+
+    override fun undo(): EditReply = stepReply { session.undo() }
+
+    override fun redo(): EditReply = stepReply { session.redo() }
+
+    /** Nothing to undo or redo is the session's IllegalStateException, reported as a code like other outcomes. */
+    private fun stepReply(block: suspend () -> EditResult): EditReply = try {
+        editReply(block)
+    } catch (expected: IllegalStateException) {
+        EditReply().apply { error = EngineProtocol.ERROR_NO_STEP }
+    }
+
+    override fun editState(): EditReply {
+        val reply = EditReply()
+        reply.error = call { EditReplies.encode(session.editState(), reply) }
+        return reply
+    }
+
+    private fun editReply(block: suspend () -> EditResult): EditReply {
+        val reply = EditReply()
+        reply.error = call {
+            annotations = null
+            EditReplies.encode(block(), reply)
         }
         return reply
     }

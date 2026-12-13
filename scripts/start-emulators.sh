@@ -10,6 +10,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 adb="$ANDROID_HOME/platform-tools/adb"
+GESTURAL=com.android.internal.systemui.navbar.gestural
 avds=("$@")
 [ ${#avds[@]} -gt 0 ] || avds=(ol_phone_api37 ol_lowend_api28)
 log_dir="${TMPDIR:-/tmp}/papricot-emulators"
@@ -51,6 +52,14 @@ for _ in $(seq 1 120); do
     done
   done
   if [ "$ready" -eq "${#avds[@]}" ]; then
+    # Gesture navigation, as on today's phones, wherever the system has it (Android 10 and later): the navigation bar
+    # is then a slim strip under the app, where nothing of the app's may be left that cannot be used.
+    for serial in $("$adb" devices | awk '/^emulator-.*device$/{print $1}'); do
+      overlays=$("$adb" -s "$serial" shell cmd overlay list 2>/dev/null | tr -d '\r')
+      if grep -F "$GESTURAL" <<<"$overlays" >/dev/null; then
+        "$adb" -s "$serial" shell cmd overlay enable-exclusive --category "$GESTURAL"
+      fi
+    done
     echo "Ready: ${avds[*]}"
     exit 0
   fi

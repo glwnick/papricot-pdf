@@ -1,0 +1,86 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.mupdf
+
+import com.artifex.mupdf.fitz.PDFAnnotation
+import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.AnnotationKind
+import java.time.Instant
+import java.util.Date
+import kotlin.math.roundToInt
+
+/** How MuPDF's annotation values become the engine API's, and back (ADR 0035). */
+internal object AnnotationValues {
+    /** Links, pop-up windows and form fields: annotations in the file, but not marks a reader makes. */
+    val UNREPORTED: Set<Int> = setOf(PDFAnnotation.TYPE_LINK, PDFAnnotation.TYPE_POPUP, PDFAnnotation.TYPE_WIDGET)
+
+    private val KINDS: Map<Int, AnnotationKind> = mapOf(
+        PDFAnnotation.TYPE_TEXT to AnnotationKind.Text,
+        PDFAnnotation.TYPE_FREE_TEXT to AnnotationKind.FreeText,
+        PDFAnnotation.TYPE_LINE to AnnotationKind.Line,
+        PDFAnnotation.TYPE_SQUARE to AnnotationKind.Square,
+        PDFAnnotation.TYPE_CIRCLE to AnnotationKind.Circle,
+        PDFAnnotation.TYPE_POLYGON to AnnotationKind.Polygon,
+        PDFAnnotation.TYPE_POLY_LINE to AnnotationKind.PolyLine,
+        PDFAnnotation.TYPE_HIGHLIGHT to AnnotationKind.Highlight,
+        PDFAnnotation.TYPE_UNDERLINE to AnnotationKind.Underline,
+        PDFAnnotation.TYPE_SQUIGGLY to AnnotationKind.Squiggly,
+        PDFAnnotation.TYPE_STRIKE_OUT to AnnotationKind.StrikeOut,
+        PDFAnnotation.TYPE_REDACT to AnnotationKind.Redact,
+        PDFAnnotation.TYPE_STAMP to AnnotationKind.Stamp,
+        PDFAnnotation.TYPE_CARET to AnnotationKind.Caret,
+        PDFAnnotation.TYPE_INK to AnnotationKind.Ink,
+        PDFAnnotation.TYPE_FILE_ATTACHMENT to AnnotationKind.FileAttachment,
+    )
+
+    /** What MuPDF returns for a date the file does not hold or cannot be read: -1 seconds. */
+    private const val NO_DATE_MS = -1_000L
+
+    private const val CHANNEL_MAX = 255
+    private const val RED_SHIFT = 16
+    private const val GREEN_SHIFT = 8
+    private const val GRAY = 1
+    private const val RGB = 3
+    private const val CMYK = 4
+    private const val BLACK = 3
+
+    fun kindOf(annotation: PDFAnnotation): AnnotationKind = KINDS[annotation.type] ?: AnnotationKind.Other
+
+    fun typeOf(kind: AnnotationKind): Int = KINDS.entries.first { it.value == kind }.key
+
+    /** The id of [annotation]: the number of its object; null if it has none. */
+    fun idOf(annotation: PDFAnnotation): AnnotationId? {
+        val dictionary = annotation.getObject()
+        try {
+            return if (dictionary.isIndirect) dictionary.asIndirect().takeIf { it > 0 }?.let(::AnnotationId) else null
+        } finally {
+            dictionary.destroy()
+        }
+    }
+
+    fun instantOf(date: Date?): Instant? = date?.time?.takeIf { it != NO_DATE_MS }?.let(Instant::ofEpochMilli)
+
+    /** A color as opaque RGB: gray, RGB and CMYK as PDF converts them by default; null for none. */
+    fun rgbOf(color: FloatArray?): Int? {
+        val components = color?.map { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f } ?: return null
+        val channels = when (components.size) {
+            GRAY -> List(RGB) { components[0] }
+            RGB -> components
+            CMYK -> List(RGB) { 1 - minOf(1f, components[it] + components[BLACK]) }
+            else -> return null
+        }.map { (it * CHANNEL_MAX).roundToInt() }
+        return (channels[0] shl RED_SHIFT) or (channels[1] shl GREEN_SHIFT) or channels[2]
+    }
+
+    /** [rgb] as MuPDF's RGB components; none for no color. */
+    fun colorOf(rgb: Int?): FloatArray {
+        if (rgb == null) return FloatArray(0)
+        val max = CHANNEL_MAX.toFloat()
+        return floatArrayOf(
+            (rgb shr RED_SHIFT and CHANNEL_MAX) / max,
+            (rgb shr GREEN_SHIFT and CHANNEL_MAX) / max,
+            (rgb and CHANNEL_MAX) / max
+        )
+    }
+}
