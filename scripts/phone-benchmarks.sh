@@ -29,6 +29,12 @@ if [ -n "$battery" ] && [ "$battery" -le 25 ]; then
   echo "FAIL  the battery is at $battery%; charge it above 25% first (benchmarks refuse to measure a phone saving power)" >&2
   exit 1
 fi
+wakefulness=$("$adb" shell dumpsys power | awk -F= '/mWakefulness=/{print $2; exit}' | tr -d '\r')
+keyguard=$("$adb" shell dumpsys window | awk -F= '/isKeyguardShowing=/{print $2; exit}' | tr -d '\r')
+if [ "$wakefulness" != "Awake" ] || [ "$keyguard" = "true" ]; then
+  echo "FAIL  the phone's screen is off or locked; unlock it and keep it on (the benchmarks cannot see the app behind the lock screen)" >&2
+  exit 1
+fi
 model=$("$adb" shell getprop ro.product.model | tr -d '\r')
 release=$("$adb" shell getprop ro.build.version.release | tr -d '\r')
 echo "==> Benchmarks on $model (Android $release); about 20 minutes, keep the phone unlocked and leave it alone"
