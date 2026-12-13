@@ -11,13 +11,13 @@ Everything below the line is the page itself.
 
 ---
 
-# Papricot - Privacy Policy
+# Papricot PDF - Privacy Policy
 
 Last updated: 9 December 2026
 
 ## Who is responsible
 
-Papricot ("the app") is made and published by Nicu Glavan, an independent developer, under the name GN33.
+Papricot PDF ("the app") is made and published by Nicu Glavan, an independent developer, under the name GN33.
 I am responsible for the app and for this policy.
 If you have any question about it, write to me at contact.gn33@gmail.com.
 

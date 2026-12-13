@@ -165,9 +165,9 @@ class CrashReportsScreenTest {
 
         val REPORT = CrashReport(
             1_796_734_240_967,
-            "Papricot 0.0.1 (1)\nAndroid 17 (API 37), Pixel\nTime: 2026-12-08T14:50:40+02:00\n\nThread: main\n\n" +
+            "Papricot PDF 0.0.1 (1)\nAndroid 17 (API 37), Pixel\nTime: 2026-12-08T14:50:40+02:00\n\nThread: main\n\n" +
                 "java.lang.IllegalStateException: The page is gone\n\tat eu.gn33.papricot.Viewer.draw(Viewer.kt:12)\n",
         )
-        val OLDER = CrashReport(1_796_000_000_000, "Papricot 0.0.1 (1)\n\nProcess: eu.gn33.papricot:engine\nNative crash (signal 11)\n")
+        val OLDER = CrashReport(1_796_000_000_000, "Papricot PDF 0.0.1 (1)\n\nProcess: eu.gn33.papricot:engine\nNative crash (signal 11)\n")
     }
 }

@@ -1,5 +1,5 @@
 version = 1
-SPDX-PackageName = "Papricot"
+SPDX-PackageName = "Papricot PDF"
 SPDX-PackageDownloadLocation = "Not published yet"
 
 # Source files carry their own SPDX headers.

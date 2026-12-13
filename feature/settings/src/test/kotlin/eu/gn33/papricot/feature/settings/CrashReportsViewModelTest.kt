@@ -163,13 +163,13 @@ class CrashReportsViewModelTest {
     fun theSummaryIsTheErrorWithoutItsPackage() {
         val report = CrashReport(
             1,
-            "Papricot 0.0.1 (1)\nAndroid 17 (API 37), Pixel\nTime: 2026-12-08T14:50:40+02:00\n\nThread: main\n\n" +
+            "Papricot PDF 0.0.1 (1)\nAndroid 17 (API 37), Pixel\nTime: 2026-12-08T14:50:40+02:00\n\nThread: main\n\n" +
                 "java.lang.IllegalStateException: The page is gone\n\tat eu.gn33.papricot.Viewer.draw(Viewer.kt:12)\n" +
                 "Caused by: java.io.IOException: Broken pipe\n",
         )
         assertThat(report.summary).isEqualTo("IllegalStateException: The page is gone")
         // A process end Android recorded, such as the engine's native crash.
-        assertThat(CrashReport(1, "Papricot 0.0.1 (1)\n\nProcess: eu.gn33.papricot:engine\nNative crash: signal 11\n").summary)
+        assertThat(CrashReport(1, "Papricot PDF 0.0.1 (1)\n\nProcess: eu.gn33.papricot:engine\nNative crash: signal 11\n").summary)
             .isEqualTo("Native crash: signal 11")
     }
 }

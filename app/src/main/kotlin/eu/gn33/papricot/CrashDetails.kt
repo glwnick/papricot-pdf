@@ -27,7 +27,7 @@ object CrashDetails {
         }
         val at = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault()).withNano(0))
         val written = if (recordedLater) " (installed when this report was written, after the crash)" else ""
-        return "Papricot $version$written\n" +
+        return "Papricot PDF $version$written\n" +
             "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}\n" +
             "Time: $at\n"
     }

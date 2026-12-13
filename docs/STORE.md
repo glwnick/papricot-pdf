@@ -8,11 +8,11 @@ The pictures are in `store/`: `icon_512.png`, `feature_graphic.png` (drawn by `s
 
 Papricot is a reader in its first versions; editing comes with Phase 2 and later (`PLAN.md` section 15).
 Until then the title and texts say "reader" only: a store listing that promises editing the app cannot do breaks Google Play's metadata policy.
-When annotations ship, the title can become "Papricot: PDF Reader & Editor" (29 characters).
+When annotations ship, the title can become "Papricot PDF: Reader & Editor" (29 characters).
 
 ## English
 
-**Title:** Papricot: Private PDF Reader
+**Title:** Papricot PDF: Private Reader
 
 **Short description:** A fast PDF reader that collects nothing. No ads, no account, no internet access.
 

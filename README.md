@@ -1,4 +1,4 @@
-# Papricot
+# Papricot PDF
 
 A native Android PDF reader and editor that respects you.
 

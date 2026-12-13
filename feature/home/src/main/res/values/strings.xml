@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="home_title" translatable="false">Papricot</string>
+    <string name="home_title" translatable="false">Papricot PDF</string>
     <string name="home_tagline">Private PDF reader and editor</string>
     <string name="home_promise">No ads. No tracking. No limits.</string>
     <string name="home_open_pdf">Open PDF</string>
