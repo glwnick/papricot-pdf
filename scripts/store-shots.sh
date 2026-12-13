@@ -64,6 +64,13 @@ fi
 "$ADB" shell cmd overlay enable-exclusive --category "$GESTURAL"
 # A status bar without the emulator's own icons: a round time, full Wi-Fi and battery, no notifications.
 "$ADB" shell settings put global sysui_demo_allowed 1
+# The first demo mode after a boot shows the Wi-Fi icon twice on Android 17 (a demo one beside another);
+# leaving it once and entering again shows it once.
+demo enter
+demo network -e wifi show -e level 4 -e fully true
+sleep 1
+demo exit
+sleep 1
 demo enter
 demo clock -e hhmm 0900
 demo battery -e level 100 -e plugged false
