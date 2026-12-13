@@ -5,7 +5,7 @@ Status: accepted, 2026-11-27.
 ## Context
 
 `PLAN.md` section 8.3 lists blocking quality gates beyond Android lint and tests: detekt, ktlint, Konsist architecture rules, a tracker scan, dependency verification and REUSE license checks.
-All of them run locally in `scripts/check-all.sh` until CI exists.
+All of them run locally in `scripts/check-all.sh`; the project has no hosted CI (`PLAN.md` section 19, decision 12).
 None may use a baseline, and every one must be shown to fail when it should.
 
 ## Decision

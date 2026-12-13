@@ -29,7 +29,7 @@ Every design decision below is checked against them.
    Kotlin, Jetpack Compose, a native C rendering engine, 60/120 fps scrolling, Material 3, tablets, foldables, Chromebooks, stylus and keyboard support.
 6. **Standards correctness.**
    Files saved by the app must open correctly in Adobe Acrobat, Chrome (PDFium), Firefox (pdf.js), Apple Preview and the app itself.
-   This is verified automatically against PDFium, pdf.js, Poppler and Ghostscript in CI, and spot-checked in Acrobat and Preview at phase checkpoints.
+   This is verified automatically against PDFium, pdf.js, Poppler and Ghostscript by the local gates, and spot-checked in Acrobat and Preview at phase checkpoints.
    The app never silently corrupts or downgrades a document.
 
 ---
@@ -213,8 +213,8 @@ The engine abstraction in [5.2](#52-module-structure) keeps this switch possible
 
 | Guarantee | Mechanism | Automated check |
 |---|---|---|
-| No network | No `INTERNET` / `ACCESS_NETWORK_STATE` permission | CI fails if the merged manifest contains any permission not on an allowlist |
-| No trackers in dependencies | Dependency allowlist, no Google Play Services, Firebase, ML Kit, Play Core, crash SDKs | CI runs an Exodus Privacy style tracker-signature scan and F-Droid's scanner on the APK, Gradle dependency verification with checksums |
+| No network | No `INTERNET` / `ACCESS_NETWORK_STATE` permission | The build fails if the merged manifest contains any permission not on an allowlist |
+| No trackers in dependencies | Dependency allowlist, no Google Play Services, Firebase, ML Kit, Play Core, crash SDKs | The gates run an Exodus Privacy style tracker-signature scan and F-Droid's scanner on the APK, Gradle dependency verification with checksums |
 | No crash reporting service | Native and JVM crashes written to a local log in app-private storage | Settings screen "View crash log" with a user-initiated "Share" button |
 | No cloud backup of user data | `dataExtractionRules` exclude everything from cloud backup, device-to-device transfer of settings only | Unit test parses the rules XML |
 | No hidden history | Recents, positions and thumbnails are optional, clearable, and disabled in incognito mode | UI tests |
@@ -223,7 +223,7 @@ The engine abstraction in [5.2](#52-module-structure) keeps this switch possible
 | Passwords never stored | Document passwords live only in memory for the session | Code review rule, test |
 | Saved signatures protected | Stored in app-private storage encrypted with an Android Keystore key, optional biometric unlock | Instrumented test |
 | No identity leakage into files | Annotation author is blank by default, "Producer" field configurable, sanitize tool removes metadata | Round-trip tests inspect saved files |
-| Verifiable builds | Reproducible builds, F-Droid builds from source, published SHA-256 of release APKs | CI compares two independent builds |
+| Verifiable builds | Reproducible builds, F-Droid builds from source, published SHA-256 of release APKs | The gates compare two independent builds |
 
 Note on things outside the app's control, to be stated honestly in the About screen and privacy policy:
 
@@ -415,7 +415,7 @@ All in app-private storage, all deletable from Settings, none sent anywhere.
 | Search | First results < 500 ms, streams progressively | Benchmark test |
 | Large files | 5,000 pages / 1 GB files open and scroll without OOM | Instrumented stress test |
 | Memory | Bitmap cache within ~40% of `memoryClass`, trims on `onTrimMemory` | Instrumented test |
-| APK size | Target < 35 MB per ABI including core OCR language | CI size report, fails on regression > 5% |
+| APK size | Target < 35 MB per ABI including core OCR language | Size report in the gates, fails on regression > 5% |
 | Baseline Profiles | Shipped for startup and viewer paths | Macrobenchmark |
 
 ---
@@ -426,7 +426,7 @@ All in app-private storage, all deletable from Settings, none sent anywhere.
 
 1. **Unit tests (JVM):** ViewModels, reducers, tile math, coordinate transforms, save logic, with `FakeDocumentEngine`.
 2. **Engine integration tests (instrumented and host):** real MuPDF against the corpus: open, render, search, annotate, fill, save, re-open.
-3. **Round-trip interoperability tests (CI, host):** every file the app writes in tests is validated by:
+3. **Round-trip interoperability tests (host):** every file the app writes in tests is validated by:
    - `qpdf --check` (structural validity),
    - rendering with PDFium (via `pypdfium2`), pdf.js (headless, Node), Poppler (`pdftoppm`) and Ghostscript, comparing against MuPDF output with a perceptual-diff threshold,
    - veraPDF for files that were PDF/A before editing (report whether conformance was kept),
@@ -435,7 +435,7 @@ All in app-private storage, all deletable from Settings, none sent anywhere.
 5. **E2E UI tests:** Compose UI test plus UI Automator (for the system file picker, share sheet, print dialog), run on Gradle Managed Devices for API 28, 30, 33, 35 and 37, phone, tablet and foldable profiles.
    AOSP images without Google services are the default, because that matches the app's no-GMS design and F-Droid users.
    Flows mirror real users: open from file manager, annotate, save, re-open in another app.
-6. **Benchmarks:** Macrobenchmark suite in CI on a fixed device, results tracked over time.
+6. **Benchmarks:** Macrobenchmark and Microbenchmark suites on the emulators and real phones, checked against stored baselines.
 7. **Fuzzing:** libFuzzer targets for JNI/IPC and stream adapters, nightly.
 8. **Accessibility:** Accessibility Test Framework checks in UI tests, manual TalkBack passes each release.
 9. **Exploratory testing:** every feature is driven on emulators (adb, UI Automator, screenshots, logcat, Perfetto traces), and a phase checklist is run on physical devices (see [13.3](#133-what-emulators-cannot-verify)).
@@ -447,9 +447,9 @@ All in app-private storage, all deletable from Settings, none sent anywhere.
 - veraPDF and Isartor test suites (PDF/A).
 - SafeDocs/Common Crawl PDF corpus samples (malformed real-world files).
 - Curated set: government fillable forms, scanned books, huge technical manuals, CJK/Arabic/Hebrew/Indic documents, vertical text, encrypted files of every type, signed documents, files with layers, attachments, JavaScript, broken xref tables.
-- Large files are stored outside git (git LFS or a separate corpus repo) and fetched by CI.
+- Large files are stored outside git (a pinned, checksum-verified download) and fetched by `tools/corpus/fetch.py`.
 
-### 8.3 Quality gates in CI (all blocking)
+### 8.3 Quality gates (all blocking)
 
 - Android lint with warnings as errors, detekt, ktlint, clang-tidy for native code.
 - All tests green, zero tolerated flaky tests (a flaky test is a bug and is fixed immediately, not retried).
@@ -459,11 +459,11 @@ All in app-private storage, all deletable from Settings, none sent anywhere.
 
 ---
 
-## 9. Build, CI/CD and release engineering
+## 9. Build and release engineering
 
 - **Repository:** GitHub (the `gh` CLI is already authenticated on the dev machine), MuPDF as a release vendored unmodified in `third_party/mupdf`, built from source.
-- **Local first:** the development machine is the primary build and test box, where every gate runs before pushing; CI is the independent second check.
-- **CI:** GitHub Actions (free for public repositories, Linux runners support KVM for emulators); Linux runners build everything; an emulator job runs instrumented tests; a nightly job runs the full corpus and fuzzers.
+- **Local first:** the development machine is the primary build and test box, where every gate runs (`scripts/check-all.sh`) before pushing.
+- **No hosted CI** (decided 2026-12-13): nothing runs on GitHub; the gates, the corpus and the benchmarks run on the development machine and its emulators.
 - **Reproducible builds:** pinned JDK, NDK, CMake and Gradle versions, `SOURCE_DATE_EPOCH`, deterministic native builds, no build timestamps or random IDs in resources, verified by building twice in different environments.
 - **Signing:** Google Play signs what users install with an app signing key it keeps (Play App Signing); the publisher generates the upload key with `keytool`, chooses its password, and keeps both out of the repository and every build but the release script's.
   Two offline backups of the upload key; a lost upload key can be reset through Google Play's support.
@@ -568,7 +568,7 @@ A Linux machine with KVM, 16 threads and 30 GB of memory builds everything and r
 - Android SDK, NDK and emulator; JDK 21; Gradle (wrapper, pinned).
 - Host validators: qpdf, Poppler, Ghostscript, `pypdfium2`, pdf.js, veraPDF, diffoscope.
 - Tracker and FOSS checks: Exodus Privacy tracker signatures, F-Droid's `fdroidserver` scanner.
-- GitHub repository and GitHub Actions.
+- GitHub repository.
 - Hosted Weblate (free plan for libre projects) once translations start.
 
 ### 14.3 Specifications and references
@@ -597,11 +597,11 @@ Sizes are given in backlog tasks, not engineer-weeks; counts are rough.
 - Git and the GitHub repository; the backlog from this plan.
 - License, REUSE headers, contribution guide, code of conduct.
 - Gradle setup with convention plugins and version catalog.
-- MuPDF built from source for all ABIs with hardening flags and 16 KB alignment, locally and in CI.
+- MuPDF built from source for all ABIs with hardening flags and 16 KB alignment.
 - Verify MuPDF Java binding coverage (journal, redaction, signer callback, OCR) against the actual source; record gaps in an ADR.
 - Isolated-process engine service spike: open file by FD, render a page into SharedMemory, crash-and-restart handling.
 - `:core:engine-api` interfaces and `FakeDocumentEngine`.
-- All CI gates: lint, tests, Konsist rules, permission allowlist, tracker scan, dependency verification, reproducibility check.
+- All quality gates: lint, tests, Konsist rules, permission allowlist, tracker scan, dependency verification, reproducibility check.
 - Test corpus repository and the first round-trip validation job.
 - `docs/design.md` design spec.
 - **Exit criteria:** a debug app opens a PDF through the system picker and shows page 1 rendered in the isolated process, verified on an emulator; all gates green.
@@ -739,6 +739,12 @@ Decided on 2026-11-28:
 | 11 | Privacy policy hosting | **On the publisher's GN33 site**: `https://gn33.eu/papricot/privacy.html` (section 11) |
 
 Also fixed by these decisions: NDK pinned to **r30 (`30.0.16248370`)**, JDK 21 toolchain, AOSP emulator images for API 28, 30, 33, 35 and 37.
+
+Decided on 2026-12-13:
+
+| # | Topic | Decision |
+|---|---|---|
+| 12 | Continuous integration | **None hosted**: every gate runs locally in `scripts/check-all.sh`; no GitHub Actions |
 
 Still open (no recommendation was made, decide by the stated time):
 
