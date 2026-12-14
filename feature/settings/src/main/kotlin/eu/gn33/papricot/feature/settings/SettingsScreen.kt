@@ -50,7 +50,10 @@ import eu.gn33.papricot.core.settings.Theme
 import eu.gn33.papricot.core.ui.DialogButtons
 import eu.gn33.papricot.core.ui.PlainButton
 
-/** The settings (docs/adr/0030-settings-about-licenses.md): appearance, reading, privacy, crash reports and About. */
+/**
+ * The settings (docs/adr/0030-settings-about-licenses.md): appearance, reading, annotating (docs/adr/0038-annotate-mode.md),
+ * privacy, crash reports and About.
+ */
 @Composable
 fun SettingsRoute(viewModel: SettingsViewModel, navigation: SettingsNavigation, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -73,6 +76,7 @@ internal class SettingsActions(
     val setWallpaperColors: (Boolean) -> Unit = {},
     val setVolumeKeys: (Boolean) -> Unit = {},
     val setKeepScreenOn: (Boolean) -> Unit = {},
+    val annotating: AnnotatingActions = AnnotatingActions(),
     val privacy: PrivacyActions = PrivacyActions(),
 ) {
     companion object {
@@ -81,6 +85,7 @@ internal class SettingsActions(
             setWallpaperColors = viewModel::setWallpaperColors,
             setVolumeKeys = viewModel::setVolumeKeysTurnPages,
             setKeepScreenOn = viewModel::setKeepScreenOn,
+            annotating = AnnotatingActions(setStylusOnly = viewModel::setStylusOnly, setAuthor = viewModel::setAuthor),
             privacy = PrivacyActions(
                 setHistoryOff = viewModel::setHistoryOff,
                 clearRecents = viewModel::clearRecents,
@@ -118,13 +123,25 @@ internal fun SettingsScreen(
 ) {
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
     var confirming by rememberSaveable { mutableStateOf<SettingsConfirmation?>(null) }
+    var namingAuthor by rememberSaveable { mutableStateOf(false) }
     SettingsScaffold(stringResource(R.string.settings_title), navigation.back, modifier, snackbars) {
         if (state == null) return@SettingsScaffold
         appearance(state, actions, chooseTheme = { choosingTheme = true })
         reading(state, actions)
+        annotating(state, actions, nameAuthor = { namingAuthor = true })
         privacy(state, actions, navigation, confirm = { confirming = it })
         item(key = "about-space") { Spacer(Modifier.height(24.dp)) }
         item(key = "about") { LinkRow(stringResource(R.string.settings_about), null, navigation.about) }
+    }
+    if (namingAuthor && state != null) {
+        AuthorDialog(
+            state.annotating.author,
+            onSave = {
+                namingAuthor = false
+                actions.annotating.setAuthor(it)
+            },
+            onDismiss = { namingAuthor = false },
+        )
     }
     if (choosingTheme && state != null) {
         ThemeSheet(state.appearance.theme, onChoose = actions.setTheme, onDismiss = { choosingTheme = false })

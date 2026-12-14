@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import eu.gn33.papricot.core.settings.Annotating
 import eu.gn33.papricot.core.settings.Appearance
 import eu.gn33.papricot.core.settings.Privacy
 import eu.gn33.papricot.core.settings.ReadingOptions
@@ -44,6 +45,7 @@ data class SettingsUiState(
     val hasRecents: Boolean,
     /** Crash reports kept on the device. */
     val crashReports: Int,
+    val annotating: Annotating = Annotating(),
 )
 
 /** The settings screen's changes go straight to the settings; one that could not be stored is said with [notSaved]. */
@@ -104,6 +106,7 @@ class SettingsViewModel internal constructor(
             Privacy(current.incognito, current.hideFromScreenshots),
             any,
             count,
+            current.annotating,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), null)
 
@@ -128,6 +131,11 @@ class SettingsViewModel internal constructor(
     fun setVolumeKeysTurnPages(on: Boolean) = change { settings.readingOptions.change { it.copy(volumeKeysTurnPages = on) } }
 
     fun setKeepScreenOn(on: Boolean) = change { settings.readingOptions.change { it.copy(keepScreenOn = on) } }
+
+    fun setStylusOnly(on: Boolean) = change { settings.annotating.change { it.copy(stylusOnly = on) } }
+
+    /** The author name of new annotations, without the spaces around it, cut at its longest. */
+    fun setAuthor(name: String) = change { settings.annotating.change { it.copy(author = Annotating.cut(name.trim())) } }
 
     /** Turning history off deletes the list first, so nothing is kept from the moment the user asked. */
     fun setHistoryOff(off: Boolean) = change {

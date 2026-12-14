@@ -12,6 +12,14 @@
     <string name="settings_reading">Reading</string>
     <string name="settings_volume_keys">Turn pages with the volume keys</string>
     <string name="settings_screen_on">Keep the screen on while reading</string>
+    <string name="settings_annotating">Annotating</string>
+    <string name="settings_stylus_only">Draw with a stylus only</string>
+    <string name="settings_stylus_only_summary">Fingers scroll and zoom while annotating</string>
+    <string name="settings_author">Author name</string>
+    <string name="settings_author_none">None. New annotations carry no name.</string>
+    <string name="settings_author_label">Name</string>
+    <string name="settings_author_help">Saved with each annotation you make, for others who read the file. Leave it blank to save none.</string>
+    <string name="settings_author_save">Save</string>
     <string name="settings_privacy">Privacy</string>
     <string name="settings_keep_recents">Keep recent files</string>
     <string name="settings_keep_recents_on">Recent files, their thumbnails, places and bookmarks stay on this device</string>

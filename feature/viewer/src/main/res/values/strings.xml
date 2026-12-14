@@ -226,4 +226,26 @@
     <string name="viewer_not_restored_changed_text">The file was changed since, so the unsaved changes made to it last time can’t be restored.</string>
     <string name="viewer_not_restored_version_text">The unsaved changes made last time are from before the app was updated, so they can’t be restored.</string>
     <string name="viewer_not_restored_incomplete_text">Not every change made last time could be restored. Those that could are here, not saved yet.</string>
+
+    <!-- Annotate mode (docs/adr/0038-annotate-mode.md). -->
+    <string name="viewer_annotate">Annotate</string>
+    <string name="viewer_annotate_done">Done</string>
+    <string name="viewer_redo">Redo</string>
+    <string name="viewer_tools">Tools</string>
+    <string name="viewer_tool_pen">Pen</string>
+    <string name="viewer_tool_highlighter">Highlighter</string>
+    <string name="viewer_tool_style">Color and width</string>
+    <string name="viewer_stylus_only">Draw with a stylus only</string>
+    <string name="viewer_style_color">Color</string>
+    <string name="viewer_style_width">Width</string>
+    <string name="viewer_style_opacity">Opacity</string>
+    <string name="viewer_width_points">%1$s pt</string>
+    <string name="viewer_opacity_percent">%1$d%%</string>
+    <string name="viewer_color_red">Red</string>
+    <string name="viewer_color_orange">Orange</string>
+    <string name="viewer_color_yellow">Yellow</string>
+    <string name="viewer_color_green">Green</string>
+    <string name="viewer_color_blue">Blue</string>
+    <string name="viewer_color_purple">Purple</string>
+    <string name="viewer_color_pink">Pink</string>
 </resources>

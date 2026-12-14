@@ -56,7 +56,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -90,7 +89,8 @@ const val DOCUMENT_CANVAS_TAG: String = "document_canvas"
  * accessibility service is on, the [texts] of the pages on screen are in the accessibility tree, in reading order (ADR 0024).
  * [bottomCover] is what covers the document above its [bottomInset] for now (see [Viewport]). [focus] gives the canvas the
  * keyboard's focus, which it also takes when it appears. In a reading mode, pages are drawn in its [colors], with the
- * [pictures] on them in their own colors (ADR 0025).
+ * [pictures] on them in their own colors (ADR 0025). With [drawing], the pointers it takes draw strokes on the pages
+ * instead (docs/adr/0038-annotate-mode.md).
  */
 @Composable
 fun DocumentCanvas(
@@ -113,6 +113,7 @@ fun DocumentCanvas(
     focus: FocusRequester = remember { FocusRequester() },
     colors: PageColors? = null,
     pictures: PagePicturesSource? = null,
+    drawing: CanvasDrawing? = null,
 ) {
     // The size is known while composing, so the first frame already lays out the pages and asks for their images.
     BoxWithConstraints(modifier) {
@@ -124,7 +125,7 @@ fun DocumentCanvas(
         LayOutPages(pageSizes, mode, viewport, state)
         val over = PageContents(links, marks, selection, texts, colors, pictures)
         CompositionLocalProvider(LocalPageColors provides colors) {
-            Pages(pageSizes, pageLabels, renderer, state, tap, onMove, textBlocks, over, focus)
+            Pages(pageSizes, pageLabels, renderer, state, tap, onMove, textBlocks, over, focus, drawing)
             if (selection != null) SelectionHandles(selection, state)
         }
     }
@@ -161,6 +162,7 @@ private fun Pages(
     textBlocks: TextBlocksSource?,
     over: PageContents,
     focus: FocusRequester,
+    drawing: CanvasDrawing?,
 ) {
     PlanRenders(renderer, state)
     val visible = rememberVisiblePages(state)
@@ -192,6 +194,7 @@ private fun Pages(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
+            .drawStrokes(state, drawing, touches, pageSizes, over.colors)
             .selectText(state, over.selection, visible, touches, renderer)
             .pointerInput(state) { dragAndPinch(state, scope, decay, touches) { currentOnMove() } }
             .pointerInput(state) {
@@ -204,23 +207,8 @@ private fun Pages(
             .keyboardFocus(state, tap, focus)
             .testTag(DOCUMENT_CANVAS_TAG)
             .scrollSemantics(state, position, tap),
-    ) { measurables, constraints ->
-        val current = state.layout
-        val camera = state.camera
-        val placed = if (current == null) {
-            emptyList()
-        } else {
-            val room = PAPER_SHADOW_ROOM.roundToPx()
-            measurables.map { measurable ->
-                val geometry = PageGeometry.of(current, camera, state.viewport, measurable.layoutId as Int)
-                measurable.measure(Constraints.fixed(geometry.clipWidth + 2 * room, geometry.clipHeight + 2 * room)) to geometry
-            }
-        }
-        val room = PAPER_SHADOW_ROOM.roundToPx()
-        layout(constraints.maxWidth, constraints.maxHeight) {
-            placed.forEach { (placeable, geometry) -> placeable.place(geometry.clipLeft - room, geometry.clipTop - room) }
-        }
-    }
+        measurePolicy = remember(state) { pagePlacement(state) },
+    )
 }
 
 /** Lays the pages out for [viewport]: margins by window width (docs/design.md section 2.1), reading width at most. */

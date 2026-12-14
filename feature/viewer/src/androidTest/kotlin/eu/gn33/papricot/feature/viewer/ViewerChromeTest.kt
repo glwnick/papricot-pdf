@@ -172,7 +172,8 @@ class ViewerChromeTest {
             canvas.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
             waitUntilBars(shown = true)
 
-            // Focus goes back from the document into the bar: its last button (the menu), then the bookmark, search and back.
+            // Focus goes back from the document into the bar: its last button (the menu), then the bookmark, search, annotate
+            // and back.
             canvas.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
             val menu = composeRule.onNodeWithContentDescription(context.getString(R.string.viewer_more_options))
             menu.assertIsFocused().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
@@ -180,6 +181,8 @@ class ViewerChromeTest {
             bookmark.assertIsFocused().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
             val search = composeRule.onNodeWithContentDescription(context.getString(R.string.viewer_search))
             search.assertIsFocused().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+            val annotate = composeRule.onNodeWithTag(ANNOTATE_BUTTON_TAG)
+            annotate.assertIsFocused().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
             composeRule.onNodeWithContentDescription(context.getString(R.string.viewer_back)).assertIsFocused()
         } finally {
             instrumentation.setInTouchMode(true)

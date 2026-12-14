@@ -6,8 +6,6 @@ package eu.gn33.papricot.e2e
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Direction
-import androidx.test.uiautomator.Until
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import eu.gn33.papricot.core.testing.device.DownloadsTestFile
@@ -60,7 +58,7 @@ class DeleteAllDataEndToEndTest {
         app.find(By.desc(app.string("home_more_options"))).click()
         app.find(By.text(app.string("home_settings"))).click()
         val deleteAll = By.text(app.string("settings_delete_all_data"))
-        app.find(By.scrollable(true)).scrollUntil(Direction.DOWN, Until.findObject(deleteAll)).click()
+        app.scrolledTo(deleteAll).click()
         // Asked first; cancelled, nothing happens.
         app.find(By.text(app.string("settings_delete_all_title")))
         app.find(By.text(app.string("settings_cancel"))).click()
@@ -83,7 +81,7 @@ class DeleteAllDataEndToEndTest {
         assertThat(app.shows(By.desc(app.string("ui_incognito_on")))).isFalse()
         app.find(By.desc(app.string("home_more_options"))).click()
         app.find(By.text(app.string("home_settings"))).click()
-        app.find(By.text(app.string("settings_crash_reports_none")))
+        app.scrolledTo(By.text(app.string("settings_crash_reports_none")))
     }
 
     /** What [left] finds once it finds nothing, or after [DELETING_TIMEOUT_MS] if it still finds something. */

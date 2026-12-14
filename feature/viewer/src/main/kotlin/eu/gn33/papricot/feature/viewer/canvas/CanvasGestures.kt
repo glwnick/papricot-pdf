@@ -45,7 +45,7 @@ internal suspend fun PointerInputScope.dragAndPinch(
         var pinched = false
         do {
             val event = awaitPointerEvent()
-            if (touches.isSelecting) continue
+            if (touches.isSelecting || touches.isDrawing) continue
             val wasPassed = slop.passed
             val zoom = slop.zoomToApply(event)
             if (zoom != null) {
@@ -84,6 +84,9 @@ internal class TouchRecord {
 
     /** Whether the touch selects text, so it does not move the document. */
     var isSelecting: Boolean = false
+
+    /** Whether the touch draws a stroke, so it does not move the document (docs/adr/0038-annotate-mode.md). */
+    var isDrawing: Boolean = false
 }
 
 /**

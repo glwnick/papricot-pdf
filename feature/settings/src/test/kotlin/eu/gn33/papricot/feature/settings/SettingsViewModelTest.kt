@@ -4,6 +4,7 @@
 package eu.gn33.papricot.feature.settings
 
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.settings.Annotating
 import eu.gn33.papricot.core.settings.Appearance
 import eu.gn33.papricot.core.settings.Privacy
 import eu.gn33.papricot.core.settings.ReadingOptions
@@ -92,6 +93,23 @@ class SettingsViewModelTest {
 
         settings.settings.first { it.appearance == appearance && it.readingOptions == reading }
         viewModel.state.first { it?.appearance == appearance && it.reading == reading }
+    }
+
+    @Test
+    fun theAnnotatingSettingsGoStraightToTheSettingsWithTheNameTrimmedAndCut() = runTest(dispatcher) {
+        val settings = settings()
+        val viewModel = viewModel(settings, FakeRecents(any = false))
+
+        viewModel.setStylusOnly(true)
+        viewModel.setAuthor("  Alex Doe \n")
+        settings.annotating.annotating.first { it.stylusOnly && it.author == "Alex Doe" }
+        viewModel.state.first { it?.annotating?.author == "Alex Doe" && it.annotating.stylusOnly }
+
+        viewModel.setAuthor("x".repeat(Annotating.MAX_AUTHOR + 10))
+        settings.annotating.annotating.first { it.author == "x".repeat(Annotating.MAX_AUTHOR) }
+        // A blank name is no name.
+        viewModel.setAuthor("   ")
+        settings.annotating.annotating.first { it.author.isEmpty() }
     }
 
     @Test

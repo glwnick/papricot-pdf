@@ -44,6 +44,7 @@ import eu.gn33.papricot.feature.settings.CrashReportsViewModel
 import eu.gn33.papricot.feature.settings.PrivacyViewModel
 import eu.gn33.papricot.feature.settings.SettingsViewModel
 import eu.gn33.papricot.feature.settings.isDark
+import eu.gn33.papricot.feature.viewer.AnnotatingViewModel
 import eu.gn33.papricot.feature.viewer.LocalVolumeKeys
 import eu.gn33.papricot.feature.viewer.ReadingColorsViewModel
 import eu.gn33.papricot.feature.viewer.ReadingOptionsViewModel
@@ -70,6 +71,7 @@ class MainActivity : ComponentActivity() {
     private val home: HomeViewModel by viewModels()
     private val reading: ReadingColorsViewModel by viewModels()
     private val options: ReadingOptionsViewModel by viewModels()
+    private val annotating: AnnotatingViewModel by viewModels()
     private val appearance: AppearanceViewModel by viewModels()
     private val privacy: PrivacyViewModel by viewModels()
     private val settings: SettingsViewModel by viewModels()
@@ -136,6 +138,7 @@ class MainActivity : ComponentActivity() {
                             viewer = viewer,
                             reading = reading,
                             options = options,
+                            annotating = annotating,
                             // Created when home is first shown: a document another app sent needs no recents read.
                             home = { home },
                             settingsViewModel = { settings },

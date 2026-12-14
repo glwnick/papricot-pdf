@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -115,3 +116,7 @@ internal class InstalledApp(private val instrumentation: Instrumentation) {
         const val NANOS_PER_MS = 1_000_000L
     }
 }
+
+/** Scrolls the app's list down until an element matching [selector] shows, and returns it. */
+internal fun InstalledApp.scrolledTo(selector: BySelector): UiObject2 =
+    checkNotNull(find(By.scrollable(true)).scrollUntil(Direction.DOWN, Until.findObject(selector))) { "Not found: $selector" }

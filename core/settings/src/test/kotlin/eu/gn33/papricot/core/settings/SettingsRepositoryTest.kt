@@ -87,6 +87,47 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun annotatingIsAStoreOfItsOwn() = runTest {
+        val repository = repository()
+        assertThat(repository.annotating.annotating.first()).isEqualTo(Annotating())
+        repository.annotating.change { ANNOTATING }
+        assertThat(repository.annotating.annotating.first()).isEqualTo(ANNOTATING)
+        // A change starts from what is kept, and a tool's style can go back to the shipped one.
+        repository.annotating.change { it.copy(styles = it.styles - DrawingTool.Pen) }
+        assertThat(repository.settings.first().annotating.styleOf(DrawingTool.Pen)).isEqualTo(DrawingTool.Pen.shipped)
+        // The other settings are left as they were.
+        val withoutPen = ANNOTATING.copy(styles = ANNOTATING.styles - DrawingTool.Pen)
+        assertThat(repository.settings.first()).isEqualTo(Settings(annotating = withoutPen))
+    }
+
+    @Test
+    fun annotatingIsKeptInTheFile() = runTest {
+        val firstRun = CoroutineScope(coroutineContext + Job())
+        SettingsRepository.create(file, firstRun).annotating.change { ANNOTATING }
+        firstRun.coroutineContext[Job]!!.cancelAndJoin()
+        assertThat(SettingsRepository.create(file, backgroundScope).settings.first().annotating).isEqualTo(ANNOTATING)
+    }
+
+    @Test
+    fun aToolStyleNoVersionWritesReadsAsTheShippedOneFieldByField() = runTest {
+        // Field 14 (tool_styles) with the entry "pen" -> { color 0x00FF0000 (not opaque), width 3, opacity 0 }.
+        val style = byteArrayOf(0x0D, 0x00, 0x00, 0xFF.toByte(), 0x00, 0x15, 0x00, 0x00, 0x40, 0x40)
+        val entry = byteArrayOf(0x0A, 0x03, 'p'.code.toByte(), 'e'.code.toByte(), 'n'.code.toByte(), 0x12, style.size.toByte()) + style
+        file.writeBytes(byteArrayOf(0x72, entry.size.toByte()) + entry)
+        assertThat(repository().settings.first().annotating.styleOf(DrawingTool.Pen))
+            .isEqualTo(DrawingTool.Pen.shipped.copy(width = 3f))
+    }
+
+    @Test
+    fun aToolThisVersionDoesNotKnowIsIgnored() = runTest {
+        // Field 14 (tool_styles) with the entry "eraser" -> {}.
+        val key = "eraser".toByteArray()
+        val entry = byteArrayOf(0x0A, key.size.toByte()) + key + byteArrayOf(0x12, 0x00)
+        file.writeBytes(byteArrayOf(0x72, entry.size.toByte()) + entry)
+        assertThat(repository().settings.first().annotating).isEqualTo(Annotating())
+    }
+
+    @Test
     fun anOrientationLockFromANewerVersionReadsAsNone() = runTest {
         // Field 8 (orientation_lock) with the value 9, which this version does not know, and field 6 on.
         file.writeBytes(byteArrayOf(0x40, 0x09, 0x30, 0x01))
@@ -123,6 +164,7 @@ class SettingsRepositoryTest {
         repository.readingOptions.change { OPTIONS }
         repository.setTheme(Theme.Dark)
         repository.setWallpaperColors(false)
+        repository.annotating.change { ANNOTATING }
         repository.reset()
         assertThat(repository.settings.first()).isEqualTo(Settings())
     }
@@ -136,5 +178,13 @@ class SettingsRepositoryTest {
     private companion object {
         val READING = ReadingColors(ReadingMode.Custom, CustomColors(0xFF12203A.toInt(), 0xFFFFC870.toInt()))
         val OPTIONS = ReadingOptions(volumeKeysTurnPages = true, keepScreenOn = true, orientationLock = OrientationLock.ReverseLandscape)
+        val ANNOTATING = Annotating(
+            stylusOnly = true,
+            author = "Alex",
+            styles = mapOf(
+                DrawingTool.Pen to ToolStyle(0x000000, 1f, 0.75f),
+                DrawingTool.Highlighter to ToolStyle(0x4CAF50, 24f, 0.25f),
+            ),
+        )
     }
 }

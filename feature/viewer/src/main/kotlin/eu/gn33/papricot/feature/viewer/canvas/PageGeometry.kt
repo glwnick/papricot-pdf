@@ -3,6 +3,9 @@
 
 package eu.gn33.papricot.feature.viewer.canvas
 
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntRect
 import eu.gn33.papricot.core.model.Rect
 import kotlin.math.ceil
@@ -94,3 +97,21 @@ internal fun Rect.coverAt(scale: Float): IntRect =
 
 /** How far past a pixel edge an image edge must reach to cover that pixel, for rounding errors in points. */
 private const val EDGE_SLACK = 0.01f
+
+/** Places each page where the camera of [state] shows it, with room around it for its shadow. */
+internal fun pagePlacement(state: DocumentCanvasState) = MeasurePolicy { measurables, constraints ->
+    val current = state.layout
+    val camera = state.camera
+    val room = PAPER_SHADOW_ROOM.roundToPx()
+    val placed = if (current == null) {
+        emptyList()
+    } else {
+        measurables.map { measurable ->
+            val geometry = PageGeometry.of(current, camera, state.viewport, measurable.layoutId as Int)
+            measurable.measure(Constraints.fixed(geometry.clipWidth + 2 * room, geometry.clipHeight + 2 * room)) to geometry
+        }
+    }
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        placed.forEach { (placeable, geometry) -> placeable.place(geometry.clipLeft - room, geometry.clipTop - room) }
+    }
+}

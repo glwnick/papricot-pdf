@@ -3,6 +3,7 @@
 
 package eu.gn33.papricot.feature.viewer
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -10,16 +11,19 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
 import eu.gn33.papricot.core.model.LinkTarget
+import eu.gn33.papricot.core.ui.ExternalLinkDialog
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 import eu.gn33.papricot.feature.viewer.canvas.PageRenderer
 import eu.gn33.papricot.feature.viewer.canvas.PageView
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 /**
  * Jumps of [canvas] to a page ([onJump] runs first), each named in system traces from the request until the [renderer] has drawn the view
@@ -100,3 +104,12 @@ internal fun rememberLinkFollower(
 
 /** Trace section from asking for a page to the view with it drawn (ADR 0014). */
 internal const val TRACE_GO_TO_PAGE = "Papricot.goToPage"
+
+/** Asks before an address [links] follows opens outside the app (ADR 0021), telling what happened through [messages]. */
+@Composable
+internal fun LinkAddressDialog(links: LinkFollower, messages: SnackbarHostState) {
+    val scope = rememberCoroutineScope()
+    links.address?.let { address ->
+        ExternalLinkDialog(address, onMessage = { scope.launch { messages.showSnackbar(it) } }, onClose = links::forgetAddress)
+    }
+}

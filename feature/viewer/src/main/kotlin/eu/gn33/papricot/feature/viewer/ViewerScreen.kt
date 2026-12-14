@@ -62,9 +62,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import eu.gn33.papricot.core.settings.Annotating
 import eu.gn33.papricot.core.settings.ReadingColors
 import eu.gn33.papricot.core.settings.ReadingOptions
-import eu.gn33.papricot.core.ui.ExternalLinkDialog
 import eu.gn33.papricot.core.ui.FilledButton
 import eu.gn33.papricot.core.ui.PlainButton
 import eu.gn33.papricot.core.ui.rememberPdfPicker
@@ -90,13 +90,15 @@ import eu.gn33.papricot.core.ui.R as UiR
  * viewer, as the top bar's back button does and as giving up on a password does. [onLeft] runs once this screen is
  * gone for good (its navigation entry left the back stack; not when the activity is recreated), so the app can close
  * the document. [onPickerLaunching] runs as the picker opens, so the app can start the engine while the user chooses a
- * file. Pages are drawn in the colors [reading] holds (ADR 0025), with the reading [options] (ADR 0029).
+ * file. Pages are drawn in the colors [reading] holds (ADR 0025), with the reading [options] (ADR 0029), and annotated
+ * as [annotating] says (docs/adr/0038-annotate-mode.md).
  */
 @Composable
 fun ViewerRoute(
     viewModel: ViewerViewModel,
     reading: ReadingColorsViewModel,
     options: ReadingOptionsViewModel,
+    annotating: AnnotatingViewModel,
     onOpenAnother: (Uri) -> Unit,
     onClose: () -> Unit,
     onLeft: () -> Unit,
@@ -108,6 +110,7 @@ fun ViewerRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val readingColors by reading.colors.collectAsStateWithLifecycle()
     val readingOptions by options.options.collectAsStateWithLifecycle()
+    val annotatingNow by annotating.annotating.collectAsStateWithLifecycle()
     // Tells Android (and startup benchmarks) when the screen is complete: the pages on screen drawn.
     ReportDrawnWhen { state.isComplete }
     GiveMemoryBack(viewModel)
@@ -147,6 +150,8 @@ fun ViewerRoute(
         readingOptions = readingOptions,
         onReadingOptionsChange = options::change,
         changeActions = shown?.file?.actions ?: ChangeActions.None,
+        annotating = annotatingNow,
+        onAnnotatingChange = annotating::change,
     )
 }
 
@@ -183,6 +188,8 @@ internal fun ViewerScreen(
     readingOptions: ReadingOptions = ReadingOptions(),
     onReadingOptionsChange: (change: (ReadingOptions) -> ReadingOptions) -> Unit = {},
     changeActions: ChangeActions = ChangeActions.None,
+    annotating: Annotating = Annotating(),
+    onAnnotatingChange: ((Annotating) -> Annotating) -> Unit = {},
 ) {
     // UI Automator finds the canvas by its test tag (benchmarks fling it).
     Surface(modifier = modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
@@ -207,6 +214,7 @@ internal fun ViewerScreen(
                         messages,
                         Reading(readingColors, onReadingColorsChange, readingOptions, onReadingOptionsChange),
                         changeActions,
+                        AnnotatingSettings(annotating, onAnnotatingChange),
                     )
                     RepairNotice(state.document, messages)
                 }
@@ -266,6 +274,7 @@ private fun DocumentView(
     messages: SnackbarHostState,
     reading: Reading,
     changeActions: ChangeActions,
+    annotating: AnnotatingSettings,
 ) {
     val canvas = rememberDocumentCanvasState(document) { document.place.anchor }
     val saveCopy = rememberSaveCopy(document, changeActions, messages)
@@ -287,44 +296,47 @@ private fun DocumentView(
     val search = rememberSearchMode(document, canvas, links.wayBack, goTo)
     val selection = rememberSelectionMode(document, messages)
     val bookmarks = rememberBookmarkCommands(document, bookmarkList, messages)
+    val annotate = rememberAnnotateMode(document, annotating.value, annotating.change, onStart = selection::clear)
     WhileReading(reading.options, canvas) { barsShown = false }
     val closeSearch = {
         search.close()
         if (sidePanel == Panel.SearchResults) sidePanel = Panel.None
     }
-    val controlsShown = barsShown || search.isOpen
+    val controlsShown = barsShown || search.isOpen || annotate.isOn
     SystemBars(controlsShown)
     val side = rememberSidePanel(sidePanel, document, canvas, links, search, bookmarks, goToPage)
     val togglePanel = { chosen: Panel -> sidePanel = if (sidePanel == chosen) Panel.None else chosen }
-    val keys = Modifier.selectionKeys(selection, canvas) { search.isTyping }.searchKeys(search, closeSearch)
-        .bookmarkKey(bookmarks) { canvas.currentPage }
-        .documentKeys(canvas, scope, { search.isTyping }) { barsShown = false }
+    val keys = Modifier.selectionKeys(selection, canvas) { search.isTyping }.searchKeys(search, closeSearch).annotateKeys(annotate)
+        .bookmarkKey(bookmarks) { canvas.currentPage }.documentKeys(canvas, scope, { search.isTyping }) { barsShown = false }
     // The thumbnails beside the document and the page scroller's previews show pages in the reading colors too.
     CompositionLocalProvider(LocalPageColors provides PageColors.of(reading.colors)) {
         WithSidePanel(side, onClose = { sidePanel = Panel.None }, keys) {
             TopBarOverDocument(controlsShown) {
-                if (search.isOpen) {
+                if (annotate.isOn) {
+                    AnnotateTopBar(annotate, document, canvas, room.rowHeight)
+                } else if (search.isOpen) {
                     SearchBar(search, room.rowHeight, closeSearch)
                 } else {
-                    val actions = rememberDocumentBarActions(onBack, onOpenClick, search::open, canvas, document)
+                    val actions = rememberDocumentBarActions(onBack, onOpenClick, search::open, canvas, document, annotate::start)
                     val onPanel = { chosen: Panel -> if (chosen.isAtSide) togglePanel(chosen) else panel = chosen }
                     DocumentTopBar(document, canvas, bookmarks, room.rowHeight, actions, onPanel, changeActions, saveCopy)
                 }
             }
-            Document(document, canvas, layout, reading.colors, room, links, search, selection, barsShown, goToPage) { barsShown = it }
-            if (!search.isOpen) BackToPlace(links.wayBack, canvas, barsShown, document.pageLabels, goTo)
+            Document(document, canvas, layout, reading.colors, room, links, search, selection, annotate, barsShown, goToPage) {
+                barsShown = it
+            }
+            if (!search.isOpen && !annotate.isOn) BackToPlace(links.wayBack, canvas, barsShown, document.pageLabels, goTo)
             SearchResultsBar(search, document.pageLabels) { togglePanel(Panel.SearchResults) }
             SearchBackHandler(search, closeSearch)
             SelectionBackHandler(selection)
+            AnnotateControls(annotate)
         }
     }
     // Over the document and a panel beside it alike, as the navigation bar is.
     NavigationBarBackdrop(controlsShown)
     OpenPanel(panel, document, { canvas.currentPage }, layout, { chosenLayout = it }, reading, goToPage) { panel = Panel.None }
     BookmarkNaming(bookmarks, document)
-    links.address?.let { address ->
-        ExternalLinkDialog(address, onMessage = { scope.launch { messages.showSnackbar(it) } }, onClose = links::forgetAddress)
-    }
+    LinkAddressDialog(links, messages)
 }
 
 /**
@@ -341,11 +353,14 @@ private fun Document(
     links: LinkFollower,
     search: SearchMode,
     selection: SelectionMode,
+    annotate: AnnotateMode,
     barsShown: Boolean,
     goToPage: (page: Int) -> Unit,
     showBars: (Boolean) -> Unit,
 ) {
     val horizontalInsets = Modifier.windowInsetsPadding(ViewerBars.insets.only(WindowInsetsSides.Horizontal))
+    // The tool bar along the bottom covers the document there; the end of the document can scroll clear of it.
+    val toolBarCover = if (annotate.isOn && ToolBarPlace.current() == ToolBarPlace.Bottom) TOOL_BAR_COVER else 0.dp
     DocumentCanvas(
         pageSizes = document.pageSizes,
         renderer = document.renderer,
@@ -359,6 +374,8 @@ private fun Document(
         topInset = room.top,
         bottomInset = room.bottom,
         tap = when {
+            // A tap draws, or with a stylus only, does nothing: the bars stay while annotating.
+            annotate.isOn -> null
             selection.isActive -> CanvasTap(stringResource(R.string.viewer_selection_clear), CanvasTap.Links.All, selection::clear)
             !search.isOpen -> CanvasTap(
                 stringResource(if (barsShown) R.string.viewer_hide_controls else R.string.viewer_show_controls),
@@ -368,27 +385,29 @@ private fun Document(
             else -> null
         },
         onMove = { if (search.isOpen) search.leaveField() else showBars(false) },
-        links = remember(document, links) { CanvasLinks(document.contents.links) { links.follow(it, keepPlace = true) } },
+        links = remember(document, links) { CanvasLinks(document.contents.links) { links.follow(it, keepPlace = true) } }
+            .takeUnless { annotate.isOn },
         marks = search.marks,
-        selection = selection.selection,
+        selection = selection.selection.takeUnless { annotate.isOn },
         texts = document.contents.texts,
-        bottomCover = if (search.isOpen) room.underSearch() else 0.dp,
+        bottomCover = if (search.isOpen) room.underSearch() else toolBarCover,
         focus = search.canvasFocus,
         colors = PageColors.of(reading),
         pictures = document.contents.pictures,
+        drawing = annotate.drawing(),
     )
     SelectionMenu(selection, canvas, horizontalInsets)
     PageScroller(
         state = canvas,
         labels = document.pageLabels,
         previews = document.previews,
-        shown = barsShown || search.isOpen,
+        shown = barsShown || search.isOpen || annotate.isOn,
         label = stringResource(R.string.viewer_page_scroller),
         onGoTo = goToPage,
         modifier = horizontalInsets,
         pictures = document.contents.pictures,
         topInset = room.top,
-        bottomInset = room.bottom,
+        bottomInset = room.bottom + toolBarCover,
     )
 }
 
@@ -402,6 +421,9 @@ internal class Reading(
     val options: ReadingOptions,
     val onOptionsChange: (change: (ReadingOptions) -> ReadingOptions) -> Unit,
 )
+
+/** How the reader annotates, as the settings say, and [change] to change that. */
+internal class AnnotatingSettings(val value: Annotating, val change: ((Annotating) -> Annotating) -> Unit)
 
 /** Lets [document] know the [place] on screen, for as long as this screen shows it (ADR 0018). */
 @Composable

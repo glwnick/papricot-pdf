@@ -53,7 +53,7 @@ class CrashReportsEndToEndTest {
         app.start()
         app.find(By.desc(app.string("home_more_options"))).click()
         app.find(By.text(app.string("home_settings"))).click()
-        app.find(By.text(oneReport()))
+        app.scrolledTo(By.text(oneReport()))
         app.find(By.text(app.string("settings_crash_reports"))).click()
         app.find(By.textContains("shell-induced crash")).click()
 

@@ -115,12 +115,16 @@ internal object ViewerBars {
 /** Test tag of the viewer's top bar. */
 internal const val VIEWER_TOP_BAR_TAG: String = "viewer_top_bar"
 
+/** Test tag of the top bar's button into annotate mode. */
+internal const val ANNOTATE_BUTTON_TAG: String = "annotate_button"
+
 /** Test tag of the top bar's bookmark button. */
 internal const val BOOKMARK_BUTTON_TAG: String = "bookmark_button"
 
 /**
- * The viewer's top bar: back, the document's [name] and [pageLabel], searching it, bookmarking the page ([bookmarked]
- * says whether it is), and the overflow menu with everything else. It draws under the status bar, and its [height]
+ * The viewer's top bar: back, the document's [name] and [pageLabel], annotating it ([onAnnotate], for documents that can
+ * have annotations), searching it, bookmarking the page ([bookmarked] says whether it is), and the overflow menu with
+ * everything else. It draws under the status bar, and its [height]
  * (with the status bar and the hairline below it) is what the canvas leaves free.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -139,6 +143,7 @@ internal fun ViewerTopBar(
     onZoom: (zoomIn: Boolean) -> Unit = {},
     onPrint: (() -> Unit)? = null,
     save: SaveMenu? = null,
+    onAnnotate: (() -> Unit)? = null,
 ) {
     Column(modifier.testTag(VIEWER_TOP_BAR_TAG)) {
         TopAppBar(
@@ -164,6 +169,14 @@ internal fun ViewerTopBar(
             },
             actions = {
                 IncognitoIndicator()
+                if (onAnnotate != null) {
+                    BarButton(
+                        UiR.drawable.ic_draw_24,
+                        stringResource(R.string.viewer_annotate),
+                        onAnnotate,
+                        Modifier.testTag(ANNOTATE_BUTTON_TAG)
+                    )
+                }
                 BarButton(R.drawable.ic_search_24, stringResource(R.string.viewer_search), onSearch)
                 BarButton(
                     if (bookmarked) R.drawable.ic_bookmark_filled_24 else R.drawable.ic_bookmark_24,
@@ -254,11 +267,12 @@ internal class DocumentBarActions(
     val onSearch: () -> Unit,
     val onZoom: (zoomIn: Boolean) -> Unit,
     val onPrint: (() -> Unit)?,
+    val onAnnotate: (() -> Unit)?,
 )
 
 /**
- * The top bar's actions, zooming [canvas] and printing [document]; remembered, so the bar is not composed again for new
- * ones that do the same.
+ * The top bar's actions, zooming [canvas], printing [document] and annotating it ([onAnnotate]); remembered, so the bar
+ * is not composed again for new ones that do the same.
  */
 @Composable
 internal fun rememberDocumentBarActions(
@@ -267,12 +281,15 @@ internal fun rememberDocumentBarActions(
     onSearch: () -> Unit,
     canvas: DocumentCanvasState,
     document: ShownDocument,
+    onAnnotate: () -> Unit,
 ): DocumentBarActions {
     val scope = rememberCoroutineScope()
     val print = rememberPrint(document)
-    return remember(onBack, onOpenClick, onSearch, canvas, scope, print) {
+    // Only a PDF has annotations.
+    val annotate = onAnnotate.takeIf { document.properties.info.version != null }
+    return remember(onBack, onOpenClick, onSearch, canvas, scope, print, annotate) {
         val zoom: (Boolean) -> Unit = { zoomIn -> canvas.zoomStep(scope, if (zoomIn) ZOOM_STEP else 1 / ZOOM_STEP) }
-        DocumentBarActions(onBack, onOpenClick, onSearch, zoom, print)
+        DocumentBarActions(onBack, onOpenClick, onSearch, zoom, print, annotate)
     }
 }
 
@@ -301,6 +318,7 @@ internal fun DocumentTopBar(
         onBookmark = { bookmarks.toggle(canvas.currentPage) },
         onZoom = actions.onZoom,
         onPrint = actions.onPrint,
+        onAnnotate = actions.onAnnotate,
         save = SaveMenu(
             onSave = changeActions.save.takeIf { changes.writable },
             canSave = changes.hasUnsavedChanges && !changes.saving,

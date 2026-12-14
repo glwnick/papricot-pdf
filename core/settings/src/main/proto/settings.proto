@@ -32,6 +32,22 @@ message StoredSettings {
   // Nothing is added to the history while it is on: no recent files, places, thumbnails or bookmarks; what the history
   // holds already stays (PLAN.md section 4.1, ADR 0031).
   bool incognito = 11;
+  // In annotate mode, only a stylus draws and fingers scroll and zoom (Phase 2 task 4, ADR 0038).
+  bool stylus_only = 12;
+  // The name written as the author of new annotations; empty for none, never taken from an account (PLAN.md section 4).
+  string author_name = 13;
+  // How each drawing tool draws, by the tool's stable name; a tool without an entry draws as the app ships it.
+  map<string, ToolStyle> tool_styles = 14;
+}
+
+// How a tool draws. Zero values are the tool's shipped ones, field by field.
+message ToolStyle {
+  // An opaque ARGB color.
+  fixed32 color = 1;
+  // The line width, in points.
+  float width = 2;
+  // From 0 (exclusive) to 1.
+  float opacity = 3;
 }
 
 enum Theme {

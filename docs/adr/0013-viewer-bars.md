@@ -74,3 +74,4 @@ Alternating runs from fresh boots, cold open of the text document to the complet
 
 - New viewer controls go into the top bar (and its overflow menu, once it has items) or a bottom bar that floats the same way; anything that would resize the canvas needs a new decision.
 - Every new canvas mode (item 9) keeps the viewport paddings.
+- Annotate mode's tool bar (ADR 0038) floats the same way: at the bottom it is a cover the document's end scrolls clear of, as the search bar is (ADR 0022), and at the side a rail over the document.

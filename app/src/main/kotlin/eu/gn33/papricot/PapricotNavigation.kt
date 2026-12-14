@@ -30,6 +30,7 @@ import eu.gn33.papricot.feature.settings.SettingsRoute
 import eu.gn33.papricot.feature.settings.SettingsViewModel
 import eu.gn33.papricot.feature.settings.ThirdPartyLicenseScreen
 import eu.gn33.papricot.feature.settings.ThirdPartyLicensesScreen
+import eu.gn33.papricot.feature.viewer.AnnotatingViewModel
 import eu.gn33.papricot.feature.viewer.ReadingColorsViewModel
 import eu.gn33.papricot.feature.viewer.ReadingOptionsViewModel
 import eu.gn33.papricot.feature.viewer.ViewerRoute
@@ -85,6 +86,7 @@ fun PapricotNavigation(
     viewer: ViewerViewModel,
     reading: ReadingColorsViewModel,
     options: ReadingOptionsViewModel,
+    annotating: AnnotatingViewModel,
     home: () -> HomeViewModel,
     settingsViewModel: () -> SettingsViewModel,
     crashReports: () -> CrashReportsViewModel,
@@ -125,6 +127,7 @@ fun PapricotNavigation(
                 viewModel = viewer,
                 reading = reading,
                 options = options,
+                annotating = annotating,
                 onOpenAnother = { another ->
                     viewer.show(another)
                     navigation.showDocument(another)

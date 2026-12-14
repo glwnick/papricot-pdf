@@ -10,10 +10,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -22,12 +24,15 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.settings.Annotating
 import eu.gn33.papricot.core.settings.Appearance
 import eu.gn33.papricot.core.settings.Privacy
 import eu.gn33.papricot.core.settings.ReadingOptions
@@ -61,6 +66,13 @@ class SettingsScreenTest {
         setWallpaperColors = { calls += "wallpaper $it" },
         setVolumeKeys = { calls += "volume $it" },
         setKeepScreenOn = { calls += "screen $it" },
+        annotating = AnnotatingActions(
+            setStylusOnly = { calls += "stylus $it" },
+            setAuthor = {
+                calls += "author $it"
+                state = state?.copy(annotating = state!!.annotating.copy(author = it))
+            },
+        ),
         privacy = PrivacyActions(
             setHistoryOff = { calls += "history off $it" },
             clearRecents = { calls += "clear" },
@@ -92,12 +104,16 @@ class SettingsScreenTest {
     fun showsEachSectionWithTheCurrentSettings() {
         show(STATE.copy(reading = ReadingOptions(volumeKeysTurnPages = true), crashReports = 2))
 
-        for (heading in listOf(R.string.settings_appearance, R.string.settings_reading, R.string.settings_privacy)) {
+        val headings =
+            listOf(R.string.settings_appearance, R.string.settings_reading, R.string.settings_annotating, R.string.settings_privacy)
+        for (heading in headings) {
             scrolledTo(hasText(text(heading)) and isHeading()).assertIsDisplayed()
         }
         composeRule.onNodeWithText(text(R.string.settings_theme_system)).assertIsDisplayed()
         row(R.string.settings_volume_keys).assertIsOn()
         row(R.string.settings_screen_on).assertIsOff()
+        row(R.string.settings_stylus_only).assertIsOff()
+        scrolledTo(hasText(text(R.string.settings_author_none))).assertIsDisplayed()
         row(R.string.settings_keep_recents).assertIsOn()
         scrolledTo(hasText(context.resources.getQuantityString(R.plurals.settings_crash_reports_count, 2, 2)))
         row(R.string.settings_about).assertIsDisplayed()
@@ -116,7 +132,8 @@ class SettingsScreenTest {
 
         row(R.string.settings_volume_keys).performClick()
         row(R.string.settings_screen_on).performClick()
-        val expected = mutableListOf("volume true", "screen true")
+        row(R.string.settings_stylus_only).performClick()
+        val expected = mutableListOf("volume true", "screen true", "stylus true")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             row(R.string.settings_wallpaper_colors).assertIsOn().performClick()
             expected.add(0, "wallpaper false")
@@ -126,6 +143,36 @@ class SettingsScreenTest {
         }
 
         assertThat(calls).containsExactlyElementsIn(expected)
+    }
+
+    @Test
+    fun theAuthorNameIsTypedInADialogAndShownInItsRow() {
+        show(STATE)
+
+        row(R.string.settings_author).performClick()
+        val field = composeRule.onNodeWithTag(AUTHOR_FIELD_TAG)
+        field.assertIsFocused().performTextInput("Alex")
+        composeRule.onNodeWithText(text(R.string.settings_author_save)).performClick()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        assertThat(calls).containsExactly("author Alex")
+        scrolledTo(hasText("Alex")).assertIsDisplayed()
+
+        // The dialog starts with the name, all of it chosen, and cancelling keeps it.
+        row(R.string.settings_author).performClick()
+        field.assertTextContains("Alex").performTextInput("Sam")
+        composeRule.onNodeWithText(text(R.string.settings_cancel)).performClick()
+        composeRule.onNode(isDialog()).assertDoesNotExist()
+        assertThat(calls).containsExactly("author Alex")
+    }
+
+    @Test
+    fun anAuthorNameStopsAtItsLongest() {
+        show(STATE)
+
+        row(R.string.settings_author).performClick()
+        composeRule.onNodeWithTag(AUTHOR_FIELD_TAG).performTextInput("y".repeat(Annotating.MAX_AUTHOR + 5))
+        composeRule.onNodeWithText(text(R.string.settings_author_save)).performClick()
+        assertThat(calls).containsExactly("author ${"y".repeat(Annotating.MAX_AUTHOR)}")
     }
 
     @Test

@@ -64,6 +64,7 @@ Layouts follow the Material window size classes.
   A screen that does so turns Android's scrim off with `WithoutNavigationBarScrim` (`:core:ui`); `MainActivity` applies it to the window.
 - The viewer is immersive: its bars and the system bars float over the document and hide together, and the canvas keeps a fixed room for them, measured with insets that ignore visibility (`systemBarsIgnoringVisibility` and the display cutout), so the page never moves when they come or go (ADR 0013).
 - The page scroller sits on the end edge of the canvas, between the bars' room, in the page margin; it shows with the bars and while the document moves, and its thumb is excluded from the system back gesture (ADR 0014).
+- Annotate mode's tool bar runs along the bottom edge below 600 dp, 64 dp high with a hairline above it, and floats as a rounded rail at the start edge from 600 dp; the bottom bar is a cover the document's end scrolls clear of, never a change of the canvas's room (ADR 0038).
 
 ## 3. Color
 

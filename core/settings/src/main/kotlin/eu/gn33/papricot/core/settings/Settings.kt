@@ -11,6 +11,7 @@ import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.google.protobuf.InvalidProtocolBufferException
 import eu.gn33.papricot.core.settings.proto.StoredSettings
+import eu.gn33.papricot.core.settings.proto.StoredSettingsOrBuilder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -21,6 +22,7 @@ import java.io.OutputStream
 import eu.gn33.papricot.core.settings.proto.OrientationLock as StoredOrientationLock
 import eu.gn33.papricot.core.settings.proto.ReadingMode as StoredReadingMode
 import eu.gn33.papricot.core.settings.proto.Theme as StoredTheme
+import eu.gn33.papricot.core.settings.proto.ToolStyle as StoredToolStyle
 
 /** The user's settings. Every default is the setting the app ships with. */
 data class Settings(
@@ -36,6 +38,8 @@ data class Settings(
     val readingOptions: ReadingOptions = ReadingOptions(),
     /** How the app itself looks. */
     val appearance: Appearance = Appearance(),
+    /** A stylus only or fingers too, the author name and how the tools draw, in annotate mode. */
+    val annotating: Annotating = Annotating(),
 )
 
 /**
@@ -84,6 +88,19 @@ class SettingsRepository(private val store: DataStore<StoredSettings>) {
         }
     }
 
+    /** Annotating as a store of its own, for the viewer and the settings screen. */
+    val annotating: AnnotatingStore = object : AnnotatingStore {
+        override val annotating: Flow<Annotating> = settings.map { it.annotating }.distinctUntilChanged()
+
+        override suspend fun change(change: (Annotating) -> Annotating) = edit {
+            val annotating = change(toAnnotating())
+            setStylusOnly(annotating.stylusOnly)
+            setAuthorName(annotating.author)
+            clearToolStyles()
+            for ((tool, style) in annotating.styles) putToolStyles(tool.key, style.stored)
+        }
+    }
+
     /** Every setting back to what the app ships with, as on a fresh install. */
     suspend fun reset() {
         val _ = store.updateData { StoredSettings.getDefaultInstance() }
@@ -116,7 +133,29 @@ private fun StoredSettings.toSettings() = Settings(
     readingColors = ReadingColors(readingMode.toMode(), customColors()),
     readingOptions = ReadingOptions(volumeKeysTurnPages, keepScreenOn, orientationLock.toLock()),
     appearance = Appearance(theme.toTheme(), !wallpaperColorsOff),
+    annotating = toAnnotating(),
 )
+
+private fun StoredSettingsOrBuilder.toAnnotating() = Annotating(
+    stylusOnly = stylusOnly,
+    author = Annotating.cut(authorName),
+    styles = DrawingTool.entries.mapNotNull { tool -> toolStylesMap[tool.key]?.let { tool to it.toStyle(tool.shipped) } }.toMap(),
+)
+
+/** A style read field by field: a value no version writes (zero, out of range) reads as the tool's shipped one. */
+private fun StoredToolStyle.toStyle(shipped: ToolStyle) = ToolStyle(
+    color = if (color ushr ALPHA_SHIFT == OPAQUE_ALPHA) color and RGB else shipped.color,
+    width = width.takeIf { it.isFinite() && it > 0f } ?: shipped.width,
+    opacity = opacity.takeIf { it > 0f && it <= 1f } ?: shipped.opacity,
+)
+
+private val ToolStyle.stored: StoredToolStyle
+    get() = StoredToolStyle.newBuilder().setColor(OPAQUE or color).setWidth(width).setOpacity(opacity).build()
+
+private const val ALPHA_SHIFT = 24
+private const val OPAQUE_ALPHA = 0xFF
+private const val OPAQUE = -0x1000000
+private const val RGB = 0xFFFFFF
 
 /** A theme this version does not know, written by a newer one, reads as the system's. */
 private fun StoredTheme.toTheme(): Theme = when (this) {
