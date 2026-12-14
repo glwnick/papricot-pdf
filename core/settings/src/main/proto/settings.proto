@@ -38,6 +38,9 @@ message StoredSettings {
   string author_name = 13;
   // How each drawing tool draws, by the tool's stable name; a tool without an entry draws as the app ships it.
   map<string, ToolStyle> tool_styles = 14;
+  // The kind of mark annotate mode's text tool makes, by its tool's stable name; empty or unknown is a highlight
+  // (Phase 2 task 5, ADR 0039).
+  string text_mark = 15;
 }
 
 // How a tool draws. Zero values are the tool's shipped ones, field by field.

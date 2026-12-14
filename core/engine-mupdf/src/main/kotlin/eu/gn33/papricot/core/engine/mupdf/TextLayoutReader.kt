@@ -60,7 +60,7 @@ internal class TextLayoutReader(
             Character.isWhitespace(c) || Character.isISOControl(c) -> ' '.code
             else -> c
         }
-        val quad = toModel(q).let { if (isVertical) it.inVerticalLine() else it }
+        val quad = toModel(q).let { if (isVertical) it.inVerticalLine().lowerOnTheRight() else it }
         if (isVertical && line.isNotEmpty() && !quad.continues(line.last().quad)) writeLine()
         line += LineChar(code, quad)
     }
@@ -70,6 +70,19 @@ internal class TextLayoutReader(
         val advance = (upperRight.x - upperLeft.x) * direction.x + (upperRight.y - upperLeft.y) * direction.y
         fun mirrored(start: Point, end: Point) = Point(2 * end.x - start.x, 2 * end.y - start.y)
         return if (advance < 0) copy(upperLeft = mirrored(upperLeft, upperRight), lowerLeft = mirrored(lowerLeft, lowerRight)) else this
+    }
+
+    /**
+     * In vertical writing, lines beside the text, such as an underline, go on its right; MuPDF gives a character there the
+     * corners of one turned a quarter clockwise, its lower edge on the left. Mirrored, its lower edge is on the right.
+     */
+    private fun Quad.lowerOnTheRight(): Quad {
+        val alongX = upperRight.x - upperLeft.x
+        val alongY = upperRight.y - upperLeft.y
+        // Across the line, towards its right as it is read: (alongY, -alongX).
+        val lowerSide = (lowerLeft.x - upperLeft.x) * alongY - (lowerLeft.y - upperLeft.y) * alongX
+        if (lowerSide >= 0) return this
+        return Quad(upperLeft = lowerLeft, upperRight = lowerRight, lowerLeft = upperLeft, lowerRight = upperRight)
     }
 
     /** Whether this comes right after [last] in a vertical line. */

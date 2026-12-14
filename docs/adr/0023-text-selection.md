@@ -68,6 +68,7 @@ The accessibility pass (item 18) needs the same: the text in reading order, and 
 - Pages without text, such as scans, have nothing to select until text recognition comes (Phase 5).
 - Search still uses MuPDF's own places, so matches in vertical text are marked one character too far down.
 - Changing a selection with the keyboard or with TalkBack belongs to item 18, which builds on `textLayout`.
+- Marks on text are drawn along the lower edges of areas (ADR 0039), so an area takes its upper and lower edges from its characters, and a vertical character has its lower edge on the right.
 
 ## Verification
 

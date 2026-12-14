@@ -104,6 +104,10 @@ if $run_device_tests; then
   echo "==> Saved corpus files on all connected devices (docs/adr/0036-saving.md)"
   python3 -I tools/corpus/check-saved.py
 
+  # CorpusTextMarkupTest saved files with text marked in each way; Poppler and Ghostscript must draw the marks alike.
+  echo "==> Marked corpus files on all connected devices (docs/adr/0039-text-markup.md)"
+  python3 -I tools/corpus/check-marked.py
+
   # Benchmarks run the release code (the app's benchmark build and release-built engine tests), so they also
   # prove that R8 keeps everything the release build needs. Stale results must never be compared.
   echo "==> Benchmarks on all connected devices (docs/adr/0007-benchmarks.md)"

@@ -396,7 +396,7 @@ private fun Document(
         pictures = document.contents.pictures,
         drawing = annotate.drawing(),
     )
-    SelectionMenu(selection, canvas, horizontalInsets)
+    SelectionMenu(selection, rememberTextMarker(document, annotate.annotating), canvas, horizontalInsets)
     PageScroller(
         state = canvas,
         labels = document.pageLabels,

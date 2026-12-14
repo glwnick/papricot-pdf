@@ -44,7 +44,8 @@ class Stroke(val page: Int, val points: List<Point>, val style: StrokeStyle)
  * Drawing on the pages (docs/adr/0038-annotate-mode.md): a stylus, and unless [stylusOnly] a finger or a mouse too, draws a
  * stroke in [style] on the page it starts on, kept within that page. Two fingers scroll and zoom as they do when reading:
  * a second finger on a finger's stroke gives the stroke up. A finished stroke goes to [onStroke]; [pending] strokes,
- * finished but not yet in the page images, are drawn over them until they are.
+ * finished but not yet in the page images, are drawn over them until they are, and so are [pendingMarks].
+ * With [marking], the same pointers mark text instead (docs/adr/0039-text-markup.md).
  */
 @Stable
 class CanvasDrawing(
@@ -52,6 +53,8 @@ class CanvasDrawing(
     val stylusOnly: Boolean,
     val pending: List<Stroke>,
     val onStroke: (Stroke) -> Unit,
+    val marking: CanvasMarking? = null,
+    val pendingMarks: List<MarkedText> = emptyList(),
 ) {
     /** Whether a pointer of [type] draws, rather than scrolling. */
     fun draws(type: PointerType): Boolean = when (type) {
@@ -76,14 +79,20 @@ internal fun Modifier.drawStrokes(
     val current by rememberUpdatedState(drawing)
     val sizes by rememberUpdatedState(pageSizes)
     val live = remember(state) { LiveStroke() }
+    val mark = rememberLiveMark(drawing.marking)
     val filter = remember(colors) { colors?.let { ColorFilter.colorMatrix(ColorMatrix(it.matrix())) } }
-    return pointerInput(state, live) { drawStrokes(state, { current }, { sizes }, live, touches) }
+    return pointerInput(state, live, mark) { drawStrokes(state, { current }, { sizes }, Live(live, mark), touches) }
         .drawWithContent {
             drawContent()
             for (stroke in current.pending) drawStroke(state, stroke.page, stroke.points, stroke.style, filter)
+            for (marked in current.pendingMarks) drawMark(state, marked, filter)
             live.draw(this, state, filter)
+            mark.draw(this, state, filter)
         }
 }
+
+/** What is being drawn: a [stroke], or a [mark] on text. */
+private class Live(val stroke: LiveStroke, val mark: LiveMark)
 
 /** The stroke being drawn. Its points change in place; [version] tells the screen to draw it again. */
 private class LiveStroke {
@@ -123,21 +132,33 @@ private suspend fun PointerInputScope.drawStrokes(
     state: DocumentCanvasState,
     drawing: () -> CanvasDrawing,
     pageSizes: () -> List<PageSize>,
-    live: LiveStroke,
+    live: Live,
     touches: TouchRecord,
 ) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
-    val stroke = StrokeGesture.start(state, drawing(), pageSizes(), down, live) ?: return@awaitEachGesture
+    val gesture = when (drawing().marking) {
+        null -> StrokeGesture.start(state, drawing(), pageSizes(), down, live.stroke)
+        else -> MarkGesture.start(state, drawing(), pageSizes(), down, live.mark)
+    } ?: return@awaitEachGesture
     touches.isDrawing = true
     down.consume()
     try {
         do {
             val event = awaitPointerEvent(PointerEventPass.Initial)
-        } while (stroke.follow(event))
+        } while (gesture.follow(event))
     } finally {
         touches.isDrawing = false
-        live.stop()
+        gesture.stop()
     }
+}
+
+/** A pointer drawing on the canvas. */
+internal interface DrawingGesture {
+    /** Follows the pointer through [event]; false once the gesture is over for drawing. */
+    fun follow(event: PointerEvent): Boolean
+
+    /** The pointer left: what was not finished is given up. */
+    fun stop()
 }
 
 /** One pointer drawing a stroke on [page], from its [down] on, into [live]. */
@@ -147,15 +168,14 @@ private class StrokeGesture(
     private val place: StrokePlace,
     private val drawing: CanvasDrawing,
     private val live: LiveStroke,
-) {
+) : DrawingGesture {
     private var finished = false
 
     /**
-     * Follows the pointer through [event]; false once the gesture is over for drawing. A second finger on a finger's stroke
-     * gives it up, for the document to scroll or zoom; a stroke as long as an annotation can be ends there, and the pointer
-     * moves nothing else until it lifts.
+     * A second finger on a finger's stroke gives it up, for the document to scroll or zoom; a stroke as long as an
+     * annotation can be ends there, and the pointer moves nothing else until it lifts.
      */
-    fun follow(event: PointerEvent): Boolean {
+    override fun follow(event: PointerEvent): Boolean {
         if (!finished && down.type.isFinger() && event.changes.count { it.pressed } > 1) return false
         val change = event.changes.firstOrNull { it.id == down.id } ?: return false
         change.consume()
@@ -171,6 +191,8 @@ private class StrokeGesture(
         drawing.onStroke(Stroke(page, live.points.toList(), drawing.style))
         live.stop()
     }
+
+    override fun stop() = live.stop()
 
     companion object {
         /** A stroke from [down], if [drawing] takes its pointer and it is on a page; null if not. */
@@ -193,7 +215,7 @@ private class StrokeGesture(
 }
 
 /** Where a pointer is, in points of the page a stroke is on, kept within that page. */
-private class StrokePlace(
+internal class StrokePlace(
     private val state: DocumentCanvasState,
     private val page: Int,
     private val size: PageSize,
@@ -214,9 +236,9 @@ private class StrokePlace(
 
 /** Every place the pointer passed since the last event, the last one included. */
 /** Whether a pointer of this type is a finger, as far as anyone can tell. */
-private fun PointerType.isFinger() = this == PointerType.Touch || this == PointerType.Unknown
+internal fun PointerType.isFinger() = this == PointerType.Touch || this == PointerType.Unknown
 
-private fun PointerInputChange.points(): List<Offset> = historical.map { it.position } + position
+internal fun PointerInputChange.points(): List<Offset> = historical.map { it.position } + position
 
 /** Draws a stroke of [page] through [points] on screen, in [style], with the reading mode's [filter] the page has. */
 private fun DrawScope.drawStroke(state: DocumentCanvasState, page: Int, points: List<Point>, style: StrokeStyle, filter: ColorFilter?) {

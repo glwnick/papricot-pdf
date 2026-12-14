@@ -248,4 +248,15 @@
     <string name="viewer_color_blue">Blue</string>
     <string name="viewer_color_purple">Purple</string>
     <string name="viewer_color_pink">Pink</string>
+
+    <!-- Text markup (docs/adr/0039-text-markup.md). -->
+    <string name="viewer_tool_text">Mark text</string>
+    <string name="viewer_tool_style_mark">Mark and color</string>
+    <string name="viewer_style_mark">Mark</string>
+    <string name="viewer_mark_highlight">Highlight</string>
+    <string name="viewer_mark_underline">Underline</string>
+    <string name="viewer_mark_strikeout">Strikethrough</string>
+    <string name="viewer_mark_squiggly">Squiggly underline</string>
+    <!-- A short sample word that each kind of mark is shown on. -->
+    <string name="viewer_mark_sample">Abc</string>
 </resources>

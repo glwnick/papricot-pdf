@@ -134,7 +134,7 @@ internal enum class ToolBarPlace {
 internal fun AnnotateControls(mode: AnnotateMode) {
     var styling by rememberSaveable { mutableStateOf(false) }
     if (mode.isOn) ToolBar(mode, ToolBarPlace.current()) { styling = true }
-    if (styling && mode.isOn) ToolStyleSheet(mode.tool, mode.style, mode::setStyle) { styling = false }
+    if (styling && mode.isOn) ToolStyleSheet(mode) { styling = false }
     AnnotateBackHandler(mode)
 }
 
@@ -206,7 +206,8 @@ private fun ToolItems(mode: AnnotateMode, onStyle: () -> Unit, vertical: Boolean
         Row(Modifier.selectableGroup(), Arrangement.spacedBy(TOOL_GAP)) { tools() }
         VerticalDivider(Modifier.height(DIVIDER_LENGTH))
     }
-    StyleButton(mode.style.color, mode.style.opacity, onStyle)
+    val styleLabel = if (mode.tool == AnnotateTool.Text) R.string.viewer_tool_style_mark else R.string.viewer_tool_style
+    StyleButton(stringResource(styleLabel), mode.style.color, mode.style.opacity, onStyle)
     ToggleButton(UiR.drawable.ic_do_not_touch_24, stringResource(R.string.viewer_stylus_only), mode.stylusOnly, mode::setStylusOnly)
 }
 
@@ -246,10 +247,9 @@ private fun ToggleButton(@DrawableRes icon: Int, label: String, on: Boolean, onC
     }
 }
 
-/** The current tool's [color] at its [opacity], as a button that opens its color and width. */
+/** The current tool's [color] at its [opacity], as a button named [label] that opens its style. */
 @Composable
-private fun StyleButton(color: Int, opacity: Float, onClick: () -> Unit) {
-    val label = stringResource(R.string.viewer_tool_style)
+private fun StyleButton(label: String, color: Int, opacity: Float, onClick: () -> Unit) {
     WithTooltip(label) {
         Box(
             modifier = Modifier

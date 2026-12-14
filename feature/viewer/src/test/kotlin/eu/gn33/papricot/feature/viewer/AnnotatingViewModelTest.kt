@@ -6,7 +6,7 @@ package eu.gn33.papricot.feature.viewer
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.settings.Annotating
 import eu.gn33.papricot.core.settings.AnnotatingStore
-import eu.gn33.papricot.core.settings.DrawingTool
+import eu.gn33.papricot.core.settings.AnnotatingTool
 import eu.gn33.papricot.core.settings.ToolStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -43,12 +43,12 @@ class AnnotatingViewModelTest {
 
         val red = ToolStyle(color = 0xD32F2F, width = 4f, opacity = 0.75f)
         viewModel.change { it.copy(stylusOnly = true) }
-        viewModel.change { it.copy(styles = it.styles + (DrawingTool.Pen to red)) }
+        viewModel.change { it.copy(styles = it.styles + (AnnotatingTool.Pen to red)) }
         advanceUntilIdle()
-        val expected = Annotating(stylusOnly = true, author = "Alex", styles = mapOf(DrawingTool.Pen to red))
+        val expected = Annotating(stylusOnly = true, author = "Alex", styles = mapOf(AnnotatingTool.Pen to red))
         assertThat(store.annotating.value).isEqualTo(expected)
         assertThat(viewModel.annotating.value).isEqualTo(expected)
-        assertThat(viewModel.annotating.value.styleOf(DrawingTool.Highlighter)).isEqualTo(DrawingTool.Highlighter.shipped)
+        assertThat(viewModel.annotating.value.styleOf(AnnotatingTool.Highlighter)).isEqualTo(AnnotatingTool.Highlighter.shipped)
     }
 
     @Test

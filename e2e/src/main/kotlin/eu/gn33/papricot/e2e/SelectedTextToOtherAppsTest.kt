@@ -75,12 +75,15 @@ class SelectedTextToOtherAppsTest {
 
     private fun pageOne() = app.string("viewer_page_of", 1, SearchDocument.fake.pages.size)
 
-    /** What does not fit in the menu is behind its button for more. */
+    /**
+     * What does not fit in the menu is behind its button for more, found by its id: its label, "More options", may be the
+     * label of a button of the app's own as well.
+     */
     private fun inMenu(text: String): UiObject2 {
         find(By.text(instrumentation.context.getString(android.R.string.copy)))
         app.device.waitForIdle()
         app.device.findObject(By.text(text))?.let { return it }
-        find(By.desc("More options").pkg("android")).click()
+        find(By.res("android", "overflow")).click()
         app.device.waitForIdle()
         return find(By.text(text))
     }

@@ -172,6 +172,45 @@ abstract class DocumentEditingContract {
     }
 
     @Test
+    fun markedTextKeepsItsQuadsInTheDirectionOfItsText() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val line = Quad.of(Rect(72f, 58f, 330f, 72f))
+            // Read left to right, right to left, top to bottom (the tops of the letters to the right), and on a slant.
+            val directions = listOf(
+                line,
+                line.reversed(),
+                Quad(
+                    upperLeft = Point(114f, 100f),
+                    upperRight = Point(114f, 300f),
+                    lowerLeft = Point(100f, 100f),
+                    lowerRight = Point(100f, 300f)
+                ),
+                Quad(
+                    upperLeft = Point(100f, 400f),
+                    upperRight = Point(300f, 300f),
+                    lowerLeft = Point(106f, 412f),
+                    lowerRight = Point(306f, 312f)
+                ),
+            )
+            val kinds = listOf(AnnotationKind.Highlight, AnnotationKind.Underline, AnnotationKind.StrikeOut, AnnotationKind.Squiggly)
+            for (kind in kinds) {
+                for (quad in directions) {
+                    val content = AnnotationContent(
+                        kind = kind,
+                        bounds = quad.bounds,
+                        color = 0x1565C0,
+                        opacity = 0.5f,
+                        quads = listOf(quad, line)
+                    )
+                    val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, content)).added)
+                    val read = session.annotations(PAGE).single { it.id == id }
+                    assertContentNear(read.content, content, "$kind over $quad", boundsFromPoints = true)
+                }
+            }
+        }
+    }
+
+    @Test
     fun whatAKindDoesNotHaveIsNotKept() = runTest {
         engine.openOrFail(smoke()).use { session ->
             val note = AnnotationContent(

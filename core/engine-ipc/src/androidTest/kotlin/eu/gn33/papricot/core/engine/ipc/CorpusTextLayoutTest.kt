@@ -77,8 +77,9 @@ class CorpusTextLayoutTest {
         assertThat(first.right).isWithin(TOLERANCE).of(142f)
         val line = layout.areaOf("封筒には「")
         assertThat(line.bottom - line.top).isWithin(TOLERANCE).of(50f)
-        // Left is the top, where reading starts.
+        // Left is the top, where reading starts, and lower the right, where lines beside vertical text go.
         assertThat(layout.quad(0).upperLeft.y).isLessThan(layout.quad(0).upperRight.y)
+        assertThat(layout.quad(0).lowerLeft.x).isGreaterThan(layout.quad(0).upperLeft.x + 9f)
     }
 
     private companion object {

@@ -182,6 +182,24 @@ class PageTextTest {
             .containsExactly(Rect(190f, 110f, 200f, 130f), Rect(175f, 100f, 185f, 110f)).inOrder()
     }
 
+    /** Marks are drawn along an area's lower edge (docs/adr/0039-text-markup.md), which must be where its letters stand. */
+    @Test
+    fun anAreaHasItsEdgesWhereItsLettersHaveThem() {
+        line("left", 100f, 100f)
+        line("שלום", 300f, 120f, rightToLeft = true)
+        // A vertical line whose letters have their lower edges on the right, as the engine gives them.
+        "縦書き".forEachIndexed { index, char ->
+            val top = 200f + index * 10
+            builder.append(char.code, Quad(Point(190f, top), Point(190f, top + 10), Point(200f, top), Point(200f, top + 10)))
+        }
+        builder.endLine()
+        val page = page()
+        assertThat(page.areas(0, 4).single()).isEqualTo(Quad.of(Rect(100f, 100f, 140f, 112f)))
+        assertThat(page.areas(5, 9).single()).isEqualTo(Quad.of(Rect(260f, 120f, 300f, 132f)).reversed())
+        assertThat(page.areas(10, 13).single())
+            .isEqualTo(Quad(Point(190f, 200f), Point(190f, 230f), Point(200f, 200f), Point(200f, 230f)))
+    }
+
     @Test
     fun aPartOverLinesHasAnAreaForEach() {
         line("first line", 100f, 100f)

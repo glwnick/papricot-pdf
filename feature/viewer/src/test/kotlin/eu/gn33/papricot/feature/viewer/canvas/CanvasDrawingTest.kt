@@ -35,5 +35,5 @@ class CanvasDrawingTest {
         assertThat(strokeBounds(listOf(Point(5f, 5f)), width = 2f)).isEqualTo(Rect(4f, 4f, 6f, 6f))
     }
 
-    private fun drawing(stylusOnly: Boolean) = CanvasDrawing(StrokeStyle(0, 2f, 1f), stylusOnly, emptyList()) {}
+    private fun drawing(stylusOnly: Boolean) = CanvasDrawing(StrokeStyle(0, 2f, 1f), stylusOnly, emptyList(), onStroke = {})
 }

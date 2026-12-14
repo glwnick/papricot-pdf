@@ -54,7 +54,7 @@ import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.settings.Annotating
-import eu.gn33.papricot.core.settings.DrawingTool
+import eu.gn33.papricot.core.settings.AnnotatingTool
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.testing.engine.FakeDocument
@@ -162,7 +162,7 @@ class AnnotateModeTest {
             up()
         }
         val ink = awaitAnnotations(1).single()
-        val pen = DrawingTool.Pen.shipped
+        val pen = AnnotatingTool.Pen.shipped
         assertThat(ink.content.kind).isEqualTo(AnnotationKind.Ink)
         assertThat(ink.content.color).isEqualTo(pen.color)
         assertThat(ink.content.borderWidth).isEqualTo(pen.width)
@@ -289,7 +289,7 @@ class AnnotateModeTest {
         // The highlighter draws in its own style.
         drawWithAFinger()
         val drawn = awaitAnnotations(1).single().content
-        val shipped = DrawingTool.Highlighter.shipped
+        val shipped = AnnotatingTool.Highlighter.shipped
         assertThat(drawn.color).isEqualTo(shipped.color)
         assertThat(drawn.borderWidth).isEqualTo(shipped.width)
         assertThat(drawn.opacity).isEqualTo(shipped.opacity)
@@ -304,7 +304,7 @@ class AnnotateModeTest {
         composeRule.onNodeWithContentDescription(string(R.string.viewer_width_points, "4")).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.viewer_opacity_percent, 75)).performClick()
         composeRule.onNodeWithContentDescription(string(R.string.viewer_color_red)).assertIsSelected()
-        assertThat(annotating.styleOf(DrawingTool.Pen).color).isEqualTo(RED)
+        assertThat(annotating.styleOf(AnnotatingTool.Pen).color).isEqualTo(RED)
         UiDevice.getInstance(instrumentation).pressBack()
         composeRule.waitUntilDoesNotExist(hasTestTag(TOOL_STYLE_SHEET_TAG), TIMEOUT_MS)
 
@@ -332,6 +332,8 @@ class AnnotateModeTest {
         highlighter.requestFocus().assertIsFocused()
         sendKey(KeyEvent.KEYCODE_ENTER)
         highlighter.assertIsSelected()
+        sendKey(KeyEvent.KEYCODE_TAB)
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_text)).assertIsFocused()
         sendKey(KeyEvent.KEYCODE_TAB)
         composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_style)).assertIsFocused()
     }

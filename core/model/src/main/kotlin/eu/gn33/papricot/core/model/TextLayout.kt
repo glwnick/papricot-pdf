@@ -11,7 +11,8 @@ package eu.gn33.papricot.core.model
  *
  * [corners] holds [FLOATS_PER_CHAR] numbers for each `Char` of [text]: x and y of the upper left, upper right, lower left and
  * lower right corner of its area, in points from the page's top left. Left is where reading the character starts and right
- * where it ends: for a Hebrew letter left is on the right of the page, and for one in a vertical line it is at its top. An area
+ * where it ends: for a Hebrew letter left is on the right of the page, and for one in a vertical line it is at its top. Lower
+ * is where lines beside the text go: below a line written across, and on the right of a vertical one. An area
  * without width belongs to a character without a shape of its own, such as a line's end or a part of a ligature.
  */
 class TextLayout(val text: String, private val corners: FloatArray) {

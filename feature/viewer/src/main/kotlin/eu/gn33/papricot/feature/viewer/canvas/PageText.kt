@@ -173,7 +173,10 @@ class PageText(private val layout: TextLayout) {
         val axis = quads.maxByOrNull { it.width }?.takeIf { it.width > 0 } ?: return null
         val directionX = (axis.upperRight.x - axis.upperLeft.x) / axis.width
         val directionY = (axis.upperRight.y - axis.upperLeft.y) / axis.width
-        return Line(start, end, directionX, directionY, quads)
+        // Across the axis, the side the letters have their upper edges on: in a line from right to left, the one that
+        // comes first across a line from left to right is their lower one.
+        val upperFirst = (axis.lowerLeft.x - axis.upperLeft.x) * -directionY + (axis.lowerLeft.y - axis.upperLeft.y) * directionX > 0
+        return Line(start, end, directionX, directionY, upperFirst, quads)
     }
 
     /** Some lines that follow each other, such as a paragraph. */
@@ -188,13 +191,17 @@ class PageText(private val layout: TextLayout) {
         fun distance(along: Float): Float = max(0f, max(min(from, to) - along, along - max(from, to)))
     }
 
-    /** The characters from [start] until [end], along ([directionX], [directionY]), one unit long. */
+    /**
+     * The characters from [start] until [end], along ([directionX], [directionY]), one unit long, whose upper edges are on
+     * the side that comes first across the line if [upperFirst].
+     */
     private inner class Line(
         val start: Int,
         val end: Int,
         private val directionX: Float,
         private val directionY: Float,
-        quads: List<Quad>
+        private val upperFirst: Boolean,
+        quads: List<Quad>,
     ) {
         private val acrossOfCorners = quads.flatMap { listOf(across(it.upperLeft), across(it.lowerLeft)) }
         private val top = acrossOfCorners.min()
@@ -213,12 +220,16 @@ class PageText(private val layout: TextLayout) {
         private fun point(along: Float, across: Float) =
             Point(along * directionX - across * directionY, along * directionY + across * directionX)
 
-        fun quad(piece: ClosedFloatingPointRange<Float>): Quad = Quad(
-            upperLeft = point(piece.start, top),
-            upperRight = point(piece.endInclusive, top),
-            lowerLeft = point(piece.start, bottom),
-            lowerRight = point(piece.endInclusive, bottom),
-        )
+        /** The area of [piece] of the line, with its edges where its letters have theirs. */
+        fun quad(piece: ClosedFloatingPointRange<Float>): Quad {
+            val (upper, lower) = if (upperFirst) top to bottom else bottom to top
+            return Quad(
+                upperLeft = point(piece.start, upper),
+                upperRight = point(piece.endInclusive, upper),
+                lowerLeft = point(piece.start, lower),
+                lowerRight = point(piece.endInclusive, lower),
+            )
+        }
 
         /** The edge at [along] of a letter that has its other one at [other], as the one where the selection starts or ends. */
         fun edge(along: Float, other: Float, isEnd: Boolean): TextEdge {

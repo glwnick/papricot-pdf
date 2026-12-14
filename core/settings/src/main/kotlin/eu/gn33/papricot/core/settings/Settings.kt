@@ -96,6 +96,7 @@ class SettingsRepository(private val store: DataStore<StoredSettings>) {
             val annotating = change(toAnnotating())
             setStylusOnly(annotating.stylusOnly)
             setAuthorName(annotating.author)
+            setTextMark(annotating.textMark.key)
             clearToolStyles()
             for ((tool, style) in annotating.styles) putToolStyles(tool.key, style.stored)
         }
@@ -139,7 +140,8 @@ private fun StoredSettings.toSettings() = Settings(
 private fun StoredSettingsOrBuilder.toAnnotating() = Annotating(
     stylusOnly = stylusOnly,
     author = Annotating.cut(authorName),
-    styles = DrawingTool.entries.mapNotNull { tool -> toolStylesMap[tool.key]?.let { tool to it.toStyle(tool.shipped) } }.toMap(),
+    styles = AnnotatingTool.entries.mapNotNull { tool -> toolStylesMap[tool.key]?.let { tool to it.toStyle(tool.shipped) } }.toMap(),
+    textMark = AnnotatingTool.entries.firstOrNull { it.marksText && it.key == textMark } ?: AnnotatingTool.TextHighlight,
 )
 
 /** A style read field by field: a value no version writes (zero, out of range) reads as the tool's shipped one. */

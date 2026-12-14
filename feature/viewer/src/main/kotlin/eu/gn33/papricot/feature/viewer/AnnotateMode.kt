@@ -31,9 +31,11 @@ import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.settings.Annotating
-import eu.gn33.papricot.core.settings.DrawingTool
+import eu.gn33.papricot.core.settings.AnnotatingTool
 import eu.gn33.papricot.core.settings.ToolStyle
 import eu.gn33.papricot.feature.viewer.canvas.CanvasDrawing
+import eu.gn33.papricot.feature.viewer.canvas.CanvasMarking
+import eu.gn33.papricot.feature.viewer.canvas.MarkedText
 import eu.gn33.papricot.feature.viewer.canvas.Stroke
 import eu.gn33.papricot.feature.viewer.canvas.StrokeStyle
 import eu.gn33.papricot.feature.viewer.canvas.awaitView
@@ -42,10 +44,18 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import eu.gn33.papricot.core.ui.R as UiR
 
-/** The tools of annotate mode, with their [icon] and [label], and the [drawing] tool whose style they draw in. */
-internal enum class AnnotateTool(val drawing: DrawingTool, @DrawableRes val icon: Int, @StringRes val label: Int) {
-    Pen(DrawingTool.Pen, UiR.drawable.ic_ink_pen_24, R.string.viewer_tool_pen),
-    Highlighter(DrawingTool.Highlighter, UiR.drawable.ic_ink_highlighter_24, R.string.viewer_tool_highlighter),
+/**
+ * The tools of annotate mode, with their [icon] and [label]: those that draw, in the style of their [drawing] tool, and the
+ * one that marks text, as the settings' text mark says (docs/adr/0039-text-markup.md).
+ */
+internal enum class AnnotateTool(private val drawing: AnnotatingTool?, @DrawableRes val icon: Int, @StringRes val label: Int) {
+    Pen(AnnotatingTool.Pen, UiR.drawable.ic_ink_pen_24, R.string.viewer_tool_pen),
+    Highlighter(AnnotatingTool.Highlighter, UiR.drawable.ic_ink_highlighter_24, R.string.viewer_tool_highlighter),
+    Text(null, UiR.drawable.ic_format_ink_highlighter_24, R.string.viewer_tool_text),
+    ;
+
+    /** The tool whose style this one uses, with [annotating]'s settings. */
+    fun styleTool(annotating: Annotating): AnnotatingTool = drawing ?: annotating.textMark
 }
 
 /** The annotating settings as they are [now], and how to [change] them. */
@@ -72,8 +82,9 @@ internal class AnnotateMode(
 
     var tool: AnnotateTool by tool
 
-    /** Strokes made into annotations that the page images do not show yet. */
+    /** Strokes and marks made into annotations that the page images do not show yet. */
     private val pending = mutableStateListOf<Stroke>()
+    private val pendingMarks = mutableStateListOf<MarkedText>()
 
     /** Whether the document has an edit to take back, or one taken back to make again. */
     val canUndo: Boolean get() = document.changes.editState.canUndo
@@ -82,8 +93,14 @@ internal class AnnotateMode(
     /** Whether only a stylus draws, and fingers scroll and zoom. */
     val stylusOnly: Boolean get() = settings.now().stylusOnly
 
+    /** The annotating settings now. */
+    val annotating: Annotating get() = settings.now()
+
     /** How the current tool draws. */
-    val style: ToolStyle get() = settings.now().styleOf(tool.drawing)
+    val style: ToolStyle get() = settings.now().run { styleOf(tool.styleTool(this)) }
+
+    /** The mark the text tool makes. */
+    val textMark: TextMark get() = TextMark.of(settings.now().textMark)
 
     /** Turns annotate mode on, once editing is allowed: a signed document asks first (docs/adr/0036-saving.md). */
     fun start() {
@@ -100,9 +117,12 @@ internal class AnnotateMode(
 
     /** Draws with the current tool in [style] from now on. */
     fun setStyle(style: ToolStyle) {
-        val tool = tool.drawing
+        val tool = tool.styleTool(settings.now())
         settings.change { it.copy(styles = it.styles + (tool to style)) }
     }
+
+    /** The text tool makes [mark] from now on. */
+    fun setTextMark(mark: TextMark) = settings.change { it.copy(textMark = mark.tool) }
 
     fun undo() = change { document.file.undo() }
 
@@ -111,8 +131,9 @@ internal class AnnotateMode(
     /** What the canvas draws with while annotate mode is on. */
     fun drawing(): CanvasDrawing? {
         if (!isOn) return null
-        val style = style
-        return CanvasDrawing(StrokeStyle(style.color, style.width, style.opacity), stylusOnly, pending, ::add)
+        val style = style.let { StrokeStyle(it.color, it.width, it.opacity) }
+        val marking = if (tool == AnnotateTool.Text) CanvasMarking(textMark.kind, style, document.contents.texts, ::mark) else null
+        return CanvasDrawing(style, stylusOnly, pending, ::add, marking, pendingMarks)
     }
 
     /** Makes [stroke] an ink annotation; it stays drawn over its page until the page's images show it. */
@@ -128,14 +149,26 @@ internal class AnnotateMode(
             author = settings.now().author,
             ink = listOf(stroke.points),
         )
+        annotate(stroke.page, content) { pending.remove(stroke) }
+    }
+
+    /** Makes [marked] a markup annotation; it stays drawn over its page until the page's images show it. */
+    private fun mark(marked: MarkedText) {
+        pendingMarks.add(marked)
+        val style = ToolStyle(marked.style.color, marked.style.width, marked.style.opacity)
+        annotate(marked.page, markContent(marked.kind, marked.quads, style, settings.now().author)) { pendingMarks.remove(marked) }
+    }
+
+    /** Adds [content] to [page], and once the pages show it, or it is gone with the document, runs [then]. */
+    private fun annotate(page: Int, content: AnnotationContent, then: () -> Unit) {
         scope.launch {
             try {
-                document.file.edit(DocumentEdit.AddAnnotation(PageIndex(stroke.page), content))
+                document.file.edit(DocumentEdit.AddAnnotation(PageIndex(page), content))
                 document.renderer.awaitView()
             } catch (expected: EngineDiedException) {
-                // The viewer says so; the stroke goes with the document.
+                // The viewer says so; the annotation goes with the document.
             } finally {
-                pending.remove(stroke)
+                then()
             }
         }
     }

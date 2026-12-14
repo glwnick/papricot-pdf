@@ -93,10 +93,10 @@ class SettingsRepositoryTest {
         repository.annotating.change { ANNOTATING }
         assertThat(repository.annotating.annotating.first()).isEqualTo(ANNOTATING)
         // A change starts from what is kept, and a tool's style can go back to the shipped one.
-        repository.annotating.change { it.copy(styles = it.styles - DrawingTool.Pen) }
-        assertThat(repository.settings.first().annotating.styleOf(DrawingTool.Pen)).isEqualTo(DrawingTool.Pen.shipped)
+        repository.annotating.change { it.copy(styles = it.styles - AnnotatingTool.Pen) }
+        assertThat(repository.settings.first().annotating.styleOf(AnnotatingTool.Pen)).isEqualTo(AnnotatingTool.Pen.shipped)
         // The other settings are left as they were.
-        val withoutPen = ANNOTATING.copy(styles = ANNOTATING.styles - DrawingTool.Pen)
+        val withoutPen = ANNOTATING.copy(styles = ANNOTATING.styles - AnnotatingTool.Pen)
         assertThat(repository.settings.first()).isEqualTo(Settings(annotating = withoutPen))
     }
 
@@ -114,8 +114,8 @@ class SettingsRepositoryTest {
         val style = byteArrayOf(0x0D, 0x00, 0x00, 0xFF.toByte(), 0x00, 0x15, 0x00, 0x00, 0x40, 0x40)
         val entry = byteArrayOf(0x0A, 0x03, 'p'.code.toByte(), 'e'.code.toByte(), 'n'.code.toByte(), 0x12, style.size.toByte()) + style
         file.writeBytes(byteArrayOf(0x72, entry.size.toByte()) + entry)
-        assertThat(repository().settings.first().annotating.styleOf(DrawingTool.Pen))
-            .isEqualTo(DrawingTool.Pen.shipped.copy(width = 3f))
+        assertThat(repository().settings.first().annotating.styleOf(AnnotatingTool.Pen))
+            .isEqualTo(AnnotatingTool.Pen.shipped.copy(width = 3f))
     }
 
     @Test
@@ -125,6 +125,18 @@ class SettingsRepositoryTest {
         val entry = byteArrayOf(0x0A, key.size.toByte()) + key + byteArrayOf(0x12, 0x00)
         file.writeBytes(byteArrayOf(0x72, entry.size.toByte()) + entry)
         assertThat(repository().settings.first().annotating).isEqualTo(Annotating())
+    }
+
+    @Test
+    fun aTextMarkThatIsNotAMarkingToolReadsAsAHighlight() = runTest {
+        val marks =
+            listOf("pen" to AnnotatingTool.TextHighlight, "wavy" to AnnotatingTool.TextHighlight, "squiggly" to AnnotatingTool.Squiggly)
+        for ((stored, read) in marks) {
+            // Field 15 (text_mark), each in a file of its own: one store a file.
+            val key = stored.toByteArray()
+            val written = File(folder.root, "$stored.pb").apply { writeBytes(byteArrayOf(0x7A, key.size.toByte()) + key) }
+            assertThat(SettingsRepository.create(written, backgroundScope).settings.first().annotating.textMark).isEqualTo(read)
+        }
     }
 
     @Test
@@ -182,9 +194,11 @@ class SettingsRepositoryTest {
             stylusOnly = true,
             author = "Alex",
             styles = mapOf(
-                DrawingTool.Pen to ToolStyle(0x000000, 1f, 0.75f),
-                DrawingTool.Highlighter to ToolStyle(0x4CAF50, 24f, 0.25f),
+                AnnotatingTool.Pen to ToolStyle(0x000000, 1f, 0.75f),
+                AnnotatingTool.Highlighter to ToolStyle(0x4CAF50, 24f, 0.25f),
+                AnnotatingTool.Underline to ToolStyle(0x7B1FA2, 1f, 0.5f),
             ),
+            textMark = AnnotatingTool.Underline,
         )
     }
 }
