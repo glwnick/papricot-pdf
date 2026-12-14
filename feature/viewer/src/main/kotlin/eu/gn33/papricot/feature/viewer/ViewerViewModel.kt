@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,6 +22,7 @@ import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.feature.viewer.canvas.ImageFactory
@@ -79,17 +81,23 @@ sealed interface ViewerUiState {
  * not been read yet (beyond the first 64, until the first view is drawn) count as the size of the last page read, and
  * pages too damaged to be loaded as the size of the page before them. [pageLabels] are page numbers until the
  * document's own labels are read, right after the first view is drawn. It opens at [openedAt]; from then on [place] is
- * where the reader is. Its [properties] are what the properties sheet shows (ADR 0027).
+ * where the reader is. Its [file] is what the properties sheet shows (ADR 0027), the edits made to the document and
+ * how they are saved (docs/adr/0036-saving.md).
  */
 @Stable
 class ShownDocument internal constructor(
-    val properties: DocumentProperties,
+    val file: ShownFile,
     val renderer: PageRenderer<ImageBitmap>,
     val previews: PagePreviews<ImageBitmap>,
     pageSizes: List<PageSize>,
     internal val contents: DocumentContents,
     openedAt: ReadingPlace = ReadingPlace.START,
 ) {
+    /** What the properties sheet shows; a save changes the file's size, a saved copy its name too. */
+    val properties: DocumentProperties get() = file.properties
+
+    internal val changes: DocumentChanges get() = file.changes
+
     val pageCount: Int = pageSizes.size
 
     /** The name of the document's file. */
@@ -136,6 +144,15 @@ internal class DocumentContents(
     val pictures: PagePicturesSource = SessionPictures(session, scope)
 }
 
+/**
+ * Runs [then], which leaves the shown document (back, another document), at once if the reader's file has every change,
+ * otherwise once the reader saved or discarded them (docs/adr/0036-saving.md); not at all if they keep editing.
+ */
+fun ViewerViewModel.leave(then: () -> Unit) {
+    val changes = (state.value as? ViewerUiState.Showing)?.document?.changes
+    if (changes == null) then() else changes.leave(then)
+}
+
 /** Whether the screen shows its final content, rather than work in progress (opening, or rendering the pages on screen). */
 val ViewerUiState.isComplete: Boolean
     get() = when (this) {
@@ -153,8 +170,7 @@ fun interface DocumentRequest {
 
 /**
  * Opens documents and keeps the open one: its session, its page sizes and its [PageRenderer], whose images survive
- * configuration changes. [imageBudgetBytes] bounds the rendered images it keeps (`PLAN.md` section 7: about 40% of the
- * app's memory class).
+ * configuration changes. Its [runtime] bounds the rendered images it keeps.
  *
  * Opening (reading the file, opening it in the engine, reading the first page sizes) runs on the [runtime]'s work
  * dispatcher, never waiting for the main thread, which is busy drawing the first frame when the app starts with a
@@ -164,19 +180,20 @@ fun interface DocumentRequest {
 class ViewerViewModel internal constructor(
     private val engine: DocumentEngine,
     private val sources: DocumentSources,
+    private val files: DocumentFiles,
     private val history: DocumentHistory,
     private val images: ImageFactory<ImageBitmap>,
-    private val imageBudgetBytes: Long,
     private val runtime: ViewerRuntime,
 ) : ViewModel() {
     @Inject
     constructor(
         engine: DocumentEngine,
         sources: DocumentSources,
+        files: DocumentFiles,
         history: DocumentHistory,
         images: ImageFactory<ImageBitmap>,
         @ImageBudgetBytes imageBudgetBytes: Long,
-    ) : this(engine, sources, history, images, imageBudgetBytes, ViewerRuntime.App)
+    ) : this(engine, sources, files, history, images, ViewerRuntime.app(imageBudgetBytes))
 
     private val imageDispatcher = runtime.imageDispatcher
     private val workDispatcher = runtime.workDispatcher
@@ -200,6 +217,7 @@ class ViewerViewModel internal constructor(
     private var previews: PagePreviews<ImageBitmap>? = null
     private var search: DocumentSearch? = null
     private var bookmarks: DocumentBookmarks? = null
+    private var file: ShownFile? = null
     private var documentJob: Job? = null
 
     /** Where the document being opened will show. */
@@ -321,7 +339,7 @@ class ViewerViewModel internal constructor(
         val session = ready.session
         try {
             val onEngineDied = { fail(ViewerUiState.Failed.Reason.EngineStopped) }
-            val renderer = PageRenderer(session, images, viewModelScope, imageBudgetBytes, imageDispatcher, onEngineDied)
+            val renderer = PageRenderer(session, images, viewModelScope, runtime.imageBudgetBytes, imageDispatcher, onEngineDied)
             this.renderer = renderer
             val previews = PagePreviews(session, images, viewModelScope, imageDispatcher).also { this.previews = it }
             val sizes = PageSizeReader(session, renderer, ready.firstSizes)
@@ -330,16 +348,18 @@ class ViewerViewModel internal constructor(
             val search = DocumentSearch(session, viewModelScope, renderer::awaitView, onDiedReading).also { this.search = it }
             val outline = DocumentOutline(session, workDispatcher, onDiedReading)
             val bookmarks = DocumentBookmarks(lastRequest?.uri, history, viewModelScope, workDispatcher).also { this.bookmarks = it }
-            val print = printOf(ready.name, session, resources)
+            val changes = DocumentChanges(session, { renderer.redraw(it.changes) }, files, lastRequest?.uri, workDispatcher)
+            val properties = DocumentProperties(ready.name, ready.fileSize, session.info)
+            val file = ShownFile(properties, changes, viewModelScope, files, onEngineDied) { copy, name ->
+                // The copy is the shown document now, on the recent documents under its own name.
+                lastRequest = UriRequest(copy.toUri(), sources)
+                openHistory.record(copy, name, session, thumbnail = !passwordGiven)
+                (mutableState.value as? ViewerUiState.Showing)?.let { places.keep(copy, it.document.place) }
+            }
+            this.file = file
+            val print = printOf(ready.name, session, resources, changes)
             val contents = DocumentContents(session, viewModelScope, workDispatcher, outline, search, print)
-            val document = ShownDocument(
-                DocumentProperties(ready.name, ready.fileSize, session.info),
-                renderer,
-                previews,
-                sizes.estimated(),
-                contents,
-                ready.place
-            )
+            val document = ShownDocument(file, renderer, previews, sizes.estimated(), contents, ready.place)
             document.repairUntold = session.info.repaired
             document.readSizes = sizes.known()
             places.has(ready.place)
@@ -354,6 +374,7 @@ class ViewerViewModel internal constructor(
                     }
                 }
                 renderer.awaitFirstView()
+                launch(workDispatcher) { changes.learnFile() }
                 // Recorded once the reader sees the document, so it never competes with the first page.
                 lastRequest?.uri?.let { uri ->
                     launch {
@@ -397,6 +418,8 @@ class ViewerViewModel internal constructor(
         renderer = null
         previews?.close()
         previews = null
+        file?.changes?.close()
+        file = null
         resources?.close()
         resources = null
         if (!keepRequest) {
@@ -420,7 +443,8 @@ private suspend fun DocumentSession.pageLabelsOrNumbers(): PageLabels = try {
 
 /**
  * How the viewer runs: [imageDispatcher] turns rendered pixels into images, [workDispatcher] opens documents, [trace]
- * names the steps in system traces, and [thumbnails] encodes the recent documents' thumbnails. JVM tests run
+ * names the steps in system traces, [thumbnails] encodes the recent documents' thumbnails, and [imageBudgetBytes]
+ * bounds the rendered images it keeps (`PLAN.md` section 7: about 40% of the app's memory class). JVM tests run
  * everything on their test dispatcher, trace nothing and encode without Android.
  */
 internal class ViewerRuntime(
@@ -428,9 +452,11 @@ internal class ViewerRuntime(
     val workDispatcher: CoroutineDispatcher,
     val trace: TraceSections,
     val thumbnails: ThumbnailEncoder,
+    val imageBudgetBytes: Long,
 ) {
     companion object {
-        val App = ViewerRuntime(Dispatchers.Default, Dispatchers.IO, OpenTrace, ThumbnailEncoder.Jpeg)
+        fun app(imageBudgetBytes: Long) =
+            ViewerRuntime(Dispatchers.Default, Dispatchers.IO, OpenTrace, ThumbnailEncoder.Jpeg, imageBudgetBytes)
     }
 }
 
@@ -450,7 +476,8 @@ annotation class ImageBudgetBytes
  * Prints the document [name] open in [session]: its original file, read through [opened], if it can go as it is, else
  * its pages rendered (docs/adr/0028-print.md).
  */
-private fun printOf(name: String, session: DocumentSession, opened: OpenResources?): DocumentPrint {
+private fun printOf(name: String, session: DocumentSession, opened: OpenResources?, changes: DocumentChanges): DocumentPrint {
     val original = opened?.takeIf { PrintPlan.sendsOriginal(session.info) }?.let { OriginalFile(it::readSource) }
-    return DocumentPrint(PrintPlan.jobName(name), session.info.pageCount, session, original, JpegStripEncoder)
+    // An edited document no longer is its original file (docs/adr/0036-saving.md).
+    return DocumentPrint(PrintPlan.jobName(name), session.info.pageCount, session, original, JpegStripEncoder) { !changes.everEdited }
 }

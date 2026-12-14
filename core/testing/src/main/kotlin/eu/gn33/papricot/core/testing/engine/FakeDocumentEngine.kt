@@ -19,9 +19,11 @@ import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.PageChange
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
+import eu.gn33.papricot.core.engine.api.SaveReport
 import eu.gn33.papricot.core.engine.api.SearchExcerpt
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
@@ -38,6 +40,7 @@ import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.text.Normalizer
 import java.time.Instant
@@ -66,6 +69,7 @@ class FakeDocumentEngine : DocumentEngine {
     private val openSessions = mutableListOf<FakeSession>()
     private val openPixels = mutableListOf<FakeRenderedPixels>()
     private val requests = mutableListOf<RenderRequest>()
+    private val savedDocuments = FakeSavedDocuments()
 
     /** Runs inside every render, after argument checks and before pixels are produced. */
     @Volatile
@@ -92,7 +96,8 @@ class FakeDocumentEngine : DocumentEngine {
 
     override suspend fun open(source: DocumentSource, password: DocumentPassword?): OpenResult {
         currentCoroutineContext().ensureActive()
-        val fakeSource = source as? FakeDocumentSource
+        if (source !is FakeDocumentSource) return openSaved(source, password)
+        val fakeSource: FakeDocumentSource? = source
         val document = fakeSource?.document
         val required = document?.password
         // Like a real engine, a document opened with its owner's password may do everything.
@@ -107,6 +112,16 @@ class FakeDocumentEngine : DocumentEngine {
                 OpenResult.Opened(synchronized(lock) { FakeSession(opened, generation).also(openSessions::add) })
             }
         }
+    }
+
+    /** Opens a file a fake session saved, as a [FakeDocumentSource] of what it saved. */
+    private suspend fun openSaved(source: DocumentSource, password: DocumentPassword?): OpenResult {
+        val saved = try {
+            savedDocuments.read(source)
+        } catch (expected: IOException) {
+            return OpenResult.Failed(OpenFailure.ReadError)
+        } ?: return OpenResult.Failed(OpenFailure.Unreadable)
+        return open(saved.asSource(source.name), password)
     }
 
     /**
@@ -137,7 +152,12 @@ class FakeDocumentEngine : DocumentEngine {
                 document.version,
                 document.security,
                 document.signatureCount,
+                savedInFull = document.repaired || document.bytesBeforeHeader,
             )
+
+        /** Whether a save may append to the file, as MuPdfSession decides. */
+        @Volatile
+        private var appendable = !info.savedInFull
 
         override suspend fun pageSize(page: PageIndex): PageSize {
             val fake = pageOf(page)
@@ -212,6 +232,7 @@ class FakeDocumentEngine : DocumentEngine {
         private val undoSteps = ArrayDeque<Step>()
         private val redoSteps = ArrayDeque<Step>()
         private var changed = false
+        private val savedFiles = mutableListOf<WritableDocumentFile>()
         private var nextId = maxOf(FIRST_NEW_ID, (document.pages.flatMap { it.annotations }.maxOfOrNull { it.id.value } ?: 0) + 1)
         private val edits = Any()
 
@@ -285,7 +306,40 @@ class FakeDocumentEngine : DocumentEngine {
             return synchronized(edits) { state() }
         }
 
-        private fun state() = EditState(canUndo = undoSteps.isNotEmpty(), canRedo = redoSteps.isNotEmpty(), hasUnsavedChanges = changed)
+        /** Writes what this session holds as a file that [open] reads again; a repaired document is not repaired then. */
+        override suspend fun save(target: WritableDocumentFile): SaveReport {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            val saved = synchronized(edits) {
+                document.copy(
+                    repaired = false,
+                    bytesBeforeHeader = false,
+                    pages = document.pages.mapIndexed { i, page -> page.copy(annotations = annotationsByPage[i]) }
+                )
+            }
+            try {
+                savedDocuments.write(saved, target)
+            } catch (e: IOException) {
+                throw DocumentDamagedException(null, e)
+            }
+            synchronized(edits) {
+                undoSteps.clear()
+                redoSteps.clear()
+                changed = false
+            }
+            synchronized(lock) { savedFiles += target }
+            val incremental = appendable
+            appendable = true
+            return SaveReport(incremental = incremental, size = target.size)
+        }
+
+        private fun state() =
+            EditState(
+                canUndo = undoSteps.isNotEmpty(),
+                canRedo = redoSteps.isNotEmpty(),
+                hasUnsavedChanges = changed,
+                savesInFull = !appendable
+            )
 
         private fun indexIn(annotations: List<Annotation>, page: PageIndex, id: AnnotationId): Int =
             annotations.indexOfFirst { it.id == id }.also { require(it >= 0) { "No annotation $id on page ${page.number}" } }
@@ -296,6 +350,7 @@ class FakeDocumentEngine : DocumentEngine {
                 closed = true
                 openSessions -= this
             }
+            savedFiles.forEach { it.close() }
         }
 
         private suspend fun pageOf(index: PageIndex): FakePage {

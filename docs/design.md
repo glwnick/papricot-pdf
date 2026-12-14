@@ -180,6 +180,7 @@ Removing an item from a list takes it away at once and offers "Undo" in a snackb
 A search field over a list is a filled pill (`surfaceContainerHigh`, no underline), Material's search bar look, and says when nothing matches rather than showing an empty list.
 
 Dialogs are for decisions that block (unsaved changes, irreversible actions) and for a short input that needs the keyboard ("Go to page"), never for information a snackbar or inline text can give.
+A dialog's buttons go through `DialogButtons` (`:core:ui`), from the one that changes nothing to the main action: in a row at the end while they fit, otherwise stacked at the end with the main action on top, as with three buttons on a phone or a large font.
 Choices that change how something looks, such as the page layout, go in a bottom sheet that applies each choice at once, so the effect shows behind it; a sheet that fits opens fully, never half way.
 Facts about something, such as a document's properties, go in a bottom sheet too: sections with headings, and in each a label (`bodyMedium` in `onSurfaceVariant`) over its value (`bodyLarge`), read as one by TalkBack and selectable; a value the document gives keeps its own text direction, aligned to the start of the sheet.
 Settings that change how reading works, such as the volume keys turning pages, go in a bottom sheet of switches, each a whole row that applies at once; a switch whose meaning depends on the moment says it below its label ("Stays in portrait while reading") (docs/adr/0029-reading-conveniences.md).

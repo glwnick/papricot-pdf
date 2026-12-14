@@ -3,11 +3,13 @@
 
 package eu.gn33.papricot.core.engine.ipc
 
+import android.os.ParcelFileDescriptor
 import android.os.SharedMemory
 import android.util.Log
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EditResult
+import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.PixelRegion
 import eu.gn33.papricot.core.engine.api.RenderRequest
@@ -273,6 +275,30 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
     override fun editState(): EditReply {
         val reply = EditReply()
         reply.error = call { EditReplies.encode(session.editState(), reply) }
+        return reply
+    }
+
+    /**
+     * The session owns [target] once the save succeeds; until then, and when it fails, it is closed here. A save the
+     * session refuses (not a PDF) is reported as an internal error: this engine opens nothing else.
+     */
+    override fun save(target: ParcelFileDescriptor): SaveReply {
+        val reply = SaveReply()
+        var saved = false
+        try {
+            val file = FileDescriptorFile("saved", target.fileDescriptor, target)
+            reply.error = call {
+                annotations = null
+                val report = session.save(file)
+                saved = true
+                reply.incremental = report.incremental
+                reply.size = report.size
+            }
+        } catch (expected: IllegalStateException) {
+            reply.error = EngineProtocol.ERROR_INTERNAL
+        } finally {
+            if (!saved) target.close()
+        }
         return reply
     }
 

@@ -23,6 +23,7 @@ import java.io.File
 class DownloadsTestFile(private val instrumentation: Instrumentation, asset: String = SmokeDocument.ASSET) {
     val name = "papricot-e2e-${System.currentTimeMillis()}.pdf"
     private val delete: () -> Unit
+    private var mediaStoreUri: Uri? = null
 
     init {
         val bytes = instrumentation.context.assets.open(asset).use { it.readBytes() }
@@ -30,6 +31,16 @@ class DownloadsTestFile(private val instrumentation: Instrumentation, asset: Str
     }
 
     fun delete() = delete.invoke()
+
+    /** What the file holds now, as the app may have written it. */
+    fun bytes(): ByteArray {
+        val uri = mediaStoreUri
+        if (uri != null) {
+            return checkNotNull(instrumentation.targetContext.contentResolver.openInputStream(uri)).use { it.readBytes() }
+        }
+        return ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand("cat $SHARED_DOWNLOADS/$name"))
+            .use { it.readBytes() }
+    }
 
     /** Android 10 and later; null before. */
     private fun addToMediaStoreDownloads(bytes: ByteArray): (() -> Unit)? {
@@ -41,6 +52,7 @@ class DownloadsTestFile(private val instrumentation: Instrumentation, asset: Str
         }
         val uri: Uri = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
         resolver.openOutputStream(uri).use { checkNotNull(it).write(bytes) }
+        mediaStoreUri = uri
         return { resolver.delete(uri, null, null) }
     }
 
@@ -48,7 +60,7 @@ class DownloadsTestFile(private val instrumentation: Instrumentation, asset: Str
     private fun copyToDownloadsWithShell(bytes: ByteArray): () -> Unit {
         val staging = File(checkNotNull(instrumentation.targetContext.externalCacheDir), name).apply { writeBytes(bytes) }
         // The shared storage of the device owner, as the shell sees it.
-        val target = "/storage/emulated/0/Download/$name"
+        val target = "$SHARED_DOWNLOADS/$name"
         shell("cp ${staging.absolutePath} $target")
         // The media scanner makes the file known to the Downloads provider, which the Files app lists.
         shell("am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file://$target")
@@ -65,6 +77,7 @@ class DownloadsTestFile(private val instrumentation: Instrumentation, asset: Str
 
     companion object {
         private const val WHITE = -0x1
+        private const val SHARED_DOWNLOADS = "/storage/emulated/0/Download"
 
         /**
          * Checks that an image of page 1 of `smoke.pdf` as shown on screen, [width] by [height] pixels read through

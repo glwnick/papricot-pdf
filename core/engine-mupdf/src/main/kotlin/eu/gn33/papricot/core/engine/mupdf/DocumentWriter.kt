@@ -1,0 +1,110 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.mupdf
+
+import com.artifex.mupdf.fitz.PDFDocument
+import com.artifex.mupdf.fitz.SeekableInputOutputStream
+import com.artifex.mupdf.fitz.SeekableStream
+import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.SaveReport
+import eu.gn33.papricot.core.engine.api.WritableDocumentFile
+import java.io.IOException
+
+/**
+ * Writes a PDF document into a [WritableDocumentFile] (docs/adr/0036-saving.md); [WrittenDocumentCheck] checks it.
+ * Only used under the session's document lock.
+ */
+internal object DocumentWriter {
+    /** How far into a file MuPDF looks for the PDF header (`pdf_load_version`). */
+    private const val HEADER_SEARCH_BYTES = 1024
+
+    /**
+     * Whether [source] has bytes before its PDF header. MuPDF reads such a file, but writing to a stream it appends
+     * offsets that do not allow for those bytes (`pdf_write_document` leaves the bias that `pdf_save_document` sets at
+     * 0), so the file it writes needs repair: such a file is saved in full, as is one whose start cannot be read.
+     */
+    fun hasBytesBeforeHeader(source: DocumentSource): Boolean = try {
+        headerOffset(source) != 0
+    } catch (expected: IOException) {
+        true
+    }
+
+    private fun headerOffset(source: DocumentSource): Int {
+        val start = ByteArray(HEADER_SEARCH_BYTES)
+        var length = 0
+        while (length < start.size) {
+            val read = source.read(length.toLong(), start, length, start.size - length)
+            if (read <= 0) break
+            length += read
+        }
+        return String(start, 0, length, Charsets.ISO_8859_1).indexOf("%PDF-")
+    }
+
+    /**
+     * Writes [document] into [target]: incrementally where MuPDF allows it and the file can be [appended] to, else in
+     * full, keeping its encryption. Throws [IOException] or MuPDF's [RuntimeException] if it cannot.
+     */
+    fun write(document: PDFDocument, target: WritableDocumentFile, appended: Boolean): SaveReport {
+        val incremental = appended && document.canBeSavedIncrementally()
+        val stream = WritableFileStream(target)
+        target.truncate(0)
+        document.save(stream, if (incremental) "incremental" else "encrypt=keep")
+        if (stream.writeFailed) throw IOException("Cannot write ${target.name}")
+        target.sync()
+        return SaveReport(incremental, target.size)
+    }
+}
+
+/**
+ * Presents a [WritableDocumentFile] as the stream MuPDF writes into and reads back from. MuPDF reports a failed write
+ * only as a generic error, so [writeFailed] remembers that the file itself failed.
+ */
+internal class WritableFileStream(private val file: WritableDocumentFile) : SeekableInputOutputStream {
+    private var position = 0L
+
+    var writeFailed: Boolean = false
+        private set
+
+    override fun read(b: ByteArray): Int {
+        if (b.isEmpty()) return 0
+        val count = file.read(position, b, 0, b.size)
+        if (count > 0) position += count
+        // MuPDF treats 0 as an error, so anything but a positive count means the end.
+        return if (count > 0) count else -1
+    }
+
+    override fun write(b: ByteArray, off: Int, len: Int) {
+        try {
+            file.write(position, b, off, len)
+        } catch (e: IOException) {
+            writeFailed = true
+            throw e
+        }
+        position += len
+    }
+
+    override fun truncate() {
+        try {
+            file.truncate(position)
+        } catch (e: IOException) {
+            writeFailed = true
+            throw e
+        }
+    }
+
+    override fun seek(offset: Long, whence: Int): Long {
+        val base = when (whence) {
+            SeekableStream.SEEK_SET -> 0L
+            SeekableStream.SEEK_CUR -> position
+            SeekableStream.SEEK_END -> file.size
+            else -> throw IOException("Unknown seek origin $whence")
+        }
+        val target = base + offset
+        if (target < 0) throw IOException("Seek before the start of ${file.name}")
+        position = target
+        return position
+    }
+
+    override fun position(): Long = position
+}

@@ -15,7 +15,8 @@
     "startup OpenDocumentBenchmark\\.openToFirstPage\\[Text-COLD\\] timeToFullDisplayMs": 1500,
     "startup GoToPageBenchmark\\.goToPage900 goToPageFirstMs": 1000,
     "startup SearchBenchmark\\.firstResults searchFirstMs": 500,
-    "startup ReopenBenchmark\\.reopenAtPage900 timeToFullDisplayMs": 1000
+    "startup ReopenBenchmark\\.reopenAtPage900 timeToFullDisplayMs": 1000,
+    "engine EngineBenchmark\\.saveOneAnnotationIntoLargeDocument\\[(local|remote)\\] timeNs": 25000000
   },
   "realDeviceTargets": {
     "startup ScrollBenchmark\\.flingThroughTextDocument frameOverrunMs P99": 0,
@@ -43,6 +44,8 @@
       "engine EngineBenchmark.picturesText[remote] timeNs": 4355529.8,
       "engine EngineBenchmark.picturesVector[local] timeNs": 563779.0,
       "engine EngineBenchmark.picturesVector[remote] timeNs": 1054440.1,
+      "engine EngineBenchmark.saveOneAnnotationIntoLargeDocument[local] timeNs": 13722496.2,
+      "engine EngineBenchmark.saveOneAnnotationIntoLargeDocument[remote] timeNs": 14383370.0,
       "engine EngineBenchmark.search50PagesWithManyMatches[local] timeNs": 369530755.0,
       "engine EngineBenchmark.search50PagesWithManyMatches[remote] timeNs": 413069400.0,
       "engine EngineBenchmark.search50Pages[local] timeNs": 80944820.0,
@@ -60,8 +63,8 @@
       "startup OpenDocumentBenchmark.openToFirstPage[Vector-WARM] timeToInitialDisplayMs": 85.6,
       "startup ReopenBenchmark.reopenAtPage900 timeToFullDisplayMs": 173.3,
       "startup ReopenBenchmark.reopenAtPage900 timeToInitialDisplayMs": 80.3,
-      "startup ScrollBenchmark.flingThroughTextDocument frameDurationCpuMs P50": 5.4,
-      "startup ScrollBenchmark.flingThroughTextDocument frameDurationCpuMs P90": 11.5,
+      "startup ScrollBenchmark.flingThroughTextDocument frameDurationCpuMs P50": 5.0,
+      "startup ScrollBenchmark.flingThroughTextDocument frameDurationCpuMs P90": 19.5,
       "startup SearchBenchmark.firstResults searchFirstMs": 159.1,
       "startup StartupBenchmark.coldStart timeToFullDisplayMs": 220.5,
       "startup StartupBenchmark.coldStart timeToInitialDisplayMs": 220.5,
@@ -91,6 +94,8 @@
       "engine EngineBenchmark.picturesText[remote] timeNs": 2851644.0,
       "engine EngineBenchmark.picturesVector[local] timeNs": 327957.2,
       "engine EngineBenchmark.picturesVector[remote] timeNs": 411366.1,
+      "engine EngineBenchmark.saveOneAnnotationIntoLargeDocument[local] timeNs": 8815263.6,
+      "engine EngineBenchmark.saveOneAnnotationIntoLargeDocument[remote] timeNs": 9326387.9,
       "engine EngineBenchmark.search50PagesWithManyMatches[local] timeNs": 239666054.0,
       "engine EngineBenchmark.search50PagesWithManyMatches[remote] timeNs": 271979471.5,
       "engine EngineBenchmark.search50Pages[local] timeNs": 62625682.5,
@@ -108,8 +113,8 @@
       "startup OpenDocumentBenchmark.openToFirstPage[Vector-WARM] timeToInitialDisplayMs": 38.0,
       "startup ReopenBenchmark.reopenAtPage900 timeToFullDisplayMs": 91.5,
       "startup ReopenBenchmark.reopenAtPage900 timeToInitialDisplayMs": 31.5,
-      "startup ScrollBenchmark.flingThroughTextDocument frameDurationCpuMs P50": 2.0,
-      "startup ScrollBenchmark.flingThroughTextDocument frameDurationCpuMs P90": 3.5,
+      "startup ScrollBenchmark.flingThroughTextDocument frameDurationCpuMs P50": 2.1,
+      "startup ScrollBenchmark.flingThroughTextDocument frameDurationCpuMs P90": 3.1,
       "startup SearchBenchmark.firstResults searchFirstMs": 155.8,
       "startup StartupBenchmark.coldStart timeToFullDisplayMs": 101.7,
       "startup StartupBenchmark.coldStart timeToInitialDisplayMs": 101.7,
@@ -131,6 +136,13 @@
         "ol_phone_api37(AVD) - 17: engine EngineBenchmark.firstPageScan[remote] timeNs: 33.43 ms -> 53.01 ms",
         "ol_phone_api37(AVD) - 17: engine EngineBenchmark.firstPageScan[local] timeNs: 31.09 ms -> 52.79 ms",
         "ol_phone_api37(AVD) - 17: engine EngineBenchmark.firstPageText[local] timeNs: 9.56 ms -> 11.33 ms"
+      ]
+    },
+    {
+      "date": "2026-12-13",
+      "reason": "The benchmark changed (maintainer's decision, 2026-12-13): it hides the system bars before measuring, so P90 now always falls among the Android 9 emulator's slow first frames of a fling instead of on either side of them (12 to 20 ms on the same code before); see docs/adr/0007-benchmarks.md",
+      "changes": [
+        "ol_lowend_api28(AVD) - 9: startup ScrollBenchmark.flingThroughTextDocument frameDurationCpuMs P90: 11.5 ms -> 19.5 ms"
       ]
     }
   ]

@@ -31,6 +31,8 @@ data class FakeDocument(
     /** Opens a document that has a [password] too, as its owner, which denies nothing. */
     val ownerPassword: String? = null,
     val signatureCount: Int = 0,
+    /** Has bytes before its PDF header, so it is saved anew rather than appended to, as a repaired file is. */
+    val bytesBeforeHeader: Boolean = false,
 ) {
     init {
         require(pages.isNotEmpty()) { "A document has at least one page" }

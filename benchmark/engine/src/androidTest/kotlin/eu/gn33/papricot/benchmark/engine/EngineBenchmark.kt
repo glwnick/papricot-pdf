@@ -8,8 +8,10 @@ import androidx.benchmark.junit4.BenchmarkRule
 import androidx.benchmark.junit4.measureRepeated
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.gn33.papricot.benchmark.common.BenchmarkDocument
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentEngine
 import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FileDescriptorSource
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.PageAreaKind
@@ -18,7 +20,10 @@ import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.SearchQuery
 import eu.gn33.papricot.core.engine.ipc.RemoteDocumentEngine
 import eu.gn33.papricot.core.engine.mupdf.MuPdfDocumentEngine
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Rect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -28,6 +33,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
+import java.io.File
+import java.io.RandomAccessFile
 
 /**
  * The engine operations the viewer waits on, measured in the isolated engine process the app uses ("remote") and
@@ -146,6 +153,36 @@ class EngineBenchmark(private val kind: EngineKind) {
     }
 
     /**
+     * Saving one annotation into the 1,000-page document, as the save pipeline does (docs/adr/0036-saving.md): written
+     * into a new private file, appended to the original bytes, opened again and checked. Every iteration starts from a
+     * freshly opened document with one annotation added (not timed).
+     */
+    @Test
+    fun saveOneAnnotationIntoLargeDocument() {
+        val file = BenchmarkDocument.Text.file(context)
+        val folder = File(InstrumentationRegistry.getInstrumentation().targetContext.cacheDir, "saved").apply { mkdirs() }
+        var current = runBlocking { open(file) }
+        try {
+            benchmark.measureRepeated {
+                val target = runWithMeasurementDisabled {
+                    current.close()
+                    folder.listFiles()?.forEach { it.delete() }
+                    current = runBlocking { open(file) }
+                    runBlocking { current.session.edit(DocumentEdit.AddAnnotation(PageIndex(0), SQUARE)) }
+                    val saved = File(folder, "saved.pdf")
+                    val access = RandomAccessFile(saved, "rw")
+                    FileDescriptorFile(saved.name, access.fd, access)
+                }
+                // The session owns the file it saved into, and closes it with the session.
+                runBlocking { current.session.save(target) }
+            }
+        } finally {
+            current.close()
+            folder.deleteRecursively()
+        }
+    }
+
+    /**
      * The pictures of a page of text, which a reading mode asks for each page it shows (ADR 0025), once the page is rendered
      * and so interpreted.
      */
@@ -235,6 +272,9 @@ class EngineBenchmark(private val kind: EngineKind) {
         const val TILE = 512
         const val TEXT_PAGE = 10
         const val SEARCH_PAGES = 50
+
+        /** The annotation the save benchmark adds: a red square near the top of page 1. */
+        val SQUARE = AnnotationContent(kind = AnnotationKind.Square, bounds = Rect(56f, 56f, 156f, 156f), color = 0xFF0000)
 
         @JvmStatic
         @Parameterized.Parameters(name = "{0}")

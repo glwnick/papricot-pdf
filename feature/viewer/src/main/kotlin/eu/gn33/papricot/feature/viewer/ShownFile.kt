@@ -1,0 +1,80 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.feature.viewer
+
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.EditResult
+import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.storage.DocumentFiles
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+
+/**
+ * The file of a shown document: what the properties sheet shows of it (ADR 0027), and the [changes] made to the
+ * document, saved in [scope] into the file or into a copy the reader creates, named through [files]
+ * (docs/adr/0036-saving.md). [engineStopped] is told when the engine stopped during a save, [becameCopy] when a copy
+ * saved is the shown document, under its new name.
+ */
+@Stable
+class ShownFile internal constructor(
+    properties: DocumentProperties,
+    internal val changes: DocumentChanges,
+    private val scope: CoroutineScope,
+    private val files: DocumentFiles,
+    private val engineStopped: () -> Unit,
+    private val becameCopy: suspend (copy: String, name: String) -> Unit,
+) {
+    /** What the properties sheet shows; a save changes the file's size, a saved copy its name too. */
+    var properties: DocumentProperties by mutableStateOf(properties)
+        private set
+
+    /** What the reader can do with the changes, for the screen. */
+    internal val actions = ChangeActions(
+        save = ::save,
+        saveCopy = ::saveCopy,
+        discard = changes::discard,
+        dismiss = changes::dismiss,
+        allowEditing = changes.consent::allow,
+        keepSignatures = changes.consent::dismiss,
+    )
+
+    /** Whether the document can be saved into its own file, rather than only into a copy. Known shortly after it opens. */
+    val canSave: Boolean get() = changes.writable
+
+    /**
+     * Makes [edit] in the document and draws again what it changed. Called on the main thread; throws as
+     * [DocumentChanges.edit] does.
+     */
+    suspend fun edit(edit: DocumentEdit): EditResult = changes.edit(edit)
+
+    /** Saves the document's changes into the reader's file. */
+    fun save() {
+        scope.launch { saving { changes.save(again = ::save) } }
+    }
+
+    /** Saves the document into [copy], a document the reader just created, which then is the shown document's file. */
+    fun saveCopy(copy: String) {
+        scope.launch {
+            if (!saving { changes.saveCopy(copy, again = { saveCopy(copy) }) }) return@launch
+            val name = files.nameOf(copy) ?: properties.name
+            properties = DocumentProperties(name, properties.fileSize, properties.info)
+            becameCopy(copy, name)
+        }
+    }
+
+    /** Runs [save]; once it saved, the properties show the file's new size. */
+    private suspend fun saving(save: suspend () -> Boolean): Boolean = try {
+        save().also { saved ->
+            val size = changes.fileSize
+            if (saved && size != null) properties = DocumentProperties(properties.name, size, properties.info)
+        }
+    } catch (expected: EngineDiedException) {
+        engineStopped()
+        false
+    }
+}

@@ -1,0 +1,249 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.feature.viewer
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.EditResult
+import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.OpenResult
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.testing.engine.FakeDocument
+import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
+import eu.gn33.papricot.core.testing.engine.FakePage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** How the viewer saves a document's changes, and what it asks and tells (docs/adr/0036-saving.md). */
+@RunWith(AndroidJUnit4::class)
+class DocumentChangesTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val engine = FakeDocumentEngine()
+    private val files = MemoryFiles(File(context.cacheDir, "document-changes-test"))
+    private val session: DocumentSession = runBlocking {
+        (engine.open(FakeDocument(listOf(FakePage(), FakePage())).asSource("report.pdf")) as OpenResult.Opened).session
+    }
+    private val redrawn = mutableListOf<EditResult>()
+    private val changes = DocumentChanges(session, { redrawn += it }, files, REPORT, Dispatchers.IO)
+
+    @After
+    fun close() {
+        changes.close()
+        session.close()
+        files.directory.deleteRecursively()
+        engine.assertNoLeaks()
+    }
+
+    private fun edited() = runBlocking {
+        files.documents[REPORT] = ORIGINAL
+        changes.learnFile()
+        changes.edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE))
+    }
+
+    @Test
+    fun anEditIsDrawnAgainAndMakesTheDocumentUnsaved() {
+        val result = edited()
+        assertThat(redrawn).containsExactly(result)
+        assertThat(changes.writable).isTrue()
+        assertThat(changes.hasUnsavedChanges).isTrue()
+        assertThat(changes.everEdited).isTrue()
+    }
+
+    @Test
+    fun aSaveWritesTheFileAndLeavesNothingBehind() = runBlocking {
+        edited()
+        assertThat(changes.save()).isTrue()
+        assertThat(files.documents.getValue(REPORT)).isNotEqualTo(ORIGINAL)
+        assertThat(changes.hasUnsavedChanges).isFalse()
+        assertThat(changes.saves).isEqualTo(1)
+        assertThat(changes.prompt).isNull()
+        assertThat(files.directory.list()).isEmpty()
+        assertThat(changes.fileSize).isEqualTo(files.documents.getValue(REPORT).size.toLong())
+    }
+
+    @Test
+    fun aFileChangedByAnotherAppIsNotWrittenAndOffersACopy() = runBlocking {
+        edited()
+        files.documents[REPORT] = ORIGINAL + byteArrayOf(1)
+        assertThat(changes.save()).isFalse()
+        assertThat(files.documents.getValue(REPORT)).isEqualTo(ORIGINAL + byteArrayOf(1))
+        assertThat(changes.prompt).isEqualTo(ChangesPrompt.Failed(SaveProblem.OriginalChanged))
+        assertThat(changes.hasUnsavedChanges).isTrue()
+
+        assertThat(changes.saveCopy(COPY)).isTrue()
+        assertThat(changes.uri).isEqualTo(COPY)
+        assertThat(changes.hasUnsavedChanges).isFalse()
+        assertThat(files.directory.list()).isEmpty()
+    }
+
+    @Test
+    fun aFailedWriteKeepsTheSavedDocumentAndTryingAgainUsesIt() = runBlocking {
+        edited()
+        files.failWrites = true
+        assertThat(changes.save()).isFalse()
+        assertThat(changes.prompt).isEqualTo(ChangesPrompt.Failed(SaveProblem.WriteFailed))
+        assertThat(changes.hasUnsavedChanges).isTrue()
+        assertThat(files.directory.list()).hasLength(1)
+        val kept = files.directory.listFiles()!!.single().readBytes()
+
+        files.failWrites = false
+        assertThat(changes.save()).isTrue()
+        assertThat(files.documents.getValue(REPORT)).isEqualTo(kept)
+        assertThat(files.directory.list()).isEmpty()
+    }
+
+    @Test
+    fun leavingWithoutChangesAsksNothing() {
+        var left = false
+        changes.leave { left = true }
+        assertThat(left).isTrue()
+        assertThat(changes.prompt).isNull()
+    }
+
+    @Test
+    fun leavingWithChangesAsksAndLeavesOnceDiscarded() {
+        edited()
+        var left = false
+        changes.leave { left = true }
+        assertThat(left).isFalse()
+        assertThat(changes.prompt).isEqualTo(ChangesPrompt.Leaving)
+        changes.discard()
+        assertThat(left).isTrue()
+        assertThat(files.documents.getValue(REPORT)).isEqualTo(ORIGINAL)
+    }
+
+    @Test
+    fun leavingWithChangesLeavesOnceSavedButNotWhenTheSaveFails() = runBlocking {
+        edited()
+        var left = 0
+        changes.leave { left++ }
+        files.failWrites = true
+        changes.save()
+        assertThat(left).isEqualTo(0)
+        files.failWrites = false
+        changes.leave { left++ }
+        changes.save()
+        assertThat(left).isEqualTo(1)
+    }
+
+    @Test
+    fun keepingEditingStaysAndForgetsWhereTheReaderWasGoing() = runBlocking {
+        edited()
+        var left = false
+        changes.leave { left = true }
+        changes.dismiss()
+        changes.save()
+        assertThat(left).isFalse()
+        assertThat(changes.prompt).isNull()
+    }
+
+    @Test
+    fun aDocumentThatCannotBeWrittenSavesOnlyIntoACopy() = runBlocking {
+        files.readOnly = true
+        edited()
+        assertThat(changes.writable).isFalse()
+        assertThat(changes.save()).isFalse()
+        assertThat(changes.saveCopy(COPY)).isTrue()
+        assertThat(files.documents.getValue(COPY)).isNotEmpty()
+    }
+
+    @Test
+    fun anEngineStoppingWhileSavingIsTheViewersErrorAndTheFileIsUntouched() = runBlocking {
+        edited()
+        engine.simulateEngineDeath()
+        val failure = runCatching { changes.save() }.exceptionOrNull()
+        assertThat(failure).isInstanceOf(EngineDiedException::class.java)
+        assertThat(files.documents.getValue(REPORT)).isEqualTo(ORIGINAL)
+        assertThat(changes.saving).isFalse()
+        assertThat(files.directory.list().orEmpty()).isEmpty()
+    }
+
+    @Test
+    fun aDocumentWithoutSignaturesToBreakNeverAsks() {
+        var started = false
+        changes.consent.startEditing { started = true }
+        assertThat(started).isTrue()
+        assertThat(changes.consent.asking).isNull()
+    }
+
+    @Test
+    fun editsThatBreakSignaturesWaitForTheReader() = runBlocking {
+        val signed = (
+            engine.open(
+                FakeDocument(listOf(FakePage()), repaired = true, signatureCount = 1).asSource("signed.pdf")
+            ) as OpenResult.Opened
+            )
+            .session
+        signed.use {
+            val signedChanges = DocumentChanges(signed, {}, files, REPORT, Dispatchers.IO)
+            assertThat(signedChanges.consent.breaksSignatures).isTrue()
+            assertThat(runCatching { signedChanges.edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE)) }.exceptionOrNull())
+                .isInstanceOf(IllegalStateException::class.java)
+
+            // Cancel: no editing, and nothing left to start later.
+            var started = 0
+            signedChanges.consent.startEditing { started++ }
+            assertThat(signedChanges.consent.asking).isEqualTo(SignatureQuestion.Editing)
+            signedChanges.consent.dismiss()
+            signedChanges.consent.allow()
+            assertThat(started).isEqualTo(0)
+
+            // Accepted once, editing starts and is not asked again.
+            signedChanges.consent.startEditing { started++ }
+            assertThat(started).isEqualTo(1)
+            assertThat(signedChanges.consent.asking).isNull()
+            assertThat(signedChanges.edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE)).state.hasUnsavedChanges).isTrue()
+            signedChanges.close()
+        }
+    }
+
+    @Test
+    fun aSaveThatTurnsOutToBreakSignaturesAsksFirstAndIsMadeAgainOnceAccepted() = runBlocking {
+        val signed = (engine.open(FakeDocument(listOf(FakePage()), signatureCount = 1).asSource("signed.pdf")) as OpenResult.Opened).session
+        // As if the engine repaired the document while reading it, after it opened.
+        val repairedLater = object : DocumentSession by signed {
+            override suspend fun editState() = signed.editState().copy(savesInFull = true)
+        }
+        signed.use {
+            val againInto = mutableListOf<String?>()
+            val signedChanges = DocumentChanges(repairedLater, {}, files, REPORT, Dispatchers.IO)
+            files.documents[REPORT] = ORIGINAL
+            signedChanges.learnFile()
+            assertThat(signedChanges.consent.breaksSignatures).isFalse()
+            signedChanges.edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE))
+
+            // Cancelled: nothing written, nothing made again.
+            assertThat(signedChanges.save(again = { againInto += null })).isFalse()
+            assertThat(signedChanges.consent.asking).isEqualTo(SignatureQuestion.Saving)
+            signedChanges.consent.dismiss()
+            assertThat(againInto).isEmpty()
+            assertThat(files.documents.getValue(REPORT)).isEqualTo(ORIGINAL)
+
+            // Accepted: the same save is made again, and goes through without asking.
+            assertThat(signedChanges.saveCopy(COPY, again = { againInto += COPY })).isFalse()
+            signedChanges.consent.allow()
+            assertThat(againInto).containsExactly(COPY)
+            assertThat(signedChanges.saveCopy(COPY)).isTrue()
+            assertThat(files.documents.getValue(COPY)).isNotEmpty()
+            signedChanges.close()
+        }
+    }
+
+    private companion object {
+        const val REPORT = "content://documents/report.pdf"
+        const val COPY = "content://documents/copy.pdf"
+        val ORIGINAL = byteArrayOf(1, 2, 3)
+        val NOTE = AnnotationContent(kind = AnnotationKind.Text, bounds = Rect(10f, 10f, 30f, 30f), text = "A note")
+    }
+}

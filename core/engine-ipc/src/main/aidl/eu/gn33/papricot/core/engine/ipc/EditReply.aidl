@@ -15,5 +15,7 @@ parcelable EditReply {
     boolean canUndo;
     boolean canRedo;
     boolean hasUnsavedChanges;
+    /** Whether a save now writes the document anew rather than appending to its file. */
+    boolean savesInFull;
     int added;
 }

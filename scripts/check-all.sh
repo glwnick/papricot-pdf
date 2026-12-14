@@ -29,6 +29,22 @@ done
 echo "==> Environment"
 scripts/doctor.sh >/dev/null || { scripts/doctor.sh; exit 1; }
 
+# The device steps install, test and restart every connected emulator, so only the project's own test emulators
+# (scripts/create-avds.sh) may be connected: another one may belong to other work on this machine, which the gate must
+# neither test on nor shut down. Checked first, so the build is not wasted.
+if $run_device_tests; then
+  others=()
+  for serial in $(awk '/^emulator-.*device$/{print $1}' <<< "$("$ANDROID_HOME/platform-tools/adb" devices)"); do
+    name="$("$ANDROID_HOME/platform-tools/adb" -s "$serial" emu avd name | head -1 | tr -d '\r')"
+    [[ "$name" == ol_* ]] || others+=("$serial ($name)")
+  done
+  if [ "${#others[@]}" -gt 0 ]; then
+    echo "Emulators that are not the project's test emulators are connected: ${others[*]}." >&2
+    echo "Close them, or run the gate once they are done; it tests on and restarts every connected emulator." >&2
+    exit 1
+  fi
+fi
+
 echo "==> Build, lint (warnings are errors), detekt, unit and architecture tests, permission allowlist, release build"
 # gradle/verification-metadata.xml makes every resolved dependency match its recorded SHA-256.
 ./gradlew --console=plain --warning-mode fail build
@@ -83,6 +99,10 @@ if $run_device_tests; then
   echo "==> Instrumented tests on all connected devices (including the corpus test)"
   find . -path '*/build/outputs/androidTest-results' -prune -exec rm -rf {} + 2>/dev/null || true
   ./gradlew --console=plain connectedDebugAndroidTest
+
+  # CorpusEngineTest saved every corpus file with one annotation added; each written file is validated here.
+  echo "==> Saved corpus files on all connected devices (docs/adr/0036-saving.md)"
+  python3 -I tools/corpus/check-saved.py
 
   # Benchmarks run the release code (the app's benchmark build and release-built engine tests), so they also
   # prove that R8 keeps everything the release build needs. Stale results must never be compared.

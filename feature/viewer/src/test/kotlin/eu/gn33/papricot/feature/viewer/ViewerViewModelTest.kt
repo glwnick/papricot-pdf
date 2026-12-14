@@ -55,10 +55,16 @@ class ViewerViewModelTest {
     private val viewModel = ViewerViewModel(
         engine,
         DocumentSources { error("URIs are not used here") },
+        ReadOnlyFiles,
         history,
         images,
-        imageBudgetBytes = 64L * 1024 * 1024,
-        ViewerRuntime(dispatcher, dispatcher, TraceSections.None, thumbnails = { pixels -> byteArrayOf(pixels.width.toByte()) }),
+        ViewerRuntime(
+            dispatcher,
+            dispatcher,
+            TraceSections.None,
+            thumbnails = { pixels -> byteArrayOf(pixels.width.toByte()) },
+            imageBudgetBytes = 64L * 1024 * 1024
+        ),
     )
 
     @Before

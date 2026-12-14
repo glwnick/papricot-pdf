@@ -47,10 +47,10 @@ class RememberedPlaceTest {
     private val viewModel = ViewerViewModel(
         engine,
         DocumentSources { error("Requests open their documents themselves here") },
+        ReadOnlyFiles,
         history,
         ImageFactory { pixels -> FakeImage(pixels.width, pixels.height) },
-        imageBudgetBytes = 64L * 1024 * 1024,
-        ViewerRuntime(dispatcher, dispatcher, TraceSections.None, thumbnails = { byteArrayOf(1) }),
+        ViewerRuntime(dispatcher, dispatcher, TraceSections.None, thumbnails = { byteArrayOf(1) }, imageBudgetBytes = 64L * 1024 * 1024),
     )
 
     /** Where the reader moves the screen to. */

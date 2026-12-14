@@ -30,6 +30,7 @@ internal object EditReplies {
         reply.canUndo = state.canUndo
         reply.canRedo = state.canRedo
         reply.hasUnsavedChanges = state.hasUnsavedChanges
+        reply.savesInFull = state.savesInFull
     }
 
     /** The outcome [reply] carries; changes to pages outside [pageCount] throw. */
@@ -52,5 +53,5 @@ internal object EditReplies {
         return EditResult(changes, decodeState(reply), reply.added.takeIf { it != NO_ID }?.let(::AnnotationId))
     }
 
-    fun decodeState(reply: EditReply) = EditState(reply.canUndo, reply.canRedo, reply.hasUnsavedChanges)
+    fun decodeState(reply: EditReply) = EditState(reply.canUndo, reply.canRedo, reply.hasUnsavedChanges, reply.savesInFull)
 }

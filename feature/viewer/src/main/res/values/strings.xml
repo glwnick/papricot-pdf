@@ -199,4 +199,24 @@
     <string name="viewer_properties_no_annotate">No comments</string>
     <string name="viewer_properties_no_fill_forms">No filling in forms</string>
     <string name="viewer_properties_no_assemble">No inserting, deleting or rotating pages</string>
+    <!-- Saving (docs/adr/0036-saving.md) -->
+    <string name="viewer_save">Save</string>
+    <string name="viewer_save_copy">Save a copy…</string>
+    <string name="viewer_saving">Saving…</string>
+    <string name="viewer_saved">Saved</string>
+    <string name="viewer_unsaved_title">Save changes to %1$s?</string>
+    <string name="viewer_unsaved_text">Changes you don’t save are lost.</string>
+    <string name="viewer_unsaved_discard">Discard</string>
+    <string name="viewer_unsaved_keep">Keep editing</string>
+    <string name="viewer_save_changed_title">The file changed</string>
+    <string name="viewer_save_changed_text">Another app changed this file after you opened it, so it was not saved over. Save your version as a copy to keep both.</string>
+    <string name="viewer_save_failed_title">Couldn’t save</string>
+    <string name="viewer_save_failed_text">The file couldn’t be written. Your changes are kept: try again, or save them as a copy.</string>
+    <string name="viewer_save_not_written_text">Your changes couldn’t be written, perhaps because the device is full. Make some room, then try again.</string>
+    <string name="viewer_save_try_again">Try again</string>
+    <string name="viewer_signatures_edit_title">Edit a signed document?</string>
+    <string name="viewer_signatures_save_title">Save a signed document?</string>
+    <string name="viewer_signatures_text">Saving changes to this document writes it anew, so its signatures will no longer be valid.</string>
+    <string name="viewer_signatures_edit">Edit anyway</string>
+    <string name="viewer_signatures_save">Save anyway</string>
 </resources>

@@ -92,7 +92,14 @@ class BookmarksTest {
 
     /** A viewer that opens the document at [URI], with the [history] given. */
     private fun opening(history: DocumentHistory = recents): ViewerViewModel {
-        val opening = ViewerViewModel(engine, DocumentSources { error("Opened by request") }, history, BitmapPageImageFactory, BUDGET_BYTES)
+        val opening = ViewerViewModel(
+            engine,
+            DocumentSources { error("Opened by request") },
+            ReadOnlyFiles,
+            history,
+            BitmapPageImageFactory,
+            BUDGET_BYTES
+        )
         composeRule.runOnIdle { opening.open(request) }
         return opening
     }

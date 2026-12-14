@@ -49,6 +49,7 @@ import eu.gn33.papricot.feature.viewer.ReadingColorsViewModel
 import eu.gn33.papricot.feature.viewer.ReadingOptionsViewModel
 import eu.gn33.papricot.feature.viewer.ViewerViewModel
 import eu.gn33.papricot.feature.viewer.VolumeKeys
+import eu.gn33.papricot.feature.viewer.leave
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -214,8 +215,11 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         documentIn(intent)?.let { uri ->
-            openSent(uri)
-            sentDocuments.trySend(uri)
+            // A document open with unsaved changes asks first whether to save them (docs/adr/0036-saving.md).
+            viewer.leave {
+                openSent(uri)
+                val _ = sentDocuments.trySend(uri)
+            }
         }
     }
 

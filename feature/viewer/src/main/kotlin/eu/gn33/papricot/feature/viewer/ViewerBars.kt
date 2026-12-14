@@ -138,6 +138,7 @@ internal fun ViewerTopBar(
     onBookmark: () -> Unit = {},
     onZoom: (zoomIn: Boolean) -> Unit = {},
     onPrint: (() -> Unit)? = null,
+    save: SaveMenu? = null,
 ) {
     Column(modifier.testTag(VIEWER_TOP_BAR_TAG)) {
         TopAppBar(
@@ -170,7 +171,7 @@ internal fun ViewerTopBar(
                     onBookmark,
                     modifier = Modifier.testTag(BOOKMARK_BUTTON_TAG),
                 )
-                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint)
+                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save)
             },
             expandedHeight = height,
             windowInsets = ViewerBars.insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -187,14 +188,18 @@ private fun OverflowMenu(
     onOpenClick: () -> Unit,
     onZoom: (zoomIn: Boolean) -> Unit,
     onPrint: (() -> Unit)?,
+    save: SaveMenu?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         BarButton(UiR.drawable.ic_more_vert_24, stringResource(R.string.viewer_more_options), onClick = { expanded = true })
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            val open = { panel: Panel ->
-                expanded = false
-                onPanel(panel)
+            // Every command but zooming, which may be wanted again at once, closes the menu.
+            val closing = { command: () -> Unit ->
+                {
+                    expanded = false
+                    command()
+                }
             }
             val panels = listOf(
                 R.string.viewer_go_to_page_menu to Panel.GoToPage,
@@ -206,30 +211,41 @@ private fun OverflowMenu(
                 R.string.viewer_reading_options_menu to Panel.ReadingOptions,
             )
             for ((label, panel) in panels) {
-                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { open(panel) })
+                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = closing { onPanel(panel) })
             }
             DropdownMenuItem(text = { Text(stringResource(R.string.viewer_zoom_in)) }, onClick = { onZoom(true) })
             DropdownMenuItem(text = { Text(stringResource(R.string.viewer_zoom_out)) }, onClick = { onZoom(false) })
-            if (onPrint != null) {
+            if (save?.onSave != null) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.viewer_print_menu)) },
-                    onClick = {
-                        expanded = false
-                        onPrint()
-                    },
+                    text = { Text(stringResource(R.string.viewer_save)) },
+                    onClick = closing(save.onSave),
+                    enabled = save.canSave
                 )
             }
-            DropdownMenuItem(text = { Text(stringResource(R.string.viewer_properties_menu)) }, onClick = { open(Panel.Properties) })
+            if (save != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.viewer_save_copy)) },
+                    onClick = closing(save.onSaveCopy),
+                    enabled = save.canSaveCopy,
+                )
+            }
+            if (onPrint != null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.viewer_print_menu)) }, onClick = closing(onPrint))
+            }
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.viewer_open_another)) },
-                onClick = {
-                    expanded = false
-                    onOpenClick()
-                },
+                text = { Text(stringResource(R.string.viewer_properties_menu)) },
+                onClick = closing { onPanel(Panel.Properties) },
             )
+            DropdownMenuItem(text = { Text(stringResource(R.string.viewer_open_another)) }, onClick = closing(onOpenClick))
         }
     }
 }
+
+/**
+ * Saving in the menu (docs/adr/0036-saving.md): "Save" ([onSave], null for a document that can only be saved into a
+ * copy), which [canSave] while there are changes to save, and "Save a copy…", which [canSaveCopy] unless a save is on.
+ */
+internal class SaveMenu(val onSave: (() -> Unit)?, val canSave: Boolean, val onSaveCopy: () -> Unit, val canSaveCopy: Boolean)
 
 /** What the top bar of a document does besides opening panels and bookmarking. */
 internal class DocumentBarActions(
@@ -269,7 +285,10 @@ internal fun DocumentTopBar(
     rowHeight: Dp,
     actions: DocumentBarActions,
     onPanel: (Panel) -> Unit,
+    changeActions: ChangeActions = ChangeActions.None,
+    saveCopy: () -> Unit = {},
 ) {
+    val changes = document.changes
     ViewerTopBar(
         document.name,
         pageCaption(canvas.currentPage, document.pageLabels),
@@ -282,6 +301,12 @@ internal fun DocumentTopBar(
         onBookmark = { bookmarks.toggle(canvas.currentPage) },
         onZoom = actions.onZoom,
         onPrint = actions.onPrint,
+        save = SaveMenu(
+            onSave = changeActions.save.takeIf { changes.writable },
+            canSave = changes.hasUnsavedChanges && !changes.saving,
+            onSaveCopy = saveCopy,
+            canSaveCopy = !changes.saving,
+        ),
     )
 }
 

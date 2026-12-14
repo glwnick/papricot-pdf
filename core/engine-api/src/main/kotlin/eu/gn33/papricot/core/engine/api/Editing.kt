@@ -94,8 +94,16 @@ data class PageChange(val page: PageIndex, val areas: List<Rect>)
 /**
  * Whether there is a step to undo or redo, and whether the document differs from the file it was opened from.
  * An undo back to how the file was can still leave [hasUnsavedChanges] true: the engine does not compare contents.
+ * [savesInFull] is whether a save now writes the document anew rather than appending to its file, which breaks
+ * signatures: as [eu.gn33.papricot.core.model.DocumentInfo.savedInFull] says when it opens, or later, if the engine
+ * found damage and repaired the document while reading it.
  */
-data class EditState(val canUndo: Boolean = false, val canRedo: Boolean = false, val hasUnsavedChanges: Boolean = false) {
+data class EditState(
+    val canUndo: Boolean = false,
+    val canRedo: Boolean = false,
+    val hasUnsavedChanges: Boolean = false,
+    val savesInFull: Boolean = false,
+) {
     companion object {
         /** The state of a document no one has changed. */
         val Unchanged: EditState = EditState()

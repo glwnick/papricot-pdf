@@ -30,4 +30,6 @@ parcelable OpenReply {
     int deniedPermissions;
     /** Signature fields in the document. */
     int signatureCount;
+    /** Whether a save writes the document anew instead of appending to its file. */
+    boolean savedInFull;
 }

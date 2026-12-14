@@ -262,6 +262,8 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
             ),
             // From the engine's process: a negative count is no signature at all.
             signatureCount = signatureCount.coerceAtLeast(0),
+            // From the engine's process: a repaired document is saved in full, whatever it says.
+            savedInFull = savedInFull || repaired,
         )
     }
 }

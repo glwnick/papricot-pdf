@@ -27,6 +27,7 @@ Automated runs have only emulators; real phones give real values at the phase ch
   - The documents come from a content provider in the test APK, backed by real files, so they reach the engine as file descriptors like files from a file manager.
     Macrobenchmark starts activities from the shell, which cannot pass the test APK's URI grants, so the test grants read access to the app directly.
 - **`ScrollBenchmark.flingThroughTextDocument`** (added with the document canvas, ADR 0009): opens the 1,000-page document and flings down it three times and up once, with `FrameTimingMetric`.
+  Before measuring it moves the document a little, which hides the system bars (2026-12-13): on the Android 9 emulator the first frames of a fling wait for the system's buffers (`dequeueBuffer`), and with the bars' change among them as many frames were slow as P90 counts, so P90 fell on either side of them from run to run (12 to 20 ms on the same code).
   The CPU time per frame (P50 and P90 of all frames) is gated against baselines; frame overrun is checked only against the jank target, on real devices (see the gate below).
 - **`ThumbnailsBenchmark.flingThroughThumbnails`** (added with the thumbnails panel, ADR 0020): the same flings through the page thumbnails of the same document, gated the same way.
 - **`GoToPageBenchmark.goToPage900`** (added with page navigation, ADR 0014): opens the 1,000-page document (not measured) and goes to page 900 through the menu and the "Go to page" dialog.
@@ -37,6 +38,8 @@ Automated runs have only emulators; real phones give real values at the phase ch
   The app's trace section from the change of the text to the first results (`searchFirstMs`) includes the 150 ms wait for more letters, and is gated against baselines and the 500 ms target.
 - **`:benchmark:engine`** (Microbenchmark): opening the 1,000-page document, reading all its page sizes, page 1 of each document at phone width (1,080 pixels), a 512-pixel tile at 400% of the vector drawing, the text of a page, and searching 50 pages, without a match and with many (ADR 0022).
   Each runs through `RemoteDocumentEngine` (the isolated process the app uses) and through `MuPdfDocumentEngine` in-process, so the cost of the process boundary is visible.
+  `saveOneAnnotationIntoLargeDocument` (added with saving, ADR 0036) saves the 1,000-page document with one annotation added: the engine writes it, opens what it wrote and checks it.
+  Its target, 25 ms on the phone emulator, was set from its first measurement (9 ms there, 14 ms on Android 9).
 - **Gate**: `scripts/check-benchmarks.py` compares each metric's median with its baseline for that device in `benchmark/baselines.json`, and with the targets in the same file.
   A metric slower than its baseline by more than the tolerance fails; so does a median above a target, on any device.
   Every device with baselines must have results and every result must have a baseline, so a benchmark that did not run cannot pass.

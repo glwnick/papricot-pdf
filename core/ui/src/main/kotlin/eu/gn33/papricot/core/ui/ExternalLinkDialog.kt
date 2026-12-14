@@ -59,28 +59,28 @@ fun ExternalLinkDialog(uri: String, onMessage: (String) -> Unit, onClose: () -> 
             }
         },
         confirmButton = {
-            if (address.canOpen) {
+            DialogButtons {
                 PlainButton(
                     onClick = {
-                        onClose()
-                        if (!context.open(address)) onMessage(noApp)
+                        scope.launch {
+                            clipboard.setClipEntry(ClipData.newPlainText(address.text, address.text).toClipEntry())
+                            onClose()
+                            // Android 13 and newer say it themselves.
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) onMessage(copied)
+                        }
                     },
-                ) { Text(stringResource(R.string.ui_link_open)) }
-            }
-        },
-        dismissButton = {
-            PlainButton(
-                onClick = {
-                    scope.launch {
-                        clipboard.setClipEntry(ClipData.newPlainText(address.text, address.text).toClipEntry())
-                        onClose()
-                        // Android 13 and newer say it themselves.
-                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) onMessage(copied)
-                    }
-                },
-            ) { Text(stringResource(R.string.ui_link_copy)) }
-            PlainButton(onClick = onClose) {
-                Text(stringResource(if (address.canOpen) R.string.ui_cancel else R.string.ui_close))
+                ) { Text(stringResource(R.string.ui_link_copy)) }
+                PlainButton(onClick = onClose) {
+                    Text(stringResource(if (address.canOpen) R.string.ui_cancel else R.string.ui_close))
+                }
+                if (address.canOpen) {
+                    PlainButton(
+                        onClick = {
+                            onClose()
+                            if (!context.open(address)) onMessage(noApp)
+                        },
+                    ) { Text(stringResource(R.string.ui_link_open)) }
+                }
             }
         },
     )

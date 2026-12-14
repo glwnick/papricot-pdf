@@ -19,7 +19,11 @@ import java.util.Date
  * first edit. The journal does not say what an operation changed on screen, so [steps] keeps that alongside it.
  * Used under the document lock only.
  */
-internal class DocumentJournal(private val document: PDFDocument) {
+internal class DocumentJournal(
+    private val document: PDFDocument,
+    /** Whether a save may append to the file the document is read from (ADR 0036). */
+    val appendable: Boolean,
+) {
     /** What each step of the journal changed on screen: step `n` (from 1) at `n - 1`; null for a step MuPDF made itself. */
     private val steps = mutableListOf<PageChange?>()
     private var journaling = false
@@ -82,6 +86,7 @@ internal class DocumentJournal(private val document: PDFDocument) {
         canUndo = journaling && document.canUndo(),
         canRedo = journaling && document.canRedo(),
         hasUnsavedChanges = document.hasUnsavedChanges(),
+        savesInFull = !appendable || !document.canBeSavedIncrementally(),
     )
 
     /** Makes [edit] inside its operation, adding the areas it changes to [areas]; returns the id of an added annotation. */

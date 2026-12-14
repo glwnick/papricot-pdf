@@ -43,7 +43,7 @@ class MuPdfDocumentEngine(private val dispatcher: CoroutineDispatcher = Dispatch
         }
         var result: OpenResult = OpenResult.Failed(OpenFailure.Unreadable)
         try {
-            result = refusal(document, password) ?: session(document)
+            result = refusal(document, password) ?: session(document, password, source)
         } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
             result = OpenResult.Failed(if (stream.readFailed) OpenFailure.ReadError else OpenFailure.Unreadable)
         } finally {
@@ -61,14 +61,23 @@ class MuPdfDocumentEngine(private val dispatcher: CoroutineDispatcher = Dispatch
         else -> null
     }
 
-    private fun session(document: Document): OpenResult {
+    private fun session(document: Document, password: DocumentPassword?, source: DocumentSource): OpenResult {
         val pageCount = document.countPages()
         if (pageCount < 1) return OpenResult.Failed(OpenFailure.Unreadable)
         val metadata = readMetadata(document)
         // Asked last: MuPDF repairs a file when it first meets the damage, which may be while counting pages.
         val repaired = (document as? PDFDocument)?.wasRepaired() == true
-        val info = DocumentInfo(pageCount, metadata, repaired, versionOf(document), securityOf(document), signatureCountOf(document))
-        return OpenResult.Opened(MuPdfSession(document, info, dispatcher))
+        val savedInFull = repaired || DocumentWriter.hasBytesBeforeHeader(source)
+        val info = DocumentInfo(
+            pageCount,
+            metadata,
+            repaired,
+            versionOf(document),
+            securityOf(document),
+            signatureCountOf(document),
+            savedInFull
+        )
+        return OpenResult.Opened(MuPdfSession(document, info, dispatcher, password = password))
     }
 
     /** Signature fields of the document; none where the form cannot be read, which then has no usable signatures either. */
@@ -93,8 +102,6 @@ class MuPdfDocumentEngine(private val dispatcher: CoroutineDispatcher = Dispatch
     }
 
     companion object {
-        private const val PDF_MAGIC = "application/pdf"
-
         /** Set once MuPDF's context exists here, so emptying its store never loads the library for that. */
         @Volatile
         private var loaded = false
@@ -126,3 +133,6 @@ class MuPdfDocumentEngine(private val dispatcher: CoroutineDispatcher = Dispatch
         private const val HALF = 50
     }
 }
+
+/** What MuPDF is told a document is: Papricot opens PDF files only. */
+internal const val PDF_MAGIC = "application/pdf"

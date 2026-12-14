@@ -68,14 +68,16 @@ fun IncognitoIndicator(modifier: Modifier = Modifier) {
                     style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Paragraph),
                 )
             },
-            confirmButton = { PlainButton(onClick = { explaining = false }) { Text(stringResource(R.string.ui_ok)) } },
-            dismissButton = {
-                PlainButton(
-                    onClick = {
-                        explaining = false
-                        incognito.turnOff()
-                    },
-                ) { Text(stringResource(R.string.ui_incognito_turn_off)) }
+            confirmButton = {
+                DialogButtons {
+                    PlainButton(
+                        onClick = {
+                            explaining = false
+                            incognito.turnOff()
+                        },
+                    ) { Text(stringResource(R.string.ui_incognito_turn_off)) }
+                    PlainButton(onClick = { explaining = false }) { Text(stringResource(R.string.ui_ok)) }
+                }
             },
         )
     }

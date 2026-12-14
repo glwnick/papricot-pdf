@@ -370,19 +370,33 @@ interface UriPermissions {
 
 /** [UriPermissions] of the app, through [resolver]. */
 class ContentUriPermissions(private val resolver: ContentResolver) : UriPermissions {
-    override fun take(uri: String): Boolean = try {
-        resolver.takePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        true
-    } catch (expected: SecurityException) {
-        // A file another app sent without a persistable grant: it opens now, but not after the app stops.
-        false
+    // Write access too where it was granted, so a document opened again from the recent documents can be saved
+    // (docs/adr/0036-saving.md); a provider that granted only reading keeps only that.
+    override fun take(uri: String): Boolean {
+        val document = Uri.parse(uri)
+        return try {
+            resolver.takePersistableUriPermission(document, READ_AND_WRITE)
+            true
+        } catch (expected: SecurityException) {
+            try {
+                resolver.takePersistableUriPermission(document, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                true
+            } catch (@Suppress("SwallowedException") alsoExpected: SecurityException) {
+                // A file another app sent without a persistable grant: it opens now, but not after the app stops.
+                false
+            }
+        }
     }
 
     override fun release(uri: String) {
-        try {
-            resolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        } catch (expected: SecurityException) {
-            // Not held (never granted, or Android dropped it already).
+        val document = Uri.parse(uri)
+        for (modes in listOf(READ_AND_WRITE, Intent.FLAG_GRANT_READ_URI_PERMISSION)) {
+            try {
+                resolver.releasePersistableUriPermission(document, modes)
+                return
+            } catch (expected: SecurityException) {
+                // Not held so (never granted, or Android dropped it already).
+            }
         }
     }
 
@@ -390,3 +404,5 @@ class ContentUriPermissions(private val resolver: ContentResolver) : UriPermissi
         HashSet()
     ) { it.uri.toString() }
 }
+
+private const val READ_AND_WRITE = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION

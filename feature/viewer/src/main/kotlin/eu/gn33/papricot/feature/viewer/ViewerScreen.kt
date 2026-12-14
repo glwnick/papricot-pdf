@@ -6,6 +6,7 @@ package eu.gn33.papricot.feature.viewer
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -116,6 +117,10 @@ fun ViewerRoute(
     val messages = remember { SnackbarHostState() }
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    // Back with unsaved changes asks first (docs/adr/0036-saving.md); without, it is Navigation's own. Composed before
+    // the screen, so back closes what the screen opened (search, a selection) first.
+    val shown = (state as? ViewerUiState.Showing)?.document
+    BackHandler(enabled = shown?.changes?.hasUnsavedChanges == true) { viewModel.leave(onClose) }
     ViewerScreen(
         state = state,
         onOpenClick = rememberPdfPicker(
@@ -126,7 +131,7 @@ fun ViewerRoute(
                     messages.showSnackbar(resources.getString(UiR.string.ui_no_picker), duration = SnackbarDuration.Long)
                 }
             },
-            onPicked = onOpenAnother,
+            onPicked = { another -> viewModel.leave { onOpenAnother(another) } },
         ),
         onPasswordSubmit = viewModel::submitPassword,
         onPasswordCancel = {
@@ -135,12 +140,13 @@ fun ViewerRoute(
         },
         onRetry = viewModel::retry,
         modifier = modifier,
-        onBack = onClose,
+        onBack = { viewModel.leave(onClose) },
         messages = messages,
         readingColors = readingColors,
         onReadingColorsChange = reading::choose,
         readingOptions = readingOptions,
         onReadingOptionsChange = options::change,
+        changeActions = shown?.file?.actions ?: ChangeActions.None,
     )
 }
 
@@ -176,6 +182,7 @@ internal fun ViewerScreen(
     onReadingColorsChange: (ReadingColors) -> Unit = {},
     readingOptions: ReadingOptions = ReadingOptions(),
     onReadingOptionsChange: (change: (ReadingOptions) -> ReadingOptions) -> Unit = {},
+    changeActions: ChangeActions = ChangeActions.None,
 ) {
     // UI Automator finds the canvas by its test tag (benchmarks fling it).
     Surface(modifier = modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
@@ -198,7 +205,8 @@ internal fun ViewerScreen(
                         onBack,
                         onOpenClick,
                         messages,
-                        Reading(readingColors, onReadingColorsChange, readingOptions, onReadingOptionsChange)
+                        Reading(readingColors, onReadingColorsChange, readingOptions, onReadingOptionsChange),
+                        changeActions,
                     )
                     RepairNotice(state.document, messages)
                 }
@@ -256,9 +264,12 @@ private fun DocumentView(
     onBack: () -> Unit,
     onOpenClick: () -> Unit,
     messages: SnackbarHostState,
-    reading: Reading
+    reading: Reading,
+    changeActions: ChangeActions,
 ) {
     val canvas = rememberDocumentCanvasState(document) { document.place.anchor }
+    val saveCopy = rememberSaveCopy(document, changeActions, messages)
+    SavePrompts(document.name, document.changes, changeActions, saveCopy, messages)
     val scope = rememberCoroutineScope()
     var barsShown by rememberSaveable(document) { mutableStateOf(true) }
     var panel by rememberSaveable(document) { mutableStateOf(Panel.None) }
@@ -296,13 +307,8 @@ private fun DocumentView(
                     SearchBar(search, room.rowHeight, closeSearch)
                 } else {
                     val actions = rememberDocumentBarActions(onBack, onOpenClick, search::open, canvas, document)
-                    DocumentTopBar(
-                        document,
-                        canvas,
-                        bookmarks,
-                        room.rowHeight,
-                        actions
-                    ) { if (it.isAtSide) togglePanel(it) else panel = it }
+                    val onPanel = { chosen: Panel -> if (chosen.isAtSide) togglePanel(chosen) else panel = chosen }
+                    DocumentTopBar(document, canvas, bookmarks, room.rowHeight, actions, onPanel, changeActions, saveCopy)
                 }
             }
             Document(document, canvas, layout, reading.colors, room, links, search, selection, barsShown, goToPage) { barsShown = it }

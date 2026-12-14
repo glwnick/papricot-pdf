@@ -3,6 +3,8 @@
 
 package eu.gn33.papricot.core.engine.ipc
 
+import android.os.DeadObjectException
+import android.os.ParcelFileDescriptor
 import android.os.SharedMemory
 import android.system.ErrnoException
 import android.system.OsConstants
@@ -13,6 +15,7 @@ import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEditing
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.PixelRegion
@@ -34,6 +37,7 @@ import eu.gn33.papricot.core.testing.engine.assertThrowsSuspending
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /**
  * A document that took over the engine process can make it answer anything, and memory can run out. The app then says
@@ -301,6 +305,45 @@ class HostileEngineTest {
             }
         )
         assertThrowsSuspending<IllegalStateException> { session.undo() }
+    }
+
+    @Test
+    fun aSaveTheEngineReportsWronglyOrFailsIsDamageAndKeepsNoFile() = runTest {
+        val directory = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
+        val replies = listOf<() -> SaveReply>(
+            { SaveReply().apply { size = 0 } },
+            { SaveReply().apply { size = -5 } },
+            { SaveReply().apply { error = EngineProtocol.ERROR_INTERNAL } },
+            { SaveReply().apply { error = EngineProtocol.ERROR_DAMAGED } },
+            { error("hostile") },
+        )
+        for (reply in replies) {
+            val session = session(remote = object : IEngineSession.Default() { override fun save(target: ParcelFileDescriptor) = reply() })
+            val file = File.createTempFile("hostile", ".pdf", directory)
+            val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE)
+            val target = FileDescriptorFile(file.name, descriptor.fileDescriptor, descriptor)
+            assertThrowsSuspending<DocumentDamagedException> { session.save(target) }
+            // The session took no ownership of a file the engine did not save; the caller closes it.
+            target.close()
+            session.close()
+            file.delete()
+        }
+    }
+
+    @Test
+    fun anEngineThatDiedBeforeASaveSaysSo() = runTest {
+        val session = session(
+            remote = object : IEngineSession.Default() { override fun save(
+                target: ParcelFileDescriptor
+            ) = throw DeadObjectException() }
+        )
+        val file = File.createTempFile("dead", ".pdf", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
+        val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE)
+        FileDescriptorFile(file.name, descriptor.fileDescriptor, descriptor).use { target ->
+            assertThrowsSuspending<EngineDiedException> { session.save(target) }
+        }
+        session.close()
+        file.delete()
     }
 
     @Test

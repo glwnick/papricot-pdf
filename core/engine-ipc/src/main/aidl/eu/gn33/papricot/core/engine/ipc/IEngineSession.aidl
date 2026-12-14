@@ -3,12 +3,14 @@
 
 package eu.gn33.papricot.core.engine.ipc;
 
+import android.os.ParcelFileDescriptor;
 import eu.gn33.papricot.core.engine.ipc.AnnotationParcel;
 import eu.gn33.papricot.core.engine.ipc.AnnotationsReply;
 import eu.gn33.papricot.core.engine.ipc.EditReply;
 import eu.gn33.papricot.core.engine.ipc.LinksReply;
 import eu.gn33.papricot.core.engine.ipc.OutlineReply;
 import eu.gn33.papricot.core.engine.ipc.PageLabelsReply;
+import eu.gn33.papricot.core.engine.ipc.SaveReply;
 import eu.gn33.papricot.core.engine.ipc.PageSizeReply;
 import eu.gn33.papricot.core.engine.ipc.PageSizesReply;
 import eu.gn33.papricot.core.engine.ipc.SearchReply;
@@ -66,6 +68,12 @@ interface IEngineSession {
     EditReply redo();
 
     EditReply editState();
+
+    /**
+     * Writes the document into target, an empty private file open for reading and writing, checks it, and reads the
+     * document from it from then on (docs/adr/0036-saving.md).
+     */
+    SaveReply save(in ParcelFileDescriptor target);
 
     oneway void close();
 }

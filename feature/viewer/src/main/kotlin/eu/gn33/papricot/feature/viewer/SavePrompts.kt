@@ -1,0 +1,166 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.feature.viewer
+
+import android.content.ActivityNotFoundException
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import eu.gn33.papricot.core.ui.DialogButtons
+import eu.gn33.papricot.core.ui.FilledButton
+import eu.gn33.papricot.core.ui.PlainButton
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import eu.gn33.papricot.core.ui.R as UiR
+
+/** Opens the system picker to create the copy the document is saved into; tells [messages] if there is none. */
+@Composable
+internal fun rememberSaveCopy(document: ShownDocument, actions: ChangeActions, messages: SnackbarHostState): () -> Unit {
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PDF_TYPE)) { copy: Uri? ->
+        copy?.let { actions.saveCopy(it.toString()) }
+    }
+    return remember(document, create, messages) {
+        {
+            try {
+                create.launch(document.name)
+            } catch (expected: ActivityNotFoundException) {
+                scope.launch {
+                    messages.currentSnackbarData?.dismiss()
+                    messages.showSnackbar(resources.getString(UiR.string.ui_no_picker), duration = SnackbarDuration.Long)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The questions and answers about the [changes] made to the document called [name]: whether to save before leaving,
+ * why a save failed, whether to break its signatures, that it is saving (after a moment) and that it saved.
+ */
+@Composable
+internal fun SavePrompts(
+    name: String,
+    changes: DocumentChanges,
+    actions: ChangeActions,
+    saveCopy: () -> Unit,
+    messages: SnackbarHostState
+) {
+    val resources = LocalResources.current
+    LaunchedEffect(changes.saving) {
+        if (!changes.saving) return@LaunchedEffect
+        delay(SAVING_MESSAGE_DELAY_MS)
+        messages.currentSnackbarData?.dismiss()
+        messages.showSnackbar(resources.getString(R.string.viewer_saving), duration = SnackbarDuration.Indefinite)
+    }
+    LaunchedEffect(changes.saves) {
+        if (changes.saves == 0) return@LaunchedEffect
+        messages.currentSnackbarData?.dismiss()
+        messages.showSnackbar(resources.getString(R.string.viewer_saved))
+    }
+    LaunchedEffect(changes.saving, changes.prompt) {
+        // A message about saving goes once the save is over, whatever came of it.
+        if (!changes.saving && changes.prompt != null) messages.currentSnackbarData?.dismiss()
+    }
+    when (val prompt = changes.prompt) {
+        ChangesPrompt.Leaving -> UnsavedChangesDialog(name, changes.writable, actions, saveCopy)
+        is ChangesPrompt.Failed -> SaveFailedDialog(prompt.problem, actions, saveCopy)
+        null -> changes.consent.asking?.let { SignaturesDialog(it, actions) }
+    }
+}
+
+@Composable
+private fun UnsavedChangesDialog(name: String, writable: Boolean, actions: ChangeActions, saveCopy: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = actions.dismiss,
+        modifier = Modifier.testTag(UNSAVED_CHANGES_DIALOG_TAG),
+        title = { Text(stringResource(R.string.viewer_unsaved_title, name)) },
+        text = { Text(stringResource(R.string.viewer_unsaved_text)) },
+        confirmButton = {
+            DialogButtons {
+                PlainButton(onClick = actions.discard) { Text(stringResource(R.string.viewer_unsaved_discard)) }
+                PlainButton(onClick = actions.dismiss) { Text(stringResource(R.string.viewer_unsaved_keep)) }
+                if (writable) {
+                    PlainButton(onClick = actions.save) { Text(stringResource(R.string.viewer_save)) }
+                } else {
+                    PlainButton(onClick = saveCopy) { Text(stringResource(R.string.viewer_save_copy)) }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun SaveFailedDialog(problem: SaveProblem, actions: ChangeActions, saveCopy: () -> Unit) {
+    val (title, text) = when (problem) {
+        SaveProblem.OriginalChanged -> R.string.viewer_save_changed_title to R.string.viewer_save_changed_text
+        SaveProblem.WriteFailed -> R.string.viewer_save_failed_title to R.string.viewer_save_failed_text
+        SaveProblem.NotWritten -> R.string.viewer_save_failed_title to R.string.viewer_save_not_written_text
+    }
+    AlertDialog(
+        onDismissRequest = actions.dismiss,
+        modifier = Modifier.testTag(SAVE_FAILED_DIALOG_TAG),
+        title = { Text(stringResource(title)) },
+        text = { Text(stringResource(text), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) },
+        confirmButton = {
+            // Trying again is the main action where it can work (docs/design.md), else saving a copy.
+            DialogButtons {
+                PlainButton(onClick = actions.dismiss) { Text(stringResource(R.string.viewer_cancel)) }
+                when (problem) {
+                    SaveProblem.OriginalChanged -> FilledButton(onClick = saveCopy) { Text(stringResource(R.string.viewer_save_copy)) }
+                    SaveProblem.WriteFailed -> {
+                        PlainButton(onClick = saveCopy) { Text(stringResource(R.string.viewer_save_copy)) }
+                        FilledButton(onClick = actions.save) { Text(stringResource(R.string.viewer_save_try_again)) }
+                    }
+                    SaveProblem.NotWritten -> FilledButton(onClick = actions.save) { Text(stringResource(R.string.viewer_save_try_again)) }
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun SignaturesDialog(question: SignatureQuestion, actions: ChangeActions) {
+    val (title, accept) = when (question) {
+        SignatureQuestion.Editing -> R.string.viewer_signatures_edit_title to R.string.viewer_signatures_edit
+        SignatureQuestion.Saving -> R.string.viewer_signatures_save_title to R.string.viewer_signatures_save
+    }
+    AlertDialog(
+        onDismissRequest = actions.keepSignatures,
+        modifier = Modifier.testTag(SIGNATURES_DIALOG_TAG),
+        title = { Text(stringResource(title)) },
+        text = { Text(stringResource(R.string.viewer_signatures_text)) },
+        confirmButton = {
+            DialogButtons {
+                PlainButton(onClick = actions.keepSignatures) { Text(stringResource(R.string.viewer_cancel)) }
+                PlainButton(onClick = actions.allowEditing) { Text(stringResource(accept)) }
+            }
+        },
+    )
+}
+
+private const val PDF_TYPE = "application/pdf"
+
+/** A save that takes longer than this says so. */
+private const val SAVING_MESSAGE_DELAY_MS = 500L
+
+internal const val UNSAVED_CHANGES_DIALOG_TAG = "UnsavedChangesDialog"
+internal const val SAVE_FAILED_DIALOG_TAG = "SaveFailedDialog"
+internal const val SIGNATURES_DIALOG_TAG = "SignaturesDialog"

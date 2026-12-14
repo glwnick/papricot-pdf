@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.gn33.papricot.core.settings.Theme
+import eu.gn33.papricot.core.ui.DialogButtons
 import eu.gn33.papricot.core.ui.PlainButton
 
 /** The settings (docs/adr/0030-settings-about-licenses.md): appearance, reading, privacy, crash reports and About. */
@@ -235,8 +236,12 @@ private fun ConfirmationDialog(confirmation: SettingsConfirmation, onConfirm: ()
         text = {
             Text(stringResource(confirmation.message), style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Paragraph))
         },
-        confirmButton = { PlainButton(onClick = onConfirm) { Text(stringResource(confirmation.confirm)) } },
-        dismissButton = { PlainButton(onClick = onDismiss) { Text(stringResource(R.string.settings_cancel)) } },
+        confirmButton = {
+            DialogButtons {
+                PlainButton(onClick = onDismiss) { Text(stringResource(R.string.settings_cancel)) }
+                PlainButton(onClick = onConfirm) { Text(stringResource(confirmation.confirm)) }
+            }
+        },
     )
 }
 

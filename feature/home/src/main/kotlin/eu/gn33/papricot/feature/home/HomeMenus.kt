@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.LineBreak
 import eu.gn33.papricot.core.ui.BitmapIcon
+import eu.gn33.papricot.core.ui.DialogButtons
 import eu.gn33.papricot.core.ui.PlainButton
 import eu.gn33.papricot.core.ui.R as UiR
 
@@ -108,8 +109,12 @@ internal fun ConfirmDialog(confirmation: Confirmation, onConfirm: () -> Unit, on
         text = {
             Text(stringResource(confirmation.message), style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Paragraph))
         },
-        confirmButton = { PlainButton(onClick = onConfirm) { Text(stringResource(confirmation.confirm)) } },
-        dismissButton = { PlainButton(onClick = onDismiss) { Text(stringResource(R.string.home_cancel)) } },
+        confirmButton = {
+            DialogButtons {
+                PlainButton(onClick = onDismiss) { Text(stringResource(R.string.home_cancel)) }
+                PlainButton(onClick = onConfirm) { Text(stringResource(confirmation.confirm)) }
+            }
+        },
     )
 }
 

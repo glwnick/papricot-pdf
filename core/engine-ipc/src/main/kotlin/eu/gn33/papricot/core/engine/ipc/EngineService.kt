@@ -130,6 +130,7 @@ class EngineService : Service() {
                     reply.deniedPermissions = denied.fold(0) { bits, permission -> bits or (1 shl permission.ordinal) }
                 }
                 reply.signatureCount = session.info.signatureCount
+                reply.savedInFull = session.info.savedInFull
             }
             else -> {
                 source.close()

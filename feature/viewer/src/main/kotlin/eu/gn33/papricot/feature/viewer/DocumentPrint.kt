@@ -29,9 +29,14 @@ internal class DocumentPrint(
     val name: String,
     val pageCount: Int,
     private val session: DocumentSession,
-    private val original: OriginalFile?,
+    original: OriginalFile?,
     private val encoder: StripEncoder,
+    /** Whether the document still is its original file: not once it is edited (docs/adr/0036-saving.md). */
+    private val isOriginal: () -> Boolean = { true },
 ) {
+    private val original = original
+        get() = field?.takeIf { isOriginal() }
+
     /** Whether the original file is sent, whatever the paper; rendered pages depend on it. */
     val sendsOriginal: Boolean get() = original != null
 
@@ -42,8 +47,9 @@ internal class DocumentPrint(
      * [IOException] if [out] cannot be written.
      */
     suspend fun write(ranges: List<IntRange>, paper: PrintPaper?, dpi: Int?, out: OutputStream): List<IntRange> {
-        if (original != null) {
-            copy(original, out)
+        val file = original
+        if (file != null) {
+            copy(file, out)
             return listOf(PrintPlan.ALL_PAGES)
         }
         val pages = PrintPlan.pages(ranges, pageCount)

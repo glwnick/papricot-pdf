@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import eu.gn33.papricot.core.storage.Bookmark
 import eu.gn33.papricot.core.storage.BookmarkChange
+import eu.gn33.papricot.core.ui.DialogButtons
 import eu.gn33.papricot.core.ui.PlainButton
 import eu.gn33.papricot.feature.viewer.canvas.pageCaption
 import eu.gn33.papricot.feature.viewer.canvas.pageName
@@ -201,8 +202,12 @@ private fun BookmarkNameDialog(name: String, caption: String, onSave: (String) -
                 onKeyboardAction = { save() },
             )
         },
-        confirmButton = { PlainButton(onClick = save) { Text(stringResource(R.string.viewer_bookmark_save)) } },
-        dismissButton = { PlainButton(onClick = onDismiss) { Text(stringResource(R.string.viewer_cancel)) } },
+        confirmButton = {
+            DialogButtons {
+                PlainButton(onClick = onDismiss) { Text(stringResource(R.string.viewer_cancel)) }
+                PlainButton(onClick = save) { Text(stringResource(R.string.viewer_bookmark_save)) }
+            }
+        },
     )
 }
 

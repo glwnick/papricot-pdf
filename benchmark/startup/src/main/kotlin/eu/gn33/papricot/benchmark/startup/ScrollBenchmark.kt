@@ -18,8 +18,9 @@ import org.junit.runner.RunWith
 
 /**
  * Flinging through a document: `PLAN.md` section 7, under 1% janky frames. Each iteration opens the 1,000-page text
- * document (not measured) and flings down it three times and up once, so pages scroll in that were never rendered and
- * renders are cancelled as they fly past. Frame timing covers everything the app draws meanwhile.
+ * document and moves it a little, which hides the system bars (not measured), then flings down it three times and up
+ * once, so pages scroll in that were never rendered and renders are cancelled as they fly past. Frame timing covers
+ * everything the app draws meanwhile.
  */
 @RunWith(AndroidJUnit4::class)
 class ScrollBenchmark {
@@ -36,6 +37,11 @@ class ScrollBenchmark {
         setupBlock = {
             pressHome()
             openDocument(BenchmarkDocument.Text)
+            // Moving the document hides the system bars; done before measuring, so every iteration measures flinging
+            // alone. On the Android 9 emulator the first frames of a fling wait for the system's buffers, and with the
+            // bars' change among them the 90th percentile fell on either side of those frames from one run to the next.
+            canvas().scroll(Direction.DOWN, SETUP_SCROLL)
+            device.waitForIdle()
         },
     ) {
         repeat(FLINGS_DOWN) { canvas().fling(Direction.DOWN) }
@@ -58,6 +64,9 @@ class ScrollBenchmark {
         const val CANVAS_ID = "document_canvas"
         const val FLINGS_DOWN = 3
         const val GESTURE_MARGIN_FRACTION = 5
+
+        /** A short scroll, a fifth of the canvas, before measuring. */
+        const val SETUP_SCROLL = 0.2f
 
         /** Each iteration has hundreds of frames, so fewer iterations than for startup keep percentiles steady. */
         const val FLING_ITERATIONS = 10

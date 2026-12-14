@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageLabels
+import eu.gn33.papricot.core.ui.DialogButtons
 import eu.gn33.papricot.core.ui.PlainButton
 import eu.gn33.papricot.feature.viewer.canvas.pageCaption
 
@@ -87,8 +88,12 @@ internal fun GoToPageDialog(labels: PageLabels, onGo: (page: Int) -> Unit, onDis
                 onKeyboardAction = { go() },
             )
         },
-        confirmButton = { PlainButton(onClick = { go() }, enabled = target != null) { Text(stringResource(R.string.viewer_go)) } },
-        dismissButton = { PlainButton(onClick = onDismiss) { Text(stringResource(R.string.viewer_cancel)) } },
+        confirmButton = {
+            DialogButtons {
+                PlainButton(onClick = onDismiss) { Text(stringResource(R.string.viewer_cancel)) }
+                PlainButton(onClick = { go() }, enabled = target != null) { Text(stringResource(R.string.viewer_go)) }
+            }
+        },
     )
 }
 

@@ -64,7 +64,13 @@ class RememberedPlaceDeviceTest {
     @Before
     fun open() {
         val document = FakeDocument(List(PAGES) { FakePage() })
-        viewModel = ViewerViewModel(engine, DocumentSources { document.asSource(NAME) }, history, BitmapPageImageFactory, BUDGET_BYTES)
+        viewModel = ViewerViewModel(
+            engine,
+            DocumentSources {
+                document.asSource(NAME)
+            },
+            ReadOnlyFiles, history, BitmapPageImageFactory, BUDGET_BYTES
+        )
         composeRule.setContent {
             PapricotTheme {
                 val state by viewModel.state.collectAsState()

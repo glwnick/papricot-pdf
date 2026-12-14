@@ -18,14 +18,17 @@ import com.artifex.mupdf.fitz.android.AndroidDrawDevice
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentEditing
+import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
+import eu.gn33.papricot.core.engine.api.SaveReport
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.Link
@@ -48,6 +51,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.util.concurrent.ScheduledFuture
@@ -71,11 +75,15 @@ import com.artifex.mupdf.fitz.Rect as FitzRect
  * Edits go through MuPDF's journal ([DocumentJournal], ADR 0035).
  */
 class MuPdfSession internal constructor(
-    private val document: Document,
+    document: Document,
     override val info: DocumentInfo,
     private val dispatcher: CoroutineDispatcher,
     private val renderDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    /** Opens what a save wrote (ADR 0036); held in memory only, for as long as the session is open. */
+    private val password: DocumentPassword? = null,
 ) : DocumentSession {
+    /** The document, which a save replaces by the file it wrote (ADR 0036). Only touched under [mutex]. */
+    private var document: Document = document
     private val mutex = Mutex()
     private val closed = AtomicBoolean(false)
 
@@ -89,10 +97,14 @@ class MuPdfSession internal constructor(
             (size > PAGE_CACHE_SIZE).also { evict -> if (evict) eldest.value.destroy() }
     }
     private val displayLists = DisplayListCache(DISPLAY_LIST_CACHE_SIZE)
-    private val targets = LinkTargets(document, info.pageCount)
+    private var targets = LinkTargets(document, info.pageCount)
 
     /** The edits of a PDF document (ADR 0035); only used under [mutex]. Other documents cannot be edited. */
-    private val journal = (document as? PDFDocument)?.let(::DocumentJournal)
+    private var journal = (document as? PDFDocument)?.let { DocumentJournal(it, appendable = !info.savedInFull) }
+
+    /** Pages edited since the last save, and what earlier saves left. Only touched under [mutex]. */
+    private val saves = SessionSaves()
+
     private val editableJournal: DocumentJournal get() = checkNotNull(journal) { NOT_EDITABLE }
 
     /** Whether pages can be read with their structure ([StructureNames]); null until known. Only touched under [mutex]. */
@@ -159,7 +171,7 @@ class MuPdfSession internal constructor(
             replay(entry, request, target)
         } finally {
             displayLists.release(entry)
-            if (closed.get()) tryDestroy()
+            if (closed.get() || saves.replacedLeft) tryDestroy()
         }
     }
 
@@ -304,7 +316,7 @@ class MuPdfSession internal constructor(
             }
         } finally {
             displayLists.release(entry)
-            if (closed.get()) tryDestroy()
+            if (closed.get() || saves.replacedLeft) tryDestroy()
         }
     }
 
@@ -361,20 +373,57 @@ class MuPdfSession internal constructor(
             } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
                 throw DocumentDamagedException(edit.page, e)
             }
-            journal.edit(checkNotNull(loaded as? PDFPage) { NOT_EDITABLE }, edit).also { displayLists.retire(index) }
+            journal.edit(checkNotNull(loaded as? PDFPage) { NOT_EDITABLE }, edit).also {
+                displayLists.retire(index)
+                saves.edited(index)
+            }
         }
     }
 
     /** MuPDF applies an undo or redo to the whole document, so every display list is built again. */
     override suspend fun undo(): EditResult = access(cancellable = false) {
-        editableJournal.undo().also { displayLists.retireAll() }
+        editableJournal.undo().also {
+            displayLists.retireAll()
+            saves.edited(it)
+        }
     }
 
     override suspend fun redo(): EditResult = access(cancellable = false) {
-        editableJournal.redo().also { displayLists.retireAll() }
+        editableJournal.redo().also {
+            displayLists.retireAll()
+            saves.edited(it)
+        }
     }
 
-    override suspend fun editState(): EditState = access(cancellable = false) { journal?.state() ?: EditState.Unchanged }
+    /**
+     * Writes the document into [target], checks it there, and goes on reading it from there (ADR 0036). Not cancellable
+     * once it holds the document.
+     */
+    override suspend fun save(target: WritableDocumentFile): SaveReport = access(cancellable = false) {
+        val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
+        val (saved, report) = try {
+            val report = DocumentWriter.write(current, target, editableJournal.appendable)
+            WrittenDocumentCheck.reopen(target, password, current, saves.editedPages) to report
+        } catch (e: IOException) {
+            throw DocumentDamagedException(null, e)
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+            throw DocumentDamagedException(null, e)
+        }
+        // From now on the document is read from what target holds.
+        pages.values.forEach { it.destroy() }
+        pages.clear()
+        displayLists.retireAll()
+        saves.replaced(document, target)
+        document = saved
+        targets = LinkTargets(saved, info.pageCount)
+        // MuPDF wrote it from its header on, or appended to a file it could append to.
+        journal = DocumentJournal(saved, appendable = true)
+        saves.destroyReplaced(displayLists.inUse)
+        report
+    }
+
+    override suspend fun editState(): EditState =
+        access(cancellable = false) { journal?.state() ?: EditState.Unchanged.copy(savesInFull = info.savedInFull) }
 
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
@@ -442,7 +491,7 @@ class MuPdfSession internal constructor(
                 }
             }
         } finally {
-            if (closed.get()) tryDestroy()
+            if (closed.get() || saves.replacedLeft) tryDestroy()
         }
     }
 
@@ -496,19 +545,29 @@ class MuPdfSession internal constructor(
             } finally {
                 mutex.unlock()
             }
-            val workLeft = if (destroyed) releasedAfterDestroy.get() != null else !displayLists.inUse
+            val workLeft = when {
+                !closed.get() -> saves.replacedLeft && !displayLists.inUse
+                destroyed -> releasedAfterDestroy.get() != null
+                else -> !displayLists.inUse
+            }
             if (!workLeft) return
         }
     }
 
     /** Called under [mutex]. */
     private fun destroyIfUnused() {
+        if (!closed.get()) {
+            saves.destroyReplaced(displayLists.inUse)
+            return
+        }
         displayLists.retireAll()
         if (!destroyed && !displayLists.inUse) {
             destroyed = true
             pages.values.forEach { it.destroy() }
             pages.clear()
+            saves.destroyReplaced(displayListsInUse = false)
             document.destroy()
+            saves.closeFiles(::closeQuietly)
             destroyed()
         }
         if (destroyed) releasedAfterDestroy.getAndSet(null)?.let(::closeQuietly)

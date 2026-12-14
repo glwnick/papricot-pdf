@@ -67,6 +67,7 @@ class LayoutModesTest {
         viewModel = ViewerViewModel(
             engine,
             DocumentSources { error("URIs are not used here") },
+            ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
             BUDGET_BYTES,

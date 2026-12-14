@@ -8,13 +8,18 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FileDescriptorSource
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.RenderRequest
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Rect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -37,7 +42,9 @@ import kotlin.time.Duration.Companion.seconds
  * - page labels are read from every file that opens, without an error: broken labels only leave pages numbered;
  * - the text of page 1 is read, in the order of its structure tree where it has one, without a crash or a hang;
  * - files qpdf finds valid are not reported as repaired, and files damaged in well-understood ways ([DAMAGED]) are;
- * - no file, however broken, crashes or hangs the engine.
+ * - no file, however broken, crashes or hangs the engine;
+ * - a square added to page 1 is saved, as the app saves (docs/adr/0036-saving.md), into every file whose page 1 takes it,
+ *   and must be for files qpdf finds valid; tools/corpus/check-saved.py then validates each written file on the host.
  *
  * Explained differences are listed in assets/corpus-known-differences.tsv; any other difference fails the test, and so
  * does a listed difference that no longer happens, so the list stays true.
@@ -58,6 +65,7 @@ class CorpusEngineTest {
 
         val engine = RemoteDocumentEngine(instrumentation.targetContext)
         val found = sortedMapOf<String, String>()
+        saved.deleteRecursively()
         val started = System.nanoTime()
         try {
             paths.forEachIndexed { index, path ->
@@ -68,6 +76,7 @@ class CorpusEngineTest {
         } finally {
             engine.close()
         }
+        handSavedFilesToTheHost()
         val seconds = (System.nanoTime() - started) / 1e9
         Log.i(TAG, "Checked ${paths.size} files in ${"%.0f".format(seconds)} s: ${found.size} differences, ${known.size} known")
 
@@ -111,6 +120,7 @@ class CorpusEngineTest {
                         ?: pageLabelsProblem(engine, session)
                         ?: textProblem(engine, session)
                         ?: annotationsProblem(engine, session)
+                        ?: saveProblem(engine, session, kind, file)
                 }
             } else {
                 refusalProblem(result, kind)
@@ -192,6 +202,65 @@ class CorpusEngineTest {
         return null
     }
 
+    /** Where saved files are written: the test's own storage, which it may write, until [handSavedFilesToTheHost]. */
+    private val saved = File(checkNotNull(instrumentation.targetContext.getExternalFilesDir(null)), "corpus-saved")
+
+    /**
+     * Adds a square to page 1 and saves into a new file, as the app saves (the engine writes, reopens and checks).
+     * A page 1 that is damaged, or a save that fails, is only a problem in a file qpdf finds valid; a failed save
+     * leaves no file.
+     */
+    private suspend fun saveProblem(engine: RemoteDocumentEngine, session: DocumentSession, kind: String, file: File): String? {
+        val target = File(saved, file.toRelativeString(File(CORPUS_DIR)))
+        checkNotNull(target.parentFile).mkdirs()
+        val descriptor = ParcelFileDescriptor.open(
+            target,
+            ParcelFileDescriptor.MODE_READ_WRITE or ParcelFileDescriptor.MODE_CREATE or ParcelFileDescriptor.MODE_TRUNCATE,
+        )
+        val written = FileDescriptorFile(target.name, descriptor.fileDescriptor, descriptor)
+        var kept = false
+        return try {
+            val saved = withinBudget(engine) {
+                val state = session.edit(DocumentEdit.AddAnnotation(FIRST_PAGE, SQUARE)).state
+                state.savesInFull to session.save(written)
+            }
+            // The session owns the file it saved into, and closes it.
+            kept = saved != null
+            val (announced, report) = saved ?: (null to null)
+            // A save in full breaks signatures, which the viewer asks about from savesInFull, so the two must agree; a
+            // document said to be saved in full when it opened stays so until its first save.
+            when {
+                report == null -> "engine hang while saving"
+                report.incremental == announced -> "incremental save ${report.incremental}, but savesInFull $announced"
+                session.info.savedInFull && announced == false -> "saved in full when opened, but not when saved"
+                else -> null
+            }
+        } catch (e: DocumentDamagedException) {
+            if (kind == "valid") "not saved: ${e.cause?.message ?: e.message}" else null
+        } catch (expected: EngineDiedException) {
+            "engine crash while saving"
+        } finally {
+            if (!kept) {
+                written.close()
+                target.delete()
+            }
+        }
+    }
+
+    /** Copies the saved files where `adb` reads them once the test app is gone: Gradle uninstalls it after the run. */
+    private fun handSavedFilesToTheHost() {
+        shell("rm -rf $SAVED_FOR_HOST")
+        shell("cp -r ${saved.absolutePath} $SAVED_FOR_HOST")
+        saved.deleteRecursively()
+    }
+
+    private fun shell(command: String) {
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use {
+            // Reading the output to its end waits for the command to finish.
+            val _ = it.readBytes()
+        }
+    }
+
     /**
      * The viewer lays documents out from pageSizes, so it must agree with pageSize for the first [SIZED_PAGES] pages:
      * the same size, or null exactly where pageSize reports damage.
@@ -249,6 +318,15 @@ class CorpusEngineTest {
     private companion object {
         const val TAG = "CorpusEngineTest"
         const val CORPUS_DIR = "/data/local/tmp/papricot-corpus"
+
+        /** Where tools/corpus/check-saved.py finds the saved files. */
+        const val SAVED_FOR_HOST = "/data/local/tmp/papricot-corpus-saved"
+
+        /**
+         * The annotation every file gets on page 1, inside the smallest page: a square, which MuPDF adds alone (a note
+         * gets a pop-up annotation too), so that page 1 lists one annotation more.
+         */
+        val SQUARE = AnnotationContent(kind = AnnotationKind.Square, bounds = Rect(4f, 4f, 20f, 20f), color = 0xFF0000)
         const val KNOWN_DIFFERENCES = "corpus-known-differences.tsv"
         const val PROGRESS_EVERY = 500
 

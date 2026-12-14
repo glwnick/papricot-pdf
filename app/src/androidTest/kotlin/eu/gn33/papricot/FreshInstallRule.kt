@@ -28,7 +28,11 @@ class FreshInstallRule : ExternalResource() {
             database.close()
         }
         val resolver = context.contentResolver
-        resolver.persistedUriPermissions.forEach { resolver.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        resolver.persistedUriPermissions.forEach {
+            val modes = (if (it.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
+                (if (it.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
+            resolver.releasePersistableUriPermission(it.uri, modes)
+        }
         File(context.cacheDir, "thumbnails").deleteRecursively()
         runBlocking { EntryPointAccessors.fromApplication(context, DebugAccess::class.java).settings().reset() }
     }

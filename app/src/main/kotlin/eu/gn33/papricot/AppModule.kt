@@ -16,10 +16,12 @@ import eu.gn33.papricot.core.engine.api.DocumentEngine
 import eu.gn33.papricot.core.engine.ipc.RemoteDocumentEngine
 import eu.gn33.papricot.core.settings.SettingsRepository
 import eu.gn33.papricot.core.storage.ContentDocumentAvailability
+import eu.gn33.papricot.core.storage.ContentDocumentFiles
 import eu.gn33.papricot.core.storage.ContentDocumentSources
 import eu.gn33.papricot.core.storage.ContentUriPermissions
 import eu.gn33.papricot.core.storage.CrashLog
 import eu.gn33.papricot.core.storage.DocumentAvailability
+import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.storage.HistoryMode
@@ -59,6 +61,10 @@ abstract class AppModule {
         @Provides
         @Singleton
         fun documentSources(@ApplicationContext context: Context): DocumentSources = ContentDocumentSources(context)
+
+        @Provides
+        @Singleton
+        fun documentFiles(@ApplicationContext context: Context): DocumentFiles = ContentDocumentFiles(context)
 
         @Provides
         fun pageImages(): ImageFactory<ImageBitmap> = BitmapPageImageFactory

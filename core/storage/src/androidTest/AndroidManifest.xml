@@ -5,5 +5,9 @@
             android:name="eu.gn33.papricot.core.storage.OddDocumentsProvider"
             android:authorities="eu.gn33.papricot.core.storage.test.odd"
             android:exported="false" />
+        <provider
+            android:name="eu.gn33.papricot.core.storage.WritableDocumentsProvider"
+            android:authorities="eu.gn33.papricot.core.storage.test.writable"
+            android:exported="false" />
     </application>
 </manifest>
