@@ -13,7 +13,8 @@ internal object ReadOnlyFiles : DocumentFiles {
 
     override suspend fun nameOf(uri: String): String? = null
 
-    override suspend fun fingerprint(uri: String): FileFingerprint = error("Not read in this test")
+    /** The same for every document: read when a document shows, to keep its edits (docs/adr/0037-unsaved-edits.md). */
+    override suspend fun fingerprint(uri: String): FileFingerprint = FileFingerprint(size = 1, lastModified = null, edges = "")
 
     override fun newSaveFile(): File = error("Nothing is saved in this test")
 

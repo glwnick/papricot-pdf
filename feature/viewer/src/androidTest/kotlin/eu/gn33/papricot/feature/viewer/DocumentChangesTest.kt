@@ -142,7 +142,7 @@ class DocumentChangesTest {
         edited()
         var left = false
         changes.leave { left = true }
-        changes.dismiss()
+        changes.prompts.dismiss()
         changes.save()
         assertThat(left).isFalse()
         assertThat(changes.prompt).isNull()

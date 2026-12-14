@@ -53,7 +53,8 @@ internal fun rememberSaveCopy(document: ShownDocument, actions: ChangeActions, m
 
 /**
  * The questions and answers about the [changes] made to the document called [name]: whether to save before leaving,
- * why a save failed, whether to break its signatures, that it is saving (after a moment) and that it saved.
+ * why a save failed, whether to break its signatures, that it is saving (after a moment) and that it saved; and whether
+ * to [restore] the edits kept from last time (docs/adr/0037-unsaved-edits.md), or why they were not.
  */
 @Composable
 internal fun SavePrompts(
@@ -61,7 +62,8 @@ internal fun SavePrompts(
     changes: DocumentChanges,
     actions: ChangeActions,
     saveCopy: () -> Unit,
-    messages: SnackbarHostState
+    messages: SnackbarHostState,
+    restore: () -> Unit = {},
 ) {
     val resources = LocalResources.current
     LaunchedEffect(changes.saving) {
@@ -82,6 +84,8 @@ internal fun SavePrompts(
     when (val prompt = changes.prompt) {
         ChangesPrompt.Leaving -> UnsavedChangesDialog(name, changes.writable, actions, saveCopy)
         is ChangesPrompt.Failed -> SaveFailedDialog(prompt.problem, actions, saveCopy)
+        ChangesPrompt.Restore -> RestoreDialog(restore, changes.keeper)
+        is ChangesPrompt.NotRestored -> NotRestoredDialog(prompt.reason, actions.dismiss)
         null -> changes.consent.asking?.let { SignaturesDialog(it, actions) }
     }
 }
@@ -137,6 +141,43 @@ private fun SaveFailedDialog(problem: SaveProblem, actions: ChangeActions, saveC
 }
 
 @Composable
+private fun RestoreDialog(restore: () -> Unit, keeper: EditKeeper) {
+    AlertDialog(
+        // Put off: the edits stay until the next open, or until a new edit replaces them.
+        onDismissRequest = keeper::keepOffered,
+        modifier = Modifier.testTag(RESTORE_DIALOG_TAG),
+        title = { Text(stringResource(R.string.viewer_restore_title)) },
+        text = { Text(stringResource(R.string.viewer_restore_text)) },
+        confirmButton = {
+            DialogButtons {
+                PlainButton(onClick = keeper::discardOffered) { Text(stringResource(R.string.viewer_unsaved_discard)) }
+                FilledButton(onClick = restore) { Text(stringResource(R.string.viewer_restore)) }
+            }
+        },
+    )
+}
+
+@Composable
+private fun NotRestoredDialog(reason: NotRestoredReason, dismiss: () -> Unit) {
+    val text = when (reason) {
+        NotRestoredReason.FileChanged -> R.string.viewer_not_restored_changed_text
+        NotRestoredReason.OtherVersion -> R.string.viewer_not_restored_version_text
+        NotRestoredReason.Incomplete -> R.string.viewer_not_restored_incomplete_text
+    }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        modifier = Modifier.testTag(NOT_RESTORED_DIALOG_TAG),
+        title = { Text(stringResource(R.string.viewer_not_restored_title)) },
+        text = { Text(stringResource(text), Modifier.semantics { liveRegion = LiveRegionMode.Polite }) },
+        confirmButton = {
+            DialogButtons {
+                PlainButton(onClick = dismiss) { Text(stringResource(UiR.string.ui_ok)) }
+            }
+        },
+    )
+}
+
+@Composable
 private fun SignaturesDialog(question: SignatureQuestion, actions: ChangeActions) {
     val (title, accept) = when (question) {
         SignatureQuestion.Editing -> R.string.viewer_signatures_edit_title to R.string.viewer_signatures_edit
@@ -164,3 +205,5 @@ private const val SAVING_MESSAGE_DELAY_MS = 500L
 internal const val UNSAVED_CHANGES_DIALOG_TAG = "UnsavedChangesDialog"
 internal const val SAVE_FAILED_DIALOG_TAG = "SaveFailedDialog"
 internal const val SIGNATURES_DIALOG_TAG = "SignaturesDialog"
+internal const val RESTORE_DIALOG_TAG = "RestoreDialog"
+internal const val NOT_RESTORED_DIALOG_TAG = "NotRestoredDialog"

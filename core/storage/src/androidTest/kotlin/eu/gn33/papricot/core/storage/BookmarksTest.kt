@@ -34,7 +34,7 @@ class BookmarksTest {
     private val recents = RecentDocuments(
         database,
         NoPermissions,
-        ThumbnailStore(directory),
+        HistoryFiles.inFolder(directory),
         mode,
         scope,
         clock = { now },

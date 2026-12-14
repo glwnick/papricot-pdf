@@ -1,0 +1,133 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.storage
+
+import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.LineSegment
+import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.Quad
+import eu.gn33.papricot.core.model.Rect
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.util.zip.CRC32
+
+class EditLogFormatTest {
+    private val header = EditLogFormat.Header("content://documents/1", FileFingerprint(1234, 5678, "edges"), appVersion = 42)
+
+    private fun logOf(vararg steps: EditStep): ByteArray = ByteArrayOutputStream().apply {
+        write(EditLogFormat.header(header))
+        for (step in steps) write(EditLogFormat.step(step))
+    }.toByteArray()
+
+    private fun read(bytes: ByteArray) = EditLogFormat.read(ByteArrayInputStream(bytes))
+
+    @Test
+    fun everyStepAndEveryValueReadsBackAsWritten() {
+        val log = read(logOf(*EVERY_STEP.toTypedArray()))!!
+        assertThat(log.header).isEqualTo(header)
+        assertThat(log.steps).containsExactlyElementsIn(EVERY_STEP).inOrder()
+    }
+
+    @Test
+    fun aFileWithoutALastChangeTimeReadsBackWithout() {
+        val unknown = header.copy(fingerprint = FileFingerprint(1, null, ""))
+        val bytes = EditLogFormat.header(unknown)
+        assertThat(read(bytes)!!.header).isEqualTo(unknown)
+    }
+
+    @Test
+    fun textLongerThanWriteUtfTakesIsKept() {
+        val long = "é".repeat(AnnotationContent.MAX_TEXT)
+        val step = EditStep.Edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE.copy(text = long, author = "")))
+        assertThat(read(logOf(step))!!.steps).containsExactly(step)
+    }
+
+    @Test
+    fun aStepCutShortByACrashEndsTheLogBeforeIt() {
+        val whole = logOf(FIRST, EditStep.Undo)
+        val withCut = whole + EditLogFormat.step(SECOND).let { it.copyOf(it.size - 3) }
+        assertThat(read(withCut)!!.steps).containsExactly(FIRST, EditStep.Undo).inOrder()
+        // Cut inside the length or checksum, too.
+        assertThat(read(whole + byteArrayOf(0, 0))!!.steps).containsExactly(FIRST, EditStep.Undo).inOrder()
+    }
+
+    @Test
+    fun aDamagedStepEndsTheLogBeforeIt() {
+        val bytes = logOf(FIRST, SECOND, EditStep.Redo)
+        val secondStarts = logOf(FIRST).size
+        bytes[secondStarts + RECORD_HEADER_BYTES + 2] = (bytes[secondStarts + RECORD_HEADER_BYTES + 2] + 1).toByte()
+        assertThat(read(bytes)!!.steps).containsExactly(FIRST)
+    }
+
+    @Test
+    fun aDamagedOrForeignHeaderIsNoLog() {
+        val damaged = logOf(FIRST).also { it[RECORD_HEADER_BYTES] = 0 }
+        assertThat(read(damaged)).isNull()
+        assertThat(read(ByteArray(0))).isNull()
+        assertThat(read("%PDF-1.7\n".encodeToByteArray())).isNull()
+    }
+
+    @Test
+    fun anotherVersionOfTheFormatIsNotRead() {
+        val bytes = logOf(FIRST)
+        // The version follows the magic number in the header's payload; its checksum must change with it.
+        val payload = bytes.copyOfRange(RECORD_HEADER_BYTES, EditLogFormat.header(header).size)
+        payload[VERSION_LAST_BYTE] = 2
+        val record = ByteArrayOutputStream().apply {
+            val out = DataOutputStream(this)
+            out.writeInt(payload.size)
+            out.writeInt(CRC32().apply { update(payload) }.value.toInt())
+            out.write(payload)
+        }.toByteArray()
+        assertThat(read(record)).isNull()
+    }
+
+    private companion object {
+        /** A record's length and checksum. */
+        const val RECORD_HEADER_BYTES = 8
+
+        /** The last byte of the format's version in a header's payload, after the four of the magic number. */
+        const val VERSION_LAST_BYTE = 7
+
+        val NOTE = AnnotationContent(AnnotationKind.Text, Rect(10f, 20f, 30f, 40f), color = 0xFFCC00, text = "A note", author = "Ana")
+
+        val FIRST = EditStep.Edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE), added = AnnotationId(17))
+        val SECOND = EditStep.Edit(DocumentEdit.DeleteAnnotation(PageIndex(3), AnnotationId(17)))
+
+        val EVERY_VALUE = AnnotationContent(
+            kind = AnnotationKind.Ink,
+            bounds = Rect(-1.5f, 2.25f, 300f, 400.125f),
+            color = 0x123456,
+            interiorColor = null,
+            opacity = 0.5f,
+            borderWidth = 2.5f,
+            text = "Ünïcödé, עברית and 漢字 😀",
+            author = "",
+            inReplyTo = AnnotationId(9),
+            quads = listOf(Quad(Point(1f, 2f), Point(3f, 4f), Point(5f, 6f), Point(7f, 8f))),
+            ink = listOf(listOf(Point(1f, 1f), Point(2f, 2f)), emptyList(), listOf(Point(3f, 3f))),
+            vertices = listOf(Point(9f, 9f)),
+            line = LineSegment(Point(0f, 0f), Point(10f, 10f)),
+        )
+
+        val EVERY_STEP: List<EditStep> = listOf(
+            FIRST,
+            EditStep.Edit(DocumentEdit.AddAnnotation(PageIndex(2), EVERY_VALUE), added = AnnotationId(Int.MAX_VALUE)),
+            EditStep.Edit(
+                DocumentEdit.ChangeAnnotation(PageIndex(1), AnnotationId(5), EVERY_VALUE.copy(interiorColor = 0xFFFFFF, line = null))
+            ),
+            SECOND,
+            EditStep.Undo,
+            EditStep.Redo,
+            EditStep.SavedAside,
+        )
+    }
+}

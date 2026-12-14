@@ -7,6 +7,9 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.PageIndex
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +33,8 @@ class RecentDocumentsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val database = Room.inMemoryDatabaseBuilder(context, PapricotDatabase::class.java).build()
     private val directory = File(context.cacheDir, "thumbnails-test").also { it.deleteRecursively() }
-    private val thumbnails = ThumbnailStore(directory)
+    private val files = HistoryFiles.inFolder(directory)
+    private val thumbnails = files.thumbnails
     private val permissions = FakePermissions()
     private val mode = MutableStateFlow(HistoryMode.Recording)
     private var now = 1_000L
@@ -38,7 +42,7 @@ class RecentDocumentsTest {
 
     /** Like the app's, but what would stop the app is noted instead. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> uncaught += e })
-    private val recents = RecentDocuments(database, permissions, thumbnails, mode, scope, clock = { now })
+    private val recents = RecentDocuments(database, permissions, files, mode, scope, clock = { now })
 
     @After
     fun close() {
@@ -116,6 +120,55 @@ class RecentDocumentsTest {
         assertThat(uris).doesNotContain("content://0")
         assertThat(permissions.held()).doesNotContain("content://0")
         assertThat(thumbnails.find("content://0")).isNull()
+    }
+
+    @Test
+    fun unsavedEditsAreKeptOnlyWhileRecordingAndForDocumentsOnTheList() = runTest {
+        val edits = recents.unsavedEdits
+        recents.record("content://a", "a.pdf")
+        edits.start("content://a", FINGERPRINT, listOf(STEP))
+        edits.add("content://a", EditStep.Undo)
+        edits.start("content://unlisted", FINGERPRINT, listOf(STEP))
+        assertThat(edits.kept("content://a")!!.steps).containsExactly(STEP, EditStep.Undo).inOrder()
+        assertThat(edits.kept("content://unlisted")).isNull()
+
+        // Incognito adds nothing and changes nothing kept, even to a log started before.
+        mode.value = HistoryMode.Incognito
+        edits.add("content://a", EditStep.Redo)
+        edits.start("content://a", FINGERPRINT, emptyList())
+        assertThat(edits.kept("content://a")!!.steps).containsExactly(STEP, EditStep.Undo).inOrder()
+
+        // Forgetting is the reader's choice (saved or discarded), so it is done whatever the mode.
+        edits.forget("content://a")
+        assertThat(edits.kept("content://a")).isNull()
+        mode.value = HistoryMode.Off
+        edits.start("content://a", FINGERPRINT, listOf(STEP))
+        assertThat(edits.kept("content://a")).isNull()
+    }
+
+    @Test
+    fun unsavedEditsGoWithTheirEntryAndKeepItOnTheList() = runTest {
+        val edits = recents.unsavedEdits
+        recents.record("content://edited", "edited.pdf")
+        edits.start("content://edited", FINGERPRINT, listOf(STEP))
+        assertThat(edits.kept("content://edited")).isNotNull()
+        // Even beyond what the list keeps at most: unsaved edits are the reader's work.
+        repeat(RecentDocuments.MAX_KEPT) { index ->
+            now++
+            recents.record("content://$index", "$index.pdf")
+        }
+        assertThat(list().map { it.uri }).contains("content://edited")
+        assertThat(edits.kept("content://edited")).isNotNull()
+
+        assertThat(recents.remove("content://edited")).isTrue()
+        assertThat(edits.kept("content://edited")).isNull()
+
+        recents.record("content://other", "other.pdf")
+        edits.start("content://other", FINGERPRINT, listOf(STEP))
+        assertThat(edits.kept("content://other")).isNotNull()
+        assertThat(recents.clear()).isTrue()
+        assertThat(edits.kept("content://other")).isNull()
+        assertThat(File(directory, UnsavedEditStore.FOLDER).list().orEmpty()).isEmpty()
     }
 
     @Test
@@ -226,7 +279,7 @@ class RecentDocumentsTest {
         recents.record("content://a", "a.pdf")
         recents.keepPlace("content://a", PLACE)
         assertThat(recents.place("content://a")).isEqualTo(PLACE)
-        val unreadable = RecentDocuments(database, permissions, thumbnails, flow { throw IOException("Unreadable") }, scope)
+        val unreadable = RecentDocuments(database, permissions, files, flow { throw IOException("Unreadable") }, scope)
 
         assertThat(unreadable.record("content://b", "b.pdf")).isFalse()
         unreadable.keepPlace("content://a", PLACE.copy(page = 7))
@@ -288,6 +341,8 @@ class RecentDocumentsTest {
         const val LARGE = 200_000
         const val RACE_MS = 500L
         val PLACE = DocumentPlace(page = 41, pageOffset = 0.25, centerX = 0.4, topY = 0.1, zoom = 2.5f, layout = "paged two-pages")
+        val FINGERPRINT = FileFingerprint(10, 20, "edges")
+        val STEP = EditStep.Edit(DocumentEdit.DeleteAnnotation(PageIndex(0), AnnotationId(1)))
     }
 
     private class FakePermissions : UriPermissions {

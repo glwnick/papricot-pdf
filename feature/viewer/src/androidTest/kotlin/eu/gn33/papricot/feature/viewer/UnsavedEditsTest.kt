@@ -1,0 +1,260 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.feature.viewer
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.OpenResult
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.storage.EditStep
+import eu.gn33.papricot.core.storage.FileFingerprint
+import eu.gn33.papricot.core.storage.KeptEdits
+import eu.gn33.papricot.core.storage.UnsavedEdits
+import eu.gn33.papricot.core.testing.engine.FakeDocument
+import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
+import eu.gn33.papricot.core.testing.engine.FakePage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+/** How the viewer keeps unsaved edits and offers them back (docs/adr/0037-unsaved-edits.md). */
+@RunWith(AndroidJUnit4::class)
+class UnsavedEditsTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val engine = FakeDocumentEngine()
+    private val files = MemoryFiles(File(context.cacheDir, "unsaved-edits-test")).apply { documents[REPORT] = ORIGINAL }
+    private val kept = MemoryUnsavedEdits()
+    private val opened = mutableListOf<Pair<DocumentChanges, DocumentSession>>()
+
+    @After
+    fun close() {
+        for ((changes, session) in opened) {
+            changes.close()
+            session.close()
+        }
+        files.directory.deleteRecursively()
+        engine.assertNoLeaks()
+    }
+
+    /** The report opened as the viewer opens it, the history knowing it; nothing kept yet if [learn] is false. */
+    private fun open(learn: Boolean = true): DocumentChanges = runBlocking {
+        val session = (engine.open(FakeDocument(listOf(FakePage(), FakePage())).asSource("report.pdf")) as OpenResult.Opened).session
+        val changes = DocumentChanges(session, {}, files, REPORT, Dispatchers.IO, kept)
+        opened += changes to session
+        if (learn) settle(changes)
+        changes
+    }
+
+    /** What the viewer does once the document shows: learns its file, then, the history knowing it, offers its edits. */
+    private suspend fun settle(changes: DocumentChanges) {
+        changes.learnFile()
+        changes.keeper.offer(edited = changes.everEdited)
+    }
+
+    /** Leaves the document as a stopped app does: without saving or discarding. */
+    private fun stop(changes: DocumentChanges) {
+        val index = opened.indexOfFirst { it.first === changes }
+        val (_, session) = opened.removeAt(index)
+        changes.close()
+        session.close()
+    }
+
+    private fun DocumentChanges.annotations(page: Int = 0) = runBlocking {
+        opened.first { it.first === this@annotations }.second.annotations(PageIndex(page)).map { it.content.text }
+    }
+
+    @Test
+    fun editsUndoAndRedoAreKeptAsTheyAreMade() = runBlocking<Unit> {
+        val changes = open()
+        val added = changes.edit(DocumentEdit.AddAnnotation(PAGE, NOTE)).added
+        changes.undo()
+        changes.redo()
+
+        val log = kept.kept(REPORT)!!
+        assertThat(log.fingerprint).isEqualTo(files.fingerprint(REPORT))
+        assertThat(log.steps).containsExactly(
+            EditStep.Edit(DocumentEdit.AddAnnotation(PAGE, NOTE), added),
+            EditStep.Undo,
+            EditStep.Redo,
+        ).inOrder()
+    }
+
+    @Test
+    fun editsMadeBeforeTheHistoryKnowsTheDocumentWaitForIt() = runBlocking<Unit> {
+        val changes = open(learn = false)
+        changes.edit(DocumentEdit.AddAnnotation(PAGE, NOTE))
+        assertThat(kept.kept(REPORT)).isNull()
+
+        settle(changes)
+        assertThat(kept.kept(REPORT)!!.steps).hasSize(1)
+    }
+
+    @Test
+    fun keptEditsAreOfferedOnTheNextOpenAndRestored() = runBlocking<Unit> {
+        val first = open()
+        val note = first.edit(DocumentEdit.AddAnnotation(PAGE, NOTE)).added!!
+        first.edit(DocumentEdit.AddAnnotation(PAGE, NOTE.copy(text = "A reply", inReplyTo = note)))
+        first.edit(DocumentEdit.ChangeAnnotation(PAGE, note, NOTE.copy(text = "Changed")))
+        first.edit(DocumentEdit.AddAnnotation(PageIndex(1), NOTE.copy(text = "Undone")))
+        first.undo()
+        stop(first)
+
+        val second = open()
+        assertThat(second.prompt).isEqualTo(ChangesPrompt.Restore)
+        assertThat(second.hasUnsavedChanges).isFalse()
+        second.restore()
+
+        assertThat(second.prompt).isNull()
+        assertThat(second.annotations()).containsExactly("Changed", "A reply").inOrder()
+        assertThat(second.annotations(page = 1)).isEmpty()
+        assertThat(second.hasUnsavedChanges).isTrue()
+        // Kept again as restored, and each restored edit is a step undo takes back.
+        assertThat(kept.kept(REPORT)!!.steps).hasSize(3)
+        second.undo()
+        assertThat(second.annotations()).containsExactly("A note", "A reply").inOrder()
+        assertThat(kept.kept(REPORT)!!.steps.last()).isEqualTo(EditStep.Undo)
+    }
+
+    @Test
+    fun discardingTheOfferForgetsTheEdits() = runBlocking<Unit> {
+        open().edit(DocumentEdit.AddAnnotation(PAGE, NOTE)).also { stop(opened.single().first) }
+        val second = open()
+        second.keeper.discardOffered()
+        assertThat(second.prompt).isNull()
+        assertThat(kept.kept(REPORT)).isNull()
+        assertThat(second.annotations()).isEmpty()
+    }
+
+    @Test
+    fun puttingTheOfferOffKeepsTheEditsUntilANewEditReplacesThem() = runBlocking<Unit> {
+        open().edit(DocumentEdit.AddAnnotation(PAGE, NOTE)).also { stop(opened.single().first) }
+        val second = open()
+        second.keeper.keepOffered()
+        assertThat(second.prompt).isNull()
+        assertThat(kept.kept(REPORT)!!.steps).hasSize(1)
+        stop(second)
+
+        val third = open()
+        assertThat(third.prompt).isEqualTo(ChangesPrompt.Restore)
+        third.keeper.keepOffered()
+        val replacing = DocumentEdit.AddAnnotation(PAGE, NOTE.copy(text = "New"))
+        val added = third.edit(replacing).added
+        assertThat(kept.kept(REPORT)!!.steps).containsExactly(EditStep.Edit(replacing, added))
+    }
+
+    @Test
+    fun editsMadeToAFileThatChangedSinceAreNotRestored() = runBlocking<Unit> {
+        open().edit(DocumentEdit.AddAnnotation(PAGE, NOTE)).also { stop(opened.single().first) }
+        files.documents[REPORT] = ORIGINAL + byteArrayOf(9)
+        val second = open()
+        assertThat(second.prompt).isEqualTo(ChangesPrompt.NotRestored(NotRestoredReason.FileChanged))
+        assertThat(kept.kept(REPORT)).isNull()
+        assertThat(second.annotations()).isEmpty()
+    }
+
+    @Test
+    fun editsKeptByAnotherVersionOfTheAppAreNotRestored() = runBlocking<Unit> {
+        open().edit(DocumentEdit.AddAnnotation(PAGE, NOTE)).also { stop(opened.single().first) }
+        kept.sameVersion = false
+        val second = open()
+        assertThat(second.prompt).isEqualTo(ChangesPrompt.NotRestored(NotRestoredReason.OtherVersion))
+        assertThat(kept.kept(REPORT)).isNull()
+    }
+
+    @Test
+    fun anEditTheEngineRefusesStopsTheRestoreAndSaysSo() = runBlocking<Unit> {
+        val first = open()
+        first.edit(DocumentEdit.AddAnnotation(PAGE, NOTE))
+        stop(first)
+        // A step no engine takes: an annotation that is not on the page.
+        kept.add(REPORT, EditStep.Edit(DocumentEdit.DeleteAnnotation(PAGE, AnnotationId(999))))
+        kept.add(REPORT, EditStep.Edit(DocumentEdit.AddAnnotation(PAGE, NOTE.copy(text = "After"))))
+
+        val second = open()
+        second.restore()
+        assertThat(second.prompt).isEqualTo(ChangesPrompt.NotRestored(NotRestoredReason.Incomplete))
+        assertThat(second.annotations()).containsExactly("A note")
+        assertThat(kept.kept(REPORT)!!.steps).hasSize(1)
+    }
+
+    @Test
+    fun savingOrDiscardingForgetsTheEdits() = runBlocking<Unit> {
+        val changes = open()
+        changes.edit(DocumentEdit.AddAnnotation(PAGE, NOTE))
+        assertThat(changes.save()).isTrue()
+        assertThat(kept.kept(REPORT)).isNull()
+
+        // A new edit starts a log on the file as saved.
+        changes.edit(DocumentEdit.AddAnnotation(PAGE, NOTE.copy(text = "Second")))
+        assertThat(kept.kept(REPORT)!!.fingerprint).isEqualTo(files.fingerprint(REPORT))
+        changes.discard()
+        assertThat(kept.kept(REPORT)).isNull()
+    }
+
+    @Test
+    fun aSaveThatDidNotReachTheFileIsMadeAgainWhenRestored() = runBlocking<Unit> {
+        val first = open()
+        first.edit(DocumentEdit.AddAnnotation(PAGE, NOTE))
+        files.failWrites = true
+        assertThat(first.save()).isFalse()
+        first.edit(DocumentEdit.AddAnnotation(PAGE, NOTE.copy(text = "After the save")))
+        assertThat(kept.kept(REPORT)!!.steps.map { it::class }).containsExactly(
+            EditStep.Edit::class,
+            EditStep.SavedAside::class,
+            EditStep.Edit::class,
+        ).inOrder()
+        stop(first)
+        files.failWrites = false
+
+        val second = open()
+        second.restore()
+        assertThat(second.annotations()).containsExactly("A note", "After the save").inOrder()
+        // Undo stops at the save, as it did before.
+        second.undo()
+        assertThat(second.editState.canUndo).isFalse()
+        assertThat(second.hasUnsavedChanges).isTrue()
+        assertThat(second.save()).isTrue()
+        assertThat(kept.kept(REPORT)).isNull()
+    }
+
+    /** Edits kept in memory, as [UnsavedEdits] keeps them for a document the history keeps. */
+    private class MemoryUnsavedEdits : UnsavedEdits {
+        var sameVersion = true
+        private val logs = mutableMapOf<String, Pair<FileFingerprint, MutableList<EditStep>>>()
+
+        override suspend fun kept(uri: String): KeptEdits? {
+            val (fingerprint, steps) = logs[uri] ?: return null
+            return KeptEdits(fingerprint, sameVersion, steps.toList())
+        }
+
+        override fun start(uri: String, fingerprint: FileFingerprint, steps: List<EditStep>) {
+            logs[uri] = fingerprint to steps.toMutableList()
+        }
+
+        override fun add(uri: String, step: EditStep) {
+            logs[uri]?.second?.add(step)
+        }
+
+        override fun forget(uri: String) {
+            logs.remove(uri)
+        }
+    }
+
+    private companion object {
+        const val REPORT = "content://documents/report.pdf"
+        val ORIGINAL = byteArrayOf(1, 2, 3)
+        val PAGE = PageIndex(0)
+        val NOTE = AnnotationContent(kind = AnnotationKind.Text, bounds = Rect(10f, 10f, 30f, 30f), text = "A note")
+    }
+}

@@ -24,10 +24,12 @@ import eu.gn33.papricot.core.storage.DocumentAvailability
 import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
+import eu.gn33.papricot.core.storage.HistoryFiles
 import eu.gn33.papricot.core.storage.HistoryMode
 import eu.gn33.papricot.core.storage.PapricotDatabase
 import eu.gn33.papricot.core.storage.RecentDocuments
 import eu.gn33.papricot.core.storage.ThumbnailStore
+import eu.gn33.papricot.core.storage.UnsavedEditStore
 import eu.gn33.papricot.feature.viewer.BitmapPageImageFactory
 import eu.gn33.papricot.feature.viewer.ImageBudgetBytes
 import eu.gn33.papricot.feature.viewer.canvas.ImageFactory
@@ -97,9 +99,15 @@ abstract class AppModule {
             RecentDocuments(
                 tables = database,
                 permissions = ContentUriPermissions(context.contentResolver),
-                thumbnails = ThumbnailStore(
-                    directory = File(context.cacheDir, THUMBNAILS_FOLDER),
-                    imageSize = (THUMBNAIL_DP * context.resources.displayMetrics.density).roundToInt(),
+                files = HistoryFiles(
+                    thumbnails = ThumbnailStore(
+                        directory = File(context.cacheDir, THUMBNAILS_FOLDER),
+                        imageSize = (THUMBNAIL_DP * context.resources.displayMetrics.density).roundToInt(),
+                    ),
+                    // Each install or update has its own time, so a log is replayed only by the build that wrote it.
+                    unsavedEdits = UnsavedEditStore(
+                        directory = File(context.noBackupFilesDir, UnsavedEditStore.FOLDER),
+                    ) { context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime },
                 ),
                 mode = settings.settings.map {
                     when {

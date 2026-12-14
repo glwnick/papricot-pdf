@@ -269,7 +269,7 @@ private fun DocumentView(
 ) {
     val canvas = rememberDocumentCanvasState(document) { document.place.anchor }
     val saveCopy = rememberSaveCopy(document, changeActions, messages)
-    SavePrompts(document.name, document.changes, changeActions, saveCopy, messages)
+    SavePrompts(document.name, document.changes, changeActions, saveCopy, messages, restore = document.file::restore)
     val scope = rememberCoroutineScope()
     var barsShown by rememberSaveable(document) { mutableStateOf(true) }
     var panel by rememberSaveable(document) { mutableStateOf(Panel.None) }

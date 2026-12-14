@@ -123,7 +123,7 @@
     <string name="viewer_cancel">Cancel</string>
     <string name="viewer_error_unreadable">This file can’t be opened. It may not be a PDF, or it may be damaged.</string>
     <string name="viewer_error_read">The file couldn’t be read. Make sure it is still available, then try again.</string>
-    <string name="viewer_error_engine">The PDF engine stopped while opening the file. Try again.</string>
+    <string name="viewer_error_engine">The PDF engine stopped. Try again.</string>
     <string name="viewer_try_again">Try again</string>
     <string name="viewer_repaired">This file is damaged. It was repaired to open it, but some content may be missing.</string>
     <string name="viewer_page_damaged">Page %1$d is damaged and can’t be shown.</string>
@@ -219,4 +219,11 @@
     <string name="viewer_signatures_text">Saving changes to this document writes it anew, so its signatures will no longer be valid.</string>
     <string name="viewer_signatures_edit">Edit anyway</string>
     <string name="viewer_signatures_save">Save anyway</string>
+    <string name="viewer_restore_title">Restore unsaved changes?</string>
+    <string name="viewer_restore_text">Changes made to this document last time weren’t saved. Restore them to go on editing, or discard them.</string>
+    <string name="viewer_restore">Restore</string>
+    <string name="viewer_not_restored_title">Couldn’t restore changes</string>
+    <string name="viewer_not_restored_changed_text">The file was changed since, so the unsaved changes made to it last time can’t be restored.</string>
+    <string name="viewer_not_restored_version_text">The unsaved changes made last time are from before the app was updated, so they can’t be restored.</string>
+    <string name="viewer_not_restored_incomplete_text">Not every change made last time could be restored. Those that could are here, not saved yet.</string>
 </resources>

@@ -208,12 +208,15 @@ class SettingsEndToEndTest {
     private fun tapScrolled(label: String) {
         val selector = By.text(label)
         repeat(SCROLLS) {
-            device.findObject(selector)?.let { found ->
-                // A row under the navigation bar is not tapped through it.
-                if (found.visibleBounds.bottom < device.displayHeight - device.displayHeight / BOTTOM_MARGIN_PART) return found.click()
+            val found = device.findObject(selector)
+            // A row under the navigation bar is not tapped through it; at the end of the list, the list keeps its last
+            // row clear of the bar.
+            if (found != null && found.visibleBounds.bottom < device.displayHeight - device.displayHeight / BOTTOM_MARGIN_PART) {
+                return found.click()
             }
-            device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, SCROLL_PART)
+            val more = device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, SCROLL_PART) ?: true
             device.waitForIdle()
+            if (found != null && !more) return tap(selector)
         }
         tap(selector)
     }

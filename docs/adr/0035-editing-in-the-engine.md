@@ -10,7 +10,7 @@ The engine runs in an isolated process (ADR 0004), and MuPDF may only be called 
 
 MuPDF already has what an editor needs underneath:
 
-- a journal (`PDFDocument.enableJournal`), where changes between `beginOperation` and `endOperation` become one named step that `undo` and `redo` take back and make again, `abandonOperation` drops, and that can be saved and loaded again (`saveJournalWithStream`, `loadJournalWithStream`), which task 3 builds on;
+- a journal (`PDFDocument.enableJournal`), where changes between `beginOperation` and `endOperation` become one named step that `undo` and `redo` take back and make again, `abandonOperation` drops, and that can be saved and loaded again (`saveJournalWithStream`, `loadJournalWithStream`), though only together with a snapshot of the document that the Java binding does not offer (`docs/adr/0037-unsaved-edits.md`);
 - annotations as objects (`PDFPage.getAnnotations`, `createAnnotation`, `deleteAnnotation`, `PDFAnnotation` getters and setters), with appearances it draws itself for annotations that have none (`PDFAnnotation.update`, `PDFPage.update`).
 
 What MuPDF does not say is what a step changed on screen, and it has a few habits that decide what the engine reports.
@@ -43,7 +43,7 @@ What MuPDF does not say is what a step changed on screen, and it has a few habit
 
 ## Consequences
 
-- Task 2 saves the journal's result; task 3 saves the journal itself, whose steps are already named and whole.
+- Task 2 saves the journal's result; task 3 keeps the edits as a log of their own and makes them again through the journal (`docs/adr/0037-unsaved-edits.md`).
 - Undo and redo of a step MuPDF made itself, which no edit of ours does, report no change; the display lists are rebuilt in any case.
 - Text that an annotation adds to a page (a text box) is not yet part of the page's text for selection and search; the annotation list will show it instead.
 - The page previews of the page scroller keep their own cache and are not drawn again after an edit yet; the annotate mode (task 4) adds that.

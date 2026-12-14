@@ -6,7 +6,9 @@ package eu.gn33.papricot
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import eu.gn33.papricot.core.engine.ipc.RemoteDocumentEngine
 import eu.gn33.papricot.core.settings.SettingsRepository
+import eu.gn33.papricot.core.storage.DocumentHistory
 
 /**
  * Debug builds only: the app's own objects, for its instrumented tests, which run in its process but get no Hilt code of
@@ -16,4 +18,9 @@ import eu.gn33.papricot.core.settings.SettingsRepository
 @InstallIn(SingletonComponent::class)
 interface DebugAccess {
     fun settings(): SettingsRepository
+
+    /** The engine every document opens in, which tests may stop as a crash would. */
+    fun engine(): RemoteDocumentEngine
+
+    fun history(): DocumentHistory
 }

@@ -38,7 +38,7 @@ class ShownFile internal constructor(
         save = ::save,
         saveCopy = ::saveCopy,
         discard = changes::discard,
-        dismiss = changes::dismiss,
+        dismiss = changes.prompts::dismiss,
         allowEditing = changes.consent::allow,
         keepSignatures = changes.consent::dismiss,
     )
@@ -48,9 +48,25 @@ class ShownFile internal constructor(
 
     /**
      * Makes [edit] in the document and draws again what it changed. Called on the main thread; throws as
-     * [DocumentChanges.edit] does.
+     * [DocumentChanges.edit] does, and if the engine stopped, the viewer says so too.
      */
-    suspend fun edit(edit: DocumentEdit): EditResult = changes.edit(edit)
+    suspend fun edit(edit: DocumentEdit): EditResult = try {
+        changes.edit(edit)
+    } catch (e: EngineDiedException) {
+        engineStopped()
+        throw e
+    }
+
+    /** Makes again the edits kept from last time (docs/adr/0037-unsaved-edits.md), which the reader chose to restore. */
+    fun restore() {
+        scope.launch {
+            try {
+                changes.restore()
+            } catch (expected: EngineDiedException) {
+                engineStopped()
+            }
+        }
+    }
 
     /** Saves the document's changes into the reader's file. */
     fun save() {

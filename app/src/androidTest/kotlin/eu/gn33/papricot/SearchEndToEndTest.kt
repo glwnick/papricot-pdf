@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 import com.google.common.truth.Truth.assertWithMessage
@@ -87,7 +88,15 @@ class SearchEndToEndTest {
     private fun count(index: Int, count: Int): BySelector =
         By.descStartsWith(context.getString(ViewerR.string.viewer_search_spoken, "$index of $count", "", "").substringBefore(","))
 
-    private fun tap(selector: BySelector) = waitFor(selector).click()
+    /**
+     * Taps what [selector] finds. A panel that is still coming in draws its rows again, and a row found just before
+     * that is gone (`StaleObjectException`, seen on Android 9 under load), so it is found again once.
+     */
+    private fun tap(selector: BySelector) = try {
+        waitFor(selector).click()
+    } catch (expected: StaleObjectException) {
+        waitFor(selector).click()
+    }
 
     private fun waitFor(selector: BySelector) = device.wait(Until.findObject(selector), TIMEOUT_MS).also {
         assertWithMessage("$selector shown").that(it).isNotNull()

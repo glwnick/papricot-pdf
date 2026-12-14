@@ -1,0 +1,149 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.storage
+
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.LineSegment
+import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.Quad
+import eu.gn33.papricot.core.model.Rect
+import java.io.DataInput
+import java.io.DataOutput
+import java.io.IOException
+
+private const val EDIT_ADD = 1
+private const val EDIT_CHANGE = 2
+private const val EDIT_DELETE = 3
+
+/** Writes the values of a log record ([EditLogFormat]); [EditReader] reads them in the same order. */
+internal class EditWriter(private val output: DataOutput) : DataOutput by output {
+    fun edit(edit: DocumentEdit) {
+        when (edit) {
+            is DocumentEdit.AddAnnotation -> {
+                writeByte(EDIT_ADD)
+                writeInt(edit.page.value)
+                content(edit.content)
+            }
+            is DocumentEdit.ChangeAnnotation -> {
+                writeByte(EDIT_CHANGE)
+                writeInt(edit.page.value)
+                writeInt(edit.id.value)
+                content(edit.content)
+            }
+            is DocumentEdit.DeleteAnnotation -> {
+                writeByte(EDIT_DELETE)
+                writeInt(edit.page.value)
+                writeInt(edit.id.value)
+            }
+        }
+    }
+
+    private fun content(content: AnnotationContent) = with(content) {
+        // By name, so a kind added to the enum or moved within it does not change what is read.
+        text(kind.name)
+        rect(bounds)
+        nullableInt(color)
+        nullableInt(interiorColor)
+        writeFloat(opacity)
+        writeFloat(borderWidth)
+        text(text)
+        text(author)
+        writeInt(inReplyTo?.value ?: 0)
+        list(quads) { quad -> listOf(quad.upperLeft, quad.upperRight, quad.lowerLeft, quad.lowerRight).forEach(::point) }
+        list(ink) { stroke -> list(stroke, ::point) }
+        list(vertices, ::point)
+        writeBoolean(line != null)
+        line?.let {
+            point(it.start)
+            point(it.end)
+        }
+    }
+
+    private fun rect(rect: Rect) {
+        writeFloat(rect.left)
+        writeFloat(rect.top)
+        writeFloat(rect.right)
+        writeFloat(rect.bottom)
+    }
+
+    private fun point(point: Point) {
+        writeFloat(point.x)
+        writeFloat(point.y)
+    }
+
+    private fun <T> list(items: List<T>, write: (T) -> Unit) {
+        writeInt(items.size)
+        for (item in items) write(item)
+    }
+
+    /** As UTF-8 after its length in bytes: `writeUTF` takes at most 65,535 bytes. */
+    fun text(text: String) {
+        val bytes = text.encodeToByteArray()
+        writeInt(bytes.size)
+        write(bytes)
+    }
+
+    private fun nullableInt(value: Int?) {
+        writeBoolean(value != null)
+        if (value != null) writeInt(value)
+    }
+
+    fun nullableLong(value: Long?) {
+        writeBoolean(value != null)
+        if (value != null) writeLong(value)
+    }
+}
+
+/**
+ * Reads what [EditWriter] wrote. Throws [IOException] for values that cannot be, and [IllegalArgumentException] for
+ * values the model refuses.
+ */
+internal class EditReader(private val input: DataInput) : DataInput by input {
+    fun edit(): DocumentEdit = when (val kind = readByte().toInt()) {
+        EDIT_ADD -> DocumentEdit.AddAnnotation(PageIndex(readInt()), content())
+        EDIT_CHANGE -> DocumentEdit.ChangeAnnotation(PageIndex(readInt()), AnnotationId(readInt()), content())
+        EDIT_DELETE -> DocumentEdit.DeleteAnnotation(PageIndex(readInt()), AnnotationId(readInt()))
+        else -> throw IOException("Unknown edit $kind")
+    }
+
+    private fun content(): AnnotationContent = AnnotationContent(
+        kind = AnnotationKind.valueOf(text()),
+        bounds = rect(),
+        color = nullableInt(),
+        interiorColor = nullableInt(),
+        opacity = readFloat(),
+        borderWidth = readFloat(),
+        text = text(),
+        author = text(),
+        inReplyTo = readInt().takeIf { it != 0 }?.let(::AnnotationId),
+        quads = list { Quad(point(), point(), point(), point()) },
+        ink = list { list(::point) },
+        vertices = list(::point),
+        line = if (readBoolean()) LineSegment(point(), point()) else null,
+    )
+
+    private fun rect(): Rect = Rect(readFloat(), readFloat(), readFloat(), readFloat())
+
+    private fun point(): Point = Point(readFloat(), readFloat())
+
+    private fun <T> list(read: () -> T): List<T> {
+        val count = readInt()
+        if (count !in 0..AnnotationContent.MAX_POINTS) throw IOException("A list of $count items")
+        return List(count) { read() }
+    }
+
+    fun text(): String {
+        val length = readInt()
+        if (length !in 0..EditLogFormat.MAX_RECORD_BYTES) throw IOException("A text of $length bytes")
+        return ByteArray(length).also(::readFully).decodeToString(throwOnInvalidSequence = true)
+    }
+
+    private fun nullableInt(): Int? = if (readBoolean()) readInt() else null
+
+    fun nullableLong(): Long? = if (readBoolean()) readLong() else null
+}

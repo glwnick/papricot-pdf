@@ -19,6 +19,7 @@ import eu.gn33.papricot.core.engine.api.DocumentEngine
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.PageSize
@@ -348,7 +349,8 @@ class ViewerViewModel internal constructor(
             val search = DocumentSearch(session, viewModelScope, renderer::awaitView, onDiedReading).also { this.search = it }
             val outline = DocumentOutline(session, workDispatcher, onDiedReading)
             val bookmarks = DocumentBookmarks(lastRequest?.uri, history, viewModelScope, workDispatcher).also { this.bookmarks = it }
-            val changes = DocumentChanges(session, { renderer.redraw(it.changes) }, files, lastRequest?.uri, workDispatcher)
+            val redraw = { result: EditResult -> renderer.redraw(result.changes) }
+            val changes = DocumentChanges(session, redraw, files, lastRequest?.uri, workDispatcher, history.unsavedEdits)
             val properties = DocumentProperties(ready.name, ready.fileSize, session.info)
             val file = ShownFile(properties, changes, viewModelScope, files, onEngineDied) { copy, name ->
                 // The copy is the shown document now, on the recent documents under its own name.
@@ -374,13 +376,15 @@ class ViewerViewModel internal constructor(
                     }
                 }
                 renderer.awaitFirstView()
-                launch(workDispatcher) { changes.learnFile() }
                 // Recorded once the reader sees the document, so it never competes with the first page.
                 lastRequest?.uri?.let { uri ->
                     launch {
+                        changes.learnFile()
                         openHistory.record(uri, ready.name, session, thumbnail = !passwordGiven)
-                        // Only now does the history know the document; a place kept before may have been lost on it.
+                        // Only now does the history know the document; a place kept before may have been lost on it, and
+                        // its edits can be kept (docs/adr/0037-unsaved-edits.md).
                         places.has(ready.place)
+                        changes.keeper.offer(edited = changes.everEdited)
                         places.keepSettled(uri, document)
                     }
                 }

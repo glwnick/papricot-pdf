@@ -63,6 +63,9 @@ interface DocumentHistory {
 
     suspend fun removeBookmark(uri: String, page: Int): BookmarkChange = BookmarkChange.NotKept
 
+    /** Where the unsaved edits of documents on the list are kept (docs/adr/0037-unsaved-edits.md). */
+    val unsavedEdits: UnsavedEdits get() = UnsavedEdits.None
+
     /** Remembers nothing: for screens shown without the app, as in tests. */
     object None : DocumentHistory {
         override val thumbnailSize: Int = ThumbnailStore.DEFAULT_IMAGE_SIZE
@@ -162,9 +165,10 @@ data class RecentDocument(val uri: String, val displayName: String, val lastOpen
 /**
  * The recent documents (ADR 0017): the one place they change. Recording keeps read access to the file (Android's
  * persistable permission, where its provider grants one) and the list to [MAX_RECENTS], dropping the least recently
- * opened that are not favorites; removing an entry gives back its permission and deletes its thumbnail, so the app
- * holds nothing for files that are not on its list. With history off or incognito ([mode]) nothing is recorded: no
- * entry, place, thumbnail or bookmark; while incognito, what the list holds stays, but its bookmarks are not shown or
+ * opened that are not favorites; removing an entry gives back its permission and deletes its thumbnail and its log of
+ * unsaved edits (docs/adr/0037-unsaved-edits.md), so the app holds nothing for files that are not on its list; an entry
+ * with unsaved edits is never dropped to make room. With history off or incognito ([mode]) nothing is recorded: no
+ * entry, place, thumbnail, bookmark or unsaved edit; while incognito, what the list holds stays, but its bookmarks are not shown or
  * changed (ADR 0031).
  *
  * The place in a document lives in its entry (ADR 0018), so it goes when the entry does, and a document that is not on
@@ -178,11 +182,14 @@ data class RecentDocument(val uri: String, val displayName: String, val lastOpen
 class RecentDocuments(
     private val tables: HistoryTables,
     private val permissions: UriPermissions,
-    private val thumbnails: ThumbnailStore,
+    files: HistoryFiles,
     private val mode: Flow<HistoryMode>,
     private val scope: CoroutineScope,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : DocumentHistory {
+    private val thumbnails = files.thumbnails
+    private val edits = files.unsavedEdits
+
     override val thumbnailSize: Int get() = thumbnails.imageSize
 
     private val dao = tables.recentDocuments()
@@ -229,8 +236,9 @@ class RecentDocuments(
             if (recorded) {
                 // The document just opened stays, even on a list full of favorites and bookmarked documents.
                 written {
-                    dao.beyond(MAX_RECENTS, opened = uri).forEach { removeLocked(it) }
-                    dao.beyond(MAX_KEPT, opened = uri, sparing = false).forEach { removeLocked(it) }
+                    // Unsaved edits are the reader's work, so their documents stay whatever the list holds.
+                    dao.beyond(MAX_RECENTS, opened = uri).filterNot(edits::holds).forEach { removeLocked(it) }
+                    dao.beyond(MAX_KEPT, opened = uri, sparing = false).filterNot(edits::holds).forEach { removeLocked(it) }
                 }
             } else {
                 written { if (dao.find(uri) == null) permissions.release(uri) }
@@ -245,6 +253,11 @@ class RecentDocuments(
      */
     override suspend fun storeThumbnail(uri: String, jpeg: ByteArray) {
         if (!recordsNothing()) list.withLock { if (find(uri) != null) thumbnails.save(uri, jpeg) }
+    }
+
+    /** Kept only while recording, for documents on the list; a log goes with its entry. */
+    override val unsavedEdits: UnsavedEdits = HistoryUnsavedEdits(edits, scope) { uri ->
+        !recordsNothing() && list.withLock { find(uri) != null }
     }
 
     override suspend fun place(uri: String): DocumentPlace? = places.withLock { find(uri) }?.run {
@@ -316,6 +329,7 @@ class RecentDocuments(
         if (dao.find(uri) != null) return
         permissions.release(uri)
         thumbnails.delete(uri)
+        edits.delete(uri)
     }
 
     /** Empties the list, and gives back every permission and thumbnail, also any left over from before. */
@@ -325,6 +339,7 @@ class RecentDocuments(
             dao.clear()
             (uris + permissions.held()).toSet().forEach(permissions::release)
             thumbnails.clear()
+            edits.clear()
         }
     }
 

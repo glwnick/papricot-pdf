@@ -6,6 +6,7 @@ package eu.gn33.papricot.feature.home
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.settings.SettingsRepository
 import eu.gn33.papricot.core.storage.BookmarkDao
+import eu.gn33.papricot.core.storage.HistoryFiles
 import eu.gn33.papricot.core.storage.HistoryMode
 import eu.gn33.papricot.core.storage.HistoryTables
 import eu.gn33.papricot.core.storage.RecentDocumentDao
@@ -13,7 +14,6 @@ import eu.gn33.papricot.core.storage.RecentDocumentEntity
 import eu.gn33.papricot.core.storage.RecentDocuments
 import eu.gn33.papricot.core.storage.RecentOpen
 import eu.gn33.papricot.core.storage.RecentPlace
-import eu.gn33.papricot.core.storage.ThumbnailStore
 import eu.gn33.papricot.core.storage.UriPermissions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,12 +57,12 @@ class HomeViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         settings = SettingsRepository.create(folder.newFile("settings.pb").also { it.delete() }, settingsScope)
-        val thumbnails = ThumbnailStore(folder.newFolder("thumbnails"))
+        val files = HistoryFiles.inFolder(folder.newFolder("history"))
         // As the app's: history off wins over incognito.
         val mode = settings.settings.map {
             if (it.historyOff) HistoryMode.Off else if (it.incognito) HistoryMode.Incognito else HistoryMode.Recording
         }
-        recents = RecentDocuments(Tables(dao), permissions, thumbnails, mode, settingsScope)
+        recents = RecentDocuments(Tables(dao), permissions, files, mode, settingsScope)
         viewModel = HomeViewModel(recents, settings, { it in available }, dispatcher)
     }
 

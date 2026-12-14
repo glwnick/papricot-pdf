@@ -31,11 +31,11 @@ import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.storage.Bookmark
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
+import eu.gn33.papricot.core.storage.HistoryFiles
 import eu.gn33.papricot.core.storage.HistoryMode
 import eu.gn33.papricot.core.storage.PapricotDatabase
 import eu.gn33.papricot.core.storage.RecentDocuments
 import eu.gn33.papricot.core.storage.StoredBookmarks
-import eu.gn33.papricot.core.storage.ThumbnailStore
 import eu.gn33.papricot.core.storage.UriPermissions
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
@@ -79,7 +79,7 @@ class BookmarksTest {
     private val folder = File(context.cacheDir, "bookmarks-ui-test").also { it.deleteRecursively() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mode = MutableStateFlow(HistoryMode.Recording)
-    private val recents = RecentDocuments(database, NoPermissions, ThumbnailStore(folder), mode, scope)
+    private val recents = RecentDocuments(database, NoPermissions, HistoryFiles.inFolder(folder), mode, scope)
     private lateinit var viewModel: ViewerViewModel
 
     private val canvas get() = composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG)

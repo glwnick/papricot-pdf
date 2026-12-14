@@ -16,8 +16,10 @@ import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.storage.DocumentFiles
+import eu.gn33.papricot.core.storage.EditStep
 import eu.gn33.papricot.core.storage.FileFingerprint
 import eu.gn33.papricot.core.storage.OriginalChangedException
+import eu.gn33.papricot.core.storage.UnsavedEdits
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -43,13 +45,65 @@ sealed interface ChangesPrompt {
 
     /** A save failed for [problem]; "Save a copy" may still keep the changes. */
     data class Failed(val problem: SaveProblem) : ChangesPrompt
+
+    /** The document has unsaved edits kept from last time: restore or discard them (docs/adr/0037-unsaved-edits.md). */
+    data object Restore : ChangesPrompt
+
+    /** Edits kept from last time were not restored, for [reason]. */
+    data class NotRestored(val reason: NotRestoredReason) : ChangesPrompt
+}
+
+/**
+ * What the reader is asked or told about the document's changes, one thing at a time, and where they go once the changes
+ * are settled if they were leaving. Only used on the main thread.
+ */
+@Stable
+internal class ChangesPrompts {
+    var current: ChangesPrompt? by mutableStateOf(null)
+        private set
+
+    /** What to do once the reader saved or discarded the changes. */
+    private var afterLeaving: (() -> Unit)? = null
+
+    fun show(prompt: ChangesPrompt) {
+        current = prompt
+    }
+
+    /** Asks whether to save before leaving, then runs [then] once the changes are settled. */
+    fun leave(then: () -> Unit) {
+        afterLeaving = then
+        current = ChangesPrompt.Leaving
+    }
+
+    /** Says a save failed for [problem]; the reader stays. Returns false, for the save that failed. */
+    fun failed(problem: SaveProblem): Boolean {
+        afterLeaving = null
+        current = ChangesPrompt.Failed(problem)
+        return false
+    }
+
+    /** The reader chose to keep editing, or closed a question or message. */
+    fun dismiss() {
+        afterLeaving = null
+        current = null
+    }
+
+    /** The changes reached a file or were discarded: nothing is asked any more, and the reader leaves if they were leaving. */
+    fun settled() {
+        current = null
+        afterLeaving?.let { leave ->
+            afterLeaving = null
+            leave()
+        }
+    }
 }
 
 /**
  * The changes made to the open document and how they are saved (docs/adr/0036-saving.md): edits, undo and redo
  * through the [session], whose changed areas the [renderer] draws again, and saves into the reader's file at [uri]
  * (null for a document that has none) or into a copy, through [files], working on [work]. Edits and saves that break
- * the document's signatures wait for the reader's [consent].
+ * the document's signatures wait for the reader's [consent]. Until they are saved, the [keeper] keeps them in [edits]
+ * (docs/adr/0037-unsaved-edits.md).
  *
  * Only used on the main thread; its state is Compose state the screen reads.
  */
@@ -60,8 +114,13 @@ internal class DocumentChanges(
     private val files: DocumentFiles,
     uri: String?,
     private val work: CoroutineDispatcher,
+    edits: UnsavedEdits = UnsavedEdits.None,
 ) {
     val consent = SignatureConsent(session)
+
+    val prompts = ChangesPrompts()
+
+    val keeper = EditKeeper(edits, prompts, keeps = uri != null)
 
     /** The reader's file the document saves into; a copy saved becomes it. */
     var uri: String? = uri
@@ -77,8 +136,7 @@ internal class DocumentChanges(
     var saving: Boolean by mutableStateOf(false)
         private set
 
-    var prompt: ChangesPrompt? by mutableStateOf(null)
-        private set
+    val prompt: ChangesPrompt? get() = prompts.current
 
     /** How many saves reached the reader's file, so the screen can say each one did. */
     var saves: Int by mutableIntStateOf(0)
@@ -94,9 +152,6 @@ internal class DocumentChanges(
     /** What [uri] held when it was opened or last saved; null if unknown, which counts as changed. */
     private var fingerprint: FileFingerprint? = null
 
-    /** What to do once the reader saved or discarded the changes ([leave]). */
-    private var afterLeaving: (() -> Unit)? = null
-
     /** The size of the reader's file after the last save, null before. */
     val fileSize: Long? get() = if (pending == null) savedSize else null
 
@@ -105,11 +160,15 @@ internal class DocumentChanges(
     /** Whether there are changes the reader's file does not have. */
     val hasUnsavedChanges: Boolean get() = editState.hasUnsavedChanges || pending != null
 
-    /** Reads whether [uri] can be written and what it holds now, for saving into it later. */
+    /**
+     * Reads whether [uri] can be written and what it holds now, for saving into it later, and for keeping its edits
+     * even if it cannot be written, since they can be saved into a copy (docs/adr/0037-unsaved-edits.md).
+     */
     suspend fun learnFile() {
         val document = uri ?: return
         writable = files.canWrite(document)
-        fingerprint = if (writable) files.fingerprintOrNull(document) else null
+        fingerprint = files.fingerprintOrNull(document)
+        keeper.file(document, fingerprint)
     }
 
     /**
@@ -118,14 +177,24 @@ internal class DocumentChanges(
      */
     suspend fun edit(edit: DocumentEdit): EditResult {
         check(consent.editingAllowed) { "Edits would break the signatures, which the reader has not accepted" }
-        return changed(session.edit(edit))
+        return changed(session.edit(edit)) { EditStep.Edit(edit, it.added) }
     }
 
-    suspend fun undo(): EditResult = changed(session.undo())
+    suspend fun undo(): EditResult = changed(session.undo()) { EditStep.Undo }
 
-    suspend fun redo(): EditResult = changed(session.redo())
+    suspend fun redo(): EditResult = changed(session.redo()) { EditStep.Redo }
 
-    private fun changed(result: EditResult): EditResult {
+    /**
+     * Makes again the edits kept from last time, which the reader chose to restore; editing a signed document was accepted
+     * then, as it had to be. Throws [EngineDiedException] if the engine stopped.
+     */
+    suspend fun restore() {
+        if (!consent.editingAllowed) consent.allow()
+        keeper.restore(::edit, ::saveAside)
+    }
+
+    private fun changed(result: EditResult, step: (EditResult) -> EditStep): EditResult {
+        keeper.record(step(result))
         everEdited = true
         editState = result.state
         redraw(result)
@@ -144,7 +213,7 @@ internal class DocumentChanges(
         try {
             val saved = savedDocument(again) ?: return false
             // A file whose content was not known when it opened counts as changed since.
-            return written(saved) { files.replace(document, saved, fingerprint ?: throw OriginalChangedException()) }
+            return written(saved, document) { files.replace(document, saved, fingerprint ?: throw OriginalChangedException()) }
         } finally {
             saving = false
         }
@@ -159,7 +228,7 @@ internal class DocumentChanges(
         saving = true
         try {
             val saved = savedDocument(again) ?: return false
-            if (!written(saved) { files.copy(saved, copy) }) return false
+            if (!written(saved, copy) { files.copy(saved, copy) }) return false
             uri = copy
             writable = files.canWrite(copy)
             return true
@@ -176,6 +245,15 @@ internal class DocumentChanges(
     private suspend fun savedDocument(again: () -> Unit): File? {
         if (consent.saveWaits(again)) return null
         if (pending != null && !editState.hasUnsavedChanges) return pending
+        return if (saveAside()) pending else null
+    }
+
+    /**
+     * Writes the document with every change into private storage, from where the session reads it then, as the reader's
+     * file has to wait; returns whether it was written, and says why not otherwise. Throws [EngineDiedException] if the
+     * engine stopped.
+     */
+    private suspend fun saveAside(): Boolean {
         val file = withContext(work) { files.newSaveFile() }
         val access = withContext(work) { RandomAccessFile(file, "rw") }
         val target = FileDescriptorFile(file.name, access.fd, access)
@@ -192,26 +270,27 @@ internal class DocumentChanges(
         if (!written) {
             target.close()
             files.remove(file)
-            failed(SaveProblem.NotWritten)
-            return null
+            return prompts.failed(SaveProblem.NotWritten)
         }
         // The session reads the document from the new file now, which has every change.
         editState = session.editState()
         pending?.let(files::remove)
         pending = file
-        return file
+        keeper.record(EditStep.SavedAside)
+        return true
     }
 
     /**
-     * Writes [saved] into the reader's file or a copy through [write], and returns whether it got there. Once it did,
-     * the name of [saved] goes, while the engine still reads it, and the reader leaves if they were leaving; otherwise
-     * they are told why it did not.
+     * Writes [saved] into the reader's file or a copy, [target], through [write], and returns whether it got there. Once
+     * it did, the name of [saved] goes, while the engine still reads it, the edits kept until then go, and the reader
+     * leaves if they were leaving; otherwise they are told why it did not.
      */
-    private suspend fun written(saved: File, write: suspend () -> FileFingerprint): Boolean {
+    private suspend fun written(saved: File, target: String, write: suspend () -> FileFingerprint): Boolean {
         val problem = try {
             val written = write()
             fingerprint = written
             savedSize = written.size
+            keeper.saved(target, written)
             null
         } catch (expected: OriginalChangedException) {
             SaveProblem.OriginalChanged
@@ -220,38 +299,17 @@ internal class DocumentChanges(
         } catch (expected: SecurityException) {
             SaveProblem.WriteFailed
         }
-        if (problem != null) return failed(problem)
+        if (problem != null) return prompts.failed(problem)
         saves++
         files.remove(saved)
         pending = null
-        prompt = null
-        afterLeaving?.let { leave ->
-            afterLeaving = null
-            leave()
-        }
+        prompts.settled()
         return true
-    }
-
-    private fun failed(problem: SaveProblem): Boolean {
-        afterLeaving = null
-        prompt = ChangesPrompt.Failed(problem)
-        return false
     }
 
     /** Runs [then] now if the file has every change, otherwise once the reader saved or discarded them. */
     fun leave(then: () -> Unit) {
-        if (!hasUnsavedChanges) {
-            then()
-            return
-        }
-        afterLeaving = then
-        prompt = ChangesPrompt.Leaving
-    }
-
-    /** The reader chose to keep editing, or closed a message about a failed save. */
-    fun dismiss() {
-        afterLeaving = null
-        prompt = null
+        if (hasUnsavedChanges) prompts.leave(then) else then()
     }
 
     /** Drops the changes the reader's file does not have, and leaves if the reader was leaving. */
@@ -259,14 +317,14 @@ internal class DocumentChanges(
         pending?.let(files::remove)
         pending = null
         editState = EditState.Unchanged
-        prompt = null
-        afterLeaving?.let { leave ->
-            afterLeaving = null
-            leave()
-        }
+        keeper.discarded()
+        prompts.settled()
     }
 
-    /** The document closes: a saved document that never reached the reader's file is no longer needed. */
+    /**
+     * The document closes: a saved document that never reached the reader's file is no longer needed, as the kept edits
+     * make it again.
+     */
     fun close() {
         pending?.let(files::remove)
         pending = null

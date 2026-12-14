@@ -299,6 +299,27 @@ abstract class DocumentEditingContract {
         }
     }
 
+    @Test
+    fun undoTakesBackTheLastEditAfterAnotherPageWasDrawn() = runTest {
+        engine.openOrFail(annotated()).use { session ->
+            val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, RED_SQUARE)).added)
+            // The annotations of page 2 have no appearance in the file, so drawing it makes the engine work them out.
+            val second = PageIndex(1)
+            session.render(RenderRequest.wholePage(second, session.pageSize(second), 1f)).close()
+
+            val undone = session.undo()
+            assertCovers(undone, RED_SQUARE.bounds)
+            assertThat(undone.state.canUndo).isFalse()
+            assertThat(session.annotations(PAGE).map { it.id }).doesNotContain(id)
+
+            val redone = session.redo()
+            assertCovers(redone, RED_SQUARE.bounds)
+            assertThat(redone.state.canRedo).isFalse()
+            assertThat(session.annotations(PAGE).map { it.id }).contains(id)
+            assertAnnotationsNear(session.annotations(second), AnnotationsDocument.PAGE_TWO)
+        }
+    }
+
     private suspend fun assertColorAt(session: DocumentSession, point: Point, expected: Int) {
         session.render(RenderRequest.wholePage(PAGE, session.pageSize(PAGE), zoom = 1f)).use { pixels ->
             assertColorNear(pixels.argbAt(point.x.toInt(), point.y.toInt()), expected, tolerance = COLOR_TOLERANCE, where = "$point")
