@@ -15,6 +15,17 @@ import kotlin.math.roundToInt
 
 class PageColorsTest {
     @Test
+    fun aColorIsShownAsTheMatrixDrawsIt() {
+        for (colors in listOf(PageColors.SEPIA, PageColors.NIGHT)) {
+            assertThat(colors.shown(0x000000)).isEqualTo(colors.ink and 0xFFFFFF)
+            assertThat(colors.shown(0xFFFFFF)).isEqualTo(colors.paper and 0xFFFFFF)
+        }
+        // On dark paper a color keeps its hue: blue stays blue.
+        val blue = PageColors.NIGHT.shown(0x1565C0)
+        assertThat(blue and 0xFF).isGreaterThan(blue shr 16 and 0xFF)
+    }
+
+    @Test
     fun whitePaperAndBlackInkLeaveEveryColorAsItIs() {
         val plain = PageColors(WHITE, BLACK)
         for (color in listOf(WHITE, BLACK, RED, LINK_BLUE, GRAY, 0xFF2E6B40.toInt())) {

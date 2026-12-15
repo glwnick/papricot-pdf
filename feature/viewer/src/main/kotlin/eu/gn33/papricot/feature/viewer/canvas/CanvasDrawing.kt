@@ -3,15 +3,16 @@
 
 package eu.gn33.papricot.feature.viewer.canvas
 
+import android.graphics.Matrix
+import android.view.MotionEvent
+import android.view.View
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -19,32 +20,43 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
-import eu.gn33.papricot.core.model.AnnotationContent
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalView
+import androidx.ink.authoring.InProgressStrokeId
+import androidx.ink.strokes.MutableStrokeInputBatch
+import androidx.ink.strokes.StrokeInput
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
 import androidx.compose.ui.graphics.drawscope.Stroke as StrokeLine
 
-/** How a stroke is drawn: in [color], opaque RGB (`0xRRGGBB`), [width] points wide, with [opacity] from 0 to 1. */
-data class StrokeStyle(val color: Int, val width: Float, val opacity: Float)
+/**
+ * How a stroke is drawn: in [color], opaque RGB (`0xRRGGBB`), [width] points wide, with [opacity] from 0 to 1; with
+ * [followsPressure], wider where a stylus presses harder, as a pen.
+ */
+data class StrokeStyle(val color: Int, val width: Float, val opacity: Float, val followsPressure: Boolean = false)
 
-/** A stroke on [page], through [points], in points from the page's top left, drawn in [style]. */
-class Stroke(val page: Int, val points: List<Point>, val style: StrokeStyle)
+/** A finished stroke on [page], its [shape] in points from the page's top left, drawn in [style]. */
+class Stroke(val page: Int, val shape: InkShape, val style: StrokeStyle)
 
 /**
- * Drawing on the pages (docs/adr/0038-annotate-mode.md): a stylus, and unless [stylusOnly] a finger or a mouse too, draws a
- * stroke in [style] on the page it starts on, kept within that page. Two fingers scroll and zoom as they do when reading:
- * a second finger on a finger's stroke gives the stroke up. A finished stroke goes to [onStroke]; [pending] strokes,
- * finished but not yet in the page images, are drawn over them until they are, and so are [pendingMarks].
+ * Drawing on the pages (docs/adr/0038-annotate-mode.md, docs/adr/0040-ink.md): a stylus, and unless [stylusOnly] a finger
+ * or a mouse too, draws a stroke in [style] on the page it starts on, kept within that page. Two fingers scroll and zoom
+ * as they do when reading: a second finger on a finger's stroke gives the stroke up. While a stylus draws, every other
+ * pointer is a hand resting on the screen and does nothing, and a stylus that comes down during a finger's stroke takes
+ * its place. A finished stroke goes to [onStroke]; [pending] strokes, finished but not yet in the page images, are drawn
+ * over them until they are, and so are [pendingMarks].
  * With [marking], the same pointers mark text instead (docs/adr/0039-text-markup.md).
  */
 @Stable
@@ -66,11 +78,12 @@ class CanvasDrawing(
     }
 }
 
-/** Draws strokes on the pages of [state] with the pointers [drawing] takes; nothing without [drawing]. */
+/** Draws strokes on the pages of [state] with the pointers [drawing] takes, shown live by [ink]; nothing without [drawing]. */
 @Composable
 internal fun Modifier.drawStrokes(
     state: DocumentCanvasState,
     drawing: CanvasDrawing?,
+    ink: InkLayer,
     touches: TouchRecord,
     pageSizes: List<PageSize>,
     colors: PageColors?,
@@ -78,82 +91,102 @@ internal fun Modifier.drawStrokes(
     if (drawing == null) return this
     val current by rememberUpdatedState(drawing)
     val sizes by rememberUpdatedState(pageSizes)
-    val live = remember(state) { LiveStroke() }
+    val currentColors by rememberUpdatedState(colors)
     val mark = rememberLiveMark(drawing.marking)
+    val view = LocalView.current
+    val dotsPerInch = LocalResources.current.displayMetrics.xdpi
     val filter = remember(colors) { colors?.let { ColorFilter.colorMatrix(ColorMatrix(it.matrix())) } }
-    return pointerInput(state, live, mark) { drawStrokes(state, { current }, { sizes }, Live(live, mark), touches) }
+    val live = remember(state, ink, mark, view) { Live(ink, mark, view, dotsPerInch, { currentColors }, { sizes }) }
+    return pointerInput(state, live) { drawStrokes(state, { current }, live, touches) }
         .drawWithContent {
             drawContent()
-            for (stroke in current.pending) drawStroke(state, stroke.page, stroke.points, stroke.style, filter)
+            for (stroke in current.pending) drawStroke(state, stroke, filter)
             for (marked in current.pendingMarks) drawMark(state, marked, filter)
-            live.draw(this, state, filter)
             mark.draw(this, state, filter)
         }
 }
 
-/** What is being drawn: a [stroke], or a [mark] on text. */
-private class Live(val stroke: LiveStroke, val mark: LiveMark)
-
-/** The stroke being drawn. Its points change in place; [version] tells the screen to draw it again. */
-private class LiveStroke {
-    var page = 0
-    var style = StrokeStyle(0, 1f, 1f)
-    val points = ArrayList<Point>()
-    var isDrawing = false
-    var version by mutableIntStateOf(0)
-
-    fun start(page: Int, style: StrokeStyle) {
-        this.page = page
-        this.style = style
-        points.clear()
-        isDrawing = true
-        version++
-    }
-
-    fun add(point: Point) {
-        points.add(point)
-        version++
-    }
-
-    fun stop() {
-        isDrawing = false
-        points.clear()
-        version++
-    }
-
-    fun draw(scope: DrawScope, state: DocumentCanvasState, filter: ColorFilter?) {
-        val _ = version
-        if (isDrawing) scope.drawStroke(state, page, points, style, filter)
-    }
-}
+/**
+ * What draws: strokes through [ink], marks on text through [mark], for pointers on [view], a screen of [dotsPerInch], on
+ * pages of [pageSizes] in [colors].
+ */
+private class Live(
+    val ink: InkLayer,
+    val mark: LiveMark,
+    val view: View,
+    val dotsPerInch: Float,
+    val colors: () -> PageColors?,
+    val pageSizes: () -> List<PageSize>,
+)
 
 /** Takes the pointers [drawing] draws with before anything else on the canvas sees them, so the document stays still. */
 private suspend fun PointerInputScope.drawStrokes(
     state: DocumentCanvasState,
     drawing: () -> CanvasDrawing,
-    pageSizes: () -> List<PageSize>,
     live: Live,
     touches: TouchRecord,
 ) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
-    val gesture = when (drawing().marking) {
-        null -> StrokeGesture.start(state, drawing(), pageSizes(), down, live.stroke)
-        else -> MarkGesture.start(state, drawing(), pageSizes(), down, live.mark)
-    } ?: return@awaitEachGesture
+    val start = { pointer: PointerInputChange, event: PointerEvent ->
+        when (drawing().marking) {
+            null -> StrokeGesture.start(state, drawing(), pointer, event, live)
+            else -> MarkGesture.start(state, drawing(), live.pageSizes(), pointer, live.mark)
+        }
+    }
+    val first = awaitDrawing(down, start) ?: return@awaitEachGesture
+    var gesture: DrawingGesture = first
     touches.isDrawing = true
-    down.consume()
+    currentEvent.changes.forEach { it.consume() }
     try {
-        do {
+        while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
-        } while (gesture.follow(event))
+            // A stylus coming down while a finger draws: the finger was a hand resting on the screen.
+            val stylus = if (gesture.byFinger) event.changes.firstOrNull(::isStylusDown) else null
+            val following = when {
+                // Given up, by the system finding a palm or by the window: what was not finished goes, in finally.
+                event.cancels() -> false
+                stylus == null -> gesture.follow(event)
+                else -> {
+                    gesture.stop()
+                    event.changes.forEach { it.consume() }
+                    start(stylus, event)?.also { gesture = it } != null
+                }
+            }
+            if (!following) break
+        }
     } finally {
         touches.isDrawing = false
         gesture.stop()
     }
 }
 
+/**
+ * The gesture that draws from [down] on, as [start] makes it; null if every pointer lifted without drawing.
+ * A pointer that does not draw, such as a hand resting on the screen with "Stylus only", leaves room for a stylus.
+ * Compose takes a gesture back when its first pointer changes kind, as when a stylus lifts from under a resting hand, and
+ * gives the pointers left down again as new: such a hand moves nothing until it lifts.
+ */
+private suspend fun AwaitPointerEventScope.awaitDrawing(
+    down: PointerInputChange,
+    start: (PointerInputChange, PointerEvent) -> DrawingGesture?,
+): DrawingGesture? {
+    val leftover = !currentEvent.isDown()
+    var event = currentEvent
+    var first = if (leftover) null else start(down, event)
+    while (first == null) {
+        if (leftover) event.changes.forEach { it.consume() }
+        event = awaitPointerEvent(PointerEventPass.Initial)
+        if (event.changes.none { it.pressed }) return null
+        first = event.changes.firstOrNull(::isStylusDown)?.let { start(it, event) }
+    }
+    return first
+}
+
 /** A pointer drawing on the canvas. */
 internal interface DrawingGesture {
+    /** Whether a finger draws, which a stylus coming down replaces. */
+    val byFinger: Boolean
+
     /** Follows the pointer through [event]; false once the gesture is over for drawing. */
     fun follow(event: PointerEvent): Boolean
 
@@ -161,56 +194,94 @@ internal interface DrawingGesture {
     fun stop()
 }
 
-/** One pointer drawing a stroke on [page], from its [down] on, into [live]. */
+/** One pointer drawing a stroke, from its [down] on, through [inputs] into stroke [id] of [ink]. */
 private class StrokeGesture(
     private val down: PointerInputChange,
-    private val page: Int,
-    private val place: StrokePlace,
-    private val drawing: CanvasDrawing,
-    private val live: LiveStroke,
+    private val inputs: InkInputs,
+    private val ink: InkLayer,
+    private val id: InProgressStrokeId,
 ) : DrawingGesture {
     private var finished = false
+    private val byStylus = down.type == PointerType.Stylus
+
+    override val byFinger: Boolean get() = down.type.isFinger()
 
     /**
-     * A second finger on a finger's stroke gives it up, for the document to scroll or zoom; a stroke as long as an
-     * annotation can be ends there, and the pointer moves nothing else until it lifts.
+     * A second finger on a finger's stroke gives it up, for the document to scroll or zoom; so does the system, when it
+     * finds a touch was a palm. A stroke as long as an annotation can be ends there, and the pointer moves nothing else
+     * until it lifts; after a stylus's stroke, nothing moves until every pointer has lifted.
      */
     override fun follow(event: PointerEvent): Boolean {
-        if (!finished && down.type.isFinger() && event.changes.count { it.pressed } > 1) return false
-        val change = event.changes.firstOrNull { it.id == down.id } ?: return false
-        change.consume()
-        if (!finished) {
-            for (point in change.points()) place.of(point, after = live.points.lastOrNull())?.let(live::add)
-            if (!change.pressed || live.points.size >= MAX_STROKE_POINTS) finish()
+        if (byStylus) {
+            event.changes.forEach { it.consume() }
+            if (finished) return event.changes.any { it.pressed }
         }
-        return change.pressed
+        val change = ownChange(event) ?: return false
+        if (!finished) draw(change, event.motionEvent)
+        return change.pressed || (byStylus && event.changes.any { it.pressed })
     }
 
-    private fun finish() {
+    /** This pointer's change in [event]; null when the stroke is given up, for a second finger or a palm. */
+    private fun ownChange(event: PointerEvent): PointerInputChange? {
+        if (!finished && byFinger && event.changes.count { it.pressed } > 1) return null
+        val change = event.changes.firstOrNull { it.id == down.id } ?: return null
+        change.consume()
+        // The system says, as the pointer lifts, that it was a palm all along.
+        val palm = !change.pressed && event.motionEvent?.isCanceled() == true
+        return change.takeUnless { palm && !finished }
+    }
+
+    private fun draw(change: PointerInputChange, motion: MotionEvent?) {
+        val added = inputs.next(change, motion)
+        if (!change.pressed || inputs.count >= MAX_STROKE_INPUTS) finish(added) else ink.add(id, batchOf(added))
+    }
+
+    /** Ends the stroke with [added], the last of them ending it. */
+    private fun finish(added: List<StrokeInput>) {
         finished = true
-        drawing.onStroke(Stroke(page, live.points.toList(), drawing.style))
-        live.stop()
+        ink.add(id, batchOf(added.dropLast(1)))
+        ink.finish(id, added.lastOrNull() ?: inputs.again())
     }
 
-    override fun stop() = live.stop()
+    override fun stop() {
+        if (!finished) ink.cancel(id)
+        finished = true
+    }
 
     companion object {
-        /** A stroke from [down], if [drawing] takes its pointer and it is on a page; null if not. */
+        /**
+         * A stroke from [down] in [event], if [drawing] takes its pointer and it is on a page; null if not. Asks [live]'s
+         * view for every place the pointer passes as it happens, rather than once a frame, so the stroke keeps up.
+         */
         fun start(
             state: DocumentCanvasState,
             drawing: CanvasDrawing,
-            pageSizes: List<PageSize>,
             down: PointerInputChange,
-            live: LiveStroke,
+            event: PointerEvent,
+            live: Live
         ): StrokeGesture? {
             if (!drawing.draws(down.type)) return null
             val (page, _) = state.pagePointAt(down.position) ?: return null
-            val size = pageSizes.getOrNull(page) ?: return null
-            val place = StrokePlace(state, page, size, minimumStep = 1f / state.pointScale(page))
-            live.start(page, drawing.style)
-            place.of(down.position)?.let(live::add)
-            return StrokeGesture(down, page, place, drawing, live)
+            val size = live.pageSizes().getOrNull(page) ?: return null
+            val origin = state.screenPlaceOf(page, Point(0f, 0f)) ?: return null
+            val scale = state.pointScale(page)
+            val motion = event.motionEvent
+            val inputs = InkInputs(down, motion, StrokePlace(state, page, size, minimumStep = 0f), scale, live.dotsPerInch)
+            val first = inputs.first(motion) ?: return null
+            val toView = Matrix().apply {
+                setScale(scale, scale)
+                postTranslate(origin.x, origin.y)
+            }
+            val style = drawing.style
+            val onStroke = drawing.onStroke
+            val id = live.ink.start(first, brushOf(style, scale, live.colors()), toView) { shape ->
+                onStroke(Stroke(page, shape, style))
+            } ?: return null
+            if (motion != null) live.view.requestUnbufferedDispatch(motion)
+            return StrokeGesture(down, inputs, live.ink, id)
         }
+
+        private fun batchOf(inputs: List<StrokeInput>) = MutableStrokeInputBatch().apply { inputs.forEach { add(it) } }
     }
 }
 
@@ -240,12 +311,31 @@ internal fun PointerType.isFinger() = this == PointerType.Touch || this == Point
 
 internal fun PointerInputChange.points(): List<Offset> = historical.map { it.position } + position
 
-/** Draws a stroke of [page] through [points] on screen, in [style], with the reading mode's [filter] the page has. */
-private fun DrawScope.drawStroke(state: DocumentCanvasState, page: Int, points: List<Point>, style: StrokeStyle, filter: ColorFilter?) {
-    if (points.isEmpty()) return
-    val origin = state.screenPlaceOf(page, Point(0f, 0f)) ?: return
-    val scale = state.pointScale(page)
+/**
+ * Draws [stroke] on screen with the reading mode's [filter] the page has: as its outline, filled, the way its annotation
+ * looks once written; a stroke without one, as a line through its points.
+ */
+private fun DrawScope.drawStroke(state: DocumentCanvasState, stroke: Stroke, filter: ColorFilter?) {
+    val origin = state.screenPlaceOf(stroke.page, Point(0f, 0f)) ?: return
+    val scale = state.pointScale(stroke.page)
+    val color = Color(OPAQUE or stroke.style.color)
     val path = Path()
+    val outline = stroke.shape.outline
+    if (outline.isNotEmpty()) {
+        path.fillType = PathFillType.NonZero
+        for (shape in outline) {
+            shape.forEachIndexed { index, point ->
+                val x = origin.x + point.x * scale
+                val y = origin.y + point.y * scale
+                if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+        }
+        drawPath(path, color, alpha = stroke.style.opacity, colorFilter = filter)
+        return
+    }
+    val points = stroke.shape.line
+    if (points.isEmpty()) return
     points.forEachIndexed { index, point ->
         val x = origin.x + point.x * scale
         val y = origin.y + point.y * scale
@@ -255,9 +345,9 @@ private fun DrawScope.drawStroke(state: DocumentCanvasState, page: Int, points: 
     if (points.size == 1) path.lineTo(origin.x + points[0].x * scale, origin.y + points[0].y * scale)
     drawPath(
         path,
-        Color(OPAQUE or style.color),
-        alpha = style.opacity,
-        style = StrokeLine(width = style.width * scale, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        color,
+        alpha = stroke.style.opacity,
+        style = StrokeLine(width = stroke.style.width * scale, cap = StrokeCap.Round, join = StrokeJoin.Round),
         colorFilter = filter,
     )
 }
@@ -275,5 +365,8 @@ internal fun strokeBounds(points: List<Point>, width: Float): Rect {
 
 private const val OPAQUE = -0x1000000
 
-/** The most points a stroke has: what one annotation holds. */
-private const val MAX_STROKE_POINTS = AnnotationContent.MAX_POINTS
+/**
+ * The most inputs a stroke has, 40 seconds of drawing with a stylus at 240 samples a second: its line and outline stay
+ * within what one annotation holds.
+ */
+private const val MAX_STROKE_INPUTS = 10_000

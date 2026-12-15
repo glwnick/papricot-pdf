@@ -21,7 +21,6 @@ internal object AnnotationParcels {
     private const val NONE = -1
     private const val NO_ID = 0
     private const val NO_DATE = Long.MIN_VALUE
-    private const val FLOATS_PER_POINT = 2
     private const val FLOATS_PER_LINE = 4
 
     /** Bytes of a parcel besides its texts and points: its numbers, and the sizes binder writes for its arrays. */
@@ -52,6 +51,8 @@ internal object AnnotationParcels {
         ink = encodePoints(content.ink.flatten())
         vertices = encodePoints(content.vertices)
         line = content.line?.let { floatArrayOf(it.start.x, it.start.y, it.end.x, it.end.y) } ?: FloatArray(0)
+        outlineSizes = content.outline.map { it.size }.toIntArray()
+        outline = encodePoints(content.outline.flatten())
         created = NO_DATE
         modified = NO_DATE
     }
@@ -59,8 +60,9 @@ internal object AnnotationParcels {
     /** What [parcel] costs in a reply. */
     fun bytesOf(parcel: AnnotationParcel): Long = PARCEL_BYTES +
         ((parcel.text?.length ?: 0) + (parcel.author?.length ?: 0)).toLong() * Char.SIZE_BYTES +
-        listOf(parcel.quads, parcel.ink, parcel.vertices, parcel.line).sumOf { (it?.size ?: 0).toLong() } * Float.SIZE_BYTES +
-        (parcel.inkSizes?.size ?: 0).toLong() * Int.SIZE_BYTES
+        listOf(parcel.quads, parcel.ink, parcel.vertices, parcel.line, parcel.outline).sumOf { (it?.size ?: 0).toLong() } *
+        Float.SIZE_BYTES +
+        ((parcel.inkSizes?.size ?: 0) + (parcel.outlineSizes?.size ?: 0)).toLong() * Int.SIZE_BYTES
 
     fun decodeAnnotation(parcel: AnnotationParcel): Annotation = Annotation(
         id = AnnotationId(parcel.id),
@@ -73,16 +75,6 @@ internal object AnnotationParcels {
         val kind = requireNotNull(AnnotationKind.entries.getOrNull(parcel.kind)) { "Unknown kind of annotation: ${parcel.kind}" }
         val quads = parcel.quads ?: FloatArray(0)
         require(quads.size % EngineProtocol.FLOATS_PER_QUAD == 0 && quads.all { it.isFinite() }) { "Quads of the wrong shape" }
-        val inkSizes = parcel.inkSizes ?: IntArray(0)
-        val inkPoints = decodePoints(parcel.ink ?: FloatArray(0))
-        require(inkSizes.all { it >= 0 } && inkSizes.sumOf { it.toLong() } == inkPoints.size.toLong()) { "Ink of the wrong shape" }
-        val ink = buildList {
-            var at = 0
-            for (size in inkSizes) {
-                add(inkPoints.subList(at, at + size))
-                at += size
-            }
-        }
         val line = parcel.line ?: FloatArray(0)
         require(line.isEmpty() || line.size == FLOATS_PER_LINE) { "A line of the wrong shape" }
         return AnnotationContent(
@@ -96,17 +88,11 @@ internal object AnnotationParcels {
             author = parcel.author.orEmpty(),
             inReplyTo = parcel.inReplyTo.takeIf { it != NO_ID }?.let(::AnnotationId),
             quads = EngineProtocol.decodeQuads(quads),
-            ink = ink,
+            ink = decodeLines(parcel.inkSizes, parcel.ink),
             vertices = decodePoints(parcel.vertices ?: FloatArray(0)),
             line = decodePoints(line).takeIf { it.size == 2 }?.let { LineSegment(it[0], it[1]) },
+            outline = decodeLines(parcel.outlineSizes, parcel.outline),
         )
-    }
-
-    private fun encodePoints(points: List<Point>): FloatArray = points.flatMap { listOf(it.x, it.y) }.toFloatArray()
-
-    private fun decodePoints(floats: FloatArray): List<Point> {
-        require(floats.size % FLOATS_PER_POINT == 0 && floats.all { it.isFinite() }) { "Points of the wrong shape" }
-        return floats.toList().chunked(FLOATS_PER_POINT) { (x, y) -> Point(x, y) }
     }
 
     /** A box from its sides; throws [IllegalArgumentException] for one that is not finite or is inverted. */
@@ -119,3 +105,26 @@ internal object AnnotationParcels {
 
     private fun instantOf(milliseconds: Long): Instant? = milliseconds.takeIf { it != NO_DATE }?.let(Instant::ofEpochMilli)
 }
+
+/** Lines of points, [sizes] points each, from [floats]. */
+private fun decodeLines(sizes: IntArray?, floats: FloatArray?): List<List<Point>> {
+    val counts = sizes ?: IntArray(0)
+    val points = decodePoints(floats ?: FloatArray(0))
+    require(counts.all { it >= 0 } && counts.sumOf { it.toLong() } == points.size.toLong()) { "Lines of the wrong shape" }
+    return buildList {
+        var at = 0
+        for (count in counts) {
+            add(points.subList(at, at + count))
+            at += count
+        }
+    }
+}
+
+private fun encodePoints(points: List<Point>): FloatArray = points.flatMap { listOf(it.x, it.y) }.toFloatArray()
+
+private fun decodePoints(floats: FloatArray): List<Point> {
+    require(floats.size % FLOATS_PER_POINT == 0 && floats.all { it.isFinite() }) { "Points of the wrong shape" }
+    return floats.toList().chunked(FLOATS_PER_POINT) { (x, y) -> Point(x, y) }
+}
+
+private const val FLOATS_PER_POINT = 2

@@ -62,6 +62,7 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
             point(it.start)
             point(it.end)
         }
+        list(outline) { shape -> list(shape, ::point) }
     }
 
     private fun rect(rect: Rect) {
@@ -125,6 +126,7 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
         ink = list { list(::point) },
         vertices = list(::point),
         line = if (readBoolean()) LineSegment(point(), point()) else null,
+        outline = list { list(::point) },
     )
 
     private fun rect(): Rect = Rect(readFloat(), readFloat(), readFloat(), readFloat())

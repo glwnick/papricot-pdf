@@ -413,10 +413,16 @@ class FakeDocumentEngine : DocumentEngine {
 
         /**
          * [content] as kept: only what its kind has, and for a kind drawn through points, the bounds of its points
-         * widened by half its border, as a real engine works them out.
+         * widened by half its border, as a real engine works them out; for ink with an outline, the outline's bounds.
          */
         fun shaped(content: AnnotationContent): AnnotationContent {
             val kept = content.normalized()
+            val outline = content.outline.flatten().takeIf { kept.kind == AnnotationKind.Ink }.orEmpty()
+            if (outline.isNotEmpty()) {
+                return kept.copy(
+                    bounds = Rect(outline.minOf { it.x }, outline.minOf { it.y }, outline.maxOf { it.x }, outline.maxOf { it.y })
+                )
+            }
             val points = kept.quads.flatMap { listOf(it.upperLeft, it.upperRight, it.lowerLeft, it.lowerRight) } + kept.ink.flatten() +
                 kept.vertices + listOfNotNull(kept.line?.start, kept.line?.end)
             if (points.isEmpty() || kept.kind == AnnotationKind.Text || kept.kind == AnnotationKind.FreeText) return kept

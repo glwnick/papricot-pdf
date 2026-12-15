@@ -29,8 +29,10 @@ object EditLogFormat {
     /** "PEDL", which every log starts with. */
     private const val MAGIC = 0x5045444C
 
-    /** Raised whenever the format changes; a log of another version is not read. */
-    private const val VERSION = 1
+    /**
+     * Raised whenever the format changes; a log of another version is not read. 2: the outlines of ink (2026-12-14).
+     */
+    private const val VERSION = 2
 
     /** Far beyond the largest step ([AnnotationContent.MAX_TEXT] characters and [AnnotationContent.MAX_POINTS] points). */
     internal const val MAX_RECORD_BYTES = 8 * 1024 * 1024

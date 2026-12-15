@@ -28,18 +28,18 @@ import androidx.compose.ui.input.key.type
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.model.AnnotationContent
-import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.settings.Annotating
 import eu.gn33.papricot.core.settings.AnnotatingTool
 import eu.gn33.papricot.core.settings.ToolStyle
 import eu.gn33.papricot.feature.viewer.canvas.CanvasDrawing
 import eu.gn33.papricot.feature.viewer.canvas.CanvasMarking
+import eu.gn33.papricot.feature.viewer.canvas.InkLayer
 import eu.gn33.papricot.feature.viewer.canvas.MarkedText
 import eu.gn33.papricot.feature.viewer.canvas.Stroke
 import eu.gn33.papricot.feature.viewer.canvas.StrokeStyle
 import eu.gn33.papricot.feature.viewer.canvas.awaitView
-import eu.gn33.papricot.feature.viewer.canvas.strokeBounds
+import eu.gn33.papricot.feature.viewer.canvas.content
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import eu.gn33.papricot.core.ui.R as UiR
@@ -81,6 +81,9 @@ internal class AnnotateMode(
         private set
 
     var tool: AnnotateTool by tool
+
+    /** Where strokes are drawn while they are drawn, kept off what covers the document. */
+    val ink = InkLayer()
 
     /** Strokes and marks made into annotations that the page images do not show yet. */
     private val pending = mutableStateListOf<Stroke>()
@@ -131,25 +134,16 @@ internal class AnnotateMode(
     /** What the canvas draws with while annotate mode is on. */
     fun drawing(): CanvasDrawing? {
         if (!isOn) return null
-        val style = style.let { StrokeStyle(it.color, it.width, it.opacity) }
+        val style = style.let { StrokeStyle(it.color, it.width, it.opacity, followsPressure = tool == AnnotateTool.Pen) }
         val marking = if (tool == AnnotateTool.Text) CanvasMarking(textMark.kind, style, document.contents.texts, ::mark) else null
         return CanvasDrawing(style, stylusOnly, pending, ::add, marking, pendingMarks)
     }
 
     /** Makes [stroke] an ink annotation; it stays drawn over its page until the page's images show it. */
     private fun add(stroke: Stroke) {
-        if (stroke.points.isEmpty()) return
+        if (stroke.shape.line.isEmpty()) return
         pending.add(stroke)
-        val content = AnnotationContent(
-            kind = AnnotationKind.Ink,
-            bounds = strokeBounds(stroke.points, stroke.style.width),
-            color = stroke.style.color,
-            opacity = stroke.style.opacity,
-            borderWidth = stroke.style.width,
-            author = settings.now().author,
-            ink = listOf(stroke.points),
-        )
-        annotate(stroke.page, content) { pending.remove(stroke) }
+        annotate(stroke.page, stroke.content(settings.now().author)) { pending.remove(stroke) }
     }
 
     /** Makes [marked] a markup annotation; it stays drawn over its page until the page's images show it. */

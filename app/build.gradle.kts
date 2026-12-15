@@ -40,4 +40,8 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4.accessibility)
     androidTestImplementation(libs.androidx.test.uiautomator)
+    // InkMatchTest draws strokes with ink and with the engine to compare them.
+    androidTestImplementation(libs.androidx.ink.brush)
+    androidTestImplementation(libs.androidx.ink.rendering)
+    androidTestImplementation(libs.androidx.ink.strokes)
 }

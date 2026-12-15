@@ -9,6 +9,7 @@ import eu.gn33.papricot.core.settings.CustomColors
 import eu.gn33.papricot.core.settings.ReadingColors
 import eu.gn33.papricot.core.settings.ReadingMode
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * The colors pages are drawn in by a reading mode (ADR 0025): white paper becomes [paper] and black ink becomes [ink], as
@@ -41,6 +42,24 @@ data class PageColors(val paper: Int, val ink: Int) {
         }
         matrix[ALPHA * COLUMNS + ALPHA] = 1f
         return matrix
+    }
+
+    /** How opaque RGB [color] (`0xRRGGBB`) on a page looks in these colors, as [matrix] draws it. */
+    fun shown(color: Int): Int {
+        val matrix = matrix()
+        val input = floatArrayOf(
+            (color shr RED_SHIFT and MAX_CHANNEL.toInt()).toFloat(),
+            (color shr (RED_SHIFT - BITS_PER_CHANNEL) and MAX_CHANNEL.toInt()).toFloat(),
+            (color and MAX_CHANNEL.toInt()).toFloat(),
+            MAX_CHANNEL,
+        )
+        var shown = 0
+        for (channel in 0 until CHANNELS) {
+            var value = matrix[channel * COLUMNS + OFFSET]
+            for (index in input.indices) value += matrix[channel * COLUMNS + index] * input[index]
+            shown = shown shl BITS_PER_CHANNEL or value.roundToInt().coerceIn(0, MAX_CHANNEL.toInt())
+        }
+        return shown
     }
 
     /**

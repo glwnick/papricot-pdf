@@ -211,6 +211,29 @@ abstract class DocumentEditingContract {
     }
 
     @Test
+    fun inkWithAnOutlineIsReportedThroughItsInkAndCoversItsOutline() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            // A stroke whose width grows from 4 to 20 points: its outline reaches well beyond its border.
+            val outline = listOf(Point(98f, 98f), Point(200f, 90f), Point(210f, 100f), Point(200f, 110f), Point(98f, 102f))
+            val content = AnnotationContent(
+                kind = AnnotationKind.Ink,
+                bounds = Rect(98f, 90f, 210f, 110f),
+                color = 0x1565C0,
+                opacity = 0.5f,
+                borderWidth = 12f,
+                ink = listOf(listOf(Point(100f, 100f), Point(200f, 100f))),
+                outline = listOf(outline),
+            )
+            val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, content)).added)
+            val read = session.annotations(PAGE).single { it.id == id }.content
+
+            assertContentNear(read, content, "Ink with an outline", boundsFromPoints = true)
+            assertThat(read.outline).isEmpty()
+            for (point in outline) assertWithMessage("${read.bounds} hold $point").that(read.bounds.holdsNear(point)).isTrue()
+        }
+    }
+
+    @Test
     fun whatAKindDoesNotHaveIsNotKept() = runTest {
         engine.openOrFail(smoke()).use { session ->
             val note = AnnotationContent(

@@ -108,6 +108,8 @@ internal class MarkGesture private constructor(
 ) : DrawingGesture {
     private var finished = false
 
+    override val byFinger: Boolean get() = down.type.isFinger()
+
     /** A second finger on a finger's mark gives it up, for the document to scroll or zoom. */
     override fun follow(event: PointerEvent): Boolean {
         if (!finished && down.type.isFinger() && event.changes.count { it.pressed } > 1) return false

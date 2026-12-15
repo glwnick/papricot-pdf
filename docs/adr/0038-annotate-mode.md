@@ -45,7 +45,7 @@ Later tasks bring text markup (task 5), smoother and faster ink (task 6), shapes
 
 ## Consequences
 
-- Task 6 replaces the drawing of the live stroke with `androidx.ink` (low latency, pressure, smoothing, appearance streams) without changing the mode, the tool bar or the routing.
+- Task 6 replaced the drawing of the live stroke with `androidx.ink` (low latency, pressure, smoothing, appearance streams) without changing the mode, the tool bar or the routing (ADR 0040).
 - Every later tool is one more entry in `AnnotateTool` with its own icon, label and, if it draws, its own `AnnotatingTool` style (named `DrawingTool` until marks on text joined it, ADR 0039).
 - The tool bar's cover makes the last 64 dp of the document scroll clear of it, as the search bar's does.
 - Tests: `AnnotateModeTest` (the page bounds kept on entering and leaving, a finger stroke as an ink annotation in the tool's style with the author, two fingers scrolling, a finger scrolling and an injected stylus drawing with "Stylus only", a pointer of unknown kind drawing as a finger, undo and redo from the buttons and the keyboard, the style sheet, labels, roles and tooltips, keyboard choice of a tool, Back), `ViewerChromeTest`'s focus order with the new button, `SettingsScreenTest` (the switch and the author dialog), `CanvasDrawingTest`, `AnnotatingViewModelTest`, `SettingsViewModelTest` and `SettingsRepositoryTest` (styles kept field by field) on the JVM, and `AnnotationsKeptEndToEndTest` in `:e2e`, which draws with the pen and the highlighter, has Android kill the app's process in the background and restores the strokes.

@@ -30,6 +30,7 @@ Automated runs have only emulators; real phones give real values at the phase ch
   Before measuring it moves the document a little, which hides the system bars (2026-12-13): on the Android 9 emulator the first frames of a fling wait for the system's buffers (`dequeueBuffer`), and with the bars' change among them as many frames were slow as P90 counts, so P90 fell on either side of them from run to run (12 to 20 ms on the same code).
   The CPU time per frame (P50 and P90 of all frames) is gated against baselines; frame overrun is checked only against the jank target, on real devices (see the gate below).
 - **`ThumbnailsBenchmark.flingThroughThumbnails`** (added with the thumbnails panel, ADR 0020): the same flings through the page thumbnails of the same document, gated the same way.
+- **`InkBenchmark.drawStrokes`** (added with ink, ADR 0040): opens the 1,000-page document and starts annotate mode (not measured), then draws six zigzag strokes across the first page with the pen, each becoming an annotation, gated as the flings are.
 - **`GoToPageBenchmark.goToPage900`** (added with page navigation, ADR 0014): opens the 1,000-page document (not measured) and goes to page 900 through the menu and the "Go to page" dialog.
   The app's trace section from the request to the view drawn (`goToPageFirstMs`) is gated against baselines and the 1 s target for 1,000-page files.
 - **`ReopenBenchmark.reopenAtPage900`** (added with the remembered place, ADR 0018): opens the 1,000-page document where it was left, at page 900, with the same 1 s target.

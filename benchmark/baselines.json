@@ -20,7 +20,8 @@
   },
   "realDeviceTargets": {
     "startup ScrollBenchmark\\.flingThroughTextDocument frameOverrunMs P99": 0,
-    "startup ThumbnailsBenchmark\\.flingThroughThumbnails frameOverrunMs P99": 0
+    "startup ThumbnailsBenchmark\\.flingThroughThumbnails frameOverrunMs P99": 0,
+    "startup InkBenchmark\\.drawStrokes frameOverrunMs P99": 0
   },
   "devices": {
     "ol_lowend_api28(AVD) - 9": {
@@ -53,6 +54,8 @@
       "engine EngineBenchmark.zoomedTileVector[local] timeNs": 32021113.3,
       "engine EngineBenchmark.zoomedTileVector[remote] timeNs": 33686202.5,
       "startup GoToPageBenchmark.goToPage900 goToPageFirstMs": 64.0,
+      "startup InkBenchmark.drawStrokes frameDurationCpuMs P50": 5.3,
+      "startup InkBenchmark.drawStrokes frameDurationCpuMs P90": 5.8,
       "startup OpenDocumentBenchmark.openToFirstPage[Scan-WARM] timeToFullDisplayMs": 195.1,
       "startup OpenDocumentBenchmark.openToFirstPage[Scan-WARM] timeToInitialDisplayMs": 83.2,
       "startup OpenDocumentBenchmark.openToFirstPage[Text-COLD] timeToFullDisplayMs": 558.2,
@@ -103,6 +106,8 @@
       "engine EngineBenchmark.zoomedTileVector[local] timeNs": 26371950.7,
       "engine EngineBenchmark.zoomedTileVector[remote] timeNs": 26178402.5,
       "startup GoToPageBenchmark.goToPage900 goToPageFirstMs": 34.3,
+      "startup InkBenchmark.drawStrokes frameDurationCpuMs P50": 2.6,
+      "startup InkBenchmark.drawStrokes frameDurationCpuMs P90": 4.4,
       "startup OpenDocumentBenchmark.openToFirstPage[Scan-WARM] timeToFullDisplayMs": 138.6,
       "startup OpenDocumentBenchmark.openToFirstPage[Scan-WARM] timeToInitialDisplayMs": 36.8,
       "startup OpenDocumentBenchmark.openToFirstPage[Text-COLD] timeToFullDisplayMs": 238.5,

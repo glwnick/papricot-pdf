@@ -125,7 +125,12 @@ fun DocumentCanvas(
         LayOutPages(pageSizes, mode, viewport, state)
         val over = PageContents(links, marks, selection, texts, colors, pictures)
         CompositionLocalProvider(LocalPageColors provides colors) {
-            Pages(pageSizes, pageLabels, renderer, state, tap, onMove, textBlocks, over, focus, drawing)
+            // Annotate mode's own, which what covers the document knows; a layer of its own otherwise.
+            val own = remember { InkLayer() }
+            val ink = LocalInkLayer.current ?: own
+            Pages(pageSizes, pageLabels, renderer, state, tap, onMove, textBlocks, over, focus, drawing, ink)
+            // Over the pages while strokes can be drawn, and only then: the view costs memory and a surface of its own.
+            if (drawing != null && drawing.marking == null) InkOverlay(ink)
             if (selection != null) SelectionHandles(selection, state)
         }
     }
@@ -163,6 +168,7 @@ private fun Pages(
     over: PageContents,
     focus: FocusRequester,
     drawing: CanvasDrawing?,
+    ink: InkLayer,
 ) {
     PlanRenders(renderer, state)
     val visible = rememberVisiblePages(state)
@@ -194,7 +200,7 @@ private fun Pages(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
-            .drawStrokes(state, drawing, touches, pageSizes, over.colors)
+            .drawStrokes(state, drawing, ink, touches, pageSizes, over.colors)
             .selectText(state, over.selection, visible, touches, renderer)
             .pointerInput(state) { dragAndPinch(state, scope, decay, touches) { currentOnMove() } }
             .pointerInput(state) {

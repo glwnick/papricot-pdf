@@ -73,6 +73,7 @@ import eu.gn33.papricot.feature.viewer.canvas.CanvasTap
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvas
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 import eu.gn33.papricot.feature.viewer.canvas.LayoutMode
+import eu.gn33.papricot.feature.viewer.canvas.LocalInkLayer
 import eu.gn33.papricot.feature.viewer.canvas.LocalPageColors
 import eu.gn33.papricot.feature.viewer.canvas.PageColors
 import eu.gn33.papricot.feature.viewer.canvas.PageScroller
@@ -309,7 +310,7 @@ private fun DocumentView(
     val keys = Modifier.selectionKeys(selection, canvas) { search.isTyping }.searchKeys(search, closeSearch).annotateKeys(annotate)
         .bookmarkKey(bookmarks) { canvas.currentPage }.documentKeys(canvas, scope, { search.isTyping }) { barsShown = false }
     // The thumbnails beside the document and the page scroller's previews show pages in the reading colors too.
-    CompositionLocalProvider(LocalPageColors provides PageColors.of(reading.colors)) {
+    CompositionLocalProvider(LocalPageColors provides PageColors.of(reading.colors), LocalInkLayer provides annotate.ink) {
         WithSidePanel(side, onClose = { sidePanel = Panel.None }, keys) {
             TopBarOverDocument(controlsShown) {
                 if (annotate.isOn) {
@@ -333,7 +334,7 @@ private fun DocumentView(
         }
     }
     // Over the document and a panel beside it alike, as the navigation bar is.
-    NavigationBarBackdrop(controlsShown)
+    CompositionLocalProvider(LocalInkLayer provides annotate.ink) { NavigationBarBackdrop(controlsShown) }
     OpenPanel(panel, document, { canvas.currentPage }, layout, { chosenLayout = it }, reading, goToPage) { panel = Panel.None }
     BookmarkNaming(bookmarks, document)
     LinkAddressDialog(links, messages)

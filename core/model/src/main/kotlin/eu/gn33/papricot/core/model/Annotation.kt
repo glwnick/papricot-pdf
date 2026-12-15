@@ -91,6 +91,10 @@ data class LineSegment(val start: Point, val end: Point)
  * - [inReplyTo]: the annotation this one answers, in a thread of comments.
  * - [quads] for kinds that have them ([AnnotationKind.hasQuads]), [ink] for freehand strokes, [vertices] for polygons
  *   and polylines ([AnnotationKind.hasVertices]), [line] for lines; empty or null for every other kind.
+ * - [outline] for freehand strokes whose width changes along them: closed shapes, in page coordinates, that the engine
+ *   fills in the annotation's color and opacity as the way it looks, in place of lines [borderWidth] wide through [ink]
+ *   (docs/adr/0040-ink.md). Only for making or changing an annotation: an engine never reports it, as a file keeps it
+ *   only as a drawing, and readers that draw the annotation again draw it through [ink].
  *
  * At most [MAX_TEXT] characters of text and author and [MAX_POINTS] points.
  * An engine reports, and keeps, only what the kind has: a border width or interior color given for a kind without one is
@@ -110,6 +114,7 @@ data class AnnotationContent(
     val ink: List<List<Point>> = emptyList(),
     val vertices: List<Point> = emptyList(),
     val line: LineSegment? = null,
+    val outline: List<List<Point>> = emptyList(),
 ) {
     init {
         require(opacity in 0f..1f) { "Opacity must be in 0..1: $opacity" }
@@ -121,10 +126,13 @@ data class AnnotationContent(
     }
 
     /** How many points the annotation's shape has. */
-    val pointCount: Int get() = quads.size * CORNERS_PER_QUAD + ink.sumOf { it.size } + vertices.size + if (line == null) 0 else 2
+    val pointCount: Int
+        get() = quads.size * CORNERS_PER_QUAD + ink.sumOf { it.size } + outline.sumOf { it.size } + vertices.size +
+            if (line == null) 0 else 2
 
-    /** This content with only what its kind has: what an engine keeps of it. */
+    /** This content with only what its kind has, and without its [outline]: what an engine reports of it. */
     fun normalized(): AnnotationContent = copy(
+        outline = emptyList(),
         interiorColor = interiorColor.takeIf { kind.hasInterior },
         borderWidth = if (kind.hasBorder) borderWidth else 0f,
         quads = if (kind.hasQuads) quads else emptyList(),

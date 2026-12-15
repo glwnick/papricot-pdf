@@ -6,7 +6,8 @@ package eu.gn33.papricot.core.engine.ipc;
 /**
  * An annotation, or what one shows (with id 0), as AnnotationParcels encodes it: kind by the ordinal of AnnotationKind;
  * colors as 0xRRGGBB, -1 for none; points as x, y pairs; quads as 8 floats each (upper-left, upper-right, lower-left,
- * lower-right); inkSizes the points of each stroke; line 4 floats or none; dates in milliseconds, Long.MIN_VALUE for none.
+ * lower-right); inkSizes the points of each stroke, outlineSizes those of each shape of the outline; line 4 floats or none;
+ * dates in milliseconds, Long.MIN_VALUE for none.
  */
 parcelable AnnotationParcel {
     int id;
@@ -27,6 +28,8 @@ parcelable AnnotationParcel {
     @nullable float[] ink;
     @nullable float[] vertices;
     @nullable float[] line;
+    @nullable int[] outlineSizes;
+    @nullable float[] outline;
     long created;
     long modified;
 }

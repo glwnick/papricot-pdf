@@ -196,6 +196,7 @@ private fun Thumb(
     Box(
         Modifier
             .testTag(PAGE_SCROLLER_TAG)
+            .coversInk()
             // Android's back gesture starts at the screen edges; the thumb keeps its own drags.
             .systemGestureExclusion()
             .semantics {

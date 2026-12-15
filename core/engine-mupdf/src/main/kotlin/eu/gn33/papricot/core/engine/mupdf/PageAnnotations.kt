@@ -14,6 +14,7 @@ import eu.gn33.papricot.core.engine.mupdf.AnnotationValues.rgbOf
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.Rect
 import java.util.Date
@@ -72,7 +73,10 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
         }
     }
 
-    /** Gives [annotation] [content], whose kind is its own, and draws it again. Called inside a journal operation. */
+    /**
+     * Gives [annotation] [content], whose kind is its own, and draws it again, ink with an outline as that outline
+     * ([InkAppearance]). Called inside a journal operation.
+     */
     fun write(document: PDFDocument, annotation: PDFAnnotation, content: AnnotationContent, now: Date) {
         val kept = content.normalized()
         annotation.color = colorOf(kept.color)
@@ -85,6 +89,9 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
         writeShape(annotation, kept)
         annotation.modificationDate = now
         val _ = annotation.update()
+        if (kept.kind == AnnotationKind.Ink && content.outline.isNotEmpty()) {
+            InkAppearance.write(document, page, origin, annotation, content)
+        }
         val _ = page.update()
     }
 

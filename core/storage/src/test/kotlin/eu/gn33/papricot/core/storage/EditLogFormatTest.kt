@@ -80,7 +80,7 @@ class EditLogFormatTest {
         val bytes = logOf(FIRST)
         // The version follows the magic number in the header's payload; its checksum must change with it.
         val payload = bytes.copyOfRange(RECORD_HEADER_BYTES, EditLogFormat.header(header).size)
-        payload[VERSION_LAST_BYTE] = 2
+        payload[VERSION_LAST_BYTE] = (payload[VERSION_LAST_BYTE] + 1).toByte()
         val record = ByteArrayOutputStream().apply {
             val out = DataOutputStream(this)
             out.writeInt(payload.size)
@@ -116,6 +116,7 @@ class EditLogFormatTest {
             ink = listOf(listOf(Point(1f, 1f), Point(2f, 2f)), emptyList(), listOf(Point(3f, 3f))),
             vertices = listOf(Point(9f, 9f)),
             line = LineSegment(Point(0f, 0f), Point(10f, 10f)),
+            outline = listOf(listOf(Point(0.5f, 0.5f), Point(2.5f, 0.5f), Point(1.5f, 3f)), emptyList()),
         )
 
         val EVERY_STEP: List<EditStep> = listOf(

@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.ui.BitmapIcon
 import eu.gn33.papricot.core.ui.IncognitoIndicator
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
+import eu.gn33.papricot.feature.viewer.canvas.coversInk
 import eu.gn33.papricot.feature.viewer.canvas.pageCaption
 import eu.gn33.papricot.core.ui.R as UiR
 
@@ -78,7 +79,7 @@ internal const val TOOL_BAR_TAG: String = "tool_bar"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AnnotateTopBar(mode: AnnotateMode, name: String, pageLabel: String, height: Dp) {
-    Column(Modifier.testTag(ANNOTATE_TOP_BAR_TAG)) {
+    Column(Modifier.testTag(ANNOTATE_TOP_BAR_TAG).coversInk()) {
         TopAppBar(
             title = {
                 Column {
@@ -154,6 +155,7 @@ internal fun ToolBar(mode: AnnotateMode, place: ToolBarPlace, onStyle: () -> Uni
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .coversInk()
                     .testTag(TOOL_BAR_TAG),
             ) {
                 HorizontalDivider(thickness = DividerDefaults.Thickness, color = MaterialTheme.colorScheme.outlineVariant)
@@ -173,6 +175,7 @@ internal fun ToolBar(mode: AnnotateMode, place: ToolBarPlace, onStyle: () -> Uni
                     .align(Alignment.CenterStart)
                     .windowInsetsPadding(ViewerBars.insets.only(WindowInsetsSides.Start))
                     .padding(start = 16.dp)
+                    .coversInk()
                     .testTag(TOOL_BAR_TAG),
                 shape = RoundedCornerShape(28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,

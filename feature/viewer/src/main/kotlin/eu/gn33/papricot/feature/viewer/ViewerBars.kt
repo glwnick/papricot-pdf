@@ -81,6 +81,7 @@ import eu.gn33.papricot.core.ui.IncognitoIndicator
 import eu.gn33.papricot.core.ui.WithoutNavigationBarScrim
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 import eu.gn33.papricot.feature.viewer.canvas.ZOOM_STEP
+import eu.gn33.papricot.feature.viewer.canvas.coversInk
 import eu.gn33.papricot.feature.viewer.canvas.pageCaption
 import eu.gn33.papricot.feature.viewer.canvas.zoomStep
 import eu.gn33.papricot.core.ui.R as UiR
@@ -411,7 +412,7 @@ internal fun NavigationBarBackdrop(shown: Boolean) {
                     slideInVertically(slide) { it },
                     slideOutVertically(slide) { it }
                 ) {
-                    Column(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().coversInk()) {
                         HorizontalDivider(thickness = DividerDefaults.Thickness, color = hairline)
                         Box(surface.fillMaxWidth().height(bottom))
                     }
@@ -424,7 +425,7 @@ internal fun NavigationBarBackdrop(shown: Boolean) {
                     slideInHorizontally(slide) { -it },
                     slideOutHorizontally(slide) { -it }
                 ) {
-                    Row(Modifier.fillMaxHeight()) {
+                    Row(Modifier.fillMaxHeight().coversInk()) {
                         Box(surface.fillMaxHeight().width(left))
                         VerticalDivider(thickness = DividerDefaults.Thickness, color = hairline)
                     }
@@ -437,7 +438,7 @@ internal fun NavigationBarBackdrop(shown: Boolean) {
                     slideInHorizontally(slide) { it },
                     slideOutHorizontally(slide) { it }
                 ) {
-                    Row(Modifier.fillMaxHeight()) {
+                    Row(Modifier.fillMaxHeight().coversInk()) {
                         VerticalDivider(thickness = DividerDefaults.Thickness, color = hairline)
                         Box(surface.fillMaxHeight().width(right))
                     }

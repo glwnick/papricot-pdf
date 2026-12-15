@@ -209,7 +209,15 @@ license = "Apache-2.0"
 website = "https://developer.android.com/jetpack/androidx/releases/graphics"
 texts = ["LICENSES/Apache-2.0.txt"]
 maven = ["androidx.graphics"]
-prebuilt = ["libandroidx.graphics.path.so"]
+prebuilt = ["libandroidx.graphics.path.so", "libgraphics-core.so"]
+
+[[component]]
+name = "AndroidX Ink"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/ink"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.ink"]
+prebuilt = ["libink.so"]
 
 [[component]]
 name = "AndroidX Interpolator"
@@ -273,6 +281,13 @@ license = "Apache-2.0"
 website = "https://developer.android.com/jetpack/androidx/releases/startup"
 texts = ["LICENSES/Apache-2.0.txt"]
 maven = ["androidx.startup"]
+
+[[component]]
+name = "AndroidX Test: Espresso idling resource"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/test"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.test.espresso:espresso-idling-resource"]
 
 [[component]]
 name = "AndroidX Tracing"
