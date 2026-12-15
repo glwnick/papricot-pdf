@@ -3,6 +3,8 @@
 
 package eu.gn33.papricot.feature.viewer
 
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -37,6 +39,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -122,11 +125,22 @@ class AnnotateModeTest {
                     onPasswordCancel = {},
                     onRetry = {},
                     annotating = annotating,
-                    onAnnotatingChange = { change -> annotating = change(annotating) },
+                    onAnnotatingChange = { change -> keep(change) },
                 )
             }
         }
         composeRule.waitUntilExactlyOneExists(hasContentDescription(context.getString(R.string.viewer_page_of, 1, PAGES)), TIMEOUT_MS)
+    }
+
+    /** How long the settings take to keep a change; the app's take a while, written to a file. */
+    private var keepingMs = 0L
+
+    private fun keep(change: (Annotating) -> Annotating) {
+        if (keepingMs == 0L) {
+            annotating = change(annotating)
+        } else {
+            val _ = Handler(Looper.getMainLooper()).postDelayed({ annotating = change(annotating) }, keepingMs)
+        }
     }
 
     @After
@@ -316,6 +330,38 @@ class AnnotateModeTest {
     }
 
     @Test
+    fun changesMadeOneAfterTheOtherInTheStyleSheetAllStay() {
+        keepingMs = KEEPING_MS
+        startAnnotating()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_style)).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TOOL_STYLE_SHEET_TAG), TIMEOUT_MS)
+        // Each before the settings kept the one before it.
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_color_red)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_width_points, "4")).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_opacity_percent, 75)).performClick()
+
+        composeRule.waitUntil(TIMEOUT_MS) { annotating.styleOf(AnnotatingTool.Pen).opacity == 0.75f }
+        val pen = annotating.styleOf(AnnotatingTool.Pen)
+        assertThat(pen.color).isEqualTo(RED)
+        assertThat(pen.width).isEqualTo(4f)
+    }
+
+    @Test
+    fun aStyleChosenRightAfterAnotherShapeIsThatShapes() {
+        keepingMs = KEEPING_MS
+        startAnnotating()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_shapes)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_style_shape)).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TOOL_STYLE_SHEET_TAG), TIMEOUT_MS)
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_shape_ellipse)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_opacity_percent, 50)).performScrollTo().performClick()
+
+        composeRule.waitUntil(TIMEOUT_MS) { annotating.shape == AnnotatingTool.Ellipse && annotating.styles.isNotEmpty() }
+        assertThat(annotating.styles.keys).containsExactly(AnnotatingTool.Ellipse)
+        assertThat(annotating.styleOf(AnnotatingTool.Ellipse).opacity).isEqualTo(0.5f)
+    }
+
+    @Test
     fun backLeavesAnnotateMode() {
         startAnnotating()
         UiDevice.getInstance(instrumentation).pressBack()
@@ -335,7 +381,12 @@ class AnnotateModeTest {
         sendKey(KeyEvent.KEYCODE_TAB)
         composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_text)).assertIsFocused()
         sendKey(KeyEvent.KEYCODE_TAB)
-        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_style)).assertIsFocused()
+        val shapes = composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_shapes))
+        shapes.assertIsFocused()
+        sendKey(KeyEvent.KEYCODE_ENTER)
+        shapes.assertIsSelected()
+        sendKey(KeyEvent.KEYCODE_TAB)
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_style_shape)).assertIsFocused()
     }
 
     private fun sendKey(code: Int) {
@@ -423,6 +474,7 @@ class AnnotateModeTest {
         const val STEPS = 10
         const val EVENT_GAP_MS = 16L
         const val RED = 0xD32F2F
+        const val KEEPING_MS = 1_000L
         const val A4_WIDTH = 595f
         const val POINT_TOLERANCE = 2f
         const val TIMEOUT_MS = 10_000L

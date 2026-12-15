@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.test.waitUntilDoesNotExist
@@ -45,8 +46,10 @@ import eu.gn33.papricot.core.testing.engine.PicturesDocument
 import eu.gn33.papricot.core.ui.theme.PapricotTheme
 import eu.gn33.papricot.feature.viewer.canvas.DOCUMENT_CANVAS_TAG
 import eu.gn33.papricot.feature.viewer.canvas.PageColors
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -184,12 +187,40 @@ class ReadingModesTest {
     }
 
     @Test
+    fun colorsChosenOneAfterTheOtherAllStay() {
+        val stored = MutableStateFlow(ReadingColors())
+        var keepingMs = 0L
+        store = object : ReadingColorsStore {
+            override val colors: Flow<ReadingColors> = stored
+
+            // As the app's settings, which take a while to write their file.
+            override suspend fun change(change: (ReadingColors) -> ReadingColors) {
+                delay(keepingMs)
+                stored.value = change(stored.value)
+            }
+        }
+        open(PicturesDocument.fake)
+        choose(R.string.viewer_reading_custom)
+        keepingMs = KEEPING_MS
+        chooseInMenu(R.string.viewer_reading_mode_menu)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(READING_MODE_SHEET_TAG), TIMEOUT_MS)
+        // The ink before the settings kept the paper.
+        composeRule.onNodeWithContentDescription(context.getString(R.string.viewer_color_cream)).performScrollTo().performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.viewer_color_dark_blue)).performScrollTo().performClick()
+
+        composeRule.waitUntil(TIMEOUT_MS) { stored.value.custom?.ink == DARK_BLUE }
+        assertThat(stored.value.mode).isEqualTo(ReadingMode.Custom)
+        assertThat(stored.value.custom?.paper).isEqualTo(CREAM)
+    }
+
+    @Test
     fun aDocumentWaitsForTheReadingColorsSoItsFirstPageIsDrawnInThem() {
         val stored = MutableSharedFlow<ReadingColors>(replay = 1)
         store = object : ReadingColorsStore {
             override val colors: Flow<ReadingColors> = stored
 
-            override suspend fun keep(colors: ReadingColors) = stored.emit(colors)
+            override suspend fun change(change: (ReadingColors) -> ReadingColors) =
+                stored.emit(change(stored.replayCache.lastOrNull() ?: ReadingColors()))
         }
         open(PicturesDocument.fake, waitForPage = false)
         composeRule.waitUntil(TIMEOUT_MS) { viewModel.state.value is ViewerUiState.Showing }
@@ -277,6 +308,9 @@ class ReadingModesTest {
         const val ORANGE = 0xFFE67828.toInt()
         const val GREEN = 0xFF3CAA5A.toInt()
         const val SCAN_GRAY = 0xFFF5F5F5.toInt()
+        const val CREAM = 0xFFFBF5E6.toInt()
+        const val DARK_BLUE = 0xFF1B2A49.toInt()
+        const val KEEPING_MS = 1_000L
 
         /** Below this luminance a color is dark. */
         const val DARK = 0.05

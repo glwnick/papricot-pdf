@@ -5,6 +5,7 @@ package eu.gn33.papricot.core.settings
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 /** How the pages of documents are colored for reading (ADR 0025); the app's own theme is a separate choice. */
 enum class ReadingMode {
@@ -36,14 +37,15 @@ data class ReadingColors(val mode: ReadingMode = ReadingMode.Original, val custo
 interface ReadingColorsStore {
     val colors: Flow<ReadingColors>
 
-    suspend fun keep(colors: ReadingColors)
+    /** Keeps what [change] makes of what is kept now, so changes made one after the other all stay. */
+    suspend fun change(change: (ReadingColors) -> ReadingColors)
 
     /** Kept in memory only, starting from [initial]. */
     class InMemory(initial: ReadingColors = ReadingColors()) : ReadingColorsStore {
         override val colors = MutableStateFlow(initial)
 
-        override suspend fun keep(colors: ReadingColors) {
-            this.colors.value = colors
+        override suspend fun change(change: (ReadingColors) -> ReadingColors) {
+            colors.update(change)
         }
     }
 }

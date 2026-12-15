@@ -8,6 +8,7 @@ import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Point
@@ -116,6 +117,9 @@ class EditLogFormatTest {
             ink = listOf(listOf(Point(1f, 1f), Point(2f, 2f)), emptyList(), listOf(Point(3f, 3f))),
             vertices = listOf(Point(9f, 9f)),
             line = LineSegment(Point(0f, 0f), Point(10f, 10f)),
+            lineStart = LineEnding.ReversedClosedArrow,
+            lineEnd = LineEnding.Slash,
+            cloudiness = 1.5f,
             outline = listOf(listOf(Point(0.5f, 0.5f), Point(2.5f, 0.5f), Point(1.5f, 3f)), emptyList()),
         )
 

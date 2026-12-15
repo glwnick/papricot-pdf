@@ -15,6 +15,7 @@ import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.Rect
 import java.util.Date
@@ -87,6 +88,7 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
         if (annotation.hasAuthor()) annotation.author = kept.author
         replyTo(document, annotation, kept.inReplyTo)
         writeShape(annotation, kept)
+        writeLook(annotation, kept)
         annotation.modificationDate = now
         val _ = annotation.update()
         if (kept.kind == AnnotationKind.Ink && content.outline.isNotEmpty()) {
@@ -103,6 +105,22 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
             annotation.hasVertices() -> annotation.vertices = content.vertices.map { it.toFitz(origin) }.toTypedArray()
             annotation.hasLine() -> content.line?.let { annotation.setLine(it.start.toFitz(origin), it.end.toFitz(origin)) }
             annotation.hasRect() -> annotation.rect = content.bounds.toFitz(origin)
+        }
+    }
+
+    /** The ends of [annotation]'s line and its cloud, written only where they differ, so a plain shape gains no entries. */
+    private fun writeLook(annotation: PDFAnnotation, content: AnnotationContent) {
+        if (content.kind.hasLineEndings) {
+            val styles = intArrayOf(AnnotationValues.styleOf(content.lineStart), AnnotationValues.styleOf(content.lineEnd))
+            val now = if (annotation.hasLineEndingStyles()) annotation.lineEndingStyles else null
+            if (!styles.contentEquals(now ?: intArrayOf(PDFAnnotation.LINE_ENDING_NONE, PDFAnnotation.LINE_ENDING_NONE))) {
+                annotation.setLineEndingStyles(styles)
+            }
+        }
+        if (content.kind.canBeCloudy && (content.cloudiness > 0f || annotation.borderEffect != PDFAnnotation.BORDER_EFFECT_NONE)) {
+            val cloudy = content.cloudiness > 0f
+            annotation.borderEffect = if (cloudy) PDFAnnotation.BORDER_EFFECT_CLOUDY else PDFAnnotation.BORDER_EFFECT_NONE
+            annotation.borderEffectIntensity = content.cloudiness
         }
     }
 
@@ -158,8 +176,24 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
         )
     }
 
-    /** [content] with the points [annotation] is drawn through. */
-    private fun withShapeOf(annotation: PDFAnnotation, content: AnnotationContent): AnnotationContent = when {
+    /** [content] with the points [annotation] is drawn through, the ends of its line and its cloud. */
+    private fun withShapeOf(annotation: PDFAnnotation, content: AnnotationContent): AnnotationContent =
+        withPointsOf(annotation, content).run {
+            val endings = if (kind.hasLineEndings && annotation.hasLineEndingStyles()) annotation.lineEndingStyles else null
+            val cloudy = kind.canBeCloudy && annotation.borderEffect == PDFAnnotation.BORDER_EFFECT_CLOUDY
+            copy(
+                lineStart = endings?.getOrNull(0)?.let(AnnotationValues::endingOf) ?: LineEnding.None,
+                lineEnd = endings?.getOrNull(1)?.let(AnnotationValues::endingOf) ?: LineEnding.None,
+                cloudiness = if (cloudy) {
+                    annotation.borderEffectIntensity.takeIf { it.isFinite() }
+                        ?.coerceIn(0f, AnnotationContent.MAX_CLOUDINESS) ?: 0f
+                } else {
+                    0f
+                },
+            )
+        }
+
+    private fun withPointsOf(annotation: PDFAnnotation, content: AnnotationContent): AnnotationContent = when {
         annotation.hasQuadPoints() -> content.copy(quads = annotation.quadPoints.orEmpty().map { it.toModel(origin) })
         annotation.hasInkList() ->
             content.copy(ink = annotation.inkList.orEmpty().map { stroke -> stroke.orEmpty().map { it.toModel(origin) } })

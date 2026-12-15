@@ -185,7 +185,7 @@ internal fun ViewerScreen(
     onBack: () -> Unit = {},
     messages: SnackbarHostState = remember { SnackbarHostState() },
     readingColors: ReadingColors? = ReadingColors(),
-    onReadingColorsChange: (ReadingColors) -> Unit = {},
+    onReadingColorsChange: ((ReadingColors) -> ReadingColors) -> Unit = {},
     readingOptions: ReadingOptions = ReadingOptions(),
     onReadingOptionsChange: (change: (ReadingOptions) -> ReadingOptions) -> Unit = {},
     changeActions: ChangeActions = ChangeActions.None,
@@ -418,7 +418,7 @@ private fun Document(
  */
 internal class Reading(
     val colors: ReadingColors,
-    val onChange: (ReadingColors) -> Unit,
+    val onChange: ((ReadingColors) -> ReadingColors) -> Unit,
     val options: ReadingOptions,
     val onOptionsChange: (change: (ReadingOptions) -> ReadingOptions) -> Unit,
 )

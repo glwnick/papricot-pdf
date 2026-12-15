@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: Google LLC
+  SPDX-License-Identifier: Apache-2.0
+
+  Material Symbols "pen_size_2", Outlined, weight 400, 24 dp, from github.com/google/material-design-icons
+  (symbols/android/pen_size_2/materialsymbolsoutlined/pen_size_2_24px.xml), unchanged except that the tint
+  is left to Compose's Icon. docs/design.md section 5.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+  <path
+      android:fillColor="@android:color/white"
+      android:pathData="M212,748Q201,737 201,720Q201,703 212,692L692,212Q703,200 719.5,200Q736,200 748,212Q759,223 759,240Q759,257 748,268L268,748Q257,759 240,759Q223,759 212,748Z"/>
+</vector>

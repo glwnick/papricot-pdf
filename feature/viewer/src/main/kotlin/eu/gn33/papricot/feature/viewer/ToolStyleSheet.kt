@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -76,10 +77,12 @@ internal object ToolPresets {
         0xF06292 to R.string.viewer_color_pink,
     )
 
-    /** Line widths in points: a pen draws fine lines, a highlighter covers a line of text; marks on text have none. */
-    fun widths(tool: AnnotatingTool): List<Float> = when (tool) {
-        AnnotatingTool.Pen -> PEN_WIDTHS
-        AnnotatingTool.Highlighter -> HIGHLIGHTER_WIDTHS
+    /**
+     * Line widths in points: a pen and shapes draw fine lines, a highlighter covers a line of text; marks on text have none.
+     */
+    fun widths(tool: AnnotatingTool): List<Float> = when {
+        tool == AnnotatingTool.Pen || tool.drawsShape -> PEN_WIDTHS
+        tool == AnnotatingTool.Highlighter -> HIGHLIGHTER_WIDTHS
         else -> emptyList()
     }
 
@@ -90,15 +93,16 @@ internal object ToolPresets {
 }
 
 /**
- * The style of [mode]'s tool chosen from the presets: the mark the text tool makes, the color, the width of a tool that
- * draws, and the opacity. Each choice applies at once, and the sheet stays for the next one.
+ * The style of [mode]'s tool chosen from the presets: the mark the text tool makes or the shape the shape tool draws, the
+ * color, a closed shape's fill, the width of a tool that draws, a line's ends, and the opacity. Each choice applies at
+ * once, and the sheet stays for the next one.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ToolStyleSheet(mode: AnnotateMode, onDismiss: () -> Unit) {
     val tool = mode.tool
     val style = mode.style
-    val onChange = mode::setStyle
+    val onChange = mode::changeStyle
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(TOOL_STYLE_SHEET_TAG),
@@ -119,21 +123,36 @@ internal fun ToolStyleSheet(mode: AnnotateMode, onDismiss: () -> Unit) {
                 style = MaterialTheme.typography.titleLarge,
             )
             if (tool == AnnotateTool.Text) MarkGroup(mode.textMark, { mode.annotating.styleOf(it.tool) }, mode::setTextMark)
+            if (tool == AnnotateTool.Shape) ShapeGroup(mode.shapes.shape, mode.shapes::choose)
             Group(R.string.viewer_style_color) {
                 for ((color, name) in ToolPresets.colors) {
                     val label = stringResource(name)
-                    Choice(label, selected = style.color == color, onSelect = { onChange(style.copy(color = color)) }) {
-                        ColorDot(color, 1f, SWATCH_SIZE)
+                    Choice(label, selected = style.color == color, onSelect = { onChange { it.copy(color = color) } }) {
+                        ColorDot(color, 1f, STYLE_SWATCH_SIZE)
                     }
                 }
             }
-            val widths = ToolPresets.widths(tool.styleTool(mode.annotating))
+            val styleTool = tool.styleTool(mode.annotating)
+            if (styleTool.hasFill) FillGroup(style, onChange)
+            val widths = ToolPresets.widths(styleTool)
             if (widths.isNotEmpty()) WidthGroup(widths, style, onChange)
+            if (styleTool.hasLineEndings) {
+                EndingGroup(
+                    R.string.viewer_style_line_start,
+                    style.lineStart,
+                    atStart = true
+                ) { ending -> onChange { it.copy(lineStart = ending) } }
+                EndingGroup(
+                    R.string.viewer_style_line_end,
+                    style.lineEnd,
+                    atStart = false
+                ) { ending -> onChange { it.copy(lineEnd = ending) } }
+            }
             Group(R.string.viewer_style_opacity) {
                 for (opacity in ToolPresets.opacities) {
                     val label = stringResource(R.string.viewer_opacity_percent, (opacity * PERCENT).roundToInt())
-                    Choice(label, selected = style.opacity == opacity, onSelect = { onChange(style.copy(opacity = opacity)) }) {
-                        ColorDot(style.color, opacity, SWATCH_SIZE)
+                    Choice(label, selected = style.opacity == opacity, onSelect = { onChange { it.copy(opacity = opacity) } }) {
+                        ColorDot(style.color, opacity, STYLE_SWATCH_SIZE)
                     }
                 }
             }
@@ -155,14 +174,14 @@ private fun MarkGroup(chosen: TextMark, styleOf: (TextMark) -> ToolStyle, onChoo
 
 /** The [widths] of a tool that draws in [style]. */
 @Composable
-private fun WidthGroup(widths: List<Float>, style: ToolStyle, onChange: (ToolStyle) -> Unit) {
+private fun WidthGroup(widths: List<Float>, style: ToolStyle, onChange: ((ToolStyle) -> ToolStyle) -> Unit) {
     val numbers = NumberFormat.getInstance()
     Group(R.string.viewer_style_width) {
         // At the scale of the page at zoom 1, unless the widest would not fit the choice.
         val dpPerPoint = minOf(DP_PER_POINT, MAX_SAMPLE_HEIGHT / widths.max())
         for (width in widths) {
             val label = stringResource(R.string.viewer_width_points, numbers.format(width))
-            Choice(label, selected = style.width == width, onSelect = { onChange(style.copy(width = width)) }) {
+            Choice(label, selected = style.width == width, onSelect = { onChange { it.copy(width = width) } }) {
                 WidthSample((width * dpPerPoint).dp, style)
             }
         }
@@ -172,7 +191,7 @@ private fun WidthGroup(widths: List<Float>, style: ToolStyle, onChange: (ToolSty
 /** A titled group of [choices], one of which is selected. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Group(@StringRes title: Int, choices: @Composable () -> Unit) {
+internal fun Group(@StringRes title: Int, choices: @Composable () -> Unit) {
     Text(
         text = stringResource(title),
         modifier = Modifier.padding(top = 16.dp, bottom = 8.dp).semantics { heading() },
@@ -190,7 +209,7 @@ private fun Group(@StringRes title: Int, choices: @Composable () -> Unit) {
 
 /** One choice, shown by [sample] and named by [label] for TalkBack, ringed when it is [selected]. */
 @Composable
-private fun Choice(label: String, selected: Boolean, onSelect: () -> Unit, sample: @Composable () -> Unit) {
+internal fun Choice(label: String, selected: Boolean, onSelect: () -> Unit, sample: @Composable () -> Unit) {
     Box(
         modifier = Modifier
             .heightIn(min = CHOICE_SIZE)
@@ -211,7 +230,7 @@ private fun Choice(label: String, selected: Boolean, onSelect: () -> Unit, sampl
 private fun WidthSample(height: Dp, style: ToolStyle) {
     Box(
         Modifier
-            .width(SAMPLE_LENGTH)
+            .width(STYLE_SAMPLE_LENGTH)
             .height(height.coerceAtLeast(1.dp))
             .clip(CircleShape)
             .background(Color(OPAQUE or style.color).copy(alpha = style.opacity)),
@@ -259,11 +278,11 @@ private fun MarkSample(mark: TextMark, style: ToolStyle) {
     }
 }
 
-private val SWATCH_SIZE = 32.dp
+internal val STYLE_SWATCH_SIZE: Dp = 32.dp
 private val SAMPLE_TEXT_SIZE = 18.dp
 private val SAMPLE_LINE_HEIGHT = 24.dp
 private val CHOICE_SIZE = 48.dp
-private val SAMPLE_LENGTH = 40.dp
+internal val STYLE_SAMPLE_LENGTH: Dp = 40.dp
 
 /** A page 840 dp wide at zoom 1 is a letter page's 612 points: about 1.37 dp a point. */
 private const val DP_PER_POINT = 840f / 612f

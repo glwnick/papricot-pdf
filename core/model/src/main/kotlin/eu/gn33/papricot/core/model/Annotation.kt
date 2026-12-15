@@ -69,6 +69,12 @@ enum class AnnotationKind {
     /** Whether annotations of this kind are drawn through a list of points ([AnnotationContent.vertices]). */
     val hasVertices: Boolean get() = this == Polygon || this == PolyLine
 
+    /** Whether annotations of this kind end their line in shapes such as arrows ([AnnotationContent.lineStart]). */
+    val hasLineEndings: Boolean get() = this == Line || this == PolyLine
+
+    /** Whether annotations of this kind can draw their border as a cloud ([AnnotationContent.cloudiness]). */
+    val canBeCloudy: Boolean get() = this == Square || this == Circle || this == Polygon
+
     private companion object {
         val BORDERED = setOf(Circle, FreeText, Ink, Line, Polygon, PolyLine, Square)
         val FILLED = setOf(Circle, Line, PolyLine, Polygon, Square)
@@ -77,6 +83,20 @@ enum class AnnotationKind {
 
 /** A straight line between two points, as a line annotation draws it. */
 data class LineSegment(val start: Point, val end: Point)
+
+/** The shapes a line can end in, by the names the PDF format gives them; a reversed arrow points back along the line. */
+enum class LineEnding {
+    None,
+    Square,
+    Circle,
+    Diamond,
+    OpenArrow,
+    ClosedArrow,
+    Butt,
+    ReversedOpenArrow,
+    ReversedClosedArrow,
+    Slash,
+}
 
 /**
  * What an annotation shows and says. The engine reports it for annotations that are in the document, and takes it to make
@@ -91,6 +111,10 @@ data class LineSegment(val start: Point, val end: Point)
  * - [inReplyTo]: the annotation this one answers, in a thread of comments.
  * - [quads] for kinds that have them ([AnnotationKind.hasQuads]), [ink] for freehand strokes, [vertices] for polygons
  *   and polylines ([AnnotationKind.hasVertices]), [line] for lines; empty or null for every other kind.
+ * - [lineStart] and [lineEnd]: the shapes the line of kinds that have them ([AnnotationKind.hasLineEndings]) ends in, at
+ *   its first point and its last; closed ones are filled with [interiorColor].
+ * - [cloudiness]: for kinds that can have one ([AnnotationKind.canBeCloudy]), a border drawn as a cloud, with arcs the
+ *   larger the higher it is, from 0 (a plain border) to [MAX_CLOUDINESS].
  * - [outline] for freehand strokes whose width changes along them: closed shapes, in page coordinates, that the engine
  *   fills in the annotation's color and opacity as the way it looks, in place of lines [borderWidth] wide through [ink]
  *   (docs/adr/0040-ink.md). Only for making or changing an annotation: an engine never reports it, as a file keeps it
@@ -114,6 +138,9 @@ data class AnnotationContent(
     val ink: List<List<Point>> = emptyList(),
     val vertices: List<Point> = emptyList(),
     val line: LineSegment? = null,
+    val lineStart: LineEnding = LineEnding.None,
+    val lineEnd: LineEnding = LineEnding.None,
+    val cloudiness: Float = 0f,
     val outline: List<List<Point>> = emptyList(),
 ) {
     init {
@@ -123,6 +150,7 @@ data class AnnotationContent(
         require(interiorColor == null || interiorColor in 0..RGB_MAX) { "Interior color must be 0xRRGGBB: $interiorColor" }
         require(text.length + author.length <= MAX_TEXT) { "Text and author are longer than $MAX_TEXT characters" }
         require(pointCount <= MAX_POINTS) { "More than $MAX_POINTS points" }
+        require(cloudiness in 0f..MAX_CLOUDINESS) { "Cloudiness must be in 0..$MAX_CLOUDINESS: $cloudiness" }
     }
 
     /** How many points the annotation's shape has. */
@@ -139,6 +167,9 @@ data class AnnotationContent(
         ink = if (kind == AnnotationKind.Ink) ink else emptyList(),
         vertices = if (kind.hasVertices) vertices else emptyList(),
         line = line.takeIf { kind == AnnotationKind.Line },
+        lineStart = if (kind.hasLineEndings) lineStart else LineEnding.None,
+        lineEnd = if (kind.hasLineEndings) lineEnd else LineEnding.None,
+        cloudiness = if (kind.canBeCloudy) cloudiness else 0f,
     )
 
     companion object {
@@ -152,6 +183,9 @@ data class AnnotationContent(
          */
         const val MAX_TEXT: Int = 100_000
         const val MAX_POINTS: Int = 50_000
+
+        /** The cloudiest border, as the PDF format sets it. */
+        const val MAX_CLOUDINESS: Float = 2f
     }
 }
 

@@ -31,8 +31,9 @@ object EditLogFormat {
 
     /**
      * Raised whenever the format changes; a log of another version is not read. 2: the outlines of ink (2026-12-14).
+     * 3: line endings and cloudy borders (2026-12-15).
      */
-    private const val VERSION = 2
+    private const val VERSION = 3
 
     /** Far beyond the largest step ([AnnotationContent.MAX_TEXT] characters and [AnnotationContent.MAX_POINTS] points). */
     internal const val MAX_RECORD_BYTES = 8 * 1024 * 1024

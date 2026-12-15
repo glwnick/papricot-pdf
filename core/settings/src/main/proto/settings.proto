@@ -41,6 +41,9 @@ message StoredSettings {
   // The kind of mark annotate mode's text tool makes, by its tool's stable name; empty or unknown is a highlight
   // (Phase 2 task 5, ADR 0039).
   string text_mark = 15;
+  // The shape annotate mode's shape tool draws, by its tool's stable name; empty or unknown is a rectangle (Phase 2
+  // task 7, ADR 0041).
+  string shape = 16;
 }
 
 // How a tool draws. Zero values are the tool's shipped ones, field by field.
@@ -51,6 +54,14 @@ message ToolStyle {
   float width = 2;
   // From 0 (exclusive) to 1.
   float opacity = 3;
+  // An opaque ARGB color that fills a closed shape (Phase 2 task 7); unless no_fill is set, the tool's shipped fill
+  // when not opaque.
+  fixed32 fill = 4;
+  // A closed shape is not filled.
+  bool no_fill = 5;
+  // The shapes a line ends in, by the names of LineEnding in the app's model; empty or unknown is the tool's shipped one.
+  string line_start = 6;
+  string line_end = 7;
 }
 
 enum Theme {

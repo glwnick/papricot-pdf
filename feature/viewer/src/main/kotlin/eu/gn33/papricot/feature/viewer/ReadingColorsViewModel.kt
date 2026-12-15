@@ -32,11 +32,14 @@ class ReadingColorsViewModel internal constructor(private val store: ReadingColo
         .catch { emit(ReadingColors()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** Keeps the [colors] the reader chose; pages already rendered are only drawn again in them. */
-    fun choose(colors: ReadingColors) {
+    /**
+     * Keeps the colors the reader chose, as [change] makes them of the kept ones; pages already rendered are only drawn
+     * again in them.
+     */
+    fun choose(change: (ReadingColors) -> ReadingColors) {
         viewModelScope.launch {
             try {
-                store.keep(colors)
+                store.change(change)
             } catch (@Suppress("SwallowedException") unwritable: IOException) {
                 // The settings stay as they were, and so do the pages: the reader sees that the choice did not take.
             }

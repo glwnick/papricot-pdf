@@ -3,13 +3,57 @@
 
 package eu.gn33.papricot.feature.viewer.canvas
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.core.text.BidiFormatter
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.feature.viewer.R
+
+/** Where a page is, as a bar says it: in [full], or in [short] where that does not fit, as at a large font. */
+internal class PageCaption(val full: String, val short: String)
+
+/** [pageCaption] and [pageCounterText] of [page] (an index). */
+@Composable
+@ReadOnlyComposable
+internal fun pageCaptions(page: Int, labels: PageLabels): PageCaption =
+    PageCaption(pageCaption(page, labels), pageCounterText(page, labels))
+
+/**
+ * [caption] on one line: in full, or in short where the full one does not fit, cut only if even that does not. Measured
+ * before it is drawn, so a page turned never shows the other first.
+ */
+@Composable
+internal fun PageCaptionText(caption: PageCaption, style: TextStyle, color: Color) {
+    BoxWithConstraints {
+        val fits = fitsOneLine(caption.full, style, constraints.maxWidth)
+        Text(
+            if (fits) caption.full else caption.short,
+            style = style,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Whether [text] in [style] fits on one line [width] pixels wide. */
+@Composable
+internal fun fitsOneLine(text: String, style: TextStyle, width: Int): Boolean {
+    val measurer = rememberTextMeasurer()
+    return remember(text, style, width, measurer) {
+        !measurer.measure(text, style, maxLines = 1, constraints = Constraints(maxWidth = width)).hasVisualOverflow
+    }
+}
 
 /**
  * Where [page] (an index) is, as the viewer shows it: "Page 4 of 20", or with the document's own label when it has one

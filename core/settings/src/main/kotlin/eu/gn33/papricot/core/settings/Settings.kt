@@ -10,6 +10,7 @@ import androidx.datastore.core.DataStoreFactory
 import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.google.protobuf.InvalidProtocolBufferException
+import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.settings.proto.StoredSettings
 import eu.gn33.papricot.core.settings.proto.StoredSettingsOrBuilder
 import kotlinx.coroutines.CoroutineScope
@@ -69,7 +70,8 @@ class SettingsRepository(private val store: DataStore<StoredSettings>) {
     val readingColors: ReadingColorsStore = object : ReadingColorsStore {
         override val colors: Flow<ReadingColors> = settings.map { it.readingColors }.distinctUntilChanged()
 
-        override suspend fun keep(colors: ReadingColors) = edit {
+        override suspend fun change(change: (ReadingColors) -> ReadingColors) = edit {
+            val colors = change(ReadingColors(readingMode.toMode(), customColors()))
             setReadingMode(colors.mode.stored)
             setCustomPaper(colors.custom?.paper ?: 0)
             setCustomInk(colors.custom?.ink ?: 0)
@@ -97,6 +99,7 @@ class SettingsRepository(private val store: DataStore<StoredSettings>) {
             setStylusOnly(annotating.stylusOnly)
             setAuthorName(annotating.author)
             setTextMark(annotating.textMark.key)
+            setShape(annotating.shape.key)
             clearToolStyles()
             for ((tool, style) in annotating.styles) putToolStyles(tool.key, style.stored)
         }
@@ -142,6 +145,7 @@ private fun StoredSettingsOrBuilder.toAnnotating() = Annotating(
     author = Annotating.cut(authorName),
     styles = AnnotatingTool.entries.mapNotNull { tool -> toolStylesMap[tool.key]?.let { tool to it.toStyle(tool.shipped) } }.toMap(),
     textMark = AnnotatingTool.entries.firstOrNull { it.marksText && it.key == textMark } ?: AnnotatingTool.TextHighlight,
+    shape = AnnotatingTool.entries.firstOrNull { it.drawsShape && it.key == shape } ?: AnnotatingTool.Rectangle,
 )
 
 /** A style read field by field: a value no version writes (zero, out of range) reads as the tool's shipped one. */
@@ -149,10 +153,24 @@ private fun StoredToolStyle.toStyle(shipped: ToolStyle) = ToolStyle(
     color = if (color ushr ALPHA_SHIFT == OPAQUE_ALPHA) color and RGB else shipped.color,
     width = width.takeIf { it.isFinite() && it > 0f } ?: shipped.width,
     opacity = opacity.takeIf { it > 0f && it <= 1f } ?: shipped.opacity,
+    fill = when {
+        noFill -> null
+        fill ushr ALPHA_SHIFT == OPAQUE_ALPHA -> fill and RGB
+        else -> shipped.fill
+    },
+    lineStart = endingOf(lineStart) ?: shipped.lineStart,
+    lineEnd = endingOf(lineEnd) ?: shipped.lineEnd,
 )
 
+private fun endingOf(name: String): LineEnding? = LineEnding.entries.firstOrNull { it.name == name }
+
 private val ToolStyle.stored: StoredToolStyle
-    get() = StoredToolStyle.newBuilder().setColor(OPAQUE or color).setWidth(width).setOpacity(opacity).build()
+    get() = StoredToolStyle.newBuilder().setColor(OPAQUE or color).setWidth(width).setOpacity(opacity)
+        .setNoFill(fill == null)
+        .setFill(fill?.let { OPAQUE or it } ?: 0)
+        .setLineStart(lineStart.name)
+        .setLineEnd(lineEnd.name)
+        .build()
 
 private const val ALPHA_SHIFT = 24
 private const val OPAQUE_ALPHA = 0xFF
@@ -208,7 +226,7 @@ private val ReadingMode.stored: StoredReadingMode
     }
 
 /** Colors that are not both opaque, as no version writes, read as the default ones. */
-private fun StoredSettings.customColors(): CustomColors? = try {
+private fun StoredSettingsOrBuilder.customColors(): CustomColors? = try {
     if (customPaper == 0 && customInk == 0) null else CustomColors(customPaper, customInk)
 } catch (@Suppress("SwallowedException") unusable: IllegalArgumentException) {
     null

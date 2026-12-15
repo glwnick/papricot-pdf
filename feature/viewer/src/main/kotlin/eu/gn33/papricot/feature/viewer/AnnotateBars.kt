@@ -36,8 +36,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
@@ -56,61 +54,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.ui.BitmapIcon
-import eu.gn33.papricot.core.ui.IncognitoIndicator
-import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 import eu.gn33.papricot.feature.viewer.canvas.coversInk
-import eu.gn33.papricot.feature.viewer.canvas.pageCaption
 import eu.gn33.papricot.core.ui.R as UiR
-
-/** Test tag of annotate mode's top bar. */
-internal const val ANNOTATE_TOP_BAR_TAG: String = "annotate_top_bar"
 
 /** Test tag of annotate mode's tool bar. */
 internal const val TOOL_BAR_TAG: String = "tool_bar"
-
-/**
- * Annotate mode's top bar, in the place of the reading one and as high: done, the document's [name] and page, undo and
- * redo (docs/adr/0038-annotate-mode.md).
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun AnnotateTopBar(mode: AnnotateMode, name: String, pageLabel: String, height: Dp) {
-    Column(Modifier.testTag(ANNOTATE_TOP_BAR_TAG).coversInk()) {
-        TopAppBar(
-            title = {
-                Column {
-                    Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        pageLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-            },
-            navigationIcon = { BarButton(UiR.drawable.ic_check_24, stringResource(R.string.viewer_annotate_done), mode::done) },
-            actions = {
-                IncognitoIndicator()
-                BarButton(UiR.drawable.ic_undo_24, stringResource(R.string.viewer_undo), mode::undo, enabled = mode.canUndo)
-                BarButton(UiR.drawable.ic_redo_24, stringResource(R.string.viewer_redo), mode::redo, enabled = mode.canRedo)
-            },
-            expandedHeight = height,
-            windowInsets = ViewerBars.insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        )
-        HorizontalDivider(thickness = DividerDefaults.Thickness, color = MaterialTheme.colorScheme.outlineVariant)
-    }
-}
-
-/** Annotate mode's top bar for [document], at the page [canvas] shows. */
-@Composable
-internal fun AnnotateTopBar(mode: AnnotateMode, document: ShownDocument, canvas: DocumentCanvasState, height: Dp) {
-    AnnotateTopBar(mode, document.name, pageCaption(canvas.currentPage, document.pageLabels), height)
-}
 
 /** Where the tool bar is: along the bottom edge on narrow windows, or down the start edge on wide ones. */
 internal enum class ToolBarPlace {
@@ -199,7 +150,7 @@ private fun ToolItems(mode: AnnotateMode, onStyle: () -> Unit, vertical: Boolean
     // The tools are one group of choices, for TalkBack.
     val tools = @Composable {
         for (tool in AnnotateTool.entries) {
-            ToolButton(tool.icon, stringResource(tool.label), selected = mode.tool == tool) { mode.tool = tool }
+            ToolButton(tool.iconOf(mode.annotating), stringResource(tool.label), selected = mode.tool == tool) { mode.tool = tool }
         }
     }
     if (vertical) {
@@ -209,7 +160,11 @@ private fun ToolItems(mode: AnnotateMode, onStyle: () -> Unit, vertical: Boolean
         Row(Modifier.selectableGroup(), Arrangement.spacedBy(TOOL_GAP)) { tools() }
         VerticalDivider(Modifier.height(DIVIDER_LENGTH))
     }
-    val styleLabel = if (mode.tool == AnnotateTool.Text) R.string.viewer_tool_style_mark else R.string.viewer_tool_style
+    val styleLabel = when (mode.tool) {
+        AnnotateTool.Text -> R.string.viewer_tool_style_mark
+        AnnotateTool.Shape -> R.string.viewer_tool_style_shape
+        else -> R.string.viewer_tool_style
+    }
     StyleButton(stringResource(styleLabel), mode.style.color, mode.style.opacity, onStyle)
     ToggleButton(UiR.drawable.ic_do_not_touch_24, stringResource(R.string.viewer_stylus_only), mode.stylusOnly, mode::setStylusOnly)
 }

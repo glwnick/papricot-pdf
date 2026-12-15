@@ -16,6 +16,7 @@ import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Point
@@ -172,6 +173,44 @@ abstract class DocumentEditingContract {
     }
 
     @Test
+    fun shapesKeepTheirFillLineEndingsAndClouds() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            for (content in SHAPES) {
+                val added = session.edit(DocumentEdit.AddAnnotation(PAGE, content))
+                val id = checkNotNull(added.added)
+                val read = session.annotations(PAGE).single { it.id == id }
+                assertContentNear(read.content, content, content.kind.name, boundsFromPoints = content.pointCount > 0)
+                // A cloud's arcs reach beyond the shape's own box, by their radius.
+                val reach = if (content.cloudiness > 0f) content.cloudiness * CLOUD_RADIUS_PER_CLOUDINESS + content.borderWidth / 2 else 0f
+                val points = content.vertices + listOfNotNull(content.line?.start, content.line?.end)
+                val box = if (points.isEmpty()) {
+                    content.bounds
+                } else {
+                    Rect(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
+                }
+                assertCovers(added, Rect(box.left - reach, box.top - reach, box.right + reach, box.bottom + reach))
+            }
+            assertColorAt(session, CLOUDY_SQUARE_CENTER, BLUE)
+        }
+    }
+
+    @Test
+    fun aCloudAndLineEndingsCanBeTakenAwayAndComeBackOnUndo() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            for (content in SHAPES.filter { it.cloudiness > 0f || it.lineStart != LineEnding.None || it.lineEnd != LineEnding.None }) {
+                val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, content)).added)
+                val plain = content.copy(cloudiness = 0f, lineStart = LineEnding.None, lineEnd = LineEnding.None)
+                session.edit(DocumentEdit.ChangeAnnotation(PAGE, id, plain))
+                val fromPoints = content.pointCount > 0
+                assertContentNear(session.annotations(PAGE).single { it.id == id }.content, plain, "plain ${content.kind}", fromPoints)
+
+                session.undo()
+                assertContentNear(session.annotations(PAGE).single { it.id == id }.content, content, "${content.kind} again", fromPoints)
+            }
+        }
+    }
+
+    @Test
     fun markedTextKeepsItsQuadsInTheDirectionOfItsText() = runTest {
         engine.openOrFail(smoke()).use { session ->
             val line = Quad.of(Rect(72f, 58f, 330f, 72f))
@@ -242,11 +281,16 @@ abstract class DocumentEditingContract {
                 interiorColor = 0x00FF00,
                 borderWidth = 5f,
                 text = "A note",
+                lineStart = LineEnding.OpenArrow,
+                lineEnd = LineEnding.Circle,
+                cloudiness = 1f,
             )
             val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, note)).added)
             val read = session.annotations(PAGE).single { it.id == id }.content
             assertThat(read.interiorColor).isNull()
             assertThat(read.borderWidth).isEqualTo(0f)
+            assertThat(listOf(read.lineStart, read.lineEnd)).containsExactly(LineEnding.None, LineEnding.None)
+            assertThat(read.cloudiness).isEqualTo(0f)
         }
     }
 
@@ -419,6 +463,9 @@ abstract class DocumentEditingContract {
         assertWithMessage("$where border").that(actual.borderWidth).isEqualTo(wanted.borderWidth)
         assertWithMessage("$where text").that(listOf(actual.text, actual.author)).isEqualTo(listOf(wanted.text, wanted.author))
         assertWithMessage("$where reply").that(actual.inReplyTo).isEqualTo(wanted.inReplyTo)
+        assertWithMessage("$where line endings").that(listOf(actual.lineStart, actual.lineEnd))
+            .isEqualTo(listOf(wanted.lineStart, wanted.lineEnd))
+        assertWithMessage("$where cloudiness").that(abs(actual.cloudiness - wanted.cloudiness)).isAtMost(OPACITY_TOLERANCE)
         if (!boundsFromPoints) {
             assertWithMessage("$where bounds ${actual.bounds}").that(actual.bounds.isNear(wanted.bounds)).isTrue()
         }
@@ -519,6 +566,58 @@ abstract class DocumentEditingContract {
             AnnotationContent(kind = AnnotationKind.Text, bounds = Rect(500f, 100f, 520f, 120f), color = 0xFFCC00, text = "A note"),
             AnnotationContent(kind = AnnotationKind.FreeText, bounds = Rect(100f, 760f, 300f, 800f), text = "Text box"),
         )
+
+        /** One shape of each kind the shape tools make, with what they draw it with. */
+        val SHAPES: List<AnnotationContent> = listOf(
+            AnnotationContent(
+                kind = AnnotationKind.Square,
+                bounds = Rect(100f, 100f, 250f, 200f),
+                color = 0xFF0000,
+                interiorColor = 0x0000FF,
+                borderWidth = 2f,
+                cloudiness = 1f,
+            ),
+            AnnotationContent(
+                kind = AnnotationKind.Circle,
+                bounds = Rect(300f, 100f, 450f, 200f),
+                color = 0x00FF00,
+                interiorColor = 0xFFFF00,
+                opacity = 0.5f,
+                borderWidth = 4f,
+            ),
+            AnnotationContent(
+                kind = AnnotationKind.Line,
+                bounds = Rect(100f, 250f, 300f, 300f),
+                color = 0x000000,
+                interiorColor = 0x000000,
+                borderWidth = 2f,
+                line = LineSegment(Point(110f, 290f), Point(290f, 260f)),
+                lineStart = LineEnding.ClosedArrow,
+                lineEnd = LineEnding.OpenArrow,
+            ),
+            AnnotationContent(
+                kind = AnnotationKind.PolyLine,
+                bounds = Rect(350f, 250f, 500f, 350f),
+                color = 0x1565C0,
+                interiorColor = 0x1565C0,
+                borderWidth = 1f,
+                vertices = listOf(Point(360f, 340f), Point(400f, 260f), Point(450f, 340f), Point(490f, 260f)),
+                lineStart = LineEnding.Circle,
+                lineEnd = LineEnding.Slash,
+            ),
+            AnnotationContent(
+                kind = AnnotationKind.Polygon,
+                bounds = Rect(100f, 400f, 300f, 550f),
+                color = 0xD32F2F,
+                borderWidth = 2f,
+                vertices = listOf(Point(120f, 530f), Point(280f, 530f), Point(200f, 420f)),
+                cloudiness = 2f,
+            ),
+        )
+        val CLOUDY_SQUARE_CENTER = Point(175f, 150f)
+
+        /** How far a cloud's arcs reach for each step of cloudiness, as PDF readers draw them, besides the border's own part. */
+        const val CLOUD_RADIUS_PER_CLOUDINESS = 4f
 
         /** In points: places go through float arithmetic in the engine's own coordinates. */
         const val POINT_TOLERANCE = 0.01f

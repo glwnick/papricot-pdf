@@ -80,9 +80,11 @@ import eu.gn33.papricot.core.ui.BitmapIcon
 import eu.gn33.papricot.core.ui.IncognitoIndicator
 import eu.gn33.papricot.core.ui.WithoutNavigationBarScrim
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
+import eu.gn33.papricot.feature.viewer.canvas.PageCaption
+import eu.gn33.papricot.feature.viewer.canvas.PageCaptionText
 import eu.gn33.papricot.feature.viewer.canvas.ZOOM_STEP
 import eu.gn33.papricot.feature.viewer.canvas.coversInk
-import eu.gn33.papricot.feature.viewer.canvas.pageCaption
+import eu.gn33.papricot.feature.viewer.canvas.pageCaptions
 import eu.gn33.papricot.feature.viewer.canvas.zoomStep
 import eu.gn33.papricot.core.ui.R as UiR
 
@@ -123,7 +125,7 @@ internal const val ANNOTATE_BUTTON_TAG: String = "annotate_button"
 internal const val BOOKMARK_BUTTON_TAG: String = "bookmark_button"
 
 /**
- * The viewer's top bar: back, the document's [name] and [pageLabel], annotating it ([onAnnotate], for documents that can
+ * The viewer's top bar: back, the document's [name] and [page], annotating it ([onAnnotate], for documents that can
  * have annotations), searching it, bookmarking the page ([bookmarked] says whether it is), and the overflow menu with
  * everything else. It draws under the status bar, and its [height]
  * (with the status bar and the hairline below it) is what the canvas leaves free.
@@ -132,7 +134,7 @@ internal const val BOOKMARK_BUTTON_TAG: String = "bookmark_button"
 @Composable
 internal fun ViewerTopBar(
     name: String,
-    pageLabel: String,
+    page: PageCaption,
     height: Dp,
     onBack: () -> Unit,
     onOpenClick: () -> Unit,
@@ -157,12 +159,7 @@ internal fun ViewerTopBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        text = pageLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
+                    PageCaptionText(page, MaterialTheme.typography.bodySmall, MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             },
             navigationIcon = {
@@ -309,7 +306,7 @@ internal fun DocumentTopBar(
     val changes = document.changes
     ViewerTopBar(
         document.name,
-        pageCaption(canvas.currentPage, document.pageLabels),
+        pageCaptions(canvas.currentPage, document.pageLabels),
         rowHeight,
         actions.onBack,
         actions.onOpenClick,

@@ -125,7 +125,7 @@ internal fun PageCounter(page: Int, labels: PageLabels, modifier: Modifier = Mod
 /** "12 / 340" for [page] (an index), or "iv (4 / 20)" where the document labels it other than by its number. */
 @Composable
 @ReadOnlyComposable
-private fun pageCounterText(page: Int, labels: PageLabels): String {
+internal fun pageCounterText(page: Int, labels: PageLabels): String {
     val number = page + 1
     val label = ownLabel(page, labels)
     return if (label == null) {

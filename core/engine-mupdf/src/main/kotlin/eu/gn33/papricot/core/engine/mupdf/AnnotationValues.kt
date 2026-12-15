@@ -6,6 +6,7 @@ package eu.gn33.papricot.core.engine.mupdf
 import com.artifex.mupdf.fitz.PDFAnnotation
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.LineEnding
 import java.time.Instant
 import java.util.Date
 import kotlin.math.roundToInt
@@ -48,6 +49,25 @@ internal object AnnotationValues {
     fun kindOf(annotation: PDFAnnotation): AnnotationKind = KINDS[annotation.type] ?: AnnotationKind.Other
 
     fun typeOf(kind: AnnotationKind): Int = KINDS.entries.first { it.value == kind }.key
+
+    /** The line ending MuPDF numbers [style]; an unknown one is none. */
+    fun endingOf(style: Int): LineEnding = ENDINGS[style] ?: LineEnding.None
+
+    /** MuPDF's number for [ending]. */
+    fun styleOf(ending: LineEnding): Int = ENDINGS.entries.first { it.value == ending }.key
+
+    private val ENDINGS: Map<Int, LineEnding> = mapOf(
+        PDFAnnotation.LINE_ENDING_NONE to LineEnding.None,
+        PDFAnnotation.LINE_ENDING_SQUARE to LineEnding.Square,
+        PDFAnnotation.LINE_ENDING_CIRCLE to LineEnding.Circle,
+        PDFAnnotation.LINE_ENDING_DIAMOND to LineEnding.Diamond,
+        PDFAnnotation.LINE_ENDING_OPEN_ARROW to LineEnding.OpenArrow,
+        PDFAnnotation.LINE_ENDING_CLOSED_ARROW to LineEnding.ClosedArrow,
+        PDFAnnotation.LINE_ENDING_BUTT to LineEnding.Butt,
+        PDFAnnotation.LINE_ENDING_R_OPEN_ARROW to LineEnding.ReversedOpenArrow,
+        PDFAnnotation.LINE_ENDING_R_CLOSED_ARROW to LineEnding.ReversedClosedArrow,
+        PDFAnnotation.LINE_ENDING_SLASH to LineEnding.Slash,
+    )
 
     /** The id of [annotation]: the number of its object; null if it has none. */
     fun idOf(annotation: PDFAnnotation): AnnotationId? {

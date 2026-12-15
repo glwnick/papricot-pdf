@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.ink.authoring.InProgressStrokeId
 import androidx.ink.strokes.MutableStrokeInputBatch
 import androidx.ink.strokes.StrokeInput
@@ -50,23 +51,31 @@ data class StrokeStyle(val color: Int, val width: Float, val opacity: Float, val
 /** A finished stroke on [page], its [shape] in points from the page's top left, drawn in [style]. */
 class Stroke(val page: Int, val shape: InkShape, val style: StrokeStyle)
 
+/** What was drawn and is being made into annotations, drawn over the pages until their images show it. */
+class PendingDrawings(
+    val strokes: List<Stroke> = emptyList(),
+    val marks: List<MarkedText> = emptyList(),
+    val shapes: List<DrawnShape> = emptyList(),
+)
+
 /**
  * Drawing on the pages (docs/adr/0038-annotate-mode.md, docs/adr/0040-ink.md): a stylus, and unless [stylusOnly] a finger
  * or a mouse too, draws a stroke in [style] on the page it starts on, kept within that page. Two fingers scroll and zoom
  * as they do when reading: a second finger on a finger's stroke gives the stroke up. While a stylus draws, every other
  * pointer is a hand resting on the screen and does nothing, and a stylus that comes down during a finger's stroke takes
- * its place. A finished stroke goes to [onStroke]; [pending] strokes, finished but not yet in the page images, are drawn
- * over them until they are, and so are [pendingMarks].
- * With [marking], the same pointers mark text instead (docs/adr/0039-text-markup.md).
+ * its place. A finished stroke goes to [onStroke]; what is [pending], finished but not yet in the page images, is drawn
+ * over them until it is.
+ * With [marking], the same pointers mark text instead (docs/adr/0039-text-markup.md), and with [shaping], draw shapes
+ * (docs/adr/0041-shapes.md).
  */
 @Stable
 class CanvasDrawing(
     val style: StrokeStyle,
     val stylusOnly: Boolean,
-    val pending: List<Stroke>,
+    val pending: PendingDrawings,
     val onStroke: (Stroke) -> Unit,
     val marking: CanvasMarking? = null,
-    val pendingMarks: List<MarkedText> = emptyList(),
+    val shaping: CanvasShaping? = null,
 ) {
     /** Whether a pointer of [type] draws, rather than scrolling. */
     fun draws(type: PointerType): Boolean = when (type) {
@@ -100,15 +109,22 @@ internal fun Modifier.drawStrokes(
     return pointerInput(state, live) { drawStrokes(state, { current }, live, touches) }
         .drawWithContent {
             drawContent()
-            for (stroke in current.pending) drawStroke(state, stroke, filter)
-            for (marked in current.pendingMarks) drawMark(state, marked, filter)
+            val pending = current.pending
+            for (stroke in pending.strokes) drawStroke(state, stroke, filter)
+            for (marked in pending.marks) drawMark(state, marked, filter)
+            for (shape in pending.shapes) drawShape(state, shape, filter)
             mark.draw(this, state, filter)
+            live.shape.shape?.let { drawShape(state, it, filter) }
+            current.shaping?.let { shaping ->
+                shaping.draft.shape(shaping.kind, shaping.style)?.let { drawShape(state, it, filter) }
+                drawCorners(state, shaping)
+            }
         }
 }
 
 /**
- * What draws: strokes through [ink], marks on text through [mark], for pointers on [view], a screen of [dotsPerInch], on
- * pages of [pageSizes] in [colors].
+ * What draws: strokes through [ink], marks on text through [mark], shapes being dragged through [shape], for pointers on
+ * [view], a screen of [dotsPerInch], on pages of [pageSizes] in [colors].
  */
 private class Live(
     val ink: InkLayer,
@@ -117,7 +133,9 @@ private class Live(
     val dotsPerInch: Float,
     val colors: () -> PageColors?,
     val pageSizes: () -> List<PageSize>,
-)
+) {
+    val shape = LiveShape()
+}
 
 /** Takes the pointers [drawing] draws with before anything else on the canvas sees them, so the document stays still. */
 private suspend fun PointerInputScope.drawStrokes(
@@ -127,12 +145,9 @@ private suspend fun PointerInputScope.drawStrokes(
     touches: TouchRecord,
 ) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
-    val start = { pointer: PointerInputChange, event: PointerEvent ->
-        when (drawing().marking) {
-            null -> StrokeGesture.start(state, drawing(), pointer, event, live)
-            else -> MarkGesture.start(state, drawing(), live.pageSizes(), pointer, live.mark)
-        }
-    }
+    live.shape.slop = viewConfiguration.touchSlop
+    live.shape.reach = CORNER_REACH.toPx()
+    val start = { pointer: PointerInputChange, event: PointerEvent -> startDrawing(state, drawing(), live, pointer, event) }
     val first = awaitDrawing(down, start) ?: return@awaitEachGesture
     var gesture: DrawingGesture = first
     touches.isDrawing = true
@@ -158,6 +173,19 @@ private suspend fun PointerInputScope.drawStrokes(
         touches.isDrawing = false
         gesture.stop()
     }
+}
+
+/** What [drawing] draws from [pointer] on, if it draws with it: a shape, a mark on text or a stroke. */
+private fun startDrawing(
+    state: DocumentCanvasState,
+    drawing: CanvasDrawing,
+    live: Live,
+    pointer: PointerInputChange,
+    event: PointerEvent,
+): DrawingGesture? = when {
+    drawing.shaping != null -> ShapeGesture.start(state, drawing, live.pageSizes(), pointer, live.shape)
+    drawing.marking != null -> MarkGesture.start(state, drawing, live.pageSizes(), pointer, live.mark)
+    else -> StrokeGesture.start(state, drawing, pointer, event, live)
 }
 
 /**
@@ -292,6 +320,9 @@ internal class StrokePlace(
     private val size: PageSize,
     private val minimumStep: Float,
 ) {
+    /** Screen pixels a point of the page is wide now. */
+    val scale: Float get() = state.pointScale(page)
+
     /** The point at [position] on screen; null if it is closer to [after] than a pixel on screen, so it adds nothing. */
     fun of(position: Offset, after: Point? = null): Point? {
         val origin = state.screenPlaceOf(page, Point(0f, 0f)) ?: return null
@@ -364,6 +395,9 @@ internal fun strokeBounds(points: List<Point>, width: Float): Rect {
 }
 
 private const val OPAQUE = -0x1000000
+
+/** How close to a corner of a shape a tap is on it: half a touch target. */
+private val CORNER_REACH = 24.dp
 
 /**
  * The most inputs a stroke has, 40 seconds of drawing with a stylus at 240 samples a second: its line and outline stay

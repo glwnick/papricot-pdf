@@ -29,6 +29,7 @@ import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.DocumentInfo
+import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.Link
 import eu.gn33.papricot.core.model.OutlineItem
 import eu.gn33.papricot.core.model.PageIndex
@@ -254,7 +255,7 @@ class FakeDocumentEngine : DocumentEngine {
                     is DocumentEdit.AddAnnotation -> {
                         val id = AnnotationId(nextId++).also { added = it }
                         val content = shaped(edit.content)
-                        (before + Annotation(id, content, created = now, modified = now)) to listOf(content.bounds)
+                        (before + Annotation(id, content, created = now, modified = now)) to listOf(coverOf(content))
                     }
                     is DocumentEdit.ChangeAnnotation -> {
                         val index = indexIn(before, edit.page, edit.id)
@@ -262,11 +263,11 @@ class FakeDocumentEngine : DocumentEngine {
                         require(edit.content.kind == old.content.kind) { "An annotation's kind cannot change" }
                         val content = shaped(edit.content)
                         before.toMutableList().apply { set(index, old.copy(content = content, modified = now)) } to
-                            listOf(old.content.bounds, content.bounds)
+                            listOf(coverOf(old.content), coverOf(content))
                     }
                     is DocumentEdit.DeleteAnnotation -> {
                         val old = before[indexIn(before, edit.page, edit.id)]
-                        (before - old) to listOf(old.content.bounds)
+                        (before - old) to listOf(coverOf(old.content))
                     }
                 }
                 annotationsByPage[page] = after
@@ -414,6 +415,7 @@ class FakeDocumentEngine : DocumentEngine {
         /**
          * [content] as kept: only what its kind has, and for a kind drawn through points, the bounds of its points
          * widened by half its border, as a real engine works them out; for ink with an outline, the outline's bounds.
+         * Line endings and clouds are not drawn, only reported, but what they cover is: see [coverOf].
          */
         fun shaped(content: AnnotationContent): AnnotationContent {
             val kept = content.normalized()
@@ -436,6 +438,20 @@ class FakeDocumentEngine : DocumentEngine {
                 ),
             )
         }
+
+        /** What [content] covers drawn: its bounds, and as far as a real engine draws its line's endings and its cloud. */
+        fun coverOf(content: AnnotationContent): Rect {
+            val ends = content.lineStart != LineEnding.None || content.lineEnd != LineEnding.None
+            val endsReach = if (ends) ENDING_REACH * maxOf(1f, content.borderWidth) else 0f
+            val cloudReach = if (content.cloudiness > 0f) content.cloudiness * CLOUD_REACH + content.borderWidth else 0f
+            val reach = maxOf(endsReach, cloudReach)
+            val box = content.bounds
+            return Rect(box.left - reach, box.top - reach, box.right + reach, box.bottom + reach)
+        }
+
+        /** How far line endings reach beyond a line's points, for each point of its border width, and a cloud's arcs. */
+        const val ENDING_REACH = 10f
+        const val CLOUD_REACH = 4f
 
         /**
          * Paints the requested region: paper first, then boxes, sampling each pixel at its center.

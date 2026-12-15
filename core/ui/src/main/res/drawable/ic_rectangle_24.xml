@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: Google LLC
+  SPDX-License-Identifier: Apache-2.0
+
+  Material Symbols "rectangle", Outlined, weight 400, 24 dp, from github.com/google/material-design-icons
+  (symbols/android/rectangle/materialsymbolsoutlined/rectangle_24px.xml), unchanged except that the tint
+  is left to Compose's Icon. docs/design.md section 5.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+  <path
+      android:fillColor="@android:color/white"
+      android:pathData="M80,800L80,160L880,160L880,800L80,800ZM160,720L800,720L800,240L160,240L160,720ZM160,720L160,240L160,240L160,720L160,720Z"/>
+</vector>

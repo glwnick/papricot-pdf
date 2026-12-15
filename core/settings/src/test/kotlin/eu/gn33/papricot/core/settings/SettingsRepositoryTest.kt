@@ -4,6 +4,7 @@
 package eu.gn33.papricot.core.settings
 
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.model.LineEnding
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -37,7 +38,7 @@ class SettingsRepositoryTest {
         SettingsRepository.create(file, firstRun).apply {
             setHistoryOff(true)
             setHideFromScreenshots(true)
-            readingColors.keep(READING)
+            readingColors.change { READING }
             readingOptions.change { OPTIONS }
             setTheme(Theme.Dark)
             setWallpaperColors(false)
@@ -60,11 +61,11 @@ class SettingsRepositoryTest {
     fun readingColorsAreAStoreOfTheirOwn() = runTest {
         val repository = repository()
         assertThat(repository.readingColors.colors.first()).isEqualTo(ReadingColors())
-        repository.readingColors.keep(ReadingColors(ReadingMode.Night))
+        repository.readingColors.change { ReadingColors(ReadingMode.Night) }
         assertThat(repository.readingColors.colors.first()).isEqualTo(ReadingColors(ReadingMode.Night))
         // Another mode keeps the custom colors for later.
-        repository.readingColors.keep(READING)
-        repository.readingColors.keep(READING.copy(mode = ReadingMode.Sepia))
+        repository.readingColors.change { READING }
+        repository.readingColors.change { it.copy(mode = ReadingMode.Sepia) }
         assertThat(repository.settings.first().readingColors).isEqualTo(READING.copy(mode = ReadingMode.Sepia))
     }
 
@@ -116,6 +117,23 @@ class SettingsRepositoryTest {
         file.writeBytes(byteArrayOf(0x72, entry.size.toByte()) + entry)
         assertThat(repository().settings.first().annotating.styleOf(AnnotatingTool.Pen))
             .isEqualTo(AnnotatingTool.Pen.shipped.copy(width = 3f))
+    }
+
+    @Test
+    fun aShapeStyleWithoutFillOrEndingsReadsAsTheShippedOne() = runTest {
+        // Field 14 (tool_styles) with the entry "arrow" -> {}, as a version before shapes had them would have written.
+        val key = "arrow".toByteArray()
+        val entry = byteArrayOf(0x0A, key.size.toByte()) + key + byteArrayOf(0x12, 0x00)
+        file.writeBytes(byteArrayOf(0x72, entry.size.toByte()) + entry)
+        assertThat(repository().settings.first().annotating.styleOf(AnnotatingTool.Arrow)).isEqualTo(AnnotatingTool.Arrow.shipped)
+    }
+
+    @Test
+    fun aShapeThisVersionDoesNotKnowIsARectangle() = runTest {
+        // Field 16 (shape) "star".
+        val name = "star".toByteArray()
+        file.writeBytes(byteArrayOf(0x82.toByte(), 0x01, name.size.toByte()) + name)
+        assertThat(repository().settings.first().annotating.shape).isEqualTo(AnnotatingTool.Rectangle)
     }
 
     @Test
@@ -172,7 +190,7 @@ class SettingsRepositoryTest {
     fun resetGoesBackToTheDefaults() = runTest {
         val repository = repository()
         repository.setHistoryOff(true)
-        repository.readingColors.keep(READING)
+        repository.readingColors.change { READING }
         repository.readingOptions.change { OPTIONS }
         repository.setTheme(Theme.Dark)
         repository.setWallpaperColors(false)
@@ -197,8 +215,12 @@ class SettingsRepositoryTest {
                 AnnotatingTool.Pen to ToolStyle(0x000000, 1f, 0.75f),
                 AnnotatingTool.Highlighter to ToolStyle(0x4CAF50, 24f, 0.25f),
                 AnnotatingTool.Underline to ToolStyle(0x7B1FA2, 1f, 0.5f),
+                AnnotatingTool.Rectangle to ToolStyle(0x1565C0, 4f, 0.5f, fill = 0xFFEB3B),
+                AnnotatingTool.Arrow to ToolStyle(0x000000, 1f, 1f, lineStart = LineEnding.Circle, lineEnd = LineEnding.None),
+                AnnotatingTool.Cloud to ToolStyle(0xD32F2F, 2f, 1f, fill = 0x000000),
             ),
             textMark = AnnotatingTool.Underline,
+            shape = AnnotatingTool.Cloud,
         )
     }
 }

@@ -41,7 +41,9 @@ class ReadingColorsViewModelTest {
             object : ReadingColorsStore {
                 override val colors: Flow<ReadingColors> = stored
 
-                override suspend fun keep(colors: ReadingColors) = stored.emit(colors)
+                override suspend fun change(change: (ReadingColors) -> ReadingColors) = stored.emit(
+                    change(stored.replayCache.lastOrNull() ?: ReadingColors())
+                )
             },
         )
         advanceUntilIdle()
@@ -52,7 +54,7 @@ class ReadingColorsViewModelTest {
         advanceUntilIdle()
         assertThat(viewModel.colors.value).isEqualTo(ReadingColors(ReadingMode.Night))
 
-        viewModel.choose(ReadingColors(ReadingMode.Sepia))
+        viewModel.choose { it.copy(mode = ReadingMode.Sepia) }
         advanceUntilIdle()
         assertThat(stored.replayCache).containsExactly(ReadingColors(ReadingMode.Sepia))
         assertThat(viewModel.colors.value).isEqualTo(ReadingColors(ReadingMode.Sepia))
@@ -64,13 +66,15 @@ class ReadingColorsViewModelTest {
             object : ReadingColorsStore {
                 override val colors: Flow<ReadingColors> = flow { throw IOException("The settings file cannot be read") }
 
-                override suspend fun keep(colors: ReadingColors) = throw IOException("The settings file cannot be written")
+                override suspend fun change(change: (ReadingColors) -> ReadingColors) = throw IOException(
+                    "The settings file cannot be written"
+                )
             },
         )
         advanceUntilIdle()
         assertThat(viewModel.colors.value).isEqualTo(ReadingColors())
         // A choice that cannot be kept changes nothing, and fails nothing.
-        viewModel.choose(ReadingColors(ReadingMode.Night))
+        viewModel.choose { it.copy(mode = ReadingMode.Night) }
         advanceUntilIdle()
         assertThat(viewModel.colors.value).isEqualTo(ReadingColors())
     }

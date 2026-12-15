@@ -7,6 +7,7 @@ import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Point
@@ -62,6 +63,9 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
             point(it.start)
             point(it.end)
         }
+        text(lineStart.name)
+        text(lineEnd.name)
+        writeFloat(cloudiness)
         list(outline) { shape -> list(shape, ::point) }
     }
 
@@ -126,6 +130,9 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
         ink = list { list(::point) },
         vertices = list(::point),
         line = if (readBoolean()) LineSegment(point(), point()) else null,
+        lineStart = LineEnding.valueOf(text()),
+        lineEnd = LineEnding.valueOf(text()),
+        cloudiness = readFloat(),
         outline = list { list(::point) },
     )
 

@@ -259,4 +259,31 @@
     <string name="viewer_mark_squiggly">Squiggly underline</string>
     <!-- A short sample word that each kind of mark is shown on. -->
     <string name="viewer_mark_sample">Abc</string>
+
+    <!-- Shapes (docs/adr/0041-shapes.md). -->
+    <string name="viewer_tool_shapes">Shapes</string>
+    <string name="viewer_tool_style_shape">Shape and style</string>
+    <string name="viewer_style_shape">Shape</string>
+    <string name="viewer_style_fill">Fill</string>
+    <string name="viewer_fill_none">No fill</string>
+    <string name="viewer_style_line_start">Line start</string>
+    <string name="viewer_style_line_end">Line end</string>
+    <string name="viewer_shape_rectangle">Rectangle</string>
+    <string name="viewer_shape_ellipse">Ellipse</string>
+    <string name="viewer_shape_line">Line</string>
+    <string name="viewer_shape_arrow">Arrow</string>
+    <string name="viewer_shape_polygon">Polygon</string>
+    <string name="viewer_shape_polyline">Connected lines</string>
+    <string name="viewer_shape_cloud">Cloud</string>
+    <string name="viewer_ending_none">Plain</string>
+    <string name="viewer_ending_open_arrow">Open arrowhead</string>
+    <string name="viewer_ending_closed_arrow">Closed arrowhead</string>
+    <string name="viewer_ending_circle">Circle</string>
+    <string name="viewer_ending_square">Square</string>
+    <string name="viewer_ending_diamond">Diamond</string>
+    <string name="viewer_ending_butt">Bar</string>
+    <string name="viewer_ending_slash">Slash</string>
+    <string name="viewer_shape_hint_corners">Tap each corner</string>
+    <string name="viewer_shape_hint_close">Tap the first corner to finish</string>
+    <string name="viewer_shape_hint_finish">Tap the last corner again to finish</string>
 </resources>

@@ -7,6 +7,7 @@ import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
@@ -51,6 +52,9 @@ internal object AnnotationParcels {
         ink = encodePoints(content.ink.flatten())
         vertices = encodePoints(content.vertices)
         line = content.line?.let { floatArrayOf(it.start.x, it.start.y, it.end.x, it.end.y) } ?: FloatArray(0)
+        lineStart = content.lineStart.ordinal
+        lineEnd = content.lineEnd.ordinal
+        cloudiness = content.cloudiness
         outlineSizes = content.outline.map { it.size }.toIntArray()
         outline = encodePoints(content.outline.flatten())
         created = NO_DATE
@@ -91,6 +95,9 @@ internal object AnnotationParcels {
             ink = decodeLines(parcel.inkSizes, parcel.ink),
             vertices = decodePoints(parcel.vertices ?: FloatArray(0)),
             line = decodePoints(line).takeIf { it.size == 2 }?.let { LineSegment(it[0], it[1]) },
+            lineStart = endingOf(parcel.lineStart),
+            lineEnd = endingOf(parcel.lineEnd),
+            cloudiness = parcel.cloudiness,
             outline = decodeLines(parcel.outlineSizes, parcel.outline),
         )
     }
@@ -102,6 +109,9 @@ internal object AnnotationParcels {
     }
 
     private fun colorOf(value: Int): Int? = value.takeIf { it != NONE }
+
+    private fun endingOf(ordinal: Int): LineEnding =
+        requireNotNull(LineEnding.entries.getOrNull(ordinal)) { "Unknown line ending: $ordinal" }
 
     private fun instantOf(milliseconds: Long): Instant? = milliseconds.takeIf { it != NO_DATE }?.let(Instant::ofEpochMilli)
 }

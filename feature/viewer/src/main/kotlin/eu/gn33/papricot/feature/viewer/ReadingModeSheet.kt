@@ -69,7 +69,7 @@ internal const val READING_MODE_SHEET_TAG: String = "reading_mode_sheet"
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ReadingModeSheet(colors: ReadingColors, onChange: (ReadingColors) -> Unit, onDismiss: () -> Unit) {
+internal fun ReadingModeSheet(colors: ReadingColors, onChange: ((ReadingColors) -> ReadingColors) -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(READING_MODE_SHEET_TAG),
@@ -96,14 +96,14 @@ internal fun ReadingModeSheet(colors: ReadingColors, onChange: (ReadingColors) -
             Column(Modifier.selectableGroup()) {
                 for (mode in ReadingMode.entries) {
                     ModeRow(mode, PageColors.of(colors.copy(mode = mode)), selected = mode == colors.mode) {
-                        onChange(colors.copy(mode = mode))
+                        onChange { it.copy(mode = mode) }
                     }
                 }
             }
             if (colors.mode == ReadingMode.Custom) {
                 CustomChoices(
                     colors.custom ?: PageColors.DEFAULT_CUSTOM
-                ) { onChange(colors.copy(custom = it)) }
+                ) { change -> onChange { it.copy(custom = change(it.custom ?: PageColors.DEFAULT_CUSTOM)) } }
             }
             Text(
                 text = stringResource(R.string.viewer_reading_pictures),
@@ -163,9 +163,9 @@ private fun Sample(paper: Color, ink: Color) {
 
 /** The colors of the custom mode: paper and text, each from a row of swatches, with a word when they are hard to tell apart. */
 @Composable
-private fun CustomChoices(custom: CustomColors, onChange: (CustomColors) -> Unit) {
-    Swatches(R.string.viewer_reading_paper, PAPERS, chosen = custom.paper) { onChange(custom.copy(paper = it)) }
-    Swatches(R.string.viewer_reading_ink, INKS, chosen = custom.ink) { onChange(custom.copy(ink = it)) }
+private fun CustomChoices(custom: CustomColors, onChange: ((CustomColors) -> CustomColors) -> Unit) {
+    Swatches(R.string.viewer_reading_paper, PAPERS, chosen = custom.paper) { paper -> onChange { it.copy(paper = paper) } }
+    Swatches(R.string.viewer_reading_ink, INKS, chosen = custom.ink) { ink -> onChange { it.copy(ink = ink) } }
     if (PageColors.contrast(custom.paper, custom.ink) < MIN_CONTRAST) {
         Text(
             text = stringResource(R.string.viewer_reading_low_contrast),
