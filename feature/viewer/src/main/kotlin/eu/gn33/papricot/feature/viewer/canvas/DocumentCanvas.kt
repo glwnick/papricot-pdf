@@ -130,7 +130,16 @@ fun DocumentCanvas(
             val ink = LocalInkLayer.current ?: own
             Pages(pageSizes, pageLabels, renderer, state, tap, onMove, textBlocks, over, focus, drawing, ink)
             // Over the pages while strokes can be drawn, and only then: the view costs memory and a surface of its own.
-            if (drawing != null && drawing.marking == null && drawing.shaping == null) InkOverlay(ink)
+            if (drawing != null && drawing.tool == null) InkOverlay(ink)
+            drawing?.typing?.let { typing ->
+                TextBoxes(
+                    state,
+                    typing,
+                    colors,
+                    label = stringResource(R.string.viewer_text_box_field),
+                    placeholder = stringResource(R.string.viewer_text_box_placeholder),
+                )
+            }
             if (selection != null) SelectionHandles(selection, state)
         }
     }

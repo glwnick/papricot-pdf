@@ -98,7 +98,13 @@ object AnnotationsDocument {
 
     val TEXT_BOX: Annotation = Annotation(
         id = AnnotationId(17),
-        content = AnnotationContent(kind = AnnotationKind.FreeText, bounds = Rect(100f, 502f, 300f, 542f), text = "Text box"),
+        content = AnnotationContent(
+            kind = AnnotationKind.FreeText,
+            bounds = Rect(100f, 502f, 300f, 542f),
+            color = 0x000000,
+            text = "Text box",
+            fontSize = 12f,
+        ),
     )
 
     val LINE: Annotation = Annotation(

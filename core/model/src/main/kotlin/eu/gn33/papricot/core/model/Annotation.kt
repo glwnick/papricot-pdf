@@ -69,15 +69,18 @@ enum class AnnotationKind {
     /** Whether annotations of this kind are drawn through a list of points ([AnnotationContent.vertices]). */
     val hasVertices: Boolean get() = this == Polygon || this == PolyLine
 
-    /** Whether annotations of this kind end their line in shapes such as arrows ([AnnotationContent.lineStart]). */
-    val hasLineEndings: Boolean get() = this == Line || this == PolyLine
+    /**
+     * Whether annotations of this kind end their line in shapes such as arrows ([AnnotationContent.lineStart]): lines,
+     * connected lines, and text boxes at the point their callout line points to.
+     */
+    val hasLineEndings: Boolean get() = this == Line || this == PolyLine || this == FreeText
 
     /** Whether annotations of this kind can draw their border as a cloud ([AnnotationContent.cloudiness]). */
     val canBeCloudy: Boolean get() = this == Square || this == Circle || this == Polygon
 
     private companion object {
         val BORDERED = setOf(Circle, FreeText, Ink, Line, Polygon, PolyLine, Square)
-        val FILLED = setOf(Circle, Line, PolyLine, Polygon, Square)
+        val FILLED = setOf(Circle, FreeText, Line, PolyLine, Polygon, Square)
     }
 }
 
@@ -112,13 +115,20 @@ enum class LineEnding {
  * - [quads] for kinds that have them ([AnnotationKind.hasQuads]), [ink] for freehand strokes, [vertices] for polygons
  *   and polylines ([AnnotationKind.hasVertices]), [line] for lines; empty or null for every other kind.
  * - [lineStart] and [lineEnd]: the shapes the line of kinds that have them ([AnnotationKind.hasLineEndings]) ends in, at
- *   its first point and its last; closed ones are filled with [interiorColor].
+ *   its first point and its last; closed ones are filled with [interiorColor]. A text box's callout line has only a start,
+ *   at the point it points to.
  * - [cloudiness]: for kinds that can have one ([AnnotationKind.canBeCloudy]), a border drawn as a cloud, with arcs the
  *   larger the higher it is, from 0 (a plain border) to [MAX_CLOUDINESS].
  * - [outline] for freehand strokes whose width changes along them: closed shapes, in page coordinates, that the engine
  *   fills in the annotation's color and opacity as the way it looks, in place of lines [borderWidth] wide through [ink]
  *   (docs/adr/0040-ink.md). Only for making or changing an annotation: an engine never reports it, as a file keeps it
  *   only as a drawing, and readers that draw the annotation again draw it through [ink].
+ *
+ * - For a text box ([AnnotationKind.FreeText]): [text] is what it says, in [color] (black for none), [fontSize] points high (0 for
+ *   [DEFAULT_FONT_SIZE]), on [interiorColor], in a border [borderWidth] wide in [color]; [callout], when there is one, the
+ *   point a line from the box points to, which ends in [lineStart]. An engine fits the box to its text from [bounds]: as
+ *   high as its lines from the top, and as wide as its longest line but at most as [bounds], on the side its text starts
+ *   (the left, or the right for text that starts right to left), and reports the box without its callout line.
  *
  * At most [MAX_TEXT] characters of text and author and [MAX_POINTS] points.
  * An engine reports, and keeps, only what the kind has: a border width or interior color given for a kind without one is
@@ -142,6 +152,8 @@ data class AnnotationContent(
     val lineEnd: LineEnding = LineEnding.None,
     val cloudiness: Float = 0f,
     val outline: List<List<Point>> = emptyList(),
+    val fontSize: Float = 0f,
+    val callout: Point? = null,
 ) {
     init {
         require(opacity in 0f..1f) { "Opacity must be in 0..1: $opacity" }
@@ -151,12 +163,13 @@ data class AnnotationContent(
         require(text.length + author.length <= MAX_TEXT) { "Text and author are longer than $MAX_TEXT characters" }
         require(pointCount <= MAX_POINTS) { "More than $MAX_POINTS points" }
         require(cloudiness in 0f..MAX_CLOUDINESS) { "Cloudiness must be in 0..$MAX_CLOUDINESS: $cloudiness" }
+        require(fontSize.isFinite() && fontSize in 0f..MAX_FONT_SIZE) { "Font size must be in 0..$MAX_FONT_SIZE: $fontSize" }
     }
 
     /** How many points the annotation's shape has. */
     val pointCount: Int
         get() = quads.size * CORNERS_PER_QUAD + ink.sumOf { it.size } + outline.sumOf { it.size } + vertices.size +
-            if (line == null) 0 else 2
+            (if (line == null) 0 else 2) + (if (callout == null) 0 else 1)
 
     /** This content with only what its kind has, and without its [outline]: what an engine reports of it. */
     fun normalized(): AnnotationContent = copy(
@@ -170,10 +183,26 @@ data class AnnotationContent(
         lineStart = if (kind.hasLineEndings) lineStart else LineEnding.None,
         lineEnd = if (kind.hasLineEndings) lineEnd else LineEnding.None,
         cloudiness = if (kind.canBeCloudy) cloudiness else 0f,
-    )
+    ).withTextBoxNormalized()
+
+    /**
+     * A text box's text has a color, black unless another is given, and a size, [DEFAULT_FONT_SIZE] unless another is;
+     * only a callout's line has an end, where it points. Other kinds have none of these.
+     */
+    private fun withTextBoxNormalized(): AnnotationContent = if (kind == AnnotationKind.FreeText) {
+        copy(
+            color = color ?: TEXT_BLACK,
+            fontSize = fontSize.takeIf { it > 0f } ?: DEFAULT_FONT_SIZE,
+            lineStart = if (callout == null) LineEnding.None else lineStart,
+            lineEnd = LineEnding.None,
+        )
+    } else {
+        copy(fontSize = 0f, callout = null)
+    }
 
     companion object {
         private const val RGB_MAX = 0xFFFFFF
+        private const val TEXT_BLACK = 0x000000
         private const val CORNERS_PER_QUAD = 4
 
         /**
@@ -186,6 +215,10 @@ data class AnnotationContent(
 
         /** The cloudiest border, as the PDF format sets it. */
         const val MAX_CLOUDINESS: Float = 2f
+
+        /** A text box's text size when none is given, as the PDF format's readers take it, and the largest kept. */
+        const val DEFAULT_FONT_SIZE: Float = 12f
+        const val MAX_FONT_SIZE: Float = 1_000f
     }
 }
 

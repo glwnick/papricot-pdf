@@ -80,15 +80,21 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
      */
     fun write(document: PDFDocument, annotation: PDFAnnotation, content: AnnotationContent, now: Date) {
         val kept = content.normalized()
-        annotation.color = colorOf(kept.color)
+        val textBox = kept.kind == AnnotationKind.FreeText
+        // A text box's own color fills it; its text and lines take theirs from its default appearance (TextBoxes).
+        annotation.color = colorOf(if (textBox) kept.interiorColor else kept.color)
         if (annotation.hasInteriorColor()) annotation.interiorColor = colorOf(kept.interiorColor)
         annotation.opacity = kept.opacity
         if (annotation.hasBorder()) annotation.borderWidth = kept.borderWidth
         annotation.contents = kept.text
         if (annotation.hasAuthor()) annotation.author = kept.author
         replyTo(document, annotation, kept.inReplyTo)
-        writeShape(annotation, kept)
-        writeLook(annotation, kept)
+        if (textBox) {
+            TextBoxes.write(annotation, kept, origin)
+        } else {
+            writeShape(annotation, kept)
+            writeLook(annotation, kept)
+        }
         annotation.modificationDate = now
         val _ = annotation.update()
         if (kept.kind == AnnotationKind.Ink && content.outline.isNotEmpty()) {
@@ -160,7 +166,7 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
         if (tooLarge) return null
         val box = if (annotation.hasRect()) annotation.rect else annotation.bounds
         val borderWidth = if (annotation.hasBorder()) annotation.borderWidth else 0f
-        return withShapeOf(
+        val read = withShapeOf(
             annotation,
             AnnotationContent(
                 kind = kindOf(annotation),
@@ -174,12 +180,14 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
                 inReplyTo = replyOf(annotation),
             ),
         )
+        return if (read.kind == AnnotationKind.FreeText) TextBoxes.read(annotation, read, origin) else read
     }
 
     /** [content] with the points [annotation] is drawn through, the ends of its line and its cloud. */
     private fun withShapeOf(annotation: PDFAnnotation, content: AnnotationContent): AnnotationContent =
         withPointsOf(annotation, content).run {
-            val endings = if (kind.hasLineEndings && annotation.hasLineEndingStyles()) annotation.lineEndingStyles else null
+            val lines = kind.hasLineEndings && kind != AnnotationKind.FreeText
+            val endings = if (lines && annotation.hasLineEndingStyles()) annotation.lineEndingStyles else null
             val cloudy = kind.canBeCloudy && annotation.borderEffect == PDFAnnotation.BORDER_EFFECT_CLOUDY
             copy(
                 lineStart = endings?.getOrNull(0)?.let(AnnotationValues::endingOf) ?: LineEnding.None,

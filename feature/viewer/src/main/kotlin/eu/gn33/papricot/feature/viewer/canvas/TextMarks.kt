@@ -43,7 +43,7 @@ class CanvasMarking(
     val style: StrokeStyle,
     val texts: PageTextSource,
     val onMark: (MarkedText) -> Unit,
-)
+) : CanvasTool
 
 /** A pointer's way over the text of [page], from [from] to [to] in its points. */
 internal data class MarkDrag(val page: Int, val from: Point, val to: Point)

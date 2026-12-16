@@ -360,8 +360,7 @@ private fun Document(
     showBars: (Boolean) -> Unit,
 ) {
     val horizontalInsets = Modifier.windowInsetsPadding(ViewerBars.insets.only(WindowInsetsSides.Horizontal))
-    // The tool bar along the bottom covers the document there; the end of the document can scroll clear of it.
-    val toolBarCover = if (annotate.isOn && ToolBarPlace.current() == ToolBarPlace.Bottom) TOOL_BAR_COVER else 0.dp
+    val toolBarCover = room.underAnnotating(annotate)
     DocumentCanvas(
         pageSizes = document.pageSizes,
         renderer = document.renderer,
@@ -446,11 +445,25 @@ private class BarRoom(val top: Dp, val bottom: Dp, val rowHeight: Dp) {
      * What else covers the document at the bottom while the reader searches: the keyboard, once it is all there, and the bar
      * with what was found.
      */
+    @Composable
+    fun underSearch(): Dp = keyboard() + SearchResultsBar.HEIGHT + SearchResultsBar.MARGIN * 2
+
+    /**
+     * What covers the document at the bottom while [annotate] mode is on: the tool bar along the bottom, which the end of
+     * the document can scroll clear of, and while a text box is written, the keyboard the tool bar rides on.
+     */
+    @Composable
+    fun underAnnotating(annotate: AnnotateMode): Dp {
+        if (!annotate.isOn) return 0.dp
+        return keyboard() + if (ToolBarPlace.current() == ToolBarPlace.Bottom) TOOL_BAR_COVER else 0.dp
+    }
+
+    /** How much of the document the keyboard covers above the navigation bar, once it is all there. */
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
-    fun underSearch(): Dp {
+    fun keyboard(): Dp {
         val keyboard = with(LocalDensity.current) { WindowInsets.imeAnimationTarget.getBottom(this).toDp() }
-        return max(0.dp, keyboard - bottom) + SearchResultsBar.HEIGHT + SearchResultsBar.MARGIN * 2
+        return max(0.dp, keyboard - bottom)
     }
 
     companion object {

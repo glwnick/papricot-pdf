@@ -211,6 +211,73 @@ abstract class DocumentEditingContract {
     }
 
     @Test
+    fun aTextBoxIsFittedToItsTextAndKeepsItsStyleAndCallout() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val added = session.edit(DocumentEdit.AddAnnotation(PAGE, CALLOUT))
+            val id = checkNotNull(added.added)
+            val read = session.annotations(PAGE).single { it.id == id }.content
+            assertContentNear(read, CALLOUT, "callout", boundsFromPoints = true)
+            val box = read.bounds
+            assertWithMessage("$box keeps its top left").that(Point(box.left, box.top).isNear(Point(100f, 400f))).isTrue()
+            assertWithMessage("$box is narrower than given").that(box.right).isLessThan(CALLOUT.bounds.right)
+            assertWithMessage("$box holds a line").that(box.height).isAtLeast(CALLOUT.fontSize)
+            assertCovers(added, Rect(CALLOUT_POINT.x, box.top, box.right, CALLOUT_POINT.y))
+            // Filled inside its border.
+            assertColorAt(session, Point(box.right - 3f, box.bottom - 3f), YELLOW)
+        }
+    }
+
+    @Test
+    fun aTextBoxGrowsWithItsLinesAndWrapsLongOnes() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            suspend fun boxOf(text: String): Rect {
+                val content = AnnotationContent(AnnotationKind.FreeText, Rect(100f, 100f, 300f, 120f), color = 0, text = text)
+                val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, content)).added)
+                return session.annotations(PAGE).single { it.id == id }.content.bounds
+            }
+            val one = boxOf("One line")
+            val three = boxOf("One line\nand another\nand a third")
+            val wrapped = boxOf("A long line of words that cannot fit in a box two hundred points wide at this size")
+            assertWithMessage("$three below $one").that(three.height).isAtLeast(one.height * 2.5f)
+            assertWithMessage("$wrapped").that(wrapped.height).isAtLeast(one.height * 2f)
+            assertWithMessage("$wrapped").that(wrapped.right).isAtMost(300f + POINT_TOLERANCE)
+            val blankLines = boxOf("Above\n\n\nbelow")
+            assertWithMessage("$blankLines keeps its blank lines").that(blankLines.height).isGreaterThan(three.height)
+        }
+    }
+
+    @Test
+    fun textInEveryDirectionAndScriptIsKeptAndRightToLeftTextKeepsTheRightSide() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            for (text in listOf("שלום עולם, hello", "مرحبا بالعالم", "日本語のテキスト", "中文文本", "한국어 텍스트", "Ünïcödé & <tags>")) {
+                val content = AnnotationContent(AnnotationKind.FreeText, Rect(100f, 600f, 400f, 620f), color = 0, text = text)
+                val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, content)).added)
+                val read = session.annotations(PAGE).single { it.id == id }.content
+                assertWithMessage(text).that(read.text).isEqualTo(text)
+                val rightToLeft = text.first().let { it in '\u0590'..'\u06FF' }
+                val kept = if (rightToLeft) read.bounds.right - 400f else read.bounds.left - 100f
+                assertWithMessage("$text in ${read.bounds}").that(abs(kept)).isAtMost(POINT_TOLERANCE)
+                assertWithMessage("$text in ${read.bounds}").that(read.bounds.width).isLessThan(300f)
+            }
+        }
+    }
+
+    @Test
+    fun aCalloutCanBeTakenAwayAndComesBackOnUndo() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, CALLOUT)).added)
+            val box = session.annotations(PAGE).single { it.id == id }.content
+            val plain = box.copy(callout = null, lineStart = LineEnding.None)
+            session.edit(DocumentEdit.ChangeAnnotation(PAGE, id, plain))
+            val read = session.annotations(PAGE).single { it.id == id }.content
+            assertContentNear(read, plain, "without callout")
+
+            session.undo()
+            assertContentNear(session.annotations(PAGE).single { it.id == id }.content, box, "callout again")
+        }
+    }
+
+    @Test
     fun markedTextKeepsItsQuadsInTheDirectionOfItsText() = runTest {
         engine.openOrFail(smoke()).use { session ->
             val line = Quad.of(Rect(72f, 58f, 330f, 72f))
@@ -466,6 +533,13 @@ abstract class DocumentEditingContract {
         assertWithMessage("$where line endings").that(listOf(actual.lineStart, actual.lineEnd))
             .isEqualTo(listOf(wanted.lineStart, wanted.lineEnd))
         assertWithMessage("$where cloudiness").that(abs(actual.cloudiness - wanted.cloudiness)).isAtMost(OPACITY_TOLERANCE)
+        assertWithMessage("$where font size").that(actual.fontSize).isWithin(OPACITY_TOLERANCE).of(wanted.fontSize)
+        val callout = actual.callout
+        val wantedCallout = wanted.callout
+        assertWithMessage("$where callout $callout").that(callout == null).isEqualTo(wantedCallout == null)
+        if (callout != null && wantedCallout != null) {
+            assertWithMessage("$where callout $callout").that(callout.isNear(wantedCallout)).isTrue()
+        }
         if (!boundsFromPoints) {
             assertWithMessage("$where bounds ${actual.bounds}").that(actual.bounds.isNear(wanted.bounds)).isTrue()
         }
@@ -511,6 +585,22 @@ abstract class DocumentEditingContract {
         const val RED: Int = 0xFFFF0000.toInt()
         const val BLUE: Int = 0xFF0000FF.toInt()
         const val BLUE_RGB: Int = 0x0000FF
+        const val YELLOW: Int = 0xFFFFFF00.toInt()
+
+        val CALLOUT_POINT = Point(60f, 560f)
+
+        /** A filled callout below the smoke document's green box, where the page is white, pointing down to its left. */
+        val CALLOUT = AnnotationContent(
+            kind = AnnotationKind.FreeText,
+            bounds = Rect(100f, 400f, 400f, 420f),
+            color = 0xFF0000,
+            interiorColor = 0xFFFF00,
+            borderWidth = 1f,
+            text = "A callout",
+            fontSize = 14f,
+            callout = CALLOUT_POINT,
+            lineStart = LineEnding.OpenArrow,
+        )
 
         /** A filled square below the smoke document's green box, where the page is white. */
         val RED_SQUARE = AnnotationContent(

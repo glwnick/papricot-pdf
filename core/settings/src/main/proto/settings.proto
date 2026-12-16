@@ -44,6 +44,9 @@ message StoredSettings {
   // The shape annotate mode's shape tool draws, by its tool's stable name; empty or unknown is a rectangle (Phase 2
   // task 7, ADR 0041).
   string shape = 16;
+  // What annotate mode's text box tool makes, a text box or a callout, by its tool's stable name; empty or unknown is
+  // a text box (Phase 2 task 8, ADR 0042).
+  string text_box = 17;
 }
 
 // How a tool draws. Zero values are the tool's shipped ones, field by field.
@@ -62,6 +65,8 @@ message ToolStyle {
   // The shapes a line ends in, by the names of LineEnding in the app's model; empty or unknown is the tool's shipped one.
   string line_start = 6;
   string line_end = 7;
+  // The size of a text box's text, in points (Phase 2 task 8).
+  float font_size = 8;
 }
 
 enum Theme {

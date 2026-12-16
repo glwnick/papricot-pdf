@@ -137,6 +137,24 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun aTextBoxStyleWithoutAFontSizeOrWithAnUnknownOneReadsAsTheShippedOne() = runTest {
+        // Field 14 (tool_styles) with the entry "callout" -> { font_size 13 }: field 8, a float, 13 = 0x41500000.
+        val key = "callout".toByteArray()
+        val style = byteArrayOf(0x45, 0x00, 0x00, 0x50, 0x41)
+        val entry = byteArrayOf(0x0A, key.size.toByte()) + key + byteArrayOf(0x12, style.size.toByte()) + style
+        file.writeBytes(byteArrayOf(0x72, entry.size.toByte()) + entry)
+        assertThat(repository().settings.first().annotating.styleOf(AnnotatingTool.Callout)).isEqualTo(AnnotatingTool.Callout.shipped)
+    }
+
+    @Test
+    fun aTextBoxToolThisVersionDoesNotKnowIsATextBox() = runTest {
+        // Field 17 (text_box) "rectangle", a tool that does not write text.
+        val name = "rectangle".toByteArray()
+        file.writeBytes(byteArrayOf(0x8A.toByte(), 0x01, name.size.toByte()) + name)
+        assertThat(repository().settings.first().annotating.textBox).isEqualTo(AnnotatingTool.TextBox)
+    }
+
+    @Test
     fun aToolThisVersionDoesNotKnowIsIgnored() = runTest {
         // Field 14 (tool_styles) with the entry "eraser" -> {}.
         val key = "eraser".toByteArray()
@@ -218,9 +236,11 @@ class SettingsRepositoryTest {
                 AnnotatingTool.Rectangle to ToolStyle(0x1565C0, 4f, 0.5f, fill = 0xFFEB3B),
                 AnnotatingTool.Arrow to ToolStyle(0x000000, 1f, 1f, lineStart = LineEnding.Circle, lineEnd = LineEnding.None),
                 AnnotatingTool.Cloud to ToolStyle(0xD32F2F, 2f, 1f, fill = 0x000000),
+                AnnotatingTool.Callout to ToolStyle(0x000000, 2f, 1f, fill = 0xFFEB3B, lineStart = LineEnding.Circle, fontSize = 18f),
             ),
             textMark = AnnotatingTool.Underline,
             shape = AnnotatingTool.Cloud,
+            textBox = AnnotatingTool.Callout,
         )
     }
 }

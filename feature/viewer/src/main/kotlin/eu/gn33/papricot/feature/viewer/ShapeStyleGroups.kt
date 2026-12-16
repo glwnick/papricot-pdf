@@ -64,6 +64,15 @@ internal fun FillGroup(style: ToolStyle, onChange: ((ToolStyle) -> ToolStyle) ->
     }
 }
 
+/** The ends a line drawn in [style] can have at its start, and unless [startOnly] at its end. */
+@Composable
+internal fun EndingGroups(style: ToolStyle, startOnly: Boolean, onChange: ((ToolStyle) -> ToolStyle) -> Unit) {
+    EndingGroup(R.string.viewer_style_line_start, style.lineStart, atStart = true) { ending -> onChange { it.copy(lineStart = ending) } }
+    if (!startOnly) {
+        EndingGroup(R.string.viewer_style_line_end, style.lineEnd, atStart = false) { ending -> onChange { it.copy(lineEnd = ending) } }
+    }
+}
+
 /** The ends a line can have [atStart] or at its end, titled [title], [chosen] the one it has. */
 @Composable
 internal fun EndingGroup(@StringRes title: Int, chosen: LineEnding, atStart: Boolean, onChoose: (LineEnding) -> Unit) {

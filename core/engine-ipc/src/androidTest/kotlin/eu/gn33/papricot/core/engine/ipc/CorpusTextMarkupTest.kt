@@ -18,6 +18,7 @@ import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
+import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.testing.engine.argbAt
 import eu.gn33.papricot.core.testing.engine.openOrFail
 import kotlinx.coroutines.test.runTest
@@ -33,8 +34,9 @@ import kotlin.math.hypot
 /**
  * Text marked through the corners of its characters (docs/adr/0039-text-markup.md), in corpus files (tools/corpus) written
  * from right to left and in vertical lines: the marks keep their quads, and are drawn over those characters, a highlight
- * across them and the lines along the side their letters stand on. Each marked file is saved, as the app saves, for
- * tools/corpus/check-marked.py to check that Poppler and Ghostscript draw the mark as MuPDF does.
+ * across them and the lines along the side their letters stand on. Text boxes are written on a corpus page in each
+ * script (docs/adr/0042-text-boxes.md), and drawn with their text in them. Each file is saved, as the app saves, for
+ * tools/corpus/check-marked.py to check that Poppler and Ghostscript draw the mark or the box as MuPDF does.
  */
 @RunWith(AndroidJUnit4::class)
 class CorpusTextMarkupTest {
@@ -54,6 +56,49 @@ class CorpusTextMarkupTest {
     @Test
     fun japaneseInVerticalLinesIsMarkedFromTheTop() = runTest {
         for (kind in KINDS) checkMark(JAPANESE, "封筒には", kind) { quad -> assertThat(quad.upperLeft.y).isLessThan(quad.upperRight.y) }
+    }
+
+    @Test
+    fun textBoxesInEveryScriptAreDrawnWithTheirText() = runTest {
+        for ((script, text) in TEXT_BOXES) {
+            val file = File("/data/local/tmp/papricot-corpus", BLANK)
+            if (!file.canRead()) fail("No $file; run tools/corpus/push.sh first")
+            engine.openOrFail(ByteArraySource(file.name, file.readBytes())).use { session ->
+                val before = pixelsOf(session)
+                val content = AnnotationContent(
+                    kind = AnnotationKind.FreeText,
+                    bounds = BOX,
+                    color = RED,
+                    interiorColor = YELLOW,
+                    borderWidth = 1f,
+                    text = text,
+                    fontSize = 14f,
+                    // The callout in Latin letters points to the page's corner.
+                    callout = Point(20f, 20f).takeIf { script == "latin" },
+                )
+                val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, content)).added)
+                val box = session.annotations(PAGE).single { it.id == id }.content.bounds
+                assertWithMessage("$script text").that(session.annotations(PAGE).single { it.id == id }.content.text).isEqualTo(text)
+                checkText(script, box, before, pixelsOf(session))
+                save(session, "${file.nameWithoutExtension}-textbox_$script.pdf")
+            }
+        }
+    }
+
+    /**
+     * Inside [box], as drawn [after] the text box was added, it is filled and has its text: pixels in neither the fill's
+     * color nor the paper's.
+     */
+    private fun checkText(script: String, box: Rect, before: Pixels, after: Pixels) {
+        var filled = 0
+        var text = 0
+        for (y in (box.top * ZOOM).toInt() + BORDER_PIXELS until (box.bottom * ZOOM).toInt() - BORDER_PIXELS) {
+            for (x in (box.left * ZOOM).toInt() + BORDER_PIXELS until (box.right * ZOOM).toInt() - BORDER_PIXELS) {
+                if (after[x, y] == OPAQUE_YELLOW) filled++ else if (after[x, y] != before[x, y]) text++
+            }
+        }
+        assertWithMessage("$script fill").that(filled).isGreaterThan(0)
+        assertWithMessage("$script text pixels").that(text).isGreaterThan(MIN_TEXT_PIXELS)
     }
 
     /** Marks [word], the first on page 1 of [path], as [kind] over the area its characters give, read as [direction] says. */
@@ -195,10 +240,30 @@ class CorpusTextMarkupTest {
         }
 
         private const val HEBREW = "pdfium/hebrew_mirrored.pdf"
+        private const val BLANK = "pdfium/about_blank.pdf"
         private const val JAPANESE = "verapdf/TWG test files/TWG test suite A008-pdfa1-pass-a.pdf"
         private val PAGE = PageIndex(0)
         private val KINDS = listOf(AnnotationKind.Highlight, AnnotationKind.Underline, AnnotationKind.StrikeOut, AnnotationKind.Squiggly)
         private const val RED = 0xFF0000
+        private const val YELLOW = 0xFFEB3B
+        private const val OPAQUE_YELLOW = -0x14c5
+        private const val BORDER_PIXELS = 4
+
+        /** Far fewer than a few letters at this zoom draw, and far more than a fill's edge. */
+        private const val MIN_TEXT_PIXELS = 200
+
+        /** Where the text boxes are written on the blank page, wide enough for every text in one line. */
+        private val BOX = Rect(72f, 500f, 400f, 520f)
+
+        /** A text in each script, by the name the saved file has. */
+        private val TEXT_BOXES = listOf(
+            "hebrew" to "\u05D1\u05D3\u05D9\u05E7\u05D4 \u05E9\u05E0\u05D9\u05D9\u05D4",
+            "arabic" to "\u0645\u0631\u0627\u062C\u0639\u0629 \u062B\u0627\u0646\u064A\u0629",
+            "japanese" to "\u3082\u3046\u4E00\u5EA6\u78BA\u8A8D",
+            "chinese" to "\u518D\u6B21\u68C0\u67E5",
+            "korean" to "\uB2E4\uC2DC \uD655\uC778",
+            "latin" to "Revoir \u00E7a, \u00FCber & <tags>",
+        )
         private const val WHITE = -0x1
         private const val ZOOM = 3f
         private const val POINT_TOLERANCE = 0.01f

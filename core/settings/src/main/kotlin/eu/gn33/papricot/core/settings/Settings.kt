@@ -100,6 +100,7 @@ class SettingsRepository(private val store: DataStore<StoredSettings>) {
             setAuthorName(annotating.author)
             setTextMark(annotating.textMark.key)
             setShape(annotating.shape.key)
+            setTextBox(annotating.textBox.key)
             clearToolStyles()
             for ((tool, style) in annotating.styles) putToolStyles(tool.key, style.stored)
         }
@@ -146,6 +147,7 @@ private fun StoredSettingsOrBuilder.toAnnotating() = Annotating(
     styles = AnnotatingTool.entries.mapNotNull { tool -> toolStylesMap[tool.key]?.let { tool to it.toStyle(tool.shipped) } }.toMap(),
     textMark = AnnotatingTool.entries.firstOrNull { it.marksText && it.key == textMark } ?: AnnotatingTool.TextHighlight,
     shape = AnnotatingTool.entries.firstOrNull { it.drawsShape && it.key == shape } ?: AnnotatingTool.Rectangle,
+    textBox = AnnotatingTool.entries.firstOrNull { it.writesText && it.key == textBox } ?: AnnotatingTool.TextBox,
 )
 
 /** A style read field by field: a value no version writes (zero, out of range) reads as the tool's shipped one. */
@@ -160,6 +162,7 @@ private fun StoredToolStyle.toStyle(shipped: ToolStyle) = ToolStyle(
     },
     lineStart = endingOf(lineStart) ?: shipped.lineStart,
     lineEnd = endingOf(lineEnd) ?: shipped.lineEnd,
+    fontSize = fontSize.takeIf { it.isFinite() && it in ToolStyle.FONT_SIZES } ?: shipped.fontSize,
 )
 
 private fun endingOf(name: String): LineEnding? = LineEnding.entries.firstOrNull { it.name == name }
@@ -170,6 +173,7 @@ private val ToolStyle.stored: StoredToolStyle
         .setFill(fill?.let { OPAQUE or it } ?: 0)
         .setLineStart(lineStart.name)
         .setLineEnd(lineEnd.name)
+        .setFontSize(fontSize)
         .build()
 
 private const val ALPHA_SHIFT = 24

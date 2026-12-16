@@ -12,20 +12,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -39,6 +44,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -113,7 +119,10 @@ internal fun ToolBar(mode: AnnotateMode, place: ToolBarPlace, onStyle: () -> Uni
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .windowInsetsPadding(ViewerBars.insets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                        // Over the keyboard while a text box is written, for its style to be changed meanwhile.
+                        .windowInsetsPadding(
+                            ViewerBars.insets.union(WindowInsets.ime).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        )
                         .height(TOOL_BAR_COVER - DividerDefaults.Thickness),
                     horizontalArrangement = Arrangement.spacedBy(TOOL_GAP, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
@@ -121,28 +130,52 @@ internal fun ToolBar(mode: AnnotateMode, place: ToolBarPlace, onStyle: () -> Uni
                     ToolItems(mode, onStyle, vertical = false)
                 }
             }
-            ToolBarPlace.Side -> Surface(
-                modifier = Modifier
-                    .align(Alignment.CenterStart)
-                    .windowInsetsPadding(ViewerBars.insets.only(WindowInsetsSides.Start))
-                    .padding(start = 16.dp)
-                    .coversInk()
-                    .testTag(TOOL_BAR_TAG),
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(DividerDefaults.Thickness, MaterialTheme.colorScheme.outlineVariant),
+            ToolBarPlace.Side -> SideToolBar(mode, onStyle)
+        }
+    }
+}
+
+/**
+ * The tool bar down the start edge, centered between the top bar and the bottom of the window or, while a text box is
+ * written, the keyboard; it scrolls when it is taller than that, to its end while a box is written, where the text box
+ * tool and its style are.
+ */
+@Composable
+private fun SideToolBar(mode: AnnotateMode, onStyle: () -> Unit) {
+    val scroll = rememberScrollState()
+    val writing = mode.textBoxes.draft != null
+    LaunchedEffect(writing, scroll.maxValue) {
+        if (writing) scroll.animateScrollTo(scroll.maxValue)
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(ViewerBars.insets.union(WindowInsets.ime).only(WindowInsetsSides.Vertical + WindowInsetsSides.Start))
+            .padding(top = ViewerBars.rowHeight)
+            .padding(start = 16.dp, top = SIDE_MARGIN, bottom = SIDE_MARGIN),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Surface(
+            modifier = Modifier.coversInk().testTag(TOOL_BAR_TAG),
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(DividerDefaults.Thickness, MaterialTheme.colorScheme.outlineVariant),
+        ) {
+            Column(
+                Modifier
+                    .verticalScroll(scroll)
+                    .padding(vertical = 8.dp, horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(TOOL_GAP),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
-                    Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(TOOL_GAP),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    ToolItems(mode, onStyle, vertical = true)
-                }
+                ToolItems(mode, onStyle, vertical = true)
             }
         }
     }
 }
+
+/** The room the side tool bar keeps from the top bar and the bottom of what it is over. */
+private val SIDE_MARGIN = 8.dp
 
 /** The tool bar's items, in a row or, [vertical], a column; a divider separates the tools from the rest. */
 @Composable
@@ -163,6 +196,7 @@ private fun ToolItems(mode: AnnotateMode, onStyle: () -> Unit, vertical: Boolean
     val styleLabel = when (mode.tool) {
         AnnotateTool.Text -> R.string.viewer_tool_style_mark
         AnnotateTool.Shape -> R.string.viewer_tool_style_shape
+        AnnotateTool.TextBox -> R.string.viewer_tool_style_text_box
         else -> R.string.viewer_tool_style
     }
     StyleButton(stringResource(styleLabel), mode.style.color, mode.style.opacity, onStyle)

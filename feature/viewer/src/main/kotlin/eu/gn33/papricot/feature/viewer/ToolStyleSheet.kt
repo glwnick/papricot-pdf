@@ -81,7 +81,7 @@ internal object ToolPresets {
      * Line widths in points: a pen and shapes draw fine lines, a highlighter covers a line of text; marks on text have none.
      */
     fun widths(tool: AnnotatingTool): List<Float> = when {
-        tool == AnnotatingTool.Pen || tool.drawsShape -> PEN_WIDTHS
+        tool == AnnotatingTool.Pen || tool.drawsShape || (tool.writesText && tool.hasWidth) -> PEN_WIDTHS
         tool == AnnotatingTool.Highlighter -> HIGHLIGHTER_WIDTHS
         else -> emptyList()
     }
@@ -122,8 +122,7 @@ internal fun ToolStyleSheet(mode: AnnotateMode, onDismiss: () -> Unit) {
                 modifier = Modifier.padding(bottom = 8.dp).semantics { heading() },
                 style = MaterialTheme.typography.titleLarge,
             )
-            if (tool == AnnotateTool.Text) MarkGroup(mode.textMark, { mode.annotating.styleOf(it.tool) }, mode::setTextMark)
-            if (tool == AnnotateTool.Shape) ShapeGroup(mode.shapes.shape, mode.shapes::choose)
+            WhatGroup(mode)
             Group(R.string.viewer_style_color) {
                 for ((color, name) in ToolPresets.colors) {
                     val label = stringResource(name)
@@ -133,21 +132,11 @@ internal fun ToolStyleSheet(mode: AnnotateMode, onDismiss: () -> Unit) {
                 }
             }
             val styleTool = tool.styleTool(mode.annotating)
+            if (styleTool.writesText) FontSizeGroup(style, onChange)
             if (styleTool.hasFill) FillGroup(style, onChange)
             val widths = ToolPresets.widths(styleTool)
             if (widths.isNotEmpty()) WidthGroup(widths, style, onChange)
-            if (styleTool.hasLineEndings) {
-                EndingGroup(
-                    R.string.viewer_style_line_start,
-                    style.lineStart,
-                    atStart = true
-                ) { ending -> onChange { it.copy(lineStart = ending) } }
-                EndingGroup(
-                    R.string.viewer_style_line_end,
-                    style.lineEnd,
-                    atStart = false
-                ) { ending -> onChange { it.copy(lineEnd = ending) } }
-            }
+            if (styleTool.hasLineEndings) EndingGroups(style, startOnly = styleTool.startOnly, onChange)
             Group(R.string.viewer_style_opacity) {
                 for (opacity in ToolPresets.opacities) {
                     val label = stringResource(R.string.viewer_opacity_percent, (opacity * PERCENT).roundToInt())
@@ -185,6 +174,17 @@ private fun WidthGroup(widths: List<Float>, style: ToolStyle, onChange: ((ToolSt
                 WidthSample((width * dpPerPoint).dp, style)
             }
         }
+    }
+}
+
+/** What the current tool of [mode] makes, for a tool that makes one of several: which mark, shape or text box. */
+@Composable
+private fun WhatGroup(mode: AnnotateMode) {
+    when (mode.tool) {
+        AnnotateTool.Text -> MarkGroup(mode.textMark, { mode.annotating.styleOf(it.tool) }, mode::setTextMark)
+        AnnotateTool.Shape -> ShapeGroup(mode.shapes.shape, mode.shapes::choose)
+        AnnotateTool.TextBox -> TextBoxGroup(mode.textBoxes.textBox, mode.textBoxes::choose)
+        AnnotateTool.Pen, AnnotateTool.Highlighter -> Unit
     }
 }
 

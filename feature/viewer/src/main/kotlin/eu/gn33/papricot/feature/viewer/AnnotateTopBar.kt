@@ -40,8 +40,8 @@ internal const val ANNOTATE_TOP_BAR_TAG: String = "annotate_top_bar"
 
 /**
  * Annotate mode's top bar, in the place of the reading one and as high: done, the document's [name] and page, undo and
- * redo (docs/adr/0038-annotate-mode.md). While the shape tool draws a shape corner by corner, what to tap next takes the
- * page's place (docs/adr/0041-shapes.md).
+ * redo (docs/adr/0038-annotate-mode.md). While the shape tool draws a shape corner by corner, or the text box tool waits
+ * for a place, what to tap next takes the page's place (docs/adr/0041-shapes.md, docs/adr/0042-text-boxes.md).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,7 +49,7 @@ internal fun AnnotateTopBar(mode: AnnotateMode, name: String, page: PageCaption,
     Column(Modifier.testTag(ANNOTATE_TOP_BAR_TAG).coversInk()) {
         TopAppBar(
             title = {
-                val hint = mode.shapes.hint.takeIf { mode.tool == AnnotateTool.Shape }
+                val hint = mode.hint
                 AnnotateTitle(name, hint?.let { stringResource(it) }, page)
             },
             navigationIcon = { BarButton(UiR.drawable.ic_check_24, stringResource(R.string.viewer_annotate_done), mode::done) },

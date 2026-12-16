@@ -57,6 +57,8 @@ internal object AnnotationParcels {
         cloudiness = content.cloudiness
         outlineSizes = content.outline.map { it.size }.toIntArray()
         outline = encodePoints(content.outline.flatten())
+        fontSize = content.fontSize
+        callout = encodePoints(listOfNotNull(content.callout))
         created = NO_DATE
         modified = NO_DATE
     }
@@ -64,7 +66,7 @@ internal object AnnotationParcels {
     /** What [parcel] costs in a reply. */
     fun bytesOf(parcel: AnnotationParcel): Long = PARCEL_BYTES +
         ((parcel.text?.length ?: 0) + (parcel.author?.length ?: 0)).toLong() * Char.SIZE_BYTES +
-        listOf(parcel.quads, parcel.ink, parcel.vertices, parcel.line, parcel.outline).sumOf { (it?.size ?: 0).toLong() } *
+        listOf(parcel.quads, parcel.ink, parcel.vertices, parcel.line, parcel.outline, parcel.callout).sumOf { (it?.size ?: 0).toLong() } *
         Float.SIZE_BYTES +
         ((parcel.inkSizes?.size ?: 0) + (parcel.outlineSizes?.size ?: 0)).toLong() * Int.SIZE_BYTES
 
@@ -81,6 +83,8 @@ internal object AnnotationParcels {
         require(quads.size % EngineProtocol.FLOATS_PER_QUAD == 0 && quads.all { it.isFinite() }) { "Quads of the wrong shape" }
         val line = parcel.line ?: FloatArray(0)
         require(line.isEmpty() || line.size == FLOATS_PER_LINE) { "A line of the wrong shape" }
+        val callout = decodePoints(parcel.callout ?: FloatArray(0))
+        require(callout.size <= 1) { "A callout of the wrong shape" }
         return AnnotationContent(
             kind = kind,
             bounds = boxOf(parcel.left, parcel.top, parcel.right, parcel.bottom),
@@ -99,6 +103,8 @@ internal object AnnotationParcels {
             lineEnd = endingOf(parcel.lineEnd),
             cloudiness = parcel.cloudiness,
             outline = decodeLines(parcel.outlineSizes, parcel.outline),
+            fontSize = parcel.fontSize,
+            callout = callout.firstOrNull(),
         )
     }
 

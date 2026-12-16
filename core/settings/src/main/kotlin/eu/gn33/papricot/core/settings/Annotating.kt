@@ -8,18 +8,20 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
-/** What a tool does: draws freehand, marks text, or draws a shape. */
+/** What a tool does: draws freehand, marks text, draws a shape, or writes text in a box. */
 enum class ToolKind {
     Freehand,
     TextMark,
     Shape,
+    TextBox,
 }
 
 /**
  * The tools that annotate, by the [key] the settings keep their styles under: those that draw freehand on pages in
  * annotate mode (docs/adr/0038-annotate-mode.md), those that mark text (docs/adr/0039-text-markup.md), whose lines MuPDF
  * draws as wide as the text is high, so they have no width of their own ([hasWidth]), and those that draw shapes
- * (docs/adr/0041-shapes.md).
+ * (docs/adr/0041-shapes.md), and those that write text in a box, the callout with a border [ToolStyle.width] wide and a line
+ * from it (docs/adr/0042-text-boxes.md).
  */
 enum class AnnotatingTool(val key: String, val shipped: ToolStyle, val kind: ToolKind) {
     Pen("pen", ToolStyle(color = 0x1565C0, width = 2f, opacity = 1f), ToolKind.Freehand),
@@ -35,22 +37,30 @@ enum class AnnotatingTool(val key: String, val shipped: ToolStyle, val kind: Too
     Polygon("polygon", ToolStyle(color = SHAPE_RED, width = 2f, opacity = 1f), ToolKind.Shape),
     Polyline("polyline", ToolStyle(color = SHAPE_RED, width = 2f, opacity = 1f), ToolKind.Shape),
     Cloud("cloud", ToolStyle(color = SHAPE_RED, width = 2f, opacity = 1f), ToolKind.Shape),
+    TextBox("text-box", ToolStyle(color = SHAPE_RED, width = 1f, opacity = 1f), ToolKind.TextBox),
+    Callout("callout", ToolStyle(color = SHAPE_RED, width = 1f, opacity = 1f, lineStart = LineEnding.OpenArrow), ToolKind.TextBox),
     ;
 
     /** Whether this tool marks text rather than drawing. */
     val marksText: Boolean get() = kind == ToolKind.TextMark
 
-    /** Whether this tool draws lines of its own width. */
-    val hasWidth: Boolean get() = kind != ToolKind.TextMark
+    /** Whether this tool draws lines of its own width: a text box has none, a callout its border and line. */
+    val hasWidth: Boolean get() = kind != ToolKind.TextMark && this != TextBox
 
     /** Whether this tool draws a shape. */
     val drawsShape: Boolean get() = kind == ToolKind.Shape
 
-    /** Whether this tool's shapes are closed, so they can be filled ([ToolStyle.fill]). */
-    val hasFill: Boolean get() = this == Rectangle || this == Ellipse || this == Polygon || this == Cloud
+    /** Whether this tool writes text in a box. */
+    val writesText: Boolean get() = kind == ToolKind.TextBox
 
-    /** Whether this tool's lines have ends to shape ([ToolStyle.lineStart]). */
-    val hasLineEndings: Boolean get() = this == Line || this == Arrow || this == Polyline
+    /** Whether this tool's shapes are closed, so they can be filled ([ToolStyle.fill]). */
+    val hasFill: Boolean get() = this == Rectangle || this == Ellipse || this == Polygon || this == Cloud || writesText
+
+    /** Whether this tool's lines have ends to shape: [ToolStyle.lineStart], and [ToolStyle.lineEnd] unless [startOnly]. */
+    val hasLineEndings: Boolean get() = this == Line || this == Arrow || this == Polyline || this == Callout
+
+    /** Whether only the start of this tool's line has a shape: a callout's, where it points. */
+    val startOnly: Boolean get() = this == Callout
 }
 
 /** Review markings are red, by long habit. */
@@ -58,7 +68,8 @@ private const val SHAPE_RED = 0xD32F2F
 
 /**
  * How a tool draws: in [color], opaque RGB (`0xRRGGBB`), lines [width] points wide, with [opacity] above 0 and at most 1;
- * a closed shape filled with [fill] (opaque RGB, null for none), a line ending in [lineStart] and [lineEnd].
+ * a closed shape filled with [fill] (opaque RGB, null for none), a line ending in [lineStart] and [lineEnd], text
+ * [fontSize] points high, one of [FONT_SIZES].
  */
 data class ToolStyle(
     val color: Int,
@@ -67,16 +78,22 @@ data class ToolStyle(
     val fill: Int? = null,
     val lineStart: LineEnding = LineEnding.None,
     val lineEnd: LineEnding = LineEnding.None,
+    val fontSize: Float = DEFAULT_FONT_SIZE,
 ) {
     init {
         require(color in 0..RGB_MAX) { "Color must be 0xRRGGBB: $color" }
         require(width.isFinite() && width > 0f) { "Width must be positive: $width" }
         require(opacity > 0f && opacity <= 1f) { "Opacity must be in (0, 1]: $opacity" }
         require(fill == null || fill in 0..RGB_MAX) { "Fill must be 0xRRGGBB: $fill" }
+        require(fontSize in FONT_SIZES) { "Font size must be one of $FONT_SIZES: $fontSize" }
     }
 
-    private companion object {
-        const val RGB_MAX = 0xFFFFFF
+    companion object {
+        private const val RGB_MAX = 0xFFFFFF
+
+        /** The sizes text is written in, in points. */
+        val FONT_SIZES: List<Float> = listOf(8f, 10f, 12f, 14f, 18f, 24f, 36f)
+        const val DEFAULT_FONT_SIZE: Float = 12f
     }
 }
 
@@ -84,7 +101,8 @@ data class ToolStyle(
  * How the reader annotates: with a stylus only ([stylusOnly], fingers then scroll and zoom), under which [author] name
  * (blank for none, never taken from an account), how each tool draws ([styles], by tool; a tool missing there draws
  * as the app ships it), which mark annotate mode's text tool makes ([textMark], one of the tools that mark text), and
- * which shape its shape tool draws ([shape], one of the tools that draw shapes).
+ * which shape its shape tool draws ([shape], one of the tools that draw shapes), and what its text box tool makes
+ * ([textBox], one of the tools that write text).
  */
 data class Annotating(
     val stylusOnly: Boolean = false,
@@ -92,11 +110,13 @@ data class Annotating(
     val styles: Map<AnnotatingTool, ToolStyle> = emptyMap(),
     val textMark: AnnotatingTool = AnnotatingTool.TextHighlight,
     val shape: AnnotatingTool = AnnotatingTool.Rectangle,
+    val textBox: AnnotatingTool = AnnotatingTool.TextBox,
 ) {
     init {
         require(author.length <= MAX_AUTHOR) { "The author name is longer than $MAX_AUTHOR characters" }
         require(textMark.marksText) { "$textMark does not mark text" }
         require(shape.drawsShape) { "$shape does not draw a shape" }
+        require(textBox.writesText) { "$textBox does not write text" }
     }
 
     /** How [tool] draws. */

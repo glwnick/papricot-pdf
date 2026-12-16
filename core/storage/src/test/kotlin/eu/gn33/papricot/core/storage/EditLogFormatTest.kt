@@ -121,6 +121,8 @@ class EditLogFormatTest {
             lineEnd = LineEnding.Slash,
             cloudiness = 1.5f,
             outline = listOf(listOf(Point(0.5f, 0.5f), Point(2.5f, 0.5f), Point(1.5f, 3f)), emptyList()),
+            fontSize = 14.5f,
+            callout = Point(-3f, 7.75f),
         )
 
         val EVERY_STEP: List<EditStep> = listOf(

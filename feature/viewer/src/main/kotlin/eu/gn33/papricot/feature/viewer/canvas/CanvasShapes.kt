@@ -116,7 +116,7 @@ class CanvasShaping(
     val style: ShapeStyle,
     val draft: ShapeDraft,
     val onShape: (DrawnShape) -> Unit,
-)
+) : CanvasTool
 
 /**
  * A shape being drawn corner by corner, across gestures: the [corners] placed so far on [page], and the one a pointer is

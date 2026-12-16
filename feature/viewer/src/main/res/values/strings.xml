@@ -286,4 +286,18 @@
     <string name="viewer_shape_hint_corners">Tap each corner</string>
     <string name="viewer_shape_hint_close">Tap the first corner to finish</string>
     <string name="viewer_shape_hint_finish">Tap the last corner again to finish</string>
+    <string name="viewer_tool_text_box">Text box</string>
+    <string name="viewer_tool_style_text_box">Text box and style</string>
+    <string name="viewer_style_text_box">Kind</string>
+    <string name="viewer_text_box_box">Text box</string>
+    <string name="viewer_text_box_callout">Callout</string>
+    <string name="viewer_style_font_size">Text size</string>
+    <string name="viewer_font_size_points">%1$s pt</string>
+    <!-- A letter showing how large text is written in the text size choices. -->
+    <string name="viewer_font_size_sample">A</string>
+    <string name="viewer_text_box_hint_box">Tap where the text goes</string>
+    <string name="viewer_text_box_hint_callout">Drag from the point to where the text goes</string>
+    <string name="viewer_text_box_hint_drag">Drag, rather than tap, to point the callout</string>
+    <string name="viewer_text_box_field">Text box</string>
+    <string name="viewer_text_box_placeholder">Type here</string>
 </resources>

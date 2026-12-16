@@ -420,24 +420,23 @@ class FakeDocumentEngine : DocumentEngine {
         fun shaped(content: AnnotationContent): AnnotationContent {
             val kept = content.normalized()
             val outline = content.outline.flatten().takeIf { kept.kind == AnnotationKind.Ink }.orEmpty()
-            if (outline.isNotEmpty()) {
-                return kept.copy(
-                    bounds = Rect(outline.minOf { it.x }, outline.minOf { it.y }, outline.maxOf { it.x }, outline.maxOf { it.y })
-                )
-            }
             val points = kept.quads.flatMap { listOf(it.upperLeft, it.upperRight, it.lowerLeft, it.lowerRight) } + kept.ink.flatten() +
                 kept.vertices + listOfNotNull(kept.line?.start, kept.line?.end)
-            if (points.isEmpty() || kept.kind == AnnotationKind.Text || kept.kind == AnnotationKind.FreeText) return kept
-            val margin = kept.borderWidth / 2
-            return kept.copy(
-                bounds = Rect(
-                    points.minOf { it.x } - margin,
-                    points.minOf { it.y } - margin,
-                    points.maxOf { it.x } + margin,
-                    points.maxOf { it.y } + margin,
-                ),
-            )
+            val bounds = when {
+                kept.kind == AnnotationKind.FreeText -> FakeTextBoxes.fitted(kept)
+                outline.isNotEmpty() -> boundsOf(outline, margin = 0f)
+                points.isEmpty() || kept.kind == AnnotationKind.Text -> kept.bounds
+                else -> boundsOf(points, margin = kept.borderWidth / 2)
+            }
+            return kept.copy(bounds = bounds)
         }
+
+        private fun boundsOf(points: List<Point>, margin: Float) = Rect(
+            points.minOf { it.x } - margin,
+            points.minOf { it.y } - margin,
+            points.maxOf { it.x } + margin,
+            points.maxOf { it.y } + margin,
+        )
 
         /** What [content] covers drawn: its bounds, and as far as a real engine draws its line's endings and its cloud. */
         fun coverOf(content: AnnotationContent): Rect {
@@ -445,7 +444,14 @@ class FakeDocumentEngine : DocumentEngine {
             val endsReach = if (ends) ENDING_REACH * maxOf(1f, content.borderWidth) else 0f
             val cloudReach = if (content.cloudiness > 0f) content.cloudiness * CLOUD_REACH + content.borderWidth else 0f
             val reach = maxOf(endsReach, cloudReach)
-            val box = content.bounds
+            val callout = content.callout
+            val box = if (callout == null) {
+                content.bounds
+            } else {
+                content.bounds.run {
+                    Rect(minOf(left, callout.x), minOf(top, callout.y), maxOf(right, callout.x), maxOf(bottom, callout.y))
+                }
+            }
             return Rect(box.left - reach, box.top - reach, box.right + reach, box.bottom + reach)
         }
 

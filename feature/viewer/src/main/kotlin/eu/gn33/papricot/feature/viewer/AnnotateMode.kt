@@ -25,6 +25,8 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.model.AnnotationContent
@@ -34,6 +36,7 @@ import eu.gn33.papricot.core.settings.AnnotatingTool
 import eu.gn33.papricot.core.settings.ToolStyle
 import eu.gn33.papricot.feature.viewer.canvas.CanvasDrawing
 import eu.gn33.papricot.feature.viewer.canvas.CanvasMarking
+import eu.gn33.papricot.feature.viewer.canvas.CanvasTool
 import eu.gn33.papricot.feature.viewer.canvas.InkLayer
 import eu.gn33.papricot.feature.viewer.canvas.MarkedText
 import eu.gn33.papricot.feature.viewer.canvas.PendingDrawings
@@ -47,14 +50,16 @@ import eu.gn33.papricot.core.ui.R as UiR
 
 /**
  * The tools of annotate mode, with their [icon] and [label]: those that draw, the one that marks text, as the settings' text
- * mark says (docs/adr/0039-text-markup.md), and the one that draws shapes, as the settings' shape says, whose icon is
- * that shape's (docs/adr/0041-shapes.md).
+ * mark says (docs/adr/0039-text-markup.md), the one that draws shapes, as the settings' shape says, whose icon is that
+ * shape's (docs/adr/0041-shapes.md), and the one that writes text boxes, as the settings' text box says
+ * (docs/adr/0042-text-boxes.md).
  */
 internal enum class AnnotateTool(@DrawableRes private val icon: Int, @StringRes val label: Int) {
     Pen(UiR.drawable.ic_ink_pen_24, R.string.viewer_tool_pen),
     Highlighter(UiR.drawable.ic_ink_highlighter_24, R.string.viewer_tool_highlighter),
     Text(UiR.drawable.ic_format_ink_highlighter_24, R.string.viewer_tool_text),
     Shape(UiR.drawable.ic_rectangle_24, R.string.viewer_tool_shapes),
+    TextBox(UiR.drawable.ic_text_fields_24, R.string.viewer_tool_text_box),
     ;
 
     /** The tool whose style this one uses, with [annotating]'s settings. */
@@ -63,12 +68,23 @@ internal enum class AnnotateTool(@DrawableRes private val icon: Int, @StringRes 
         Highlighter -> AnnotatingTool.Highlighter
         Text -> annotating.textMark
         Shape -> annotating.shape
+        TextBox -> annotating.textBox
     }
 
     /** The icon this tool shows, with [annotating]'s settings. */
     @DrawableRes
-    fun iconOf(annotating: Annotating): Int = if (this == Shape) ShapeTool.of(annotating.shape).icon else icon
+    fun iconOf(annotating: Annotating): Int = when (this) {
+        Shape -> ShapeTool.of(annotating.shape).icon
+        TextBox -> TextBoxTool.of(annotating.textBox).icon
+        else -> icon
+    }
 }
+
+/** What annotate mode keeps while the activity is recreated: whether it is [on], and its [tool]. */
+internal class KeptAnnotateMode(
+    val on: MutableState<Boolean> = mutableStateOf(false),
+    val tool: MutableState<AnnotateTool> = mutableStateOf(AnnotateTool.Pen),
+)
 
 /** The annotating settings as they are [now], and how to [change] them. */
 internal class AnnotatingSource(val now: () -> Annotating, val change: ((Annotating) -> Annotating) -> Unit)
@@ -85,18 +101,20 @@ internal class AnnotateMode(
     private val document: ShownDocument,
     private val scope: CoroutineScope,
     private val settings: AnnotatingSource,
-    on: MutableState<Boolean> = mutableStateOf(false),
-    private val chosenTool: MutableState<AnnotateTool> = mutableStateOf(AnnotateTool.Pen),
+    kept: KeptAnnotateMode = KeptAnnotateMode(),
+    private val rightToLeft: () -> Boolean = { false },
     private val onStart: () -> Unit = {},
 ) {
-    var isOn: Boolean by on
+    var isOn: Boolean by kept.on
         private set
 
-    /** The tool that draws; choosing another finishes the shape being drawn corner by corner. */
+    private val chosenTool = kept.tool
+
+    /** The tool that draws; choosing another finishes the shape being drawn corner by corner, or the text box written. */
     var tool: AnnotateTool
         get() = chosenTool.value
         set(value) {
-            if (value != chosenTool.value) shapes.finish()
+            if (value != chosenTool.value) finishAll()
             chosenTool.value = value
         }
 
@@ -110,9 +128,24 @@ internal class AnnotateMode(
     /** The shape tool: what it draws, and the shapes it is making. */
     val shapes = AnnotateShapes(settings) { page, content, then -> annotate(page, content, then) }
 
-    /** Whether there is something to take back (a shape's corner, or an edit), or an edit taken back to make again. */
-    val canUndo: Boolean get() = !shapes.draft.isEmpty || document.changes.editState.canUndo
-    val canRedo: Boolean get() = document.changes.editState.canRedo
+    /** The text box tool: what it writes, and the boxes it is making. */
+    val textBoxes = AnnotateTextBoxes(settings, rightToLeft) { page, content, then -> annotate(page, content, then) }
+
+    /**
+     * Whether there is something to take back (a text box being written, a shape's corner, or an edit), or something
+     * taken back to make again (in the text being written, or an edit).
+     */
+    val canUndo: Boolean get() = textBoxes.draft != null || !shapes.draft.isEmpty || document.changes.editState.canUndo
+    val canRedo: Boolean
+        get() = textBoxes.text?.undoState?.canRedo ?: document.changes.editState.canRedo
+
+    /** What to tap next, with the shape tool or the text box tool; null when it goes without saying. */
+    val hint: Int?
+        get() = when (tool) {
+            AnnotateTool.Shape -> shapes.hint
+            AnnotateTool.TextBox -> textBoxes.hint
+            else -> null
+        }
 
     /** Whether only a stylus draws, and fingers scroll and zoom. */
     val stylusOnly: Boolean get() = settings.now().stylusOnly
@@ -132,10 +165,15 @@ internal class AnnotateMode(
         document.changes.consent.startEditing { isOn = true }
     }
 
-    /** Back to reading, with the shape being drawn finished. */
+    /** Back to reading, with the shape being drawn and the text box written finished. */
     fun done() {
-        shapes.finish()
+        finishAll()
         isOn = false
+    }
+
+    private fun finishAll() {
+        shapes.finish()
+        textBoxes.finish()
     }
 
     fun setStylusOnly(on: Boolean) = settings.change { it.copy(stylusOnly = on) }
@@ -155,20 +193,31 @@ internal class AnnotateMode(
     /** The text tool makes [mark] from now on. */
     fun setTextMark(mark: TextMark) = settings.change { it.copy(textMark = mark.tool) }
 
-    /** Takes back the last corner of the shape being drawn, or else the last edit. */
+    /** Takes back the last change to the text being written, or the last corner of the shape being drawn, or else the last edit. */
     fun undo() {
-        if (!shapes.takeBackCorner()) change { document.file.undo() }
+        if (!textBoxes.undo() && !shapes.takeBackCorner()) change { document.file.undo() }
     }
 
-    fun redo() = change { document.file.redo() }
+    /** Makes again what was taken back in the text being written, while one is; else the last edit taken back. */
+    fun redo() {
+        if (textBoxes.draft == null) {
+            change { document.file.redo() }
+        } else {
+            val _ = textBoxes.redo()
+        }
+    }
 
     /** What the canvas draws with while annotate mode is on. */
     fun drawing(): CanvasDrawing? {
         if (!isOn) return null
         val style = style.let { StrokeStyle(it.color, it.width, it.opacity, followsPressure = tool == AnnotateTool.Pen) }
-        val marking = if (tool == AnnotateTool.Text) CanvasMarking(textMark.kind, style, document.contents.texts, ::mark) else null
-        val shaping = if (tool == AnnotateTool.Shape) shapes.shaping() else null
-        return CanvasDrawing(style, stylusOnly, PendingDrawings(pending, pendingMarks, shapes.pending), ::add, marking, shaping)
+        val canvasTool: CanvasTool? = when (tool) {
+            AnnotateTool.Pen, AnnotateTool.Highlighter -> null
+            AnnotateTool.Text -> CanvasMarking(textMark.kind, style, document.contents.texts, ::mark)
+            AnnotateTool.Shape -> shapes.shaping()
+            AnnotateTool.TextBox -> textBoxes.typing()
+        }
+        return CanvasDrawing(style, stylusOnly, PendingDrawings(pending, pendingMarks, shapes.pending), ::add, canvasTool)
     }
 
     /** Makes [stroke] an ink annotation; it stays drawn over its page until the page's images show it. */
@@ -226,8 +275,15 @@ internal fun rememberAnnotateMode(
     val on = rememberSaveable(document) { mutableStateOf(false) }
     val tool = rememberSaveable(document) { mutableStateOf(AnnotateTool.Pen) }
     val starting by rememberUpdatedState(onStart)
+    val rightToLeft by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     return remember(document, scope) {
-        AnnotateMode(document, scope, AnnotatingSource({ current }, { change(it) }), on, tool) { starting() }
+        AnnotateMode(
+            document,
+            scope,
+            AnnotatingSource({ current }, { change(it) }),
+            KeptAnnotateMode(on, tool),
+            { rightToLeft }
+        ) { starting() }
     }
 }
 

@@ -5,11 +5,15 @@
 
 The test marks a word on page 1 of corpus files written from right to left and in vertical lines, once with each kind of
 mark (highlight, underline, strikeout, squiggly), and saves each into /data/local/tmp/papricot-corpus-marked on the
-device as NAME-KIND.pdf, NAME being the original's file name. This script pulls those files and checks each:
+device as NAME-KIND.pdf, NAME being the original's file name. It also writes a filled text box in each of several
+scripts on a blank corpus page (docs/adr/0042-text-boxes.md), saved as NAME-textbox_SCRIPT.pdf. This script pulls those
+files and checks each:
   - against its original with `roundtrip.py --annotated`: no worse in qpdf, the same pages rendering the same in Poppler
     and Ghostscript without their annotations, and exactly the one annotation more;
   - that Poppler and Ghostscript draw the mark, and draw it alike: the pixels it changes on page 1 are the same ones in
-    both but for a pixel at its edges, where anti-aliasing differs, and inside it they have nearly the same colors.
+    both but for a pixel at its edges, where anti-aliasing differs, and inside it they have nearly the same colors;
+  - for a text box, that every font it is drawn with is embedded, and that both draw its text in it, as many of its
+    pixels in the one as in the other.
 
 Usage: check-marked.py   (devices from `adb devices`; run after the device tests)
 """
@@ -33,6 +37,15 @@ ADB = os.path.join(os.environ.get("ANDROID_HOME") or os.path.expanduser("~/Andro
 ON_DEVICE = "/data/local/tmp/papricot-corpus-marked"
 PULLED = os.path.join(ROOT, "build", "corpus-marked")
 KINDS = ("highlight", "underline", "strikeout", "squiggly")
+TEXT_BOX = "textbox_"
+# A text box's letters cover a pixel where it is this far from the fill in a channel: half of red text on yellow.
+LETTER = 128
+# Both renderers draw about as many such pixels, within this share.
+TEXT_SHARE_TOLERANCE = 0.15
+MIN_TEXT_PIXELS = 500
+FILL = (0xFF, 0xEB, 0x3B)
+# Pixels at the fill's edge, which anti-aliasing blends with the border, are not counted.
+FILL_EDGE = 2
 # A mark's lines are a sixteenth of the text's height wide: at this resolution, several pixels for text of 10 points.
 DPI = 300
 # A pixel belongs to the mark where drawing the annotations changed its gray level by more than this.
@@ -109,7 +122,49 @@ def shared(mask, other):
     return count(ImageChops.multiply(mask, other.filter(ImageFilter.MaxFilter(3)))) / count(mask)
 
 
-def check(original, written):
+def far_from(image, color, distance=CHANGED):
+    """The mask of the pixels of [image] further than [distance] from [color] in any channel (255 where they are)."""
+    red, green, blue = ImageChops.difference(image, Image.new("RGB", image.size, color)).split()
+    farthest = ImageChops.lighter(ImageChops.lighter(red, green), blue)
+    return farthest.point(lambda level: 255 if level > distance else 0)
+
+
+def text_pixels(image):
+    """
+    How many pixels inside a text box's fill in [image] its letters cover at least half of. The fill is inside the box's
+    border, and a callout's line ends at the border, so neither is counted. Ghostscript draws text without
+    anti-aliasing, Poppler with it: pixels half covered are the ones both count alike.
+    """
+    filled = ImageChops.invert(far_from(image, FILL)).getbbox()
+    if filled is None:
+        return 0
+    left, top, right, bottom = filled
+    inside = image.crop((left + FILL_EDGE, top + FILL_EDGE, right - FILL_EDGE, bottom - FILL_EDGE))
+    return count(far_from(inside, FILL, LETTER))
+
+
+def unembedded_fonts(path):
+    """The fonts [path] uses that it does not embed, as pdffonts lists them."""
+    out = run("pdffonts", path).stdout.splitlines()
+    rows = [line for line in out[2:] if line.strip()]
+    # The column "emb" is the fifth from the end of each row, before "sub", "uni" and the object's number and generation.
+    return [row.split()[0] for row in rows if row.split()[-5] != "yes"]
+
+
+def check_text(written, poppler_image, ghostscript_image):
+    """The first problem of a text box's text in [written], or None."""
+    missing = unembedded_fonts(written)
+    if missing:
+        return f"fonts not embedded: {', '.join(missing)}"
+    counts = [text_pixels(poppler_image), text_pixels(ghostscript_image)]
+    if min(counts) < MIN_TEXT_PIXELS:
+        return f"the text box's text is not drawn ({counts[0]} pixels in Poppler, {counts[1]} in Ghostscript)"
+    if abs(counts[0] - counts[1]) > TEXT_SHARE_TOLERANCE * max(counts):
+        return f"Poppler and Ghostscript draw the text box's text unlike ({counts[0]} and {counts[1]} pixels)"
+    return None
+
+
+def check(original, written, text_box=False):
     """Returns the first problem of [written], or None."""
     problems = validate(original, written, annotated=True)
     if problems:
@@ -137,6 +192,8 @@ def check(original, written):
         colors = [ImageStat.Stat(image.crop(area), inside).mean for image in (poppler_image, ghostscript_image)]
         if max(abs(a - b) for a, b in zip(*colors)) > COLOR_TOLERANCE:
             return f"Poppler and Ghostscript draw the mark in different colors ({colors[0]} and {colors[1]})"
+        if text_box:
+            return check_text(written, poppler_image, ghostscript_image)
     return None
 
 
@@ -159,11 +216,12 @@ def main():
         for name in names:
             stem, _, kind = name[:-4].rpartition("-")
             original = by_name.get(stem)
-            if kind not in KINDS or original is None:
+            text_box = kind.startswith(TEXT_BOX)
+            if (kind not in KINDS and not text_box) or original is None:
                 problem = "not a marked corpus file"
             else:
                 try:
-                    problem = check(original, os.path.join(folder, name))
+                    problem = check(original, os.path.join(folder, name), text_box)
                 except subprocess.TimeoutExpired:
                     problem = "a validator timed out"
             checked += 1

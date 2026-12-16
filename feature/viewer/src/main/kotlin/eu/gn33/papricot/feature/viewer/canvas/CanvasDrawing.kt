@@ -65,8 +65,7 @@ class PendingDrawings(
  * pointer is a hand resting on the screen and does nothing, and a stylus that comes down during a finger's stroke takes
  * its place. A finished stroke goes to [onStroke]; what is [pending], finished but not yet in the page images, is drawn
  * over them until it is.
- * With [marking], the same pointers mark text instead (docs/adr/0039-text-markup.md), and with [shaping], draw shapes
- * (docs/adr/0041-shapes.md).
+ * With a [tool], the same pointers do what it does instead.
  */
 @Stable
 class CanvasDrawing(
@@ -74,9 +73,17 @@ class CanvasDrawing(
     val stylusOnly: Boolean,
     val pending: PendingDrawings,
     val onStroke: (Stroke) -> Unit,
-    val marking: CanvasMarking? = null,
-    val shaping: CanvasShaping? = null,
+    val tool: CanvasTool? = null,
 ) {
+    /** The tool that marks text, if it is that (docs/adr/0039-text-markup.md). */
+    val marking: CanvasMarking? get() = tool as? CanvasMarking
+
+    /** The tool that draws shapes, if it is that (docs/adr/0041-shapes.md). */
+    val shaping: CanvasShaping? get() = tool as? CanvasShaping
+
+    /** The tool that writes text boxes, if it is that (docs/adr/0042-text-boxes.md). */
+    val typing: CanvasTyping? get() = tool as? CanvasTyping
+
     /** Whether a pointer of [type] draws, rather than scrolling. */
     fun draws(type: PointerType): Boolean = when (type) {
         PointerType.Stylus -> true
@@ -119,6 +126,7 @@ internal fun Modifier.drawStrokes(
                 shaping.draft.shape(shaping.kind, shaping.style)?.let { drawShape(state, it, filter) }
                 drawCorners(state, shaping)
             }
+            current.typing?.let { drawPlacing(state, it, live.typing, filter) }
         }
 }
 
@@ -135,6 +143,7 @@ private class Live(
     val pageSizes: () -> List<PageSize>,
 ) {
     val shape = LiveShape()
+    val typing = LiveTyping()
 }
 
 /** Takes the pointers [drawing] draws with before anything else on the canvas sees them, so the document stays still. */
@@ -147,6 +156,7 @@ private suspend fun PointerInputScope.drawStrokes(
     val down = awaitFirstDown(requireUnconsumed = false, PointerEventPass.Initial)
     live.shape.slop = viewConfiguration.touchSlop
     live.shape.reach = CORNER_REACH.toPx()
+    live.typing.slop = viewConfiguration.touchSlop
     val start = { pointer: PointerInputChange, event: PointerEvent -> startDrawing(state, drawing(), live, pointer, event) }
     val first = awaitDrawing(down, start) ?: return@awaitEachGesture
     var gesture: DrawingGesture = first
@@ -183,6 +193,7 @@ private fun startDrawing(
     pointer: PointerInputChange,
     event: PointerEvent,
 ): DrawingGesture? = when {
+    drawing.typing != null -> TypingGesture.start(state, drawing, live.pageSizes(), pointer, live.typing)
     drawing.shaping != null -> ShapeGesture.start(state, drawing, live.pageSizes(), pointer, live.shape)
     drawing.marking != null -> MarkGesture.start(state, drawing, live.pageSizes(), pointer, live.mark)
     else -> StrokeGesture.start(state, drawing, pointer, event, live)
@@ -337,6 +348,9 @@ internal class StrokePlace(
 }
 
 /** Every place the pointer passed since the last event, the last one included. */
+/** What the pointers that draw do instead of drawing strokes. */
+sealed interface CanvasTool
+
 /** Whether a pointer of this type is a finger, as far as anyone can tell. */
 internal fun PointerType.isFinger() = this == PointerType.Touch || this == PointerType.Unknown
 

@@ -67,6 +67,9 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
         text(lineEnd.name)
         writeFloat(cloudiness)
         list(outline) { shape -> list(shape, ::point) }
+        writeFloat(fontSize)
+        writeBoolean(callout != null)
+        callout?.let(::point)
     }
 
     private fun rect(rect: Rect) {
@@ -134,6 +137,8 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
         lineEnd = LineEnding.valueOf(text()),
         cloudiness = readFloat(),
         outline = list { list(::point) },
+        fontSize = readFloat(),
+        callout = if (readBoolean()) point() else null,
     )
 
     private fun rect(): Rect = Rect(readFloat(), readFloat(), readFloat(), readFloat())
