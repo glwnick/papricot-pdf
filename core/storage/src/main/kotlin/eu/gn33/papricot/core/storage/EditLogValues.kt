@@ -9,6 +9,8 @@ import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
+import eu.gn33.papricot.core.model.NoteIcon
+import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
@@ -70,6 +72,8 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
         writeFloat(fontSize)
         writeBoolean(callout != null)
         callout?.let(::point)
+        text(icon.name)
+        text(state?.name.orEmpty())
     }
 
     private fun rect(rect: Rect) {
@@ -139,6 +143,8 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
         outline = list { list(::point) },
         fontSize = readFloat(),
         callout = if (readBoolean()) point() else null,
+        icon = NoteIcon.valueOf(text()),
+        state = text().takeIf { it.isNotEmpty() }?.let(NoteState::valueOf),
     )
 
     private fun rect(): Rect = Rect(readFloat(), readFloat(), readFloat(), readFloat())

@@ -66,6 +66,7 @@ class PendingDrawings(
  * its place. A finished stroke goes to [onStroke]; what is [pending], finished but not yet in the page images, is drawn
  * over them until it is.
  * With a [tool], the same pointers do what it does instead.
+ * A tap on one of the [notes] opens it whatever the tool, and a drag from one draws (docs/adr/0043-notes.md).
  */
 @Stable
 class CanvasDrawing(
@@ -74,6 +75,7 @@ class CanvasDrawing(
     val pending: PendingDrawings,
     val onStroke: (Stroke) -> Unit,
     val tool: CanvasTool? = null,
+    val notes: DocumentNotes? = null,
 ) {
     /** The tool that marks text, if it is that (docs/adr/0039-text-markup.md). */
     val marking: CanvasMarking? get() = tool as? CanvasMarking
@@ -83,6 +85,15 @@ class CanvasDrawing(
 
     /** The tool that writes text boxes, if it is that (docs/adr/0042-text-boxes.md). */
     val typing: CanvasTyping? get() = tool as? CanvasTyping
+
+    /** The tool that places notes, if it is that (docs/adr/0043-notes.md). */
+    val noting: CanvasNoting? get() = tool as? CanvasNoting
+
+    /** The note on the page at [position] on screen, within half of [reach]'s touch target; null if none is. */
+    internal fun noteAt(state: DocumentCanvasState, position: Offset, reach: TapReach): NoteThread? {
+        val (page, at) = state.pagePointAt(position) ?: return null
+        return notes?.noteAt(page, at, reach.touch / 2 / state.pointScale(page))
+    }
 
     /** Whether a pointer of [type] draws, rather than scrolling. */
     fun draws(type: PointerType): Boolean = when (type) {
@@ -127,6 +138,7 @@ internal fun Modifier.drawStrokes(
                 drawCorners(state, shaping)
             }
             current.typing?.let { drawPlacing(state, it, live.typing, filter) }
+            current.noting?.let { drawPlacedNotes(state, it, filter) }
         }
 }
 
@@ -144,6 +156,9 @@ private class Live(
 ) {
     val shape = LiveShape()
     val typing = LiveTyping()
+
+    /** How far a pointer moves before it drags, and how wide a note's touch target is. */
+    var reach = TapReach()
 }
 
 /** Takes the pointers [drawing] draws with before anything else on the canvas sees them, so the document stays still. */
@@ -157,8 +172,9 @@ private suspend fun PointerInputScope.drawStrokes(
     live.shape.slop = viewConfiguration.touchSlop
     live.shape.reach = CORNER_REACH.toPx()
     live.typing.slop = viewConfiguration.touchSlop
+    live.reach = TapReach(viewConfiguration.touchSlop, MIN_TOUCH.toPx())
     val start = { pointer: PointerInputChange, event: PointerEvent -> startDrawing(state, drawing(), live, pointer, event) }
-    val first = awaitDrawing(down, start) ?: return@awaitEachGesture
+    val first = awaitFirstDrawing(state, drawing(), live, down, start) ?: return@awaitEachGesture
     var gesture: DrawingGesture = first
     touches.isDrawing = true
     currentEvent.changes.forEach { it.consume() }
@@ -194,6 +210,7 @@ private fun startDrawing(
     event: PointerEvent,
 ): DrawingGesture? = when {
     drawing.typing != null -> TypingGesture.start(state, drawing, live.pageSizes(), pointer, live.typing)
+    drawing.noting != null -> NotingGesture.start(state, drawing, live.pageSizes(), pointer, live.reach)
     drawing.shaping != null -> ShapeGesture.start(state, drawing, live.pageSizes(), pointer, live.shape)
     drawing.marking != null -> MarkGesture.start(state, drawing, live.pageSizes(), pointer, live.mark)
     else -> StrokeGesture.start(state, drawing, pointer, event, live)
@@ -219,6 +236,39 @@ private suspend fun AwaitPointerEventScope.awaitDrawing(
         first = event.changes.firstOrNull(::isStylusDown)?.let { start(it, event) }
     }
     return first
+}
+
+/**
+ * The gesture that draws from [down] on, as [start] makes it; null if none does. A pointer that comes down on a note
+ * leaves it to the note, which opens on a tap, unless it drags: then it draws from where it dragged to.
+ */
+private suspend fun AwaitPointerEventScope.awaitFirstDrawing(
+    state: DocumentCanvasState,
+    drawing: CanvasDrawing,
+    live: Live,
+    down: PointerInputChange,
+    start: (PointerInputChange, PointerEvent) -> DrawingGesture?,
+): DrawingGesture? {
+    val onNote = currentEvent.isDown() && drawing.draws(down.type) && drawing.noteAt(state, down.position, live.reach) != null
+    if (!onNote) return awaitDrawing(down, start)
+    val dragged = awaitDragFrom(down, live.reach.slop) ?: return null
+    return start(dragged, currentEvent)
+}
+
+/**
+ * The change of [down]'s pointer once it moves further than [slop]; null if it lifts first, another pointer comes down
+ * (to scroll or zoom), or something else takes the gesture. Consumes nothing, so a note under it sees the tap.
+ */
+private suspend fun AwaitPointerEventScope.awaitDragFrom(down: PointerInputChange, slop: Float): PointerInputChange? {
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Initial)
+        val change = event.changes.firstOrNull { it.id == down.id } ?: return null
+        val moved = (change.position - down.position).getDistance() > slop
+        when {
+            !change.pressed || change.isConsumed || event.changes.count { it.pressed } > 1 -> return null
+            moved -> return change
+        }
+    }
 }
 
 /** A pointer drawing on the canvas. */

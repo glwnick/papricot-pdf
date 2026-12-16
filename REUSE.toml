@@ -62,3 +62,15 @@ path = "app/licenses/adobe-cmap-resources.txt"
 precedence = "override"
 SPDX-FileCopyrightText = "1990-2017 Adobe Systems Incorporated"
 SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "app/licenses/open-iconic.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2014 Waybury"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "app/licenses/jam.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2017 Michael Amprimo"
+SPDX-License-Identifier = "MIT"

@@ -298,6 +298,7 @@ private fun DocumentView(
     val selection = rememberSelectionMode(document, messages)
     val bookmarks = rememberBookmarkCommands(document, bookmarkList, messages)
     val annotate = rememberAnnotateMode(document, annotating.value, annotating.change, onStart = selection::clear)
+    val notes = rememberNoteCommands(document, messages, annotating.value)
     WhileReading(reading.options, canvas) { barsShown = false }
     val closeSearch = {
         search.close()
@@ -323,7 +324,7 @@ private fun DocumentView(
                     DocumentTopBar(document, canvas, bookmarks, room.rowHeight, actions, onPanel, changeActions, saveCopy)
                 }
             }
-            Document(document, canvas, layout, reading.colors, room, links, search, selection, annotate, barsShown, goToPage) {
+            Document(document, canvas, layout, reading.colors, room, links, search, selection, annotate, notes, barsShown, goToPage) {
                 barsShown = it
             }
             if (!search.isOpen && !annotate.isOn) BackToPlace(links.wayBack, canvas, barsShown, document.pageLabels, goTo)
@@ -336,8 +337,7 @@ private fun DocumentView(
     // Over the document and a panel beside it alike, as the navigation bar is.
     CompositionLocalProvider(LocalInkLayer provides annotate.ink) { NavigationBarBackdrop(controlsShown) }
     OpenPanel(panel, document, { canvas.currentPage }, layout, { chosenLayout = it }, reading, goToPage) { panel = Panel.None }
-    BookmarkNaming(bookmarks, document)
-    LinkAddressDialog(links, messages)
+    DocumentDialogs(document, bookmarks, links, messages, notes, annotate)
 }
 
 /**
@@ -355,6 +355,7 @@ private fun Document(
     search: SearchMode,
     selection: SelectionMode,
     annotate: AnnotateMode,
+    notes: NoteCommands,
     barsShown: Boolean,
     goToPage: (page: Int) -> Unit,
     showBars: (Boolean) -> Unit,
@@ -395,6 +396,7 @@ private fun Document(
         colors = PageColors.of(reading),
         pictures = document.contents.pictures,
         drawing = annotate.drawing(),
+        notes = rememberCanvasNotes(notes),
     )
     SelectionMenu(selection, rememberTextMarker(document, annotate.annotating), canvas, horizontalInsets)
     PageScroller(

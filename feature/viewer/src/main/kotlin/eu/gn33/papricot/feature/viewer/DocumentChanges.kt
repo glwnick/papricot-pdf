@@ -142,6 +142,10 @@ internal class DocumentChanges(
     var saves: Int by mutableIntStateOf(0)
         private set
 
+    /** How many edits, undos and redos were made, so something offering to take one back knows whether it is still the last. */
+    var steps: Int by mutableIntStateOf(0)
+        private set
+
     /** Whether the document has ever been edited here, which printing needs to know (ADR 0028). */
     var everEdited: Boolean = false
         private set
@@ -195,6 +199,7 @@ internal class DocumentChanges(
 
     private fun changed(result: EditResult, step: (EditResult) -> EditStep): EditResult {
         keeper.record(step(result))
+        steps++
         everEdited = true
         editState = result.state
         redraw(result)

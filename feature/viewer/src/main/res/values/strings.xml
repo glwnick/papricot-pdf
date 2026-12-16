@@ -300,4 +300,51 @@
     <string name="viewer_text_box_hint_drag">Drag, rather than tap, to point the callout</string>
     <string name="viewer_text_box_field">Text box</string>
     <string name="viewer_text_box_placeholder">Type here</string>
+    <string name="viewer_tool_note">Note</string>
+    <string name="viewer_tool_style_note">Icon and color</string>
+    <string name="viewer_style_note_icon">Icon</string>
+    <string name="viewer_note_icon_comment">Comment</string>
+    <string name="viewer_note_icon_key">Key</string>
+    <string name="viewer_note_icon_note">Note</string>
+    <string name="viewer_note_icon_help">Help</string>
+    <string name="viewer_note_icon_new_paragraph">New paragraph</string>
+    <string name="viewer_note_icon_paragraph">Paragraph</string>
+    <string name="viewer_note_icon_insert">Insert</string>
+    <string name="viewer_note_hint">Tap where the note goes</string>
+    <string name="viewer_note_new_title">New note</string>
+    <string name="viewer_note_add">Add</string>
+    <string name="viewer_note_text">Text</string>
+    <!-- What a tap on a note on a page does, for TalkBack. -->
+    <string name="viewer_note_open">Open</string>
+    <!-- How TalkBack names a note on a page: by whom it is. -->
+    <string name="viewer_note_by">Note by %1$s</string>
+    <string name="viewer_note">Note</string>
+    <string name="viewer_note_reply">Reply</string>
+    <string name="viewer_note_no_text">No text</string>
+    <plurals name="viewer_note_replies">
+        <item quantity="one">%d reply</item>
+        <item quantity="other">%d replies</item>
+    </plurals>
+    <string name="viewer_note_reply_action">Reply</string>
+    <string name="viewer_note_reply_title">Reply</string>
+    <string name="viewer_note_reply_send">Send</string>
+    <string name="viewer_note_edit_title">Edit text</string>
+    <string name="viewer_note_save">Save</string>
+    <string name="viewer_note_more">Note options</string>
+    <string name="viewer_note_edit">Edit</string>
+    <string name="viewer_note_delete">Delete</string>
+    <string name="viewer_note_deleted">Note deleted</string>
+    <string name="viewer_note_reply_deleted">Reply deleted</string>
+    <string name="viewer_note_status">Status</string>
+    <!-- A note's review status and who set it, as in "Accepted by Sam". -->
+    <string name="viewer_note_state_by">%1$s by %2$s</string>
+    <!-- The text of the reply that sets a note's status, as other apps write it: "Accepted set by Sam". -->
+    <string name="viewer_note_state_set_by">%1$s set by %2$s</string>
+    <string name="viewer_note_state_none">None</string>
+    <string name="viewer_note_state_accepted">Accepted</string>
+    <string name="viewer_note_state_rejected">Rejected</string>
+    <string name="viewer_note_state_cancelled">Cancelled</string>
+    <string name="viewer_note_state_completed">Completed</string>
+    <string name="viewer_note_state_marked">Marked</string>
+    <string name="viewer_note_state_unmarked">Unmarked</string>
 </resources>

@@ -8,6 +8,8 @@ import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.LineSegment
+import eu.gn33.papricot.core.model.NoteIcon
+import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
@@ -18,7 +20,7 @@ import java.time.Instant
  * that an engine reads annotations made by other apps, and the [FakeDocument] twin the fake engine opens.
  *
  * Page 1 (A4): [PAGE_ONE], one annotation of each common kind, without appearance streams; the file also has a link, a
- * pop-up window and an unsigned signature field there, which are not reported. The signature field is the document's
+ * pop-up window, an unsigned signature field and a hidden note there, which are not reported. The signature field is the document's
  * one ([SIGNATURE_FIELDS]). Page 2 has its media box away from the origin and holds [PAGE_TWO].
  */
 object AnnotationsDocument {
@@ -80,19 +82,36 @@ object AnnotationsDocument {
             borderWidth = 0f,
             text = "A note",
             author = DANA,
+            icon = NoteIcon.Comment,
         ),
     )
 
-    /** Answers [NOTE], in Hebrew. */
+    /** Answers [NOTE], in Hebrew, in its look. */
     val REPLY: Annotation = Annotation(
         id = AnnotationId(15),
         content = AnnotationContent(
             kind = AnnotationKind.Text,
             bounds = Rect(450f, 122f, 470f, 142f),
+            color = 0xFFCC00,
             borderWidth = 0f,
+            icon = NoteIcon.Comment,
             text = "Answer: כן",
             author = "Sam",
             inReplyTo = NOTE.id,
+        ),
+    )
+
+    /** Accepts [NOTE]: a review status, hidden on the page. */
+    val STATUS: Annotation = Annotation(
+        id = AnnotationId(22),
+        content = AnnotationContent(
+            kind = AnnotationKind.Text,
+            bounds = Rect(450f, 122f, 470f, 142f),
+            borderWidth = 0f,
+            text = "Accepted set by Sam",
+            author = "Sam",
+            inReplyTo = NOTE.id,
+            state = NoteState.Accepted,
         ),
     )
 
@@ -128,7 +147,7 @@ object AnnotationsDocument {
     )
 
     /** The annotations of page 1, in the order the file lists them. */
-    val PAGE_ONE: List<Annotation> = listOf(SQUARE, HIGHLIGHT, INK, NOTE, REPLY, TEXT_BOX, LINE, POLYGON)
+    val PAGE_ONE: List<Annotation> = listOf(SQUARE, HIGHLIGHT, INK, NOTE, REPLY, TEXT_BOX, LINE, POLYGON, STATUS)
 
     /** The square on page 2, whose media box starts at (100, 100); its 1-point border is drawn inside its rectangle. */
     val PAGE_TWO: List<Annotation> = listOf(

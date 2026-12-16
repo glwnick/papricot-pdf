@@ -6,9 +6,10 @@ only argument (AnnotationsDocument in :core:testing describes it).
 
 Page 1 (A4) holds one annotation of each common kind, with the properties other apps write: a filled square with a
 border, half opaque, with its author, text and both dates; a highlight with quad points; an ink stroke; a sticky note
-with its pop-up window and a reply in Hebrew; a text box; a line; a polygon. A link, the note's pop-up window and an unsigned
-signature field are annotations in the file too, but not marks a reader makes, so an engine must not report them; the
-signature field is the document's one signature field.
+with its icon and pop-up window, a reply in Hebrew and a reply that accepts it (a review status, hidden as other editors
+write it); a text box; a line; a polygon. A link, the note's pop-up window and an unsigned signature field are
+annotations in the file too, but not marks a reader makes, so an engine must not report them; the signature field is the
+document's one signature field. A hidden note is not seen, so it is not reported either.
 Page 2 has its media box away from the origin, as cropped or imposed pages do, with one square on it, so coordinates
 are checked where the page does not start at (0, 0).
 No annotation has an appearance stream, as many files written by hand or by simple tools have none.
@@ -33,14 +34,18 @@ PAGE_ONE = {
         "/Contents (A square) /T (Dana Levi) /CreationDate (D:20261130080000Z) /M (D:20261201120000Z)",
     11: "/Subtype /Highlight /Rect [72 750 200 770] /QuadPoints [72 770 200 770 72 750 200 750] /C [1 1 0] /T (Dana Levi)",
     12: "/Subtype /Ink /Rect [300 400 400 500] /InkList [[310 410 350 490 390 410]] /C [0 0.5 0] /BS << /W 3 >>",
-    13: "/Subtype /Text /Rect [450 700 470 720] /C [1 0.8 0] /Contents (A note) /T (Dana Levi) /Popup 14 0 R",
+    13: "/Subtype /Text /Rect [450 700 470 720] /C [1 0.8 0] /Name /Comment /Contents (A note) /T (Dana Levi) /Popup 14 0 R",
     14: "/Subtype /Popup /Rect [470 620 590 720] /Parent 13 0 R",
-    15: "/Subtype /Text /Rect [450 700 470 720] /IRT 13 0 R /Contents %s /T (Sam)" % text("Answer: כן"),
+    # A reply in the note's look, as other apps write one: renderers draw it where the note is.
+    15: "/Subtype /Text /Rect [450 700 470 720] /C [1 0.8 0] /Name /Comment /IRT 13 0 R /Contents %s /T (Sam)" % text("Answer: כן"),
     16: "/Subtype /Link /Rect [72 50 200 70] /A << /S /URI /URI (https://example.org) >>",
     17: "/Subtype /FreeText /Rect [100 300 300 340] /Contents (Text box) /DA (/Helv 12 Tf 0 0 0 rg)",
     18: "/Subtype /Line /Rect [100 100 300 200] /L [110 110 290 190] /C [0 0 0]",
     19: "/Subtype /Polygon /Rect [350 100 500 250] /Vertices [360 110 490 110 425 240] /C [0 0 1]",
     21: "/Subtype /Widget /FT /Sig /T (Signature) /F 4 /Rect [400 30 550 70]",
+    22: "/Subtype /Text /Rect [450 700 470 720] /IRT 13 0 R /State (Accepted) /StateModel (Review) /F 30 "
+        "/Contents (Accepted set by Sam) /T (Sam)",
+    23: "/Subtype /Text /Rect [500 700 520 720] /F 2 /Contents (Hidden)",
 }
 PAGE_TWO = {
     20: "/Subtype /Square /Rect [200 800 300 900] /C [0 0 0]",

@@ -9,6 +9,8 @@ import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
+import eu.gn33.papricot.core.model.NoteIcon
+import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
 import java.time.Instant
@@ -59,6 +61,8 @@ internal object AnnotationParcels {
         outline = encodePoints(content.outline.flatten())
         fontSize = content.fontSize
         callout = encodePoints(listOfNotNull(content.callout))
+        icon = content.icon.ordinal
+        state = content.state?.ordinal ?: NONE
         created = NO_DATE
         modified = NO_DATE
     }
@@ -105,6 +109,10 @@ internal object AnnotationParcels {
             outline = decodeLines(parcel.outlineSizes, parcel.outline),
             fontSize = parcel.fontSize,
             callout = callout.firstOrNull(),
+            icon = requireNotNull(NoteIcon.entries.getOrNull(parcel.icon)) { "Unknown note icon: ${parcel.icon}" },
+            state = parcel.state.takeIf { it != NONE }?.let { state ->
+                requireNotNull(NoteState.entries.getOrNull(state)) { "Unknown note status: $state" }
+            },
         )
     }
 

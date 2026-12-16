@@ -82,7 +82,7 @@ class MuPdfDocumentEngine(private val dispatcher: CoroutineDispatcher = Dispatch
 
     /** Signature fields of the document; none where the form cannot be read, which then has no usable signatures either. */
     private fun signatureCountOf(document: Document): Int = try {
-        (document as? PDFDocument)?.countSignatures()?.coerceAtLeast(0) ?: 0
+        (document as? PDFDocument)?.let(SignatureFields::count) ?: 0
     } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
         0
     }

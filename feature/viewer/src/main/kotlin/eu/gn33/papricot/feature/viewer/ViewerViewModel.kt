@@ -26,6 +26,7 @@ import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
+import eu.gn33.papricot.feature.viewer.canvas.DocumentNotes
 import eu.gn33.papricot.feature.viewer.canvas.ImageFactory
 import eu.gn33.papricot.feature.viewer.canvas.PageLinksSource
 import eu.gn33.papricot.feature.viewer.canvas.PagePicturesSource
@@ -143,6 +144,7 @@ internal class DocumentContents(
     val links: PageLinksSource = SessionLinks(session)
     val texts: PageTextSource = SessionTexts(session, scope, work)
     val pictures: PagePicturesSource = SessionPictures(session, scope)
+    val notes: DocumentNotes = DocumentNotes(session)
 }
 
 /**

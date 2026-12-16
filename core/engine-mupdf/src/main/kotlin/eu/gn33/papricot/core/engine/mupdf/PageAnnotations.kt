@@ -43,6 +43,8 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
                 .mapNotNull { annotation ->
                     val id = idOf(annotation) ?: return@mapNotNull null
                     val content = contentOf(annotation) ?: return@mapNotNull null
+                    // What is hidden is not seen, except a note's status, which its thread shows.
+                    if (Notes.isHidden(annotation) && content.state == null) return@mapNotNull null
                     Annotation(id, content, instantOf(annotation.creationDate), instantOf(annotation.modificationDate))
                 }
                 .take(limit)
@@ -54,6 +56,18 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
     fun <T> withAnnotation(id: AnnotationId, block: (PDFAnnotation) -> T): T = withAnnotations { annotations ->
         val annotation = requireNotNull(annotations.firstOrNull { idOf(it) == id }) { "No annotation $id on this page" }
         block(annotation)
+    }
+
+    /** The annotations that answer [id], and those that answer them, and so on: its thread, without it. */
+    fun repliesTo(id: AnnotationId): List<AnnotationId> = withAnnotations { annotations ->
+        val replyTo = annotations.mapNotNull { annotation -> idOf(annotation)?.let { it to replyOf(annotation) } }
+        val thread = linkedSetOf(id)
+        var grown = true
+        while (grown) {
+            grown = false
+            for ((reply, answered) in replyTo) if (answered in thread && thread.add(reply)) grown = true
+        }
+        thread.drop(1)
     }
 
     /** The area [annotation] covers on screen. */
@@ -94,6 +108,7 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
         } else {
             writeShape(annotation, kept)
             writeLook(annotation, kept)
+            if (kept.kind == AnnotationKind.Text) Notes.write(page, annotation, kept, origin)
         }
         annotation.modificationDate = now
         val _ = annotation.update()
@@ -162,7 +177,8 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
     private fun contentOf(annotation: PDFAnnotation): AnnotationContent? {
         val text = annotation.contents.orEmpty()
         val author = if (annotation.hasAuthor()) annotation.author.orEmpty() else ""
-        val tooLarge = text.length + author.length > AnnotationContent.MAX_TEXT || pointCountOf(annotation) > AnnotationContent.MAX_POINTS
+        val tooLarge = text.length + author.length > AnnotationContent.MAX_TEXT ||
+            AnnotationValues.pointCountOf(annotation) > AnnotationContent.MAX_POINTS
         if (tooLarge) return null
         val box = if (annotation.hasRect()) annotation.rect else annotation.bounds
         val borderWidth = if (annotation.hasBorder()) annotation.borderWidth else 0f
@@ -180,7 +196,11 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
                 inReplyTo = replyOf(annotation),
             ),
         )
-        return if (read.kind == AnnotationKind.FreeText) TextBoxes.read(annotation, read, origin) else read
+        return when (read.kind) {
+            AnnotationKind.FreeText -> TextBoxes.read(annotation, read, origin)
+            AnnotationKind.Text -> Notes.read(annotation, read)
+            else -> read
+        }
     }
 
     /** [content] with the points [annotation] is drawn through, the ends of its line and its cloud. */
@@ -212,17 +232,6 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
         else -> content
     }
 
-    /** Counted before the points are read, so a file with millions of them costs no memory for them. */
-    private fun pointCountOf(annotation: PDFAnnotation): Long {
-        var count = 0L
-        if (annotation.hasQuadPoints()) count += annotation.quadPointCount.toLong() * CORNERS_PER_QUAD
-        if (annotation.hasInkList()) {
-            for (stroke in 0 until annotation.inkListCount) count += annotation.getInkListStrokeCount(stroke)
-        }
-        if (annotation.hasVertices()) count += annotation.vertexCount
-        return count
-    }
-
     private fun replyOf(annotation: PDFAnnotation): AnnotationId? {
         val dictionary = annotation.getObject()
         try {
@@ -239,6 +248,5 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
 
     private companion object {
         const val IN_REPLY_TO = "IRT"
-        const val CORNERS_PER_QUAD = 4
     }
 }

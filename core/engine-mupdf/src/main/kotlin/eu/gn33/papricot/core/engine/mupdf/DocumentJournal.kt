@@ -103,10 +103,13 @@ internal class DocumentJournal(
                 annotations.write(document, annotation, edit.content, now)
                 areas += listOfNotNull(annotations.coverOf(annotation))
             }
-            is DocumentEdit.DeleteAnnotation -> annotations.withAnnotation(edit.id) { annotation ->
-                areas += listOfNotNull(annotations.coverOf(annotation))
-                page.deleteAnnotation(annotation)
-                val _ = page.update()
+            // With its replies and their statuses, which mean nothing without it.
+            is DocumentEdit.DeleteAnnotation -> for (id in listOf(edit.id) + annotations.repliesTo(edit.id)) {
+                annotations.withAnnotation(id) { annotation ->
+                    areas += listOfNotNull(annotations.coverOf(annotation))
+                    page.deleteAnnotation(annotation)
+                    val _ = page.update()
+                }
             }
         }
         return null

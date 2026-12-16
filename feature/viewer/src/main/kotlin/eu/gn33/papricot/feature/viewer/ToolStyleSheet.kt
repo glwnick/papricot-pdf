@@ -184,6 +184,7 @@ private fun WhatGroup(mode: AnnotateMode) {
         AnnotateTool.Text -> MarkGroup(mode.textMark, { mode.annotating.styleOf(it.tool) }, mode::setTextMark)
         AnnotateTool.Shape -> ShapeGroup(mode.shapes.shape, mode.shapes::choose)
         AnnotateTool.TextBox -> TextBoxGroup(mode.textBoxes.textBox, mode.textBoxes::choose)
+        AnnotateTool.Note -> NoteIconGroup(mode.style, mode::changeStyle)
         AnnotateTool.Pen, AnnotateTool.Highlighter -> Unit
     }
 }

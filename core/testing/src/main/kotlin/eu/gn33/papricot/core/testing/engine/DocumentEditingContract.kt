@@ -18,6 +18,8 @@ import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
+import eu.gn33.papricot.core.model.NoteIcon
+import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
@@ -377,6 +379,69 @@ abstract class DocumentEditingContract {
     }
 
     @Test
+    fun aNoteKeepsItsIconAndARepliesStatus() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val note = AnnotationContent(
+                kind = AnnotationKind.Text,
+                bounds = Rect(400f, 400f, 420f, 420f),
+                color = 0x4FC3F7,
+                text = "Check this",
+                author = "Ana",
+                icon = NoteIcon.Help,
+            )
+            val noteId = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, note)).added)
+            val status = note.copy(text = "Rejected", icon = NoteIcon.Note, inReplyTo = noteId, state = NoteState.Rejected)
+            val statusId = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, status)).added)
+            val mark = status.copy(text = "", state = NoteState.Marked)
+            val markId = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, mark)).added)
+            val read = session.annotations(PAGE).associateBy { it.id }
+            assertContentNear(checkNotNull(read[noteId]).content, note, "Note")
+            assertContentNear(checkNotNull(read[statusId]).content, status, "Status")
+            assertContentNear(checkNotNull(read[markId]).content, mark, "Mark")
+
+            // A status taken back by a change is a plain reply again, seen on the page.
+            val _ = session.edit(DocumentEdit.ChangeAnnotation(PAGE, statusId, status.copy(state = null)))
+            assertThat(session.annotations(PAGE).single { it.id == statusId }.content.state).isNull()
+        }
+    }
+
+    @Test
+    fun onlyRepliesToANoteHaveAStatus() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val note = AnnotationContent(kind = AnnotationKind.Text, bounds = Rect(400f, 400f, 420f, 420f), state = NoteState.Accepted)
+            val square = RED_SQUARE.copy(icon = NoteIcon.Key, state = NoteState.Accepted)
+            val noteId = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, note)).added)
+            val squareId = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, square)).added)
+            val read = session.annotations(PAGE).associateBy { it.id }
+            assertThat(checkNotNull(read[noteId]).content.state).isNull()
+            assertThat(listOf(checkNotNull(read[squareId]).content.icon, read[squareId]?.content?.state))
+                .containsExactly(NoteIcon.Note, null).inOrder()
+        }
+    }
+
+    @Test
+    fun deletingANoteDeletesItsThreadAsOneStep() = runTest {
+        engine.openOrFail(annotated()).use { session ->
+            val note = AnnotationsDocument.NOTE
+            val answer = AnnotationContent(
+                kind = AnnotationKind.Text,
+                bounds = note.content.bounds,
+                text = "To the answer",
+                inReplyTo = AnnotationsDocument.REPLY.id,
+            )
+            val answerId = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, answer)).added)
+            val before = session.annotations(PAGE).map { it.id }
+            val thread = setOf(note.id, AnnotationsDocument.REPLY.id, AnnotationsDocument.STATUS.id, answerId)
+
+            val _ = session.edit(DocumentEdit.DeleteAnnotation(PAGE, note.id))
+            assertThat(session.annotations(PAGE).map { it.id }).containsExactlyElementsIn(before - thread).inOrder()
+
+            val _ = session.undo()
+            assertThat(session.annotations(PAGE).map { it.id }).containsExactlyElementsIn(before).inOrder()
+        }
+    }
+
+    @Test
     fun anEditAfterAnUndoDropsWhatCouldBeRedone() = runTest {
         engine.openOrFail(smoke()).use { session ->
             val _ = session.edit(DocumentEdit.AddAnnotation(PAGE, RED_SQUARE))
@@ -534,6 +599,7 @@ abstract class DocumentEditingContract {
             .isEqualTo(listOf(wanted.lineStart, wanted.lineEnd))
         assertWithMessage("$where cloudiness").that(abs(actual.cloudiness - wanted.cloudiness)).isAtMost(OPACITY_TOLERANCE)
         assertWithMessage("$where font size").that(actual.fontSize).isWithin(OPACITY_TOLERANCE).of(wanted.fontSize)
+        assertWithMessage("$where note").that(listOf(actual.icon, actual.state)).isEqualTo(listOf(wanted.icon, wanted.state))
         val callout = actual.callout
         val wantedCallout = wanted.callout
         assertWithMessage("$where callout $callout").that(callout == null).isEqualTo(wantedCallout == null)

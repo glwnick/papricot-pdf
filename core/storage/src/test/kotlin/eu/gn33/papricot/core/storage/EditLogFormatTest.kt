@@ -10,6 +10,8 @@ import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
+import eu.gn33.papricot.core.model.NoteIcon
+import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
@@ -123,6 +125,8 @@ class EditLogFormatTest {
             outline = listOf(listOf(Point(0.5f, 0.5f), Point(2.5f, 0.5f), Point(1.5f, 3f)), emptyList()),
             fontSize = 14.5f,
             callout = Point(-3f, 7.75f),
+            icon = NoteIcon.NewParagraph,
+            state = NoteState.Cancelled,
         )
 
         val EVERY_STEP: List<EditStep> = listOf(

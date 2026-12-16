@@ -84,6 +84,35 @@ enum class AnnotationKind {
     }
 }
 
+/** The icons a note is drawn as on its page, by the names the PDF format gives them (`/Name`). */
+enum class NoteIcon {
+    Comment,
+    Key,
+    Note,
+    Help,
+    NewParagraph,
+    Paragraph,
+    Insert,
+}
+
+/**
+ * A status a note is given by a reply that says only that (`/State`): one of review, [None] taking it back, or, for the
+ * one who reads it, [Marked] or [Unmarked] (`/StateModel /Marked`). Such a reply is hidden on the page.
+ */
+enum class NoteState {
+    None,
+    Accepted,
+    Rejected,
+    Cancelled,
+    Completed,
+    Marked,
+    Unmarked,
+    ;
+
+    /** Whether this status is one of review, which everyone sees, rather than a reader's own mark. */
+    val isReview: Boolean get() = this != Marked && this != Unmarked
+}
+
 /** A straight line between two points, as a line annotation draws it. */
 data class LineSegment(val start: Point, val end: Point)
 
@@ -130,6 +159,10 @@ enum class LineEnding {
  *   high as its lines from the top, and as wide as its longest line but at most as [bounds], on the side its text starts
  *   (the left, or the right for text that starts right to left), and reports the box without its callout line.
  *
+ * - For a note ([AnnotationKind.Text]): [text] is what it says, and [icon] the icon it is drawn as, in [color], at the
+ *   top left of [bounds]. A reply ([inReplyTo]) is a note too; one with a [state] gives the note it answers that status
+ *   and is hidden on the page. Other kinds have neither.
+ *
  * At most [MAX_TEXT] characters of text and author and [MAX_POINTS] points.
  * An engine reports, and keeps, only what the kind has: a border width or interior color given for a kind without one is
  * dropped.
@@ -154,6 +187,8 @@ data class AnnotationContent(
     val outline: List<List<Point>> = emptyList(),
     val fontSize: Float = 0f,
     val callout: Point? = null,
+    val icon: NoteIcon = NoteIcon.Note,
+    val state: NoteState? = null,
 ) {
     init {
         require(opacity in 0f..1f) { "Opacity must be in 0..1: $opacity" }
@@ -183,7 +218,13 @@ data class AnnotationContent(
         lineStart = if (kind.hasLineEndings) lineStart else LineEnding.None,
         lineEnd = if (kind.hasLineEndings) lineEnd else LineEnding.None,
         cloudiness = if (kind.canBeCloudy) cloudiness else 0f,
-    ).withTextBoxNormalized()
+    ).withTextBoxNormalized().withNoteNormalized()
+
+    /** A note has its icon, and a reply its status; other kinds have neither. */
+    private fun withNoteNormalized(): AnnotationContent = copy(
+        icon = if (kind == AnnotationKind.Text) icon else NoteIcon.Note,
+        state = state.takeIf { kind == AnnotationKind.Text && inReplyTo != null },
+    )
 
     /**
      * A text box's text has a color, black unless another is given, and a size, [DEFAULT_FONT_SIZE] unless another is;

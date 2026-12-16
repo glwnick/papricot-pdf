@@ -40,6 +40,7 @@ import eu.gn33.papricot.feature.viewer.canvas.CanvasTool
 import eu.gn33.papricot.feature.viewer.canvas.InkLayer
 import eu.gn33.papricot.feature.viewer.canvas.MarkedText
 import eu.gn33.papricot.feature.viewer.canvas.PendingDrawings
+import eu.gn33.papricot.feature.viewer.canvas.PlacedNote
 import eu.gn33.papricot.feature.viewer.canvas.Stroke
 import eu.gn33.papricot.feature.viewer.canvas.StrokeStyle
 import eu.gn33.papricot.feature.viewer.canvas.awaitView
@@ -60,6 +61,7 @@ internal enum class AnnotateTool(@DrawableRes private val icon: Int, @StringRes 
     Text(UiR.drawable.ic_format_ink_highlighter_24, R.string.viewer_tool_text),
     Shape(UiR.drawable.ic_rectangle_24, R.string.viewer_tool_shapes),
     TextBox(UiR.drawable.ic_text_fields_24, R.string.viewer_tool_text_box),
+    Note(UiR.drawable.ic_sticky_note_2_24, R.string.viewer_tool_note),
     ;
 
     /** The tool whose style this one uses, with [annotating]'s settings. */
@@ -69,6 +71,7 @@ internal enum class AnnotateTool(@DrawableRes private val icon: Int, @StringRes 
         Text -> annotating.textMark
         Shape -> annotating.shape
         TextBox -> annotating.textBox
+        Note -> AnnotatingTool.Note
     }
 
     /** The icon this tool shows, with [annotating]'s settings. */
@@ -84,6 +87,7 @@ internal enum class AnnotateTool(@DrawableRes private val icon: Int, @StringRes 
 internal class KeptAnnotateMode(
     val on: MutableState<Boolean> = mutableStateOf(false),
     val tool: MutableState<AnnotateTool> = mutableStateOf(AnnotateTool.Pen),
+    val noteDraft: MutableState<PlacedNote?> = mutableStateOf(null),
 )
 
 /** The annotating settings as they are [now], and how to [change] them. */
@@ -131,6 +135,9 @@ internal class AnnotateMode(
     /** The text box tool: what it writes, and the boxes it is making. */
     val textBoxes = AnnotateTextBoxes(settings, rightToLeft) { page, content, then -> annotate(page, content, then) }
 
+    /** The note tool: the note being written, and the notes it is making. */
+    val notes = AnnotateNotes(settings, kept.noteDraft) { page, content, then -> annotate(page, content, then) }
+
     /**
      * Whether there is something to take back (a text box being written, a shape's corner, or an edit), or something
      * taken back to make again (in the text being written, or an edit).
@@ -144,6 +151,7 @@ internal class AnnotateMode(
         get() = when (tool) {
             AnnotateTool.Shape -> shapes.hint
             AnnotateTool.TextBox -> textBoxes.hint
+            AnnotateTool.Note -> notes.hint
             else -> null
         }
 
@@ -174,6 +182,7 @@ internal class AnnotateMode(
     private fun finishAll() {
         shapes.finish()
         textBoxes.finish()
+        notes.cancel()
     }
 
     fun setStylusOnly(on: Boolean) = settings.change { it.copy(stylusOnly = on) }
@@ -216,8 +225,10 @@ internal class AnnotateMode(
             AnnotateTool.Text -> CanvasMarking(textMark.kind, style, document.contents.texts, ::mark)
             AnnotateTool.Shape -> shapes.shaping()
             AnnotateTool.TextBox -> textBoxes.typing()
+            AnnotateTool.Note -> notes.noting()
         }
-        return CanvasDrawing(style, stylusOnly, PendingDrawings(pending, pendingMarks, shapes.pending), ::add, canvasTool)
+        val drawings = PendingDrawings(pending, pendingMarks, shapes.pending)
+        return CanvasDrawing(style, stylusOnly, drawings, ::add, canvasTool, document.contents.notes)
     }
 
     /** Makes [stroke] an ink annotation; it stays drawn over its page until the page's images show it. */
@@ -274,6 +285,7 @@ internal fun rememberAnnotateMode(
     val change by rememberUpdatedState(changeSettings)
     val on = rememberSaveable(document) { mutableStateOf(false) }
     val tool = rememberSaveable(document) { mutableStateOf(AnnotateTool.Pen) }
+    val noteDraft = rememberSaveable(document, stateSaver = PlacedNoteSaver) { mutableStateOf<PlacedNote?>(null) }
     val starting by rememberUpdatedState(onStart)
     val rightToLeft by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     return remember(document, scope) {
@@ -281,7 +293,7 @@ internal fun rememberAnnotateMode(
             document,
             scope,
             AnnotatingSource({ current }, { change(it) }),
-            KeptAnnotateMode(on, tool),
+            KeptAnnotateMode(on, tool, noteDraft),
             { rightToLeft }
         ) { starting() }
     }

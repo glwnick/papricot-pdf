@@ -4,16 +4,18 @@
 package eu.gn33.papricot.core.settings
 
 import eu.gn33.papricot.core.model.LineEnding
+import eu.gn33.papricot.core.model.NoteIcon
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
-/** What a tool does: draws freehand, marks text, draws a shape, or writes text in a box. */
+/** What a tool does: draws freehand, marks text, draws a shape, writes text in a box, or leaves a note. */
 enum class ToolKind {
     Freehand,
     TextMark,
     Shape,
     TextBox,
+    Note,
 }
 
 /**
@@ -21,7 +23,7 @@ enum class ToolKind {
  * annotate mode (docs/adr/0038-annotate-mode.md), those that mark text (docs/adr/0039-text-markup.md), whose lines MuPDF
  * draws as wide as the text is high, so they have no width of their own ([hasWidth]), and those that draw shapes
  * (docs/adr/0041-shapes.md), and those that write text in a box, the callout with a border [ToolStyle.width] wide and a line
- * from it (docs/adr/0042-text-boxes.md).
+ * from it (docs/adr/0042-text-boxes.md), and the one that leaves notes, drawn as an [ToolStyle.icon] (docs/adr/0043-notes.md).
  */
 enum class AnnotatingTool(val key: String, val shipped: ToolStyle, val kind: ToolKind) {
     Pen("pen", ToolStyle(color = 0x1565C0, width = 2f, opacity = 1f), ToolKind.Freehand),
@@ -39,13 +41,14 @@ enum class AnnotatingTool(val key: String, val shipped: ToolStyle, val kind: Too
     Cloud("cloud", ToolStyle(color = SHAPE_RED, width = 2f, opacity = 1f), ToolKind.Shape),
     TextBox("text-box", ToolStyle(color = SHAPE_RED, width = 1f, opacity = 1f), ToolKind.TextBox),
     Callout("callout", ToolStyle(color = SHAPE_RED, width = 1f, opacity = 1f, lineStart = LineEnding.OpenArrow), ToolKind.TextBox),
+    Note("note", ToolStyle(color = NOTE_YELLOW, width = 1f, opacity = 1f, icon = NoteIcon.Comment), ToolKind.Note),
     ;
 
     /** Whether this tool marks text rather than drawing. */
     val marksText: Boolean get() = kind == ToolKind.TextMark
 
     /** Whether this tool draws lines of its own width: a text box has none, a callout its border and line. */
-    val hasWidth: Boolean get() = kind != ToolKind.TextMark && this != TextBox
+    val hasWidth: Boolean get() = kind != ToolKind.TextMark && kind != ToolKind.Note && this != TextBox
 
     /** Whether this tool draws a shape. */
     val drawsShape: Boolean get() = kind == ToolKind.Shape
@@ -66,10 +69,13 @@ enum class AnnotatingTool(val key: String, val shipped: ToolStyle, val kind: Too
 /** Review markings are red, by long habit. */
 private const val SHAPE_RED = 0xD32F2F
 
+/** Notes are yellow, as paper ones are. */
+private const val NOTE_YELLOW = 0xFFEB3B
+
 /**
  * How a tool draws: in [color], opaque RGB (`0xRRGGBB`), lines [width] points wide, with [opacity] above 0 and at most 1;
  * a closed shape filled with [fill] (opaque RGB, null for none), a line ending in [lineStart] and [lineEnd], text
- * [fontSize] points high, one of [FONT_SIZES].
+ * [fontSize] points high, one of [FONT_SIZES]; a note drawn as [icon].
  */
 data class ToolStyle(
     val color: Int,
@@ -79,6 +85,7 @@ data class ToolStyle(
     val lineStart: LineEnding = LineEnding.None,
     val lineEnd: LineEnding = LineEnding.None,
     val fontSize: Float = DEFAULT_FONT_SIZE,
+    val icon: NoteIcon = NoteIcon.Note,
 ) {
     init {
         require(color in 0..RGB_MAX) { "Color must be 0xRRGGBB: $color" }

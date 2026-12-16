@@ -67,6 +67,9 @@ message ToolStyle {
   string line_end = 7;
   // The size of a text box's text, in points (Phase 2 task 8).
   float font_size = 8;
+  // The icon a note is drawn as, by the names of NoteIcon in the app's model; empty or unknown is the tool's shipped one
+  // (Phase 2 task 9).
+  string icon = 9;
 }
 
 enum Theme {

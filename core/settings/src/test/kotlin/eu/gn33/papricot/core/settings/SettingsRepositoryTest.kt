@@ -5,6 +5,7 @@ package eu.gn33.papricot.core.settings
 
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.model.LineEnding
+import eu.gn33.papricot.core.model.NoteIcon
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -237,6 +238,7 @@ class SettingsRepositoryTest {
                 AnnotatingTool.Arrow to ToolStyle(0x000000, 1f, 1f, lineStart = LineEnding.Circle, lineEnd = LineEnding.None),
                 AnnotatingTool.Cloud to ToolStyle(0xD32F2F, 2f, 1f, fill = 0x000000),
                 AnnotatingTool.Callout to ToolStyle(0x000000, 2f, 1f, fill = 0xFFEB3B, lineStart = LineEnding.Circle, fontSize = 18f),
+                AnnotatingTool.Note to ToolStyle(0x4FC3F7, 1f, 1f, icon = NoteIcon.Key),
             ),
             textMark = AnnotatingTool.Underline,
             shape = AnnotatingTool.Cloud,

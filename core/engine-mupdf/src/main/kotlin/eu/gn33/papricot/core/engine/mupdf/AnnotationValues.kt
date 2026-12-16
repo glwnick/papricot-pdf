@@ -13,6 +13,17 @@ import kotlin.math.roundToInt
 
 /** How MuPDF's annotation values become the engine API's, and back (ADR 0035). */
 internal object AnnotationValues {
+    /** Counted before the points are read, so a file with millions of them costs no memory for them. */
+    fun pointCountOf(annotation: PDFAnnotation): Long {
+        var count = 0L
+        if (annotation.hasQuadPoints()) count += annotation.quadPointCount.toLong() * CORNERS_PER_QUAD
+        if (annotation.hasInkList()) {
+            for (stroke in 0 until annotation.inkListCount) count += annotation.getInkListStrokeCount(stroke)
+        }
+        if (annotation.hasVertices()) count += annotation.vertexCount
+        return count
+    }
+
     /** Links, pop-up windows and form fields: annotations in the file, but not marks a reader makes. */
     val UNREPORTED: Set<Int> = setOf(PDFAnnotation.TYPE_LINK, PDFAnnotation.TYPE_POPUP, PDFAnnotation.TYPE_WIDGET)
 
@@ -103,4 +114,6 @@ internal object AnnotationValues {
             (rgb and CHANNEL_MAX) / max
         )
     }
+
+    private const val CORNERS_PER_QUAD = 4
 }

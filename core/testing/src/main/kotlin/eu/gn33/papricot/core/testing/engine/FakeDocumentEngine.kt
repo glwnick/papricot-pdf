@@ -266,8 +266,13 @@ class FakeDocumentEngine : DocumentEngine {
                             listOf(coverOf(old.content), coverOf(content))
                     }
                     is DocumentEdit.DeleteAnnotation -> {
-                        val old = before[indexIn(before, edit.page, edit.id)]
-                        (before - old) to listOf(coverOf(old.content))
+                        // With its replies, and theirs, as the real engine deletes a thread.
+                        val thread = mutableSetOf(before[indexIn(before, edit.page, edit.id)].id)
+                        do {
+                            val grew = thread.addAll(before.filter { it.content.inReplyTo in thread }.map { it.id })
+                        } while (grew)
+                        val gone = before.filter { it.id in thread }
+                        (before - gone.toSet()) to gone.map { coverOf(it.content) }
                     }
                 }
                 annotationsByPage[page] = after

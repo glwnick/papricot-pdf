@@ -8,12 +8,15 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -42,6 +46,7 @@ import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -116,18 +121,29 @@ internal fun ToolBar(mode: AnnotateMode, place: ToolBarPlace, onStyle: () -> Uni
                     .testTag(TOOL_BAR_TAG),
             ) {
                 HorizontalDivider(thickness = DividerDefaults.Thickness, color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
+                // Over the keyboard while a text box is written, for its style to be changed meanwhile.
+                BoxWithConstraints(
                     Modifier
                         .fillMaxWidth()
-                        // Over the keyboard while a text box is written, for its style to be changed meanwhile.
                         .windowInsetsPadding(
                             ViewerBars.insets.union(WindowInsets.ime).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                         )
                         .height(TOOL_BAR_COVER - DividerDefaults.Thickness),
-                    horizontalArrangement = Arrangement.spacedBy(TOOL_GAP, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ToolItems(mode, onStyle, vertical = false)
+                    // Centered, with less room between the items where the window is narrow, and scrolled sideways where even
+                    // that is too wide.
+                    val gap = bottomGap(maxWidth)
+                    Row(
+                        Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .widthIn(min = maxWidth)
+                            .fillMaxHeight()
+                            .padding(horizontal = gap),
+                        horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ToolItems(mode, onStyle, vertical = false, gap = gap)
+                    }
                 }
             }
             ToolBarPlace.Side -> SideToolBar(mode, onStyle)
@@ -174,12 +190,27 @@ private fun SideToolBar(mode: AnnotateMode, onStyle: () -> Unit) {
     }
 }
 
+/**
+ * The room between the bottom tool bar's items, and at its ends, in a bar [width] wide: [TOOL_GAP], or less for every
+ * item to fit; none where they fit only so, and scroll where they do not.
+ */
+private fun bottomGap(width: Dp): Dp {
+    val buttons = AnnotateTool.entries.size + OTHER_BUTTONS
+    // Between the buttons, around the divider, and at both ends.
+    val gaps = buttons + 2
+    val left = width - BUTTON_SIZE * buttons - DividerDefaults.Thickness
+    return (left / gaps).coerceIn(0.dp, TOOL_GAP)
+}
+
+/** The style and "Stylus only" buttons after the tools. */
+private const val OTHER_BUTTONS = 2
+
 /** The room the side tool bar keeps from the top bar and the bottom of what it is over. */
 private val SIDE_MARGIN = 8.dp
 
 /** The tool bar's items, in a row or, [vertical], a column; a divider separates the tools from the rest. */
 @Composable
-private fun ToolItems(mode: AnnotateMode, onStyle: () -> Unit, vertical: Boolean) {
+private fun ToolItems(mode: AnnotateMode, onStyle: () -> Unit, vertical: Boolean, gap: Dp = TOOL_GAP) {
     // The tools are one group of choices, for TalkBack.
     val tools = @Composable {
         for (tool in AnnotateTool.entries) {
@@ -187,16 +218,17 @@ private fun ToolItems(mode: AnnotateMode, onStyle: () -> Unit, vertical: Boolean
         }
     }
     if (vertical) {
-        Column(Modifier.selectableGroup(), Arrangement.spacedBy(TOOL_GAP)) { tools() }
+        Column(Modifier.selectableGroup(), Arrangement.spacedBy(gap)) { tools() }
         HorizontalDivider(Modifier.width(DIVIDER_LENGTH))
     } else {
-        Row(Modifier.selectableGroup(), Arrangement.spacedBy(TOOL_GAP)) { tools() }
+        Row(Modifier.selectableGroup(), Arrangement.spacedBy(gap)) { tools() }
         VerticalDivider(Modifier.height(DIVIDER_LENGTH))
     }
     val styleLabel = when (mode.tool) {
         AnnotateTool.Text -> R.string.viewer_tool_style_mark
         AnnotateTool.Shape -> R.string.viewer_tool_style_shape
         AnnotateTool.TextBox -> R.string.viewer_tool_style_text_box
+        AnnotateTool.Note -> R.string.viewer_tool_style_note
         else -> R.string.viewer_tool_style
     }
     StyleButton(stringResource(styleLabel), mode.style.color, mode.style.opacity, onStyle)
@@ -209,7 +241,8 @@ private fun ToolButton(@DrawableRes icon: Int, label: String, selected: Boolean,
     WithTooltip(label) {
         Box(
             modifier = Modifier
-                .size(BUTTON_SIZE)
+                .minimumInteractiveComponentSize()
+                .size(CONTAINER_SIZE)
                 .clip(CircleShape)
                 .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
@@ -227,7 +260,8 @@ private fun ToggleButton(@DrawableRes icon: Int, label: String, on: Boolean, onC
     WithTooltip(label) {
         Box(
             modifier = Modifier
-                .size(BUTTON_SIZE)
+                .minimumInteractiveComponentSize()
+                .size(CONTAINER_SIZE)
                 .clip(CircleShape)
                 .background(if (on) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
                 .toggleable(value = on, role = Role.Switch, onValueChange = onChange),
@@ -245,7 +279,8 @@ private fun StyleButton(label: String, color: Int, opacity: Float, onClick: () -
     WithTooltip(label) {
         Box(
             modifier = Modifier
-                .size(BUTTON_SIZE)
+                .minimumInteractiveComponentSize()
+                .size(CONTAINER_SIZE)
                 .clip(CircleShape)
                 .clickable(role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = label },
@@ -284,7 +319,11 @@ private fun WithTooltip(label: String, content: @Composable () -> Unit) {
     )
 }
 
+/** A button's room in the bar, which it takes to touch, as Material's icon buttons do. */
 private val BUTTON_SIZE = 48.dp
+
+/** What a button draws, within [BUTTON_SIZE], as Material's icon buttons do: room around a chosen one. */
+private val CONTAINER_SIZE = 40.dp
 private val SWATCH_SIZE = 24.dp
 private val TOOL_GAP = 8.dp
 private val DIVIDER_LENGTH = 24.dp

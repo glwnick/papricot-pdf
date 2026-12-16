@@ -98,6 +98,20 @@ texts = ["third_party/mupdf/thirdparty/openjpeg/LICENSE"]
 native = ["thirdparty/openjpeg/"]
 
 [[component]]
+name = "Open Iconic (note icons, as MuPDF draws them)"
+license = "MIT"
+website = "https://github.com/iconic/open-iconic"
+texts = ["app/licenses/open-iconic.txt"]
+files = ["feature/viewer/src/main/kotlin/eu/gn33/papricot/feature/viewer/canvas/NoteIconPaths.kt"]
+
+[[component]]
+name = "Jam icons (note icons, as MuPDF draws them)"
+license = "MIT"
+website = "https://github.com/michaelampr/jam"
+texts = ["app/licenses/jam.txt"]
+files = ["feature/viewer/src/main/kotlin/eu/gn33/papricot/feature/viewer/canvas/NoteIconPaths.kt"]
+
+[[component]]
 name = "Material Symbols"
 license = "Apache-2.0"
 website = "https://fonts.google.com/icons"

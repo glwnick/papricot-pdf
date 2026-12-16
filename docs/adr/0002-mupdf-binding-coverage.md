@@ -26,9 +26,11 @@ This ADR records what was checked in the actual 1.28.6 source, not from memory.
 | AcroForm filling with JavaScript | `PDFWidget`, `PDFDocument.enableJs` | Available |
 | Digital signing | `PDFWidget.sign(PKCS7Signer, ...)`, `previewSignature` | Available; `PKCS7Signer` is implemented in Kotlin with BouncyCastle |
 | Signature validation | `PDFWidget.verify`, `checkCertificate`, `checkDigest`, `incrementalChangeSinceSigning`, `PKCS7Verifier` | Available |
+| Counting signature fields | `PDFDocument.countSignatures` | Not used: it walks every path through the field tree, two to the power of its depth when each field lists its child twice (half a minute for a 2 KB corpus file), so `SignatureFields` counts them visiting each field once |
 | Page insert, delete, reorder, merge | `PDFDocument.insertPage`, `deletePage`, `rearrangePages`, `graftPage`, `PDFGraftMap` | Available |
 | Page rotation and boxes (crop) | `PDFPage` box and rotation setters | Available |
 | Text boxes with rich text and callouts | `PDFAnnotation.setDefaultAppearance`, `setRichContents`, `setCalloutPoint`, `setCalloutStyle`, `Story` | Available; `setRichDefaults` has no native method (it is `setRichDefault` in `pdfannotation.c`), so `/DS` is written through the annotation's dictionary (ADR 0042) |
+| Notes, replies and review states | `PDFAnnotation.setIcon`, `setPopup`, the annotation dictionary (`/IRT`, `/State`, `/StateModel`) | Available; the binding has no getter or setter for `/IRT`, `/State` and `/StateModel`, so they are read and written through the annotation's dictionary, and pop-ups are removed from the page's `/Annots` directly, as `page.annotations` lists none (ADR 0043) |
 | Add text and images | `PDFDocument.addFont`, `addSimpleFont`, `addImage` | Available |
 | Embedded files, layers, metadata, permissions | `PDFDocument` embedded-file and layer APIs, `Document.getMetaData`, `hasPermission` | Available; `hasPermission` reads every flag above bit 8 as denied (its result is cut to a `jboolean`), so the engine also reads `/P` (ADR 0027) |
 | OCR to searchable PDF | `DocumentWriter` with the `ocr` format, `OCRListener` | Available in the API; needs a build with `USE_TESSERACT=yes` (planned for Phase 5) |

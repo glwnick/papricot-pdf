@@ -11,6 +11,7 @@ import androidx.datastore.core.Serializer
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.google.protobuf.InvalidProtocolBufferException
 import eu.gn33.papricot.core.model.LineEnding
+import eu.gn33.papricot.core.model.NoteIcon
 import eu.gn33.papricot.core.settings.proto.StoredSettings
 import eu.gn33.papricot.core.settings.proto.StoredSettingsOrBuilder
 import kotlinx.coroutines.CoroutineScope
@@ -163,6 +164,7 @@ private fun StoredToolStyle.toStyle(shipped: ToolStyle) = ToolStyle(
     lineStart = endingOf(lineStart) ?: shipped.lineStart,
     lineEnd = endingOf(lineEnd) ?: shipped.lineEnd,
     fontSize = fontSize.takeIf { it.isFinite() && it in ToolStyle.FONT_SIZES } ?: shipped.fontSize,
+    icon = NoteIcon.entries.firstOrNull { it.name == icon } ?: shipped.icon,
 )
 
 private fun endingOf(name: String): LineEnding? = LineEnding.entries.firstOrNull { it.name == name }
@@ -174,6 +176,7 @@ private val ToolStyle.stored: StoredToolStyle
         .setLineStart(lineStart.name)
         .setLineEnd(lineEnd.name)
         .setFontSize(fontSize)
+        .setIcon(icon.name)
         .build()
 
 private const val ALPHA_SHIFT = 24
