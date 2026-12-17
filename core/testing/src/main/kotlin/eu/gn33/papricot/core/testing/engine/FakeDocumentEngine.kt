@@ -31,6 +31,7 @@ import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.Link
+import eu.gn33.papricot.core.model.LinkTarget
 import eu.gn33.papricot.core.model.OutlineItem
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageLabels
@@ -61,7 +62,9 @@ import java.time.temporal.ChronoUnit
  * - [simulateEngineDeath] makes every open session fail like a crashed engine process.
  *
  * Edits change a copy of the document's annotations held by the session, with an undo history of whole pages; an
- * annotation made from points gets the bounds of its points, widened by half its border.
+ * annotation made from points gets the bounds of its points, widened by half its border. Flattened annotations are
+ * painted as part of their page; outline entries are added as the real engine adds them, each going to the top of its
+ * page.
  * - [assertNoLeaks] fails if a session or rendered pixels were not closed.
  */
 class FakeDocumentEngine : DocumentEngine {
@@ -180,7 +183,8 @@ class FakeDocumentEngine : DocumentEngine {
             beforeRender(request)
             currentCoroutineContext().ensureActive()
             checkUsable()
-            val pixels = FakeRenderedPixels(request.region.width, request.region.height, paint(page, annotationsOn(request.page), request))
+            val drawn = page.copy(boxes = page.boxes + synchronized(edits) { flattenedByPage[request.page.value] })
+            val pixels = FakeRenderedPixels(request.region.width, request.region.height, paint(drawn, annotationsOn(request.page), request))
             synchronized(lock) { openPixels += pixels }
             return pixels
         }
@@ -219,7 +223,7 @@ class FakeDocumentEngine : DocumentEngine {
 
         override suspend fun outline(): List<OutlineItem> {
             checkUsable()
-            return document.outline
+            return synchronized(edits) { outline }
         }
 
         override suspend fun pageLabels(): PageLabels {
@@ -230,6 +234,12 @@ class FakeDocumentEngine : DocumentEngine {
 
         /** The annotations of each page as edits left them; guarded by [edits], as are the histories. */
         private val annotationsByPage: MutableList<List<Annotation>> = document.pages.mapTo(mutableListOf()) { it.annotations }
+
+        /** What flattening drew on each page: the boxes of the annotations it flattened, painted after the page's own. */
+        private val flattenedByPage: MutableList<List<FakeBox>> = document.pages.mapTo(mutableListOf()) { emptyList() }
+
+        /** The outline as edits left it. */
+        private var outline: List<OutlineItem> = document.outline
         private val undoSteps = ArrayDeque<Step>()
         private val redoSteps = ArrayDeque<Step>()
         private var changed = false
@@ -244,7 +254,16 @@ class FakeDocumentEngine : DocumentEngine {
 
         fun annotationsOn(page: PageIndex): List<Annotation> = synchronized(edits) { annotationsByPage[page.value] }
 
+        /** As the real engine: moved ink keeps its outline, and a resized text box the box it is given. */
+        private fun isShapedAgain(edit: DocumentEdit.PageEdit, content: AnnotationContent): Boolean = when (edit) {
+            is DocumentEdit.EraseInk -> true
+            is DocumentEdit.MoveAnnotations ->
+                edit.placement.resizes && content.kind != AnnotationKind.Ink && content.kind != AnnotationKind.FreeText
+            else -> false
+        }
+
         override suspend fun edit(edit: DocumentEdit): EditResult {
+            if (edit !is DocumentEdit.PageEdit) return editDocument(edit)
             contentOf(edit.page)
             val page = edit.page.value
             return synchronized(edits) {
@@ -265,25 +284,86 @@ class FakeDocumentEngine : DocumentEngine {
                         before.toMutableList().apply { set(index, old.copy(content = content, modified = now)) } to
                             listOf(coverOf(old.content), coverOf(content))
                     }
-                    else -> changed(before, FakeAnnotationChanges.of(edit, before), now) { content ->
-                        // As the real engine: moved ink keeps its outline, and a resized text box the box it is given.
-                        when (edit) {
-                            is DocumentEdit.EraseInk -> true
-                            is DocumentEdit.MoveAnnotations ->
-                                edit.placement.resizes && content.kind != AnnotationKind.Ink && content.kind != AnnotationKind.FreeText
-                            else -> false
-                        }
-                    }
+                    else -> changed(before, FakeAnnotationChanges.of(edit, before), now) { content -> isShapedAgain(edit, content) }
                 }
-                // As the real engine: an eraser that reaches no ink changes nothing, and leaves no step to undo.
-                if (edit is DocumentEdit.EraseInk && after == before) return@synchronized EditResult(emptyList(), state())
-                annotationsByPage[page] = after
-                val step = Step(edit.page, before, after, areas)
-                undoSteps.addLast(step)
-                redoSteps.clear()
-                changed = true
-                EditResult(listOf(step.change), state(), added)
+                // As the real engine: an eraser that reaches no ink, or a flattening of nothing, changes nothing, and leaves
+                // no step to undo.
+                val canChangeNothing = edit is DocumentEdit.EraseInk || edit is DocumentEdit.FlattenAnnotations
+                if (canChangeNothing && after == before) return@synchronized EditResult(emptyList(), state())
+                val flattened = if (edit is DocumentEdit.FlattenAnnotations) flattenedBoxes(before, after) else emptyList()
+                val step = Step(
+                    listOf(PageChange(edit.page, areas)),
+                    Snapshot(mapOf(page to before), mapOf(page to flattenedByPage[page])),
+                    Snapshot(mapOf(page to after), mapOf(page to flattenedByPage[page] + flattened)),
+                )
+                take(step)
+                EditResult(step.changes, state(), added)
             }
+        }
+
+        private suspend fun editDocument(edit: DocumentEdit): EditResult {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            return synchronized(edits) {
+                val step = when (edit) {
+                    DocumentEdit.FlattenAllAnnotations -> flattenAll()
+                    is DocumentEdit.AddOutlineEntries -> {
+                        require(edit.entries.all { it.page.value < document.pages.size }) { "An outline entry goes outside the document" }
+                        withEntries(edit)?.let { Step(emptyList(), Snapshot(outline = outline), Snapshot(outline = it)) }
+                    }
+                    is DocumentEdit.PageEdit -> error("An edit of a page: $edit")
+                } ?: return@synchronized EditResult(emptyList(), state())
+                take(step)
+                EditResult(step.changes, state(), outlineChanged = step.after.outline != null)
+            }
+        }
+
+        /** Flattens every annotation, as the real engine: what each covered changes; null if there are none. */
+        private fun flattenAll(): Step? {
+            val pages = annotationsByPage.indices.filter { annotationsByPage[it].isNotEmpty() }
+            if (pages.isEmpty()) return null
+            return Step(
+                pages.map { page -> PageChange(PageIndex(page), annotationsByPage[page].map { coverOf(it.content) }) },
+                Snapshot(pages.associateWith { annotationsByPage[it] }, pages.associateWith { flattenedByPage[it] }),
+                Snapshot(
+                    pages.associateWith { emptyList() },
+                    pages.associateWith { flattenedByPage[it] + flattenedBoxes(annotationsByPage[it], emptyList()) },
+                ),
+            )
+        }
+
+        /** The boxes of the annotations in [before] and not in [after], as rendering painted them. */
+        private fun flattenedBoxes(before: List<Annotation>, after: List<Annotation>): List<FakeBox> {
+            val kept = after.map { it.id }.toSet()
+            return before.filter { it.id !in kept }.mapNotNull { annotation ->
+                annotation.content.interiorColor?.let { FakeBox(annotation.content.bounds, OPAQUE or it) }
+            }
+        }
+
+        /** The outline with [edit]'s entries under its heading, as the real engine adds them; null if all are there. */
+        private fun withEntries(edit: DocumentEdit.AddOutlineEntries): List<OutlineItem>? {
+            val index = outline.indexOfLast { it.title == edit.heading }
+            val present = outline.getOrNull(index)?.children.orEmpty().map { it.title to it.target }.toSet()
+            val missing = edit.entries.distinct().map { OutlineItem(it.title, LinkTarget.Page(it.page, Point(0f, 0f)), emptyList()) }
+                .filter { (it.title to it.target) !in present }
+            if (missing.isEmpty()) return null
+            if (index < 0) {
+                return outline + OutlineItem(edit.heading, LinkTarget.Page(edit.entries.first().page, Point(0f, 0f)), missing)
+            }
+            return outline.toMutableList().apply { set(index, get(index).let { it.copy(children = it.children + missing) }) }
+        }
+
+        private fun take(step: Step) {
+            apply(step.after)
+            undoSteps.addLast(step)
+            redoSteps.clear()
+            changed = true
+        }
+
+        private fun apply(snapshot: Snapshot) {
+            snapshot.annotations.forEach { (page, list) -> annotationsByPage[page] = list }
+            snapshot.flattened.forEach { (page, boxes) -> flattenedByPage[page] = boxes }
+            snapshot.outline?.let { outline = it }
         }
 
         override suspend fun undo(): EditResult {
@@ -291,9 +371,9 @@ class FakeDocumentEngine : DocumentEngine {
             checkUsable()
             return synchronized(edits) {
                 val step = checkNotNull(undoSteps.removeLastOrNull()) { "There is nothing to undo" }
-                annotationsByPage[step.page.value] = step.before
+                apply(step.before)
                 redoSteps.addLast(step)
-                EditResult(listOf(step.change), state())
+                EditResult(step.changes, state(), outlineChanged = step.after.outline != null)
             }
         }
 
@@ -302,9 +382,9 @@ class FakeDocumentEngine : DocumentEngine {
             checkUsable()
             return synchronized(edits) {
                 val step = checkNotNull(redoSteps.removeLastOrNull()) { "There is nothing to redo" }
-                annotationsByPage[step.page.value] = step.after
+                apply(step.after)
                 undoSteps.addLast(step)
-                EditResult(listOf(step.change), state())
+                EditResult(step.changes, state(), outlineChanged = step.after.outline != null)
             }
         }
 
@@ -322,7 +402,10 @@ class FakeDocumentEngine : DocumentEngine {
                 document.copy(
                     repaired = false,
                     bytesBeforeHeader = false,
-                    pages = document.pages.mapIndexed { i, page -> page.copy(annotations = annotationsByPage[i]) }
+                    outline = outline,
+                    pages = document.pages.mapIndexed { i, page ->
+                        page.copy(annotations = annotationsByPage[i], boxes = page.boxes + flattenedByPage[i])
+                    },
                 )
             }
             try {
@@ -404,10 +487,15 @@ class FakeDocumentEngine : DocumentEngine {
 
     private fun currentGeneration(): Int = synchronized(lock) { generation }
 
-    /** One edit: how its page's annotations were before and after, and where it changed the page. */
-    private class Step(val page: PageIndex, val before: List<Annotation>, val after: List<Annotation>, areas: List<Rect>) {
-        val change = PageChange(page, areas)
-    }
+    /** One edit: what it changed on screen, and how the document was before and after it. */
+    private class Step(val changes: List<PageChange>, val before: Snapshot, val after: Snapshot)
+
+    /** What a step changes: the annotations and flattened boxes of some pages, and the outline if not null. */
+    private class Snapshot(
+        val annotations: Map<Int, List<Annotation>> = emptyMap(),
+        val flattened: Map<Int, List<FakeBox>> = emptyMap(),
+        val outline: List<OutlineItem>? = null,
+    )
 
     private inner class FakeRenderedPixels(
         override val width: Int,

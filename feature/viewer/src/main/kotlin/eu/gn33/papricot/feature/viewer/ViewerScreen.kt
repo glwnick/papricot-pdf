@@ -300,6 +300,7 @@ private fun DocumentView(
     val bookmarks = rememberBookmarkCommands(document, bookmarkList, messages)
     val annotate = rememberAnnotateMode(document, annotating.value, annotating.change, onStart = selection::clear)
     val notes = rememberNoteCommands(document, messages, annotating.value)
+    val flatten = rememberFlattenCommands(document, messages)
     WhileReading(reading.options, canvas) { barsShown = false }
     val closeSearch = {
         search.close()
@@ -322,7 +323,7 @@ private fun DocumentView(
                 } else {
                     val actions = rememberDocumentBarActions(onBack, onOpenClick, search::open, canvas, document, annotate::start)
                     val onPanel = { chosen: Panel -> if (chosen.isAtSide) togglePanel(chosen) else panel = chosen }
-                    DocumentTopBar(document, canvas, bookmarks, room.rowHeight, actions, onPanel, changeActions, saveCopy)
+                    DocumentTopBar(document, canvas, bookmarks, room.rowHeight, actions, onPanel, changeActions, saveCopy, flatten)
                 }
             }
             Document(document, canvas, layout, reading.colors, room, links, search, selection, annotate, notes, barsShown, goToPage) {
@@ -338,7 +339,7 @@ private fun DocumentView(
     // Over the document and a panel beside it alike, as the navigation bar is.
     CompositionLocalProvider(LocalInkLayer provides annotate.ink) { NavigationBarBackdrop(controlsShown) }
     OpenPanel(panel, document, { canvas.currentPage }, layout, { chosenLayout = it }, reading, goToPage) { panel = Panel.None }
-    DocumentDialogs(document, bookmarks, links, messages, notes, annotate)
+    DocumentDialogs(document, bookmarks, links, messages, notes, annotate, flatten)
 }
 
 /**

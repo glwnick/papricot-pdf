@@ -6,6 +6,7 @@ package eu.gn33.papricot.core.engine.ipc;
 import android.os.ParcelFileDescriptor;
 import eu.gn33.papricot.core.engine.ipc.AnnotationParcel;
 import eu.gn33.papricot.core.engine.ipc.AnnotationsEditParcel;
+import eu.gn33.papricot.core.engine.ipc.DocumentEditParcel;
 import eu.gn33.papricot.core.engine.ipc.AnnotationsReply;
 import eu.gn33.papricot.core.engine.ipc.EditReply;
 import eu.gn33.papricot.core.engine.ipc.LinksReply;
@@ -64,8 +65,11 @@ interface IEngineSession {
     /** An edit of the page by EngineProtocol's EDIT_ action: content for adding and changing, id for changing and deleting. */
     EditReply edit(int page, int action, int id, in @nullable AnnotationParcel content);
 
-    /** An edit of annotations already on the page: deleting, moving, restyling or erasing ink. */
+    /** An edit of annotations already on the page: deleting, moving, restyling, erasing ink or flattening. */
     EditReply editAnnotations(int page, in AnnotationsEditParcel edit);
+
+    /** An edit of the whole document: flattening every annotation, or adding outline entries. */
+    EditReply editDocument(in DocumentEditParcel edit);
 
     EditReply undo();
 

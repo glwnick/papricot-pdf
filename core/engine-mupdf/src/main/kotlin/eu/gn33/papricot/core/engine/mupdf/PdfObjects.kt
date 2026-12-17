@@ -3,6 +3,7 @@
 
 package eu.gn33.papricot.core.engine.mupdf
 
+import com.artifex.mupdf.fitz.PDFDocument
 import com.artifex.mupdf.fitz.PDFObject
 import com.artifex.mupdf.fitz.Point as FitzPoint
 import com.artifex.mupdf.fitz.Rect as FitzRect
@@ -15,6 +16,26 @@ internal inline fun <T> PDFObject.using(block: (PDFObject) -> T): T {
         destroy()
     }
 }
+
+/**
+ * Adds [value] to the document as an object of its own and gives a reference to it, which the caller lets go; [value]
+ * stays the caller's. Never call the binding's `addObject`: it drops the caller's reference to the object and gives it
+ * back in place of the reference, so letting both go frees an object the document still holds.
+ */
+internal fun PDFDocument.addOwnObject(value: PDFObject): PDFObject = createObject().also { reference ->
+    try {
+        reference.writeObject(value)
+    } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+        reference.destroy()
+        throw e
+    }
+}
+
+/**
+ * Adds [item] at the end of this array, which keeps a reference of its own; [item] stays the caller's. Never call the
+ * binding's `push` with an object: it drops the caller's reference to it, so letting it go later frees it too soon.
+ */
+internal fun PDFObject.append(item: PDFObject) = put(size(), item)
 
 /** The numbers of this array, [count] of them if given; null if it is not such an array, or holds anything else. */
 internal fun PDFObject.numbers(count: Int? = null): List<Float>? {

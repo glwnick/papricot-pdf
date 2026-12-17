@@ -23,6 +23,7 @@ internal object EditReplies {
         reply.areaCounts = result.changes.map { it.areas.size }.toIntArray()
         reply.areas = result.changes.flatMap { it.areas }.flatMap { listOf(it.left, it.top, it.right, it.bottom) }.toFloatArray()
         reply.added = result.added?.value ?: NO_ID
+        reply.outlineChanged = result.outlineChanged
         encode(result.state, reply)
     }
 
@@ -50,7 +51,7 @@ internal object EditReplies {
             }
             PageChange(PageIndex(pages[index]), boxes)
         }
-        return EditResult(changes, decodeState(reply), reply.added.takeIf { it != NO_ID }?.let(::AnnotationId))
+        return EditResult(changes, decodeState(reply), reply.added.takeIf { it != NO_ID }?.let(::AnnotationId), reply.outlineChanged)
     }
 
     fun decodeState(reply: EditReply) = EditState(reply.canUndo, reply.canRedo, reply.hasUnsavedChanges, reply.savesInFull)

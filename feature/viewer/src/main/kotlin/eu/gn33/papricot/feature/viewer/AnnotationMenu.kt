@@ -55,7 +55,8 @@ internal const val SELECTION_STYLE_SHEET_TAG: String = "selection_style_sheet"
 
 /**
  * What can be done with the annotations [select] has selected (docs/adr/0044-selecting-and-erasing.md): choose their
- * color and opacity, write a text box's text again or open a note ([onOpenNote]), and delete them.
+ * color and opacity, write a text box's text again or open a note ([onOpenNote]), flatten them into the page, and delete
+ * them.
  */
 @Composable
 internal fun AnnotationMenu(select: AnnotateSelect, onOpenNote: (Annotation) -> Unit) {
@@ -84,6 +85,7 @@ internal fun AnnotationMenu(select: AnnotateSelect, onOpenNote: (Annotation) -> 
                     MenuIcon(UiR.drawable.ic_sticky_note_2_24, stringResource(R.string.viewer_selection_open_note)) { onOpenNote(withText) }
                 else -> Unit
             }
+            MenuIcon(UiR.drawable.ic_layers_24, stringResource(R.string.viewer_selection_flatten), select::flatten)
             MenuIcon(UiR.drawable.ic_delete_24, stringResource(R.string.viewer_selection_delete), select::delete)
         }
     }

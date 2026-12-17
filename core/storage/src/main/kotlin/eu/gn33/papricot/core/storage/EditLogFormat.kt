@@ -32,9 +32,10 @@ object EditLogFormat {
     /**
      * Raised whenever the format changes; a log of another version is not read. 2: the outlines of ink (2026-12-14).
      * 3: line endings and cloudy borders (2026-12-15). 4: text boxes' font size and callout (2026-12-16). 5: notes' icon
-     * and status (2026-12-16). 6: deleting several, moving, restyling and erasing (2026-12-17).
+     * and status (2026-12-16). 6: deleting several, moving, restyling and erasing (2026-12-17). 7: flattening, outline
+     * entries and stamps (2026-12-17).
      */
-    private const val VERSION = 6
+    private const val VERSION = 7
 
     /** Far beyond the largest step ([AnnotationContent.MAX_TEXT] characters and [AnnotationContent.MAX_POINTS] points). */
     internal const val MAX_RECORD_BYTES = 8 * 1024 * 1024

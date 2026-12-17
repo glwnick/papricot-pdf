@@ -9,6 +9,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasAnyAncestor
@@ -28,6 +29,15 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.DocumentEngine
+import eu.gn33.papricot.core.engine.api.DocumentPassword
+import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.OpenResult
+import eu.gn33.papricot.core.model.LinkTarget
+import eu.gn33.papricot.core.model.OutlineItem
+import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.storage.Bookmark
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
@@ -74,7 +84,14 @@ class BookmarksTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
-    private val engine = FakeDocumentEngine()
+    private val fake = FakeDocumentEngine()
+    private val sessions = mutableListOf<DocumentSession>()
+
+    /** The fake engine, keeping the sessions it opens, so the tests can read what was written into the document. */
+    private val engine = object : DocumentEngine by fake {
+        override suspend fun open(source: DocumentSource, password: DocumentPassword?) =
+            fake.open(source, password).also { if (it is OpenResult.Opened) sessions += it.session }
+    }
     private val database = Room.inMemoryDatabaseBuilder(context, PapricotDatabase::class.java).build()
     private val folder = File(context.cacheDir, "bookmarks-ui-test").also { it.deleteRecursively() }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -125,8 +142,8 @@ class BookmarksTest {
     @After
     fun release() {
         composeRule.runOnIdle { viewModel.closeDocument() }
-        composeRule.waitUntil(TIMEOUT_MS) { engine.openSessionCount == 0 && engine.openRenderedPixelsCount == 0 }
-        engine.assertNoLeaks()
+        composeRule.waitUntil(TIMEOUT_MS) { fake.openSessionCount == 0 && fake.openRenderedPixelsCount == 0 }
+        fake.assertNoLeaks()
         scope.cancel()
         database.close()
         folder.deleteRecursively()
@@ -135,6 +152,15 @@ class BookmarksTest {
     private fun pageOf(page: Int) = context.getString(R.string.viewer_page_of, page, PAGES)
 
     private fun string(id: Int, vararg args: Any) = context.getString(id, *args)
+
+    /** Adds the bookmarks to the document's contents from the panel, which a phone then closes, for the message to show. */
+    private fun addToContents() {
+        if (composeRule.onAllNodes(hasTestTag(BOOKMARKS_TO_CONTENTS_TAG)).fetchSemanticsNodes().isEmpty()) openPanel()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(BOOKMARKS_TO_CONTENTS_TAG), TIMEOUT_MS)
+        composeRule.onNodeWithTag(BOOKMARKS_TO_CONTENTS_TAG).performClick()
+    }
+
+    private fun contents(): List<OutlineItem> = runBlocking { sessions.last().outline() }
 
     private fun kept(): List<Bookmark> = (runBlocking { recents.bookmarks(URI).first() } as StoredBookmarks.Kept).bookmarks
 
@@ -201,8 +227,10 @@ class BookmarksTest {
             recents.addBookmark(URI, Bookmark(2))
         }
         openPanel()
+        // Bookmarks, after the button that adds them to the document's contents.
         val rows = composeRule.onNodeWithTag(BOOKMARKS_TAG).fetchSemanticsNode().children
-        assertThat(rows).hasSize(2)
+        assertThat(rows.first().config.getOrNull(SemanticsProperties.TestTag)).isEqualTo(BOOKMARKS_TO_CONTENTS_TAG)
+        assertThat(rows.drop(1)).hasSize(2)
         inPanel(pageOf(3)).assertExists()
 
         inPanel("Results").performClick()
@@ -211,6 +239,43 @@ class BookmarksTest {
         composeRule.waitUntilDoesNotExist(hasTestTag(BOOKMARKS_TAG), TIMEOUT_MS)
         canvas.performClick()
         composeRule.waitUntilExactlyOneExists(hasContentDescription(string(R.string.viewer_bookmark_remove)), TIMEOUT_MS)
+    }
+
+    @Test
+    fun thePanelAddsTheBookmarksToTheDocumentsContentsOnceAndOneUndoTakesThemOut() {
+        open()
+        runBlocking {
+            recents.addBookmark(URI, Bookmark(0, "Cover"))
+            recents.addBookmark(URI, Bookmark(2))
+        }
+        openPanel()
+        val heading = string(R.string.viewer_bookmarks)
+        composeRule.waitUntilExactlyOneExists(hasText("Cover") and hasAnyAncestor(hasTestTag(BOOKMARKS_TAG)), TIMEOUT_MS)
+        addToContents()
+
+        click(string(R.string.viewer_undo))
+        composeRule.waitUntil(TIMEOUT_MS) { contents().isEmpty() }
+
+        addToContents()
+        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_bookmarks_added_to_contents, heading)), TIMEOUT_MS)
+        val added = contents().single()
+        assertThat(added.title).isEqualTo(heading)
+        assertThat(added.children.map { it.title to it.target })
+            .containsExactly(
+                "Cover" to LinkTarget.Page(PageIndex(0), Point(0f, 0f)),
+                string(R.string.viewer_bookmarks_entry_page, "3") to LinkTarget.Page(PageIndex(2), Point(0f, 0f))
+            )
+            .inOrder()
+
+        // Those already there are not added again.
+        addToContents()
+        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_bookmarks_in_contents)), TIMEOUT_MS)
+        assertThat(contents()).hasSize(1)
+
+        // The contents shows them at once.
+        click(string(R.string.viewer_more_options))
+        click(string(R.string.viewer_outline))
+        composeRule.waitUntilExactlyOneExists(hasText(heading) and hasAnyAncestor(hasTestTag(OUTLINE_TAG)), TIMEOUT_MS)
     }
 
     @Test

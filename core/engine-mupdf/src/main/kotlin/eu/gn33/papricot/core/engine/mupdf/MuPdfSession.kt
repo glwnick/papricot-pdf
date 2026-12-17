@@ -364,18 +364,27 @@ class MuPdfSession internal constructor(
      * [onPage] keeps pages.
      */
     override suspend fun edit(edit: DocumentEdit): EditResult {
-        val index = edit.page.value
-        require(index < info.pageCount) { "${edit.page} is outside the document (${info.pageCount} pages)" }
+        when (edit) {
+            is DocumentEdit.PageEdit ->
+                require(edit.page.value < info.pageCount) { "${edit.page} is outside the document (${info.pageCount} pages)" }
+            is DocumentEdit.AddOutlineEntries ->
+                require(edit.entries.all { it.page.value < info.pageCount }) { "An outline entry goes outside the document" }
+            is DocumentEdit.FlattenAllAnnotations -> Unit
+        }
         return access(cancellable = false) {
             val journal = editableJournal
-            val loaded = try {
-                pages[index] ?: document.loadPage(index).also { pages[index] = it }
-            } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
-                throw DocumentDamagedException(edit.page, e)
+            // The pages an edit changes are loaded and kept as onPage keeps them.
+            val pageAt = { index: Int ->
+                val loaded = try {
+                    pages[index] ?: document.loadPage(index).also { pages[index] = it }
+                } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+                    throw DocumentDamagedException(PageIndex(index), e)
+                }
+                checkNotNull(loaded as? PDFPage) { NOT_EDITABLE }
             }
-            journal.edit(checkNotNull(loaded as? PDFPage) { NOT_EDITABLE }, edit).also {
-                displayLists.retire(index)
-                saves.edited(index)
+            journal.edit(edit, info.pageCount, pageAt).also { result ->
+                result.changes.forEach { displayLists.retire(it.page.value) }
+                saves.edited(result)
             }
         }
     }

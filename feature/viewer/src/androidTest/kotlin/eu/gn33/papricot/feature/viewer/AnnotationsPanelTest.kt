@@ -135,6 +135,27 @@ class AnnotationsPanelTest {
     ).fetchSemanticsNode().config[SemanticsProperties.StateDescription]
 
     @Test
+    fun flatteningFromTheMenuAsksFirstThenEmptiesTheListAndUndoBringsItBack() {
+        click(string(R.string.viewer_more_options))
+        click(string(R.string.viewer_flatten_menu))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(FLATTEN_DIALOG_TAG), TIMEOUT_MS)
+        click(string(R.string.viewer_cancel))
+        composeRule.waitUntilDoesNotExist(hasTestTag(FLATTEN_DIALOG_TAG), TIMEOUT_MS)
+        assertThat(shown.changes.editState.canUndo).isFalse()
+
+        click(string(R.string.viewer_more_options))
+        click(string(R.string.viewer_flatten_menu))
+        click(string(R.string.viewer_flatten_confirm))
+        awaitText(string(R.string.viewer_flattened))
+        click(string(R.string.viewer_more_options))
+        click(string(R.string.viewer_annotations))
+        awaitText(string(R.string.viewer_annotations_none))
+
+        click(string(R.string.viewer_undo))
+        awaitText(count(R.plurals.viewer_annotations_count, ROWS, ROWS))
+    }
+
+    @Test
     fun everyAnnotationIsListedWithItsTextTypeAuthorAndThread() {
         openPanel()
         val separator = string(R.string.viewer_annotations_separator)

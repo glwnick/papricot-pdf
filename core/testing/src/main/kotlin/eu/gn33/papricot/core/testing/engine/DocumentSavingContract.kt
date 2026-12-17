@@ -157,6 +157,28 @@ abstract class DocumentSavingContract {
     }
 
     @Test
+    fun flattenedAnnotationsAndOutlineEntriesAreSaved() = runTest {
+        kept(engine.openOrFail(kept(annotationsSource()))).let { session ->
+            val square = AnnotationsDocument.SQUARE.content.bounds
+            val inside = Point((square.left + square.right) / 2, (square.top + square.bottom) / 2)
+            val fill = colorAt(session, inside)
+            session.edit(DocumentEdit.FlattenAllAnnotations)
+            val entry = DocumentEdit.OutlineEntry("Page two", PageIndex(1))
+            session.edit(DocumentEdit.AddOutlineEntries("Bookmarks", listOf(entry)))
+            val path = saveInto(session)
+            kept(engine.openOrFail(sourceOf(path))).let { written ->
+                assertThat(written.annotations(PAGE)).isEmpty()
+                assertThat(written.annotations(PageIndex(1))).isEmpty()
+                assertColorNear(colorAt(written, inside), fill, tolerance = COLOR_TOLERANCE, where = "flattened square")
+                val heading = written.outline().last()
+                assertThat(heading.title).isEqualTo("Bookmarks")
+                assertThat(heading.children.map { it.title }).containsExactly(entry.title)
+                assertThat(written.info.signatureCount).isEqualTo(AnnotationsDocument.SIGNATURE_FIELDS)
+            }
+        }
+    }
+
+    @Test
     fun aDocumentWithoutEditsIsWrittenAsItIs() = runTest {
         kept(engine.openOrFail(kept(smokeSource()))).let { session ->
             val path = saveInto(session)
@@ -250,6 +272,9 @@ abstract class DocumentSavingContract {
         kept(file)
         assertThrowsSuspending<IllegalStateException> { session.save(file) }
     }
+
+    private suspend fun colorAt(session: DocumentSession, point: Point): Int =
+        session.render(RenderRequest.wholePage(PAGE, session.pageSize(PAGE), zoom = 1f)).use { it.argbAt(point.x.toInt(), point.y.toInt()) }
 
     private suspend fun assertRedAt(session: DocumentSession, point: Point) {
         session.render(RenderRequest.wholePage(PAGE, session.pageSize(PAGE), zoom = 1f)).use { pixels ->

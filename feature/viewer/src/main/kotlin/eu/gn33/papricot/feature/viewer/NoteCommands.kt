@@ -4,9 +4,7 @@
 package eu.gn33.papricot.feature.viewer
 
 import android.content.res.Resources
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -18,7 +16,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalResources
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EngineDiedException
@@ -33,10 +30,7 @@ import eu.gn33.papricot.feature.viewer.canvas.CanvasNotes
 import eu.gn33.papricot.feature.viewer.canvas.DocumentNotes
 import eu.gn33.papricot.feature.viewer.canvas.NoteThread
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects.select
 
 /** The note on [page] whose thread is open: [id] is its annotation's. */
 internal data class OpenNote(val page: Int, val id: Int)
@@ -166,30 +160,9 @@ internal class NoteCommands(
         )
     }
 
-    /**
-     * Tells the reader [message], with Undo, which takes the deletion back while it is still the last change; the message
-     * goes once another change is made.
-     */
+    /** Tells the reader [message], with Undo, which takes the deletion back while it is still the last change. */
     private suspend fun offerUndo(message: Int, page: Int) {
-        val changes = document.changes
-        val after = changes.steps
-        messages.currentSnackbarData?.dismiss()
-        val undone = scope.async {
-            messages.showSnackbar(
-                resources.getString(message),
-                actionLabel = resources.getString(R.string.viewer_undo),
-                // Time to read it and decide; Android keeps one with an action longer still while TalkBack is on.
-                duration = SnackbarDuration.Long,
-            ) == SnackbarResult.ActionPerformed
-        }
-        val changed = scope.async { snapshotFlow { changes.steps }.first { it != after } }
-        val takeBack = select {
-            undone.onAwait { it }
-            changed.onAwait { false }
-        }
-        if (!undone.isCompleted) messages.currentSnackbarData?.dismiss()
-        changed.cancel()
-        if (takeBack && changes.steps == after) change(page) { document.file.undo() }
+        if (offerUndo(document.changes, messages, resources, resources.getString(message))) change(page) { document.file.undo() }
     }
 
     /**

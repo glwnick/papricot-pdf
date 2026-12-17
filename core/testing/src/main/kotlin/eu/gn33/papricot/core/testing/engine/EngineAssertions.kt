@@ -9,6 +9,7 @@ import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.RenderedPixels
+import eu.gn33.papricot.core.model.Rect
 import java.nio.Buffer
 import kotlin.math.abs
 
@@ -72,3 +73,7 @@ inline fun <reified T : Throwable> assertThrowsSuspending(block: () -> Unit): T 
     }
     throw AssertionError("Expected ${T::class.java.simpleName}, but nothing was thrown")
 }
+
+/** Whether this area covers [other], give or take [tolerance] on each side. */
+fun Rect.coversNear(other: Rect, tolerance: Float): Boolean = left <= other.left + tolerance && top <= other.top + tolerance &&
+    right >= other.right - tolerance && bottom >= other.bottom - tolerance

@@ -42,6 +42,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.storage.Bookmark
 import eu.gn33.papricot.core.storage.BookmarkChange
 import eu.gn33.papricot.core.ui.DialogButtons
@@ -104,6 +107,47 @@ internal class BookmarkCommands(
     fun restore(bookmark: Bookmark) {
         if (bookmarks.removed == bookmark) bookmarks.removed = null
         scope.launch { report(bookmarks.restore(bookmark)) }
+    }
+
+    /** Whether the bookmarks can go into the document's own contents: a PDF's. */
+    val canAddToContents: Boolean get() = document.properties.info.version != null
+
+    /**
+     * Adds [shown] to the document's contents (docs/adr/0046-outline-stamps-flattening.md), under a heading named as the
+     * panel, each titled as the panel shows it, once editing is allowed; those already there are not added again.
+     */
+    fun addToContents(shown: List<Bookmark>) {
+        val entries = shown.take(DocumentEdit.MAX_OUTLINE_ENTRIES).map { bookmark ->
+            DocumentEdit.OutlineEntry(entryTitle(bookmark), PageIndex(bookmark.page))
+        }
+        if (entries.isEmpty()) return
+        val heading = resources.getString(R.string.viewer_bookmarks)
+        document.changes.consent.startEditing {
+            scope.launch {
+                try {
+                    val result = document.file.edit(DocumentEdit.AddOutlineEntries(heading, entries))
+                    if (!result.changedAnything) {
+                        tell(resources.getString(R.string.viewer_bookmarks_in_contents))
+                    } else {
+                        val added = resources.getString(R.string.viewer_bookmarks_added_to_contents, heading)
+                        if (offerUndo(document.changes, messages, resources, added)) document.file.undo()
+                    }
+                } catch (expected: EngineDiedException) {
+                    // The viewer says so.
+                } catch (expected: IllegalStateException) {
+                    // Nothing left to undo: another change took it already.
+                }
+            }
+        }
+    }
+
+    /** What [bookmark] is called in the contents: its name, or else its page, by the document's own label if it has one. */
+    private fun entryTitle(bookmark: Bookmark): String {
+        val page = document.pageLabels.label(PageIndex(bookmark.page)).trim().ifEmpty { (bookmark.page + 1).toString() }
+        val title = bookmark.name?.trim()?.takeIf { it.isNotEmpty() } ?: resources.getString(R.string.viewer_bookmarks_entry_page, page)
+        // Never through the middle of a character written as two.
+        val cut = title.take(DocumentEdit.MAX_TITLE).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
+        return cut.trim()
     }
 
     private fun name(page: Int): String = pageName(page, document.pageLabels)

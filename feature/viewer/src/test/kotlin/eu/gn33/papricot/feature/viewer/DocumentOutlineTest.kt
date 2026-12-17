@@ -5,10 +5,12 @@ package eu.gn33.papricot.feature.viewer
 
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.model.OutlineItem
+import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.testing.engine.ContentsDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import kotlinx.coroutines.CoroutineStart
@@ -37,7 +39,7 @@ class DocumentOutlineTest {
                 return session.outline()
             }
         }
-        return DocumentOutline(counting, StandardTestDispatcher(testScheduler)) { engineDeaths++ } to session
+        return DocumentOutline(counting, StandardTestDispatcher(testScheduler), { 0 }) { engineDeaths++ } to session
     }
 
     @Test
@@ -91,7 +93,7 @@ class DocumentOutlineTest {
                 }
             }
         }
-        val outline = DocumentOutline(slow, StandardTestDispatcher(testScheduler)) { engineDeaths++ }
+        val outline = DocumentOutline(slow, StandardTestDispatcher(testScheduler), { 0 }) { engineDeaths++ }
         val panel = launch { outline.read() }
         runCurrent()
         assertThat(waiting).isEqualTo(1)
@@ -102,6 +104,27 @@ class DocumentOutlineTest {
         assertThat(waiting).isEqualTo(0)
         assertThat(outline.state).isInstanceOf(OutlineState.Read::class.java)
         assertThat(reads).isEqualTo(2)
+        session.close()
+    }
+
+    @Test
+    fun itIsReadAgainOnceItChangedShowingWhatWasReadMeanwhile() = runTest {
+        val session = (engine.open(ContentsDocument.fake.asSource()) as OpenResult.Opened).session
+        var version = 0
+        val outline = DocumentOutline(session, StandardTestDispatcher(testScheduler), { version }) { engineDeaths++ }
+        outline.read()
+        val before = (outline.state as OutlineState.Read).outline.entries.size
+
+        session.edit(DocumentEdit.AddOutlineEntries("Bookmarks", listOf(DocumentEdit.OutlineEntry("Mine", PageIndex(0)))))
+        outline.read()
+        assertThat((outline.state as OutlineState.Read).outline.entries).hasSize(before)
+
+        version++
+        launch(start = CoroutineStart.UNDISPATCHED) { outline.read() }
+        // What was read stays shown while the changed outline is read.
+        assertThat((outline.state as OutlineState.Read).outline.entries).hasSize(before)
+        advanceUntilIdle()
+        assertThat((outline.state as OutlineState.Read).outline.entries.map { it.title }).containsAtLeast("Bookmarks", "Mine").inOrder()
         session.close()
     }
 

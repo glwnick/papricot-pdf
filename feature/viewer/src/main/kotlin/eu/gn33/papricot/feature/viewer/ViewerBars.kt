@@ -147,6 +147,7 @@ internal fun ViewerTopBar(
     onPrint: (() -> Unit)? = null,
     save: SaveMenu? = null,
     onAnnotate: (() -> Unit)? = null,
+    onFlatten: (() -> Unit)? = null,
 ) {
     Column(modifier.testTag(VIEWER_TOP_BAR_TAG)) {
         TopAppBar(
@@ -182,7 +183,7 @@ internal fun ViewerTopBar(
                     onBookmark,
                     modifier = Modifier.testTag(BOOKMARK_BUTTON_TAG),
                 )
-                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save)
+                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, onFlatten)
             },
             expandedHeight = height,
             windowInsets = ViewerBars.insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -200,6 +201,7 @@ private fun OverflowMenu(
     onZoom: (zoomIn: Boolean) -> Unit,
     onPrint: (() -> Unit)?,
     save: SaveMenu?,
+    onFlatten: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -240,6 +242,9 @@ private fun OverflowMenu(
                     onClick = closing(save.onSaveCopy),
                     enabled = save.canSaveCopy,
                 )
+            }
+            if (onFlatten != null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.viewer_flatten_menu)) }, onClick = closing(onFlatten))
             }
             if (onPrint != null) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.viewer_print_menu)) }, onClick = closing(onPrint))
@@ -303,6 +308,7 @@ internal fun DocumentTopBar(
     onPanel: (Panel) -> Unit,
     changeActions: ChangeActions = ChangeActions.None,
     saveCopy: () -> Unit = {},
+    flatten: FlattenCommands? = null,
 ) {
     val changes = document.changes
     ViewerTopBar(
@@ -318,6 +324,7 @@ internal fun DocumentTopBar(
         onZoom = actions.onZoom,
         onPrint = actions.onPrint,
         onAnnotate = actions.onAnnotate,
+        onFlatten = flatten?.takeIf { it.isOffered }?.let { it::ask },
         save = SaveMenu(
             onSave = changeActions.save.takeIf { changes.writable },
             canSave = changes.hasUnsavedChanges && !changes.saving,

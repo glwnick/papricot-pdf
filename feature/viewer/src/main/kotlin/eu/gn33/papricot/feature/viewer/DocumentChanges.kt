@@ -130,6 +130,10 @@ internal class DocumentChanges(
     var editState: EditState by mutableStateOf(EditState.Unchanged)
         private set
 
+    /** How many edits, undos and redos changed the outline. */
+    var outlineVersion: Int by mutableIntStateOf(0)
+        private set
+
     /** Whether the document can be saved into [uri]; otherwise only into a copy. Known shortly after it opens. */
     var writable: Boolean by mutableStateOf(false)
         private set
@@ -186,8 +190,8 @@ internal class DocumentChanges(
     suspend fun edit(edit: DocumentEdit): EditResult {
         check(consent.editingAllowed) { "Edits would break the signatures, which the reader has not accepted" }
         val result = session.edit(edit)
-        // An edit that changed nothing (an eraser that reached no ink) is no step.
-        return if (result.changes.isEmpty()) result else changed(result) { EditStep.Edit(edit, it.added) }
+        // An edit that changed nothing (an eraser that reached no ink, bookmarks all in the outline) is no step.
+        return if (!result.changedAnything) result else changed(result) { EditStep.Edit(edit, it.added) }
     }
 
     suspend fun undo(): EditResult = changed(session.undo()) { EditStep.Undo }
@@ -206,7 +210,9 @@ internal class DocumentChanges(
     private fun changed(result: EditResult, step: (EditResult) -> EditStep): EditResult {
         keeper.record(step(result))
         steps++
-        pageVersions.changed(result.changes.map { it.page.value }, steps)
+        // A step that names no page, but for one of the outline, is one MuPDF made itself: it may have changed any.
+        if (result.changes.isNotEmpty() || !result.outlineChanged) pageVersions.changed(result.changes.map { it.page.value }, steps)
+        if (result.outlineChanged) outlineVersion++
         everEdited = true
         editState = result.state
         redraw(result)

@@ -62,6 +62,9 @@ import eu.gn33.papricot.core.ui.R as UiR
 /** Test tag of the list of bookmarks. */
 const val BOOKMARKS_TAG: String = "bookmarks"
 
+/** Test tag of the button that adds the bookmarks to the document's contents. */
+const val BOOKMARKS_TO_CONTENTS_TAG: String = "bookmarks_to_contents"
+
 /** The bookmarks of [document] as [canvas] shows it (ADR 0026), changed through [commands]; choosing one calls [onPage]. */
 @Composable
 internal fun rememberBookmarksPanel(
@@ -83,6 +86,8 @@ internal fun rememberBookmarksPanel(
                     currentOnPage(it)
                 },
                 bottom = bottom,
+                // Over the page, the reader sees what came of it and can take it back.
+                onAddToContents = { currentOnLeave() },
             )
         }
     }
@@ -90,8 +95,8 @@ internal fun rememberBookmarksPanel(
 
 /**
  * The bookmarks by page, marking those on the pages on screen ([currentPages]); each can be renamed and removed, and the
- * last one removed can be brought back where it was until the panel closes. As high as it can be from the start, like
- * the other panels.
+ * last one removed can be brought back where it was until the panel closes. In a PDF, they can be added to its contents.
+ * As high as it can be from the start, like the other panels.
  */
 @Composable
 private fun BookmarksPanel(
@@ -100,6 +105,7 @@ private fun BookmarksPanel(
     currentPages: () -> IntRange,
     onPage: (page: Int) -> Unit,
     bottom: Dp,
+    onAddToContents: () -> Unit,
 ) {
     val bookmarks = commands.bookmarks
     DisposableEffect(bookmarks) { onDispose { bookmarks.removed = null } }
@@ -124,6 +130,21 @@ private fun BookmarksPanel(
                         modifier = Modifier.fillMaxSize().testTag(BOOKMARKS_TAG),
                         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = bottom + 16.dp),
                     ) {
+                        if (commands.canAddToContents) {
+                            item(key = CONTENTS_KEY) {
+                                val kept = shown.filter { it != bookmarks.removed }
+                                PlainButton(
+                                    onClick = {
+                                        commands.addToContents(kept)
+                                        onAddToContents()
+                                    },
+                                    modifier = Modifier.padding(bottom = 4.dp).testTag(BOOKMARKS_TO_CONTENTS_TAG),
+                                    enabled = kept.isNotEmpty(),
+                                ) {
+                                    Text(stringResource(R.string.viewer_bookmarks_to_contents))
+                                }
+                            }
+                        }
                         items(shown, key = { it.page }) { bookmark ->
                             if (bookmark == bookmarks.removed) {
                                 RemovedRow(bookmark, document, commands)
@@ -261,5 +282,8 @@ private fun RemovedRow(bookmark: Bookmark, document: ShownDocument, commands: Bo
 }
 
 private const val MAX_TITLE_LINES = 3
+
+/** The key of the list's first row, which no page has. */
+private const val CONTENTS_KEY = -1
 private val ROW_HEIGHT = 56.dp
 private val ROW_CORNER = 28.dp

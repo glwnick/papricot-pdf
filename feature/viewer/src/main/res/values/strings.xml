@@ -184,6 +184,10 @@
     <string name="viewer_bookmarks_not_kept">Bookmarks are kept with your recent files, which are turned off.</string>
     <string name="viewer_bookmarks_incognito">Bookmarks are not kept while incognito.</string>
     <string name="viewer_bookmarks_none">No bookmarks yet. To bookmark a page, tap the bookmark at the top while you read it.</string>
+    <string name="viewer_bookmarks_to_contents">Add to the document’s contents</string>
+    <string name="viewer_bookmarks_added_to_contents">Bookmarks added to the contents, under “%1$s”</string>
+    <string name="viewer_bookmarks_in_contents">These bookmarks are already in the contents.</string>
+    <string name="viewer_bookmarks_entry_page">Page %1$s</string>
     <string name="viewer_bookmark_not_saved">The change was not saved. Your storage may be full.</string>
     <string name="viewer_bookmarks_unreadable">Bookmarks can’t be read right now. Open the file again to try again.</string>
     <string name="viewer_bookmark_gone">This page no longer has a bookmark.</string>
@@ -198,6 +202,12 @@
     <string name="viewer_properties_menu">Properties</string>
     <!-- Printing (docs/adr/0028-print.md): the menu item, and what the print dialog shows when the pages cannot be written. -->
     <string name="viewer_print_menu">Print…</string>
+    <string name="viewer_flatten_menu">Flatten annotations…</string>
+    <string name="viewer_flatten_title">Flatten all annotations?</string>
+    <string name="viewer_flatten_text">They become part of the pages, looking just as they do now. Other apps show them, but they can no longer be changed, moved or removed. Hidden annotations and form fields stay as they are.</string>
+    <string name="viewer_flatten_confirm">Flatten</string>
+    <string name="viewer_flattened">Annotations flattened</string>
+    <string name="viewer_flatten_none">There are no annotations to flatten.</string>
     <string name="viewer_print_page_damaged">Page %1$d is damaged and can’t be printed.</string>
     <string name="viewer_print_engine_stopped">The PDF engine stopped while preparing the pages. Try again.</string>
     <string name="viewer_print_unreadable">The file can’t be read any more. Open it again to print it.</string>
@@ -389,6 +399,7 @@
     <string name="viewer_selection_edit_text">Edit text</string>
     <string name="viewer_selection_open_note">Open note</string>
     <string name="viewer_selection_delete">Delete</string>
+    <string name="viewer_selection_flatten">Flatten into the page</string>
     <string name="viewer_text_box_edit_title">Edit text box</string>
     <string name="viewer_tool_eraser">Eraser</string>
     <string name="viewer_tool_style_eraser">How it erases</string>

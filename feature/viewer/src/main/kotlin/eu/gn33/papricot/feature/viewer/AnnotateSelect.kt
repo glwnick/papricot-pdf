@@ -155,6 +155,13 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
         edit(selection.page) { DocumentEdit.DeleteAnnotations(PageIndex(selection.page), selection.ids) }
     }
 
+    /** Flattens what is selected into its page (docs/adr/0046-outline-stamps-flattening.md): drawn as it is, no longer an annotation. */
+    fun flatten() {
+        val selection = selection ?: return
+        clear()
+        edit(selection.page) { DocumentEdit.FlattenAnnotations(PageIndex(selection.page), selection.ids) }
+    }
+
     /** Starts writing the selected text box's text again. */
     fun startEditingText() {
         editingText = withText?.takeIf { it.content.kind == AnnotationKind.FreeText }

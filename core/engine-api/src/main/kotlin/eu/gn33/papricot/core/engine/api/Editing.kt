@@ -24,9 +24,9 @@ interface DocumentEditing {
     suspend fun annotations(page: PageIndex): List<Annotation>
 
     /**
-     * Makes [edit] as one step that [undo] takes back. An annotation id that is not on the edit's page, or a change of
-     * an annotation's kind, throws [IllegalArgumentException]. Cancelling the call does not stop an edit once it has
-     * begun: it is made, or not at all.
+     * Makes [edit] as one step that [undo] takes back. A page outside the document, an annotation id that is not on the
+     * edit's page, or a change of an annotation's kind, throws [IllegalArgumentException]. Cancelling the call does not
+     * stop an edit once it has begun: it is made, or not at all.
      */
     suspend fun edit(edit: DocumentEdit): EditResult
 
@@ -46,14 +46,17 @@ interface DocumentEditing {
 }
 
 /**
- * One change to a document, made by [DocumentSession.edit] as one step that [DocumentSession.undo] takes back.
- * Every edit belongs to one [page].
+ * One change to a document, made by [DocumentSession.edit] as one step that [DocumentSession.undo] takes back: most
+ * belong to one page ([PageEdit]), a few to the whole document.
  */
 sealed interface DocumentEdit {
-    val page: PageIndex
+    /** An edit of one [page]. */
+    sealed interface PageEdit : DocumentEdit {
+        val page: PageIndex
+    }
 
     /** Makes a new annotation on [page]. Its kind must be one of [AnnotationKinds.creatable]. */
-    data class AddAnnotation(override val page: PageIndex, val content: AnnotationContent) : DocumentEdit {
+    data class AddAnnotation(override val page: PageIndex, val content: AnnotationContent) : PageEdit {
         init {
             require(content.kind in AnnotationKinds.creatable) { "Annotations of kind ${content.kind} cannot be made" }
         }
@@ -63,10 +66,10 @@ sealed interface DocumentEdit {
      * Gives the annotation [id] on [page] new [content]; its kind cannot change. Its points ([AnnotationContent.quads],
      * [AnnotationContent.ink], and so on) are replaced too, so moving an annotation means giving it moved points.
      */
-    data class ChangeAnnotation(override val page: PageIndex, val id: AnnotationId, val content: AnnotationContent) : DocumentEdit
+    data class ChangeAnnotation(override val page: PageIndex, val id: AnnotationId, val content: AnnotationContent) : PageEdit
 
     /** Deletes the annotations [ids] from [page], with the replies to them (docs/adr/0043-notes.md). */
-    data class DeleteAnnotations(override val page: PageIndex, val ids: List<AnnotationId>) : DocumentEdit {
+    data class DeleteAnnotations(override val page: PageIndex, val ids: List<AnnotationId>) : PageEdit {
         init {
             requireIds(ids)
         }
@@ -79,7 +82,7 @@ sealed interface DocumentEdit {
      * [eu.gn33.papricot.core.model.canResize], or [IllegalArgumentException]. The placement's boxes are finite and not
      * turned inside out, and one with width or height keeps it: a box squashed to a line cannot be stretched back.
      */
-    data class MoveAnnotations(override val page: PageIndex, val ids: List<AnnotationId>, val placement: Placement) : DocumentEdit {
+    data class MoveAnnotations(override val page: PageIndex, val ids: List<AnnotationId>, val placement: Placement) : PageEdit {
         init {
             requireIds(ids)
             val (from, to) = placement
@@ -99,7 +102,7 @@ sealed interface DocumentEdit {
         val ids: List<AnnotationId>,
         val color: Int? = null,
         val opacity: Float? = null,
-    ) : DocumentEdit {
+    ) : PageEdit {
         init {
             requireIds(ids)
             require(color == null || color in 0..RGB_MAX) { "A color is 0xRRGGBB: $color" }
@@ -114,7 +117,7 @@ sealed interface DocumentEdit {
      * the rest of it looks, and one left with nothing is deleted. Ink the eraser did not reach stays as it is; reaching
      * none, the edit changes nothing and is no step to undo (an [EditResult] without changes).
      */
-    data class EraseInk(override val page: PageIndex, val path: List<Point>, val radius: Float) : DocumentEdit {
+    data class EraseInk(override val page: PageIndex, val path: List<Point>, val radius: Float) : PageEdit {
         init {
             require(path.size in 1..MAX_ERASER_POINTS) { "An eraser path has 1 to $MAX_ERASER_POINTS points: ${path.size}" }
             require(radius > 0f && radius <= MAX_ERASER_RADIUS) { "An eraser reaches up to $MAX_ERASER_RADIUS points: $radius" }
@@ -122,7 +125,48 @@ sealed interface DocumentEdit {
         }
     }
 
+    /**
+     * Flattens the annotations [ids] on [page] into its content (docs/adr/0046-outline-stamps-flattening.md): each is drawn
+     * as it is now, as part of the page, and is no longer an annotation; notes with their replies and pop-up windows.
+     * Hidden ones and those drawn only when printing are kept as they are. One that is drawn as nothing is only deleted.
+     */
+    data class FlattenAnnotations(override val page: PageIndex, val ids: List<AnnotationId>) : PageEdit {
+        init {
+            requireIds(ids)
+        }
+    }
+
+    /**
+     * Flattens every annotation of the document, as [FlattenAnnotations] flattens some; form fields and links stay.
+     * A document without any changes nothing, and is no step to undo.
+     */
+    data object FlattenAllAnnotations : DocumentEdit
+
+    /**
+     * Adds [entries] to the document's outline (its table of contents), in their order, under a top-level entry titled
+     * [heading] at its end: the last one of that title already there, or a new one, which goes to the first entry's page.
+     * An entry already under it, of the same title and page, is not added again; with none to add, nothing changes and
+     * it is no step to undo. Titles are trimmed and not empty.
+     */
+    data class AddOutlineEntries(val heading: String, val entries: List<OutlineEntry>) : DocumentEdit {
+        init {
+            require(entries.size in 1..MAX_OUTLINE_ENTRIES) { "An edit adds 1 to $MAX_OUTLINE_ENTRIES entries: ${entries.size}" }
+            require((entries.map { it.title } + heading).all { it.isNotBlank() && it.trim() == it && it.length <= MAX_TITLE }) {
+                "Titles are trimmed, not empty and at most $MAX_TITLE characters"
+            }
+        }
+    }
+
+    /** An entry of the outline to add: its [title] and the [page] it goes to. */
+    data class OutlineEntry(val title: String, val page: PageIndex)
+
     companion object {
+        /** The most entries one [AddOutlineEntries] adds: they cross between processes in one call. */
+        const val MAX_OUTLINE_ENTRIES: Int = 1_000
+
+        /** The longest title of an outline entry, as long as a bookmark's name (docs/adr/0026-bookmarks.md). */
+        const val MAX_TITLE: Int = 200
+
         /** The most annotations one edit takes. */
         const val MAX_IDS: Int = 1_000
 
@@ -189,7 +233,15 @@ data class EditState(
 
 /**
  * The outcome of [DocumentSession.edit], [DocumentSession.undo] or [DocumentSession.redo]: what changed on screen
- * ([changes]), the [state] afterwards, and for an added annotation the id it got ([added]). An edit that changed
- * nothing has no [changes].
+ * ([changes]), whether the outline changed ([outlineChanged]), the [state] afterwards, and for an added annotation the id
+ * it got ([added]). An edit that changed nothing has no [changes] and did not change the outline: it is no step.
  */
-data class EditResult(val changes: List<PageChange>, val state: EditState, val added: AnnotationId? = null)
+data class EditResult(
+    val changes: List<PageChange>,
+    val state: EditState,
+    val added: AnnotationId? = null,
+    val outlineChanged: Boolean = false,
+) {
+    /** Whether the edit, undo or redo changed anything. */
+    val changedAnything: Boolean get() = changes.isNotEmpty() || outlineChanged
+}

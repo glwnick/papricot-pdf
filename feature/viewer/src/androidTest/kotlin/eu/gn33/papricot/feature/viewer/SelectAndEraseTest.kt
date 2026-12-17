@@ -175,6 +175,24 @@ class SelectAndEraseTest {
     }
 
     @Test
+    fun flatteningTheSelectionLeavesItDrawnButNoAnnotationAsOneStep() {
+        chooseTool(R.string.viewer_tool_select)
+        tapOn(SQUARE_MIDDLE)
+        awaitMenu()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_selection_flatten)).performClick()
+
+        composeRule.waitUntil(TIMEOUT_MS) { annotation(SQUARE) == null }
+        composeRule.waitUntilDoesNotExist(hasTestTag(ANNOTATION_MENU_TAG), TIMEOUT_MS)
+        assertThat(annotation(INK)).isNotNull()
+        // Drawn into the page, it is no longer there to select.
+        tapOn(SQUARE_MIDDLE)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ANNOTATION_MENU_TAG).assertDoesNotExist()
+        undo()
+        composeRule.waitUntil(TIMEOUT_MS) { annotation(SQUARE) != null }
+    }
+
+    @Test
     fun theDeleteKeyDeletesTheSelection() {
         chooseTool(R.string.viewer_tool_select)
         tapOn(SQUARE_MIDDLE)

@@ -18,7 +18,7 @@ internal object AnnotationsEdits {
     private const val FLOATS_PER_POINT = 2
 
     /** [edit] as a parcel; null for edits that are not of annotations already on the page. */
-    fun encode(edit: DocumentEdit): AnnotationsEditParcel? = when (edit) {
+    fun encode(edit: DocumentEdit.PageEdit): AnnotationsEditParcel? = when (edit) {
         is DocumentEdit.DeleteAnnotations -> parcel(EngineProtocol.EDIT_DELETE) { ids = idsOf(edit.ids) }
         is DocumentEdit.MoveAnnotations -> parcel(EngineProtocol.EDIT_MOVE) {
             ids = idsOf(edit.ids)
@@ -35,6 +35,7 @@ internal object AnnotationsEdits {
             path = edit.path.flatMap { listOf(it.x, it.y) }.toFloatArray()
             radius = edit.radius
         }
+        is DocumentEdit.FlattenAnnotations -> parcel(EngineProtocol.EDIT_FLATTEN) { ids = idsOf(edit.ids) }
         is DocumentEdit.AddAnnotation, is DocumentEdit.ChangeAnnotation -> null
     }
 
@@ -51,6 +52,7 @@ internal object AnnotationsEdits {
                 opacity = parcel.opacity.takeIf { it != NONE.toFloat() },
             )
             EngineProtocol.EDIT_ERASE -> DocumentEdit.EraseInk(page, pointsOf(parcel.path), parcel.radius)
+            EngineProtocol.EDIT_FLATTEN -> DocumentEdit.FlattenAnnotations(page, ids)
             else -> throw IllegalArgumentException("Unknown edit: ${parcel.action}")
         }
     }

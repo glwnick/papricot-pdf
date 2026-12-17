@@ -355,10 +355,10 @@ class ViewerViewModel internal constructor(
             // A document closed meanwhile has nothing left to fail.
             val onDiedReading = { if (this.renderer === renderer) onEngineDied() }
             val search = DocumentSearch(session, viewModelScope, renderer::awaitView, onDiedReading).also { this.search = it }
-            val outline = DocumentOutline(session, workDispatcher, onDiedReading)
             val bookmarks = DocumentBookmarks(lastRequest?.uri, history, viewModelScope, workDispatcher).also { this.bookmarks = it }
             val redraw = { result: EditResult -> renderer.redraw(result.changes) }
             val changes = DocumentChanges(session, redraw, files, lastRequest?.uri, workDispatcher, history.unsavedEdits)
+            val outline = DocumentOutline(session, workDispatcher, { changes.outlineVersion }, onDiedReading)
             val properties = DocumentProperties(ready.name, ready.fileSize, session.info)
             val file = ShownFile(properties, changes, viewModelScope, files, onEngineDied) { copy, name ->
                 // The copy is the shown document now, on the recent documents under its own name.

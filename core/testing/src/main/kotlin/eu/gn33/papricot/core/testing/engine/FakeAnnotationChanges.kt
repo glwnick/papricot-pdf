@@ -21,11 +21,12 @@ import eu.gn33.papricot.core.model.placed
  */
 internal object FakeAnnotationChanges {
     /** The changes [edit] makes to [page]'s annotations; an id that is not among them throws [IllegalArgumentException]. */
-    fun of(edit: DocumentEdit, page: List<Annotation>): Map<AnnotationId, AnnotationContent?> {
+    fun of(edit: DocumentEdit.PageEdit, page: List<Annotation>): Map<AnnotationId, AnnotationContent?> {
         val byId = page.associateBy { it.id }
         fun named(ids: List<AnnotationId>) = ids.map { id -> requireNotNull(byId[id]) { "No annotation $id on page ${edit.page.number}" } }
         return when (edit) {
             is DocumentEdit.DeleteAnnotations -> threadsOf(page, named(edit.ids).map { it.id }).associateWith { null }
+            is DocumentEdit.FlattenAnnotations -> threadsOf(page, named(edit.ids).map { it.id }).associateWith { null }
             is DocumentEdit.MoveAnnotations -> {
                 for (annotation in named(edit.ids)) {
                     val kind = annotation.content.kind

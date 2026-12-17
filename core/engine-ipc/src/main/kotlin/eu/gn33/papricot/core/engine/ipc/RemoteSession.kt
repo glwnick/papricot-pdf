@@ -221,6 +221,12 @@ internal class RemoteSession(
     }
 
     override suspend fun edit(edit: DocumentEdit): EditResult {
+        if (edit !is DocumentEdit.PageEdit) {
+            if (edit is DocumentEdit.AddOutlineEntries) {
+                require(edit.entries.all { it.page.value < info.pageCount }) { "An outline entry goes outside the document" }
+            }
+            return editResult(null) { remote.editDocument(DocumentEdits.encode(edit)) }
+        }
         require(edit.page.value < info.pageCount) { "${edit.page} is outside the document (${info.pageCount} pages)" }
         val page = edit.page.value
         return editResult(edit.page) {

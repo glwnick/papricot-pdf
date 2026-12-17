@@ -132,6 +132,8 @@ internal sealed interface OutlineState {
 internal class DocumentOutline(
     private val session: DocumentSession,
     private val dispatcher: CoroutineDispatcher,
+    /** How many times edits, undos and redos changed the outline: what is read is read again after a change. */
+    val version: () -> Int,
     private val onEngineDied: () -> Unit,
 ) {
     /** Null until it is first read. */
@@ -146,17 +148,23 @@ internal class DocumentOutline(
 
     private val reading = Mutex()
 
+    /** The [version] the outline was read at. */
+    private var readAt = 0
+
     /**
-     * Reads it, unless that is done; what could not be read is tried again. The engine does nothing else with the document
-     * meanwhile, so this ends when the caller is cancelled, as nobody waits for it any longer.
+     * Reads it, unless that is done since the outline last changed; what could not be read is tried again. What was read
+     * before a change stays shown while it is read again. The engine does nothing else with the document meanwhile, so
+     * this ends when the caller is cancelled, as nobody waits for it any longer.
      */
     suspend fun read() = reading.withLock {
-        if (state is OutlineState.Read) return@withLock
-        state = OutlineState.Reading
+        val at = version()
+        if (state is OutlineState.Read && readAt == at) return@withLock
+        val before = state
+        if (before !is OutlineState.Read) state = OutlineState.Reading
         state = try {
-            OutlineState.Read(withContext(dispatcher) { Outline.of(session.outline()) })
+            OutlineState.Read(withContext(dispatcher) { Outline.of(session.outline()) }).also { readAt = at }
         } catch (e: CancellationException) {
-            state = null
+            state = before.takeIf { it is OutlineState.Read }
             throw e
         } catch (expected: DocumentDamagedException) {
             OutlineState.Unreadable

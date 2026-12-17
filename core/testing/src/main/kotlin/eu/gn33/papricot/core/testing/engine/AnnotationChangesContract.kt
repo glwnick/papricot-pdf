@@ -301,7 +301,7 @@ abstract class AnnotationChangesContract {
         val middle = Point((area.left + area.right) / 2, (area.top + area.bottom) / 2)
         assertWithMessage(
             "${result.changes} redraw $middle"
-        ).that(covered.any { it.coversNear(Rect(middle.x, middle.y, middle.x, middle.y)) })
+        ).that(covered.any { it.coversNear(Rect(middle.x, middle.y, middle.x, middle.y), POINT_TOLERANCE) })
             .isTrue()
     }
 
@@ -341,7 +341,7 @@ abstract class AnnotationChangesContract {
             for (point in wantedPoints) {
                 assertWithMessage(
                     "$where bounds ${actual.bounds} hold $point"
-                ).that(actual.bounds.coversNear(Rect(point.x, point.y, point.x, point.y)))
+                ).that(actual.bounds.coversNear(Rect(point.x, point.y, point.x, point.y), POINT_TOLERANCE))
                     .isTrue()
             }
         } else {
@@ -353,9 +353,6 @@ abstract class AnnotationChangesContract {
 
     private fun Rect.isNear(other: Rect): Boolean = listOf(left - other.left, top - other.top, right - other.right, bottom - other.bottom)
         .all { abs(it) <= POINT_TOLERANCE }
-
-    private fun Rect.coversNear(other: Rect): Boolean = left <= other.left + POINT_TOLERANCE && top <= other.top + POINT_TOLERANCE &&
-        right >= other.right - POINT_TOLERANCE && bottom >= other.bottom - POINT_TOLERANCE
 
     private companion object {
         val PAGE = PageIndex(0)

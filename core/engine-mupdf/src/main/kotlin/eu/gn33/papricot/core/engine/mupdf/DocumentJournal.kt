@@ -11,6 +11,7 @@ import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.PageChange
 import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
 import java.util.Date
 
@@ -24,12 +25,15 @@ internal class DocumentJournal(
     /** Whether a save may append to the file the document is read from (ADR 0036). */
     val appendable: Boolean,
 ) {
-    /** What each step of the journal changed on screen: step `n` (from 1) at `n - 1`; null for a step MuPDF made itself. */
-    private val steps = mutableListOf<PageChange?>()
+    /** What each step of the journal changed: step `n` (from 1) at `n - 1`; null for a step MuPDF made itself. */
+    private val steps = mutableListOf<Step?>()
     private var journaling = false
 
+    /** What one step changed: areas of pages, and whether the outline. */
+    private class Step(val changes: List<PageChange>, val outline: Boolean)
+
     /** Makes [edit] on [page], the edit's page, loaded, as one operation; one that fails is taken back whole. */
-    fun edit(page: PDFPage, edit: DocumentEdit): EditResult {
+    fun edit(page: PDFPage, edit: DocumentEdit.PageEdit): EditResult {
         val annotations = PageAnnotations(page)
         val areas = mutableListOf<Rect>()
         val changes = AnnotationChanges(document, page, annotations, Date(), areas)
@@ -41,32 +45,88 @@ internal class DocumentJournal(
             }
             else -> changes.check(edit)
         }
-        // An eraser that reaches no ink changes nothing, and leaves no step to undo.
+        // An eraser that reaches no ink, or a flattening of nothing a reader sees, changes nothing: no step to undo.
         if (edit is DocumentEdit.EraseInk && changes.inkTouched(edit.path, edit.radius).isEmpty()) return EditResult(emptyList(), state())
+        val flattening = Flattening(document, page, annotations)
+        if (edit is DocumentEdit.FlattenAnnotations && flattening.count(edit.ids) == 0) return EditResult(emptyList(), state())
+        var added: AnnotationId? = null
+        val step = operation(operationName(edit), edit.page) {
+            added = make(edit, annotations, changes, flattening, areas)
+            Step(listOf(PageChange(edit.page, areas)), outline = false)
+        }
+        return EditResult(step.changes, state(), added)
+    }
+
+    /**
+     * Makes [edit], of the whole document of [pageCount] pages, which [pageAt] loads, as one operation; one that fails is
+     * taken back whole.
+     */
+    fun edit(edit: DocumentEdit, pageCount: Int, pageAt: (Int) -> PDFPage): EditResult = when (edit) {
+        is DocumentEdit.PageEdit -> edit(pageAt(edit.page.value), edit)
+        is DocumentEdit.FlattenAllAnnotations -> flattenAll(pageCount, pageAt)
+        is DocumentEdit.AddOutlineEntries -> addToOutline(edit)
+    }
+
+    private fun flattenAll(pageCount: Int, pageAt: (Int) -> PDFPage): EditResult {
+        // Only pages that list annotations are loaded; the rest are read no further than their dictionary.
+        val listing = (0 until pageCount).filter { index ->
+            document.findPage(index).using { page -> page.get(ANNOTS).using { it.isArray && it.size() > 0 } }
+        }
+        val flattened = listing.filter { index -> pageAt(index).let { Flattening(document, it, PageAnnotations(it)).count(null) > 0 } }
+        if (flattened.isEmpty()) return EditResult(emptyList(), state())
+        val step = operation(operationName(DocumentEdit.FlattenAllAnnotations), page = null) {
+            Step(
+                flattened.map { index ->
+                    val page = pageAt(index)
+                    val areas = mutableListOf<Rect>()
+                    Flattening(document, page, PageAnnotations(page)).flatten(ids = null, areas)
+                    PageChange(PageIndex(index), areas)
+                },
+                outline = false,
+            )
+        }
+        return EditResult(step.changes, state())
+    }
+
+    private fun addToOutline(edit: DocumentEdit.AddOutlineEntries): EditResult {
+        val outline = OutlineEntries(document)
+        val missing = outline.missing(edit)
+        if (missing.isEmpty()) return EditResult(emptyList(), state())
+        operation(operationName(edit), page = null) {
+            outline.add(edit.heading, missing)
+            Step(emptyList(), outline = true)
+        }
+        return EditResult(emptyList(), state(), outlineChanged = true)
+    }
+
+    /**
+     * Runs [make] as one operation named [name], keeping the step it returns; a failure takes the operation back, and is
+     * reported as damage to [page] (null for the document) unless it is a refusal ([IllegalArgumentException]).
+     */
+    private fun operation(name: String, page: PageIndex?, make: () -> Step): Step {
         if (!journaling) {
             document.enableJournal()
             journaling = true
         }
         val before = document.undoRedoPosition()
-        document.beginOperation(operationName(edit))
-        val added = try {
-            make(edit, annotations, changes, areas).also { document.endOperation() }
+        document.beginOperation(name)
+        val step = try {
+            make().also { document.endOperation() }
         } catch (e: IllegalArgumentException) {
             abandon()
             throw e
         } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
             abandon()
-            throw DocumentDamagedException(edit.page, e)
+            throw DocumentDamagedException(page, e)
         }
-        val change = PageChange(edit.page, areas)
         val after = document.undoRedoPosition()
         if (after > before) {
             // MuPDF dropped the steps that could have been redone.
             while (steps.size >= after) steps.removeAt(steps.lastIndex)
             while (steps.size < after - 1) steps += null
-            steps += change
+            steps += step
         }
-        return EditResult(listOf(change), state(), added)
+        return step
     }
 
     /** Takes back the last step; throws [IllegalStateException] if there is none. */
@@ -74,7 +134,7 @@ internal class DocumentJournal(
         check(journaling && document.canUndo()) { "There is nothing to undo" }
         val step = steps.getOrNull(document.undoRedoPosition() - 1)
         move { document.undo() }
-        return EditResult(listOfNotNull(step), state())
+        return resultOf(step)
     }
 
     /** Makes the last step taken back again; throws [IllegalStateException] if there is none. */
@@ -82,8 +142,10 @@ internal class DocumentJournal(
         check(journaling && document.canRedo()) { "There is nothing to redo" }
         val step = steps.getOrNull(document.undoRedoPosition())
         move { document.redo() }
-        return EditResult(listOfNotNull(step), state())
+        return resultOf(step)
     }
+
+    private fun resultOf(step: Step?) = EditResult(step?.changes.orEmpty(), state(), outlineChanged = step?.outline == true)
 
     fun state(): EditState = EditState(
         canUndo = journaling && document.canUndo(),
@@ -94,9 +156,10 @@ internal class DocumentJournal(
 
     /** Makes [edit] inside its operation, adding the areas it changes to [areas]; returns the id of an added annotation. */
     private fun make(
-        edit: DocumentEdit,
+        edit: DocumentEdit.PageEdit,
         annotations: PageAnnotations,
         changes: AnnotationChanges,
+        flattening: Flattening,
         areas: MutableList<Rect>,
     ): AnnotationId? {
         val now = Date()
@@ -115,6 +178,7 @@ internal class DocumentJournal(
             is DocumentEdit.MoveAnnotations -> changes.move(edit.ids, edit.placement)
             is DocumentEdit.RestyleAnnotations -> changes.restyle(edit.ids, edit.color, edit.opacity)
             is DocumentEdit.EraseInk -> changes.erase(edit.path, edit.radius)
+            is DocumentEdit.FlattenAnnotations -> flattening.flatten(edit.ids, areas)
         }
         return null
     }
@@ -146,6 +210,10 @@ internal class DocumentJournal(
             is DocumentEdit.MoveAnnotations -> if (edit.placement.resizes) "Resize annotations" else "Move annotations"
             is DocumentEdit.RestyleAnnotations -> "Restyle annotations"
             is DocumentEdit.EraseInk -> "Erase ink"
+            is DocumentEdit.FlattenAnnotations -> "Flatten annotations"
+            is DocumentEdit.FlattenAllAnnotations -> "Flatten all annotations"
+            is DocumentEdit.AddOutlineEntries -> "Add outline entries"
         }
+        const val ANNOTS = "Annots"
     }
 }

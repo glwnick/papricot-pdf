@@ -26,6 +26,9 @@ private const val EDIT_DELETE = 3
 private const val EDIT_MOVE = 4
 private const val EDIT_RESTYLE = 5
 private const val EDIT_ERASE = 6
+private const val EDIT_FLATTEN = 7
+private const val EDIT_FLATTEN_ALL = 8
+private const val EDIT_OUTLINE = 9
 
 /** Writes the values of a log record ([EditLogFormat]); [EditReader] reads them in the same order. */
 internal class EditWriter(private val output: DataOutput) : DataOutput by output {
@@ -67,6 +70,20 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
                 writeInt(edit.page.value)
                 list(edit.path, ::point)
                 writeFloat(edit.radius)
+            }
+            is DocumentEdit.FlattenAnnotations -> {
+                writeByte(EDIT_FLATTEN)
+                writeInt(edit.page.value)
+                list(edit.ids) { writeInt(it.value) }
+            }
+            DocumentEdit.FlattenAllAnnotations -> writeByte(EDIT_FLATTEN_ALL)
+            is DocumentEdit.AddOutlineEntries -> {
+                writeByte(EDIT_OUTLINE)
+                text(edit.heading)
+                list(edit.entries) { entry ->
+                    text(entry.title)
+                    writeInt(entry.page.value)
+                }
             }
         }
     }
@@ -153,6 +170,9 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
             opacity = if (readBoolean()) readFloat() else null,
         )
         EDIT_ERASE -> DocumentEdit.EraseInk(PageIndex(readInt()), list(::point), readFloat())
+        EDIT_FLATTEN -> DocumentEdit.FlattenAnnotations(PageIndex(readInt()), ids())
+        EDIT_FLATTEN_ALL -> DocumentEdit.FlattenAllAnnotations
+        EDIT_OUTLINE -> DocumentEdit.AddOutlineEntries(text(), list { DocumentEdit.OutlineEntry(text(), PageIndex(readInt())) })
         else -> throw IOException("Unknown edit $kind")
     }
 

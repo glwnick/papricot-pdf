@@ -81,7 +81,7 @@ internal class OutlineContent(
 /** The document's table of contents (ADR 0021), read when it is first shown; [bottom] is the room to leave below it. */
 @Composable
 internal fun OutlinePanel(content: OutlineContent, bottom: Dp) {
-    LaunchedEffect(content) { content.outline.read() }
+    LaunchedEffect(content, content.outline.version()) { content.outline.read() }
     // As high as it can be from the start: a sheet that first fits less opens to its full height once there is more, and one
     // that follows its content moves when sections open and close.
     Box(Modifier.fillMaxSize()) {

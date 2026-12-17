@@ -568,7 +568,7 @@ abstract class DocumentEditingContract {
 
     private fun assertCovers(result: EditResult, area: Rect) {
         val covered = result.changes.filter { it.page == PAGE }.flatMap { it.areas }
-        assertWithMessage("${result.changes} covers $area").that(covered.any { it.coversNear(area) }).isTrue()
+        assertWithMessage("${result.changes} covers $area").that(covered.any { it.coversNear(area, POINT_TOLERANCE) }).isTrue()
     }
 
     private fun assertAnnotationsNear(actual: List<Annotation>, expected: List<Annotation>) {
@@ -642,9 +642,6 @@ abstract class DocumentEditingContract {
 
     private fun Rect.holdsNear(point: Point): Boolean = point.x >= left - POINT_TOLERANCE && point.x <= right + POINT_TOLERANCE &&
         point.y >= top - POINT_TOLERANCE && point.y <= bottom + POINT_TOLERANCE
-
-    private fun Rect.coversNear(other: Rect): Boolean = left <= other.left + POINT_TOLERANCE && top <= other.top + POINT_TOLERANCE &&
-        right >= other.right - POINT_TOLERANCE && bottom >= other.bottom - POINT_TOLERANCE
 
     private companion object {
         val PAGE = PageIndex(0)

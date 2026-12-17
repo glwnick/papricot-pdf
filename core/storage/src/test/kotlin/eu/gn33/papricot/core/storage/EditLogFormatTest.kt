@@ -13,6 +13,7 @@ import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.NoteIcon
 import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
@@ -136,6 +137,24 @@ class EditLogFormatTest {
                 DocumentEdit.ChangeAnnotation(PageIndex(1), AnnotationId(5), EVERY_VALUE.copy(interiorColor = 0xFFFFFF, line = null))
             ),
             SECOND,
+            EditStep.Edit(
+                DocumentEdit.MoveAnnotations(
+                    PageIndex(1),
+                    listOf(AnnotationId(3), AnnotationId(4)),
+                    Placement(Rect(0f, 0f, 10f, 10f), Rect(5f, 5f, 25f, 15f)),
+                ),
+            ),
+            EditStep.Edit(DocumentEdit.RestyleAnnotations(PageIndex(0), listOf(AnnotationId(3)), color = 0xABCDEF, opacity = 0.25f)),
+            EditStep.Edit(DocumentEdit.RestyleAnnotations(PageIndex(0), listOf(AnnotationId(3)), opacity = 1f)),
+            EditStep.Edit(DocumentEdit.EraseInk(PageIndex(4), listOf(Point(1f, 2f), Point(3.5f, -4f)), radius = 6.25f)),
+            EditStep.Edit(DocumentEdit.FlattenAnnotations(PageIndex(2), listOf(AnnotationId(8), AnnotationId(9)))),
+            EditStep.Edit(DocumentEdit.FlattenAllAnnotations),
+            EditStep.Edit(
+                DocumentEdit.AddOutlineEntries(
+                    "Bookmarks · סימניות",
+                    listOf(DocumentEdit.OutlineEntry("Intro", PageIndex(0)), DocumentEdit.OutlineEntry("第二章 😀", PageIndex(41))),
+                ),
+            ),
             EditStep.Undo,
             EditStep.Redo,
             EditStep.SavedAside,
