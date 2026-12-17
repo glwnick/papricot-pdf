@@ -76,6 +76,7 @@ import eu.gn33.papricot.feature.viewer.canvas.LayoutMode
 import eu.gn33.papricot.feature.viewer.canvas.LocalInkLayer
 import eu.gn33.papricot.feature.viewer.canvas.LocalPageColors
 import eu.gn33.papricot.feature.viewer.canvas.PageColors
+import eu.gn33.papricot.feature.viewer.canvas.PageMarks
 import eu.gn33.papricot.feature.viewer.canvas.PageScroller
 import eu.gn33.papricot.feature.viewer.canvas.PageView
 import eu.gn33.papricot.feature.viewer.canvas.defaultLayoutMode
@@ -306,7 +307,7 @@ private fun DocumentView(
     }
     val controlsShown = barsShown || search.isOpen || annotate.isOn
     SystemBars(controlsShown)
-    val side = rememberSidePanel(sidePanel, document, canvas, links, search, bookmarks, goToPage)
+    val side = rememberSidePanel(sidePanel, document, canvas, links, search, bookmarks, goToPage, goingTo(document, goTo))
     val togglePanel = { chosen: Panel -> sidePanel = if (sidePanel == chosen) Panel.None else chosen }
     val keys = Modifier.selectionKeys(selection, canvas) { search.isTyping }.searchKeys(search, closeSearch).annotateKeys(annotate)
         .bookmarkKey(bookmarks) { canvas.currentPage }.documentKeys(canvas, scope, { search.isTyping }) { barsShown = false }
@@ -388,7 +389,10 @@ private fun Document(
         onMove = { if (search.isOpen) search.leaveField() else showBars(false) },
         links = remember(document, links) { CanvasLinks(document.contents.links) { links.follow(it, keepPlace = true) } }
             .takeUnless { annotate.isOn },
-        marks = search.marks,
+        marks = remember(search, document) {
+            val found = document.contents.annotations.marks
+            PageMarks { page -> search.marks.on(page) + found.on(page) }
+        },
         selection = selection.selection.takeUnless { annotate.isOn },
         texts = document.contents.texts,
         bottomCover = if (search.isOpen) room.underSearch() else toolBarCover,

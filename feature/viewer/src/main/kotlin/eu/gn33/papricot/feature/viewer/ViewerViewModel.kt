@@ -128,6 +128,9 @@ class ShownDocument internal constructor(
         internal set
 }
 
+/** What is read of a document only when the reader asks for it: its table of contents, a search, its annotation list. */
+internal class AskedContents(val outline: DocumentOutline, val search: DocumentSearch, val annotations: DocumentAnnotationList)
+
 /**
  * What the viewer reads of a document besides its pages' images, each when it is first needed, from [session] in
  * [scope] ([work] for reading text), and how it prints it.
@@ -136,10 +139,13 @@ internal class DocumentContents(
     session: DocumentSession,
     scope: CoroutineScope,
     work: CoroutineDispatcher,
-    val outline: DocumentOutline,
-    val search: DocumentSearch,
+    asked: AskedContents,
     val print: DocumentPrint,
 ) {
+    val outline: DocumentOutline = asked.outline
+    val search: DocumentSearch = asked.search
+    val annotations: DocumentAnnotationList = asked.annotations
+
     val textBlocks: TextBlocksSource = TextBlocks(session, scope)
     val links: PageLinksSource = SessionLinks(session)
     val texts: PageTextSource = SessionTexts(session, scope, work)
@@ -362,7 +368,9 @@ class ViewerViewModel internal constructor(
             }
             this.file = file
             val print = printOf(ready.name, session, resources, changes)
-            val contents = DocumentContents(session, viewModelScope, workDispatcher, outline, search, print)
+            val annotations = DocumentAnnotationList(session, viewModelScope, renderer::awaitView, changes.pageVersions, onDiedReading)
+            val asked = AskedContents(outline, search, annotations)
+            val contents = DocumentContents(session, viewModelScope, workDispatcher, asked, print)
             val document = ShownDocument(file, renderer, previews, sizes.estimated(), contents, ready.place)
             document.repairUntold = session.info.repaired
             document.readSizes = sizes.known()

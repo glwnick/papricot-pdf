@@ -87,7 +87,7 @@ internal object NoteThreads {
     }
 
     /** The annotation [reply] answers in the end: the first up its chain that answers none, or null for a chain that loops. */
-    private fun rootOf(reply: Annotation, byId: Map<AnnotationId, Annotation>): AnnotationId? {
+    fun rootOf(reply: Annotation, byId: Map<AnnotationId, Annotation>): AnnotationId? {
         val seen = HashSet<AnnotationId>()
         var current = reply
         while (true) {

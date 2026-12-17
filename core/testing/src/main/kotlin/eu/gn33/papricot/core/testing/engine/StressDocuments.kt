@@ -26,6 +26,23 @@ object StressDocuments {
     }
 
     /**
+     * A reviewed document of [pages] pages with [perPage] rectangles on each, in a column down the page, each saying which
+     * one it is ("Annotation 3 on page 12") and written by one of [authors] in turn; MuPDF draws their look.
+     */
+    fun annotated(file: File, pages: Int, perPage: Int, authors: List<String>) = write(file, pages) { writer, page ->
+        val annotations = (0 until perPage).map { index ->
+            val top = A4_HEIGHT - ANNOTATION_MARGIN - index * ANNOTATION_STEP
+            val author = authors[(page * perPage + index) % authors.size]
+            writer.add(
+                "<< /Type /Annot /Subtype /Square /Rect [$ANNOTATION_MARGIN ${top - ANNOTATION_HEIGHT} " +
+                    "${A4_WIDTH - ANNOTATION_MARGIN} $top] /C [1 0 0] /T ($author) " +
+                    "/Contents (Annotation ${index + 1} on page ${page + 1}) >>",
+            )
+        }
+        writer.page(number(page), image = null, annotations = annotations)
+    }
+
+    /**
      * A document of at least [bytes] bytes made of whole-page JPEG images, like a long scan: page after page takes one of
      * [jpegs] in turn, each page its own copy, so the file is as large as it says and every page is read from a
      * different place in it. [width] and [height] are the images' size in pixels.
@@ -106,12 +123,13 @@ object StressDocuments {
             return number
         }
 
-        fun page(content: String, image: Int?) {
+        fun page(content: String, image: Int?, annotations: List<Int> = emptyList()) {
             val contents = stream(content.toByteArray(Charsets.ISO_8859_1), "")
             val images = if (image == null) "" else " /XObject << /Im1 $image 0 R >>"
+            val annots = if (annotations.isEmpty()) "" else " /Annots [${annotations.joinToString(" ") { "$it 0 R" }}]"
             lastPage = add(
                 "<< /Type /Page /Parent $parent 0 R /MediaBox [0 0 $A4_WIDTH $A4_HEIGHT] " +
-                    "/Resources << /Font << /F1 $font 0 R >>$images >> /Contents $contents 0 R >>",
+                    "/Resources << /Font << /F1 $font 0 R >>$images >> /Contents $contents 0 R$annots >>",
             )
         }
 
@@ -138,5 +156,8 @@ object StressDocuments {
     private const val TEXT_TOP = 640
     private const val LEADING = 14
     private const val OFFSET_DIGITS = 10
+    private const val ANNOTATION_MARGIN = 56
+    private const val ANNOTATION_STEP = 60
+    private const val ANNOTATION_HEIGHT = 40
     private const val BUFFER_BYTES = 1 shl 20
 }

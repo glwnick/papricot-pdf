@@ -6,6 +6,7 @@ package eu.gn33.papricot.feature.viewer
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
@@ -146,6 +147,9 @@ internal class DocumentChanges(
     var steps: Int by mutableIntStateOf(0)
         private set
 
+    /** The step at which each page last changed, so what was read of a page knows when to read it again. */
+    val pageVersions: PageVersions = PageVersions()
+
     /** Whether the document has ever been edited here, which printing needs to know (ADR 0028). */
     var everEdited: Boolean = false
         private set
@@ -202,6 +206,7 @@ internal class DocumentChanges(
     private fun changed(result: EditResult, step: (EditResult) -> EditStep): EditResult {
         keeper.record(step(result))
         steps++
+        pageVersions.changed(result.changes.map { it.page.value }, steps)
         everEdited = true
         editState = result.state
         redraw(result)
@@ -344,4 +349,24 @@ private suspend fun DocumentFiles.fingerprintOrNull(document: String): FileFinge
     null
 } catch (expected: SecurityException) {
     null
+}
+
+/**
+ * The step of [DocumentChanges] at which each page last changed (docs/adr/0045-annotation-list.md), 0 for one that has
+ * not; a step that names no page, as MuPDF's own steps do not, changes every page. Only used on the main thread.
+ */
+@Stable
+internal class PageVersions {
+    private val pages = mutableStateMapOf<Int, Int>()
+    private var all by mutableIntStateOf(0)
+
+    /** The step at which [page] last changed; reads Compose state. */
+    fun of(page: Int): Int = maxOf(all, pages[page] ?: 0)
+
+    /** The step at which any page last changed; reads Compose state. */
+    val latest: Int get() = maxOf(all, pages.values.maxOrNull() ?: 0)
+
+    fun changed(pages: List<Int>, step: Int) {
+        if (pages.isEmpty()) all = step else for (page in pages) this.pages[page] = step
+    }
 }

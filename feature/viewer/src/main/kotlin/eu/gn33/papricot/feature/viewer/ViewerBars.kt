@@ -216,6 +216,7 @@ private fun OverflowMenu(
                 R.string.viewer_go_to_page_menu to Panel.GoToPage,
                 R.string.viewer_outline to Panel.Outline,
                 R.string.viewer_bookmarks to Panel.Bookmarks,
+                R.string.viewer_annotations to Panel.Annotations,
                 R.string.viewer_thumbnails to Panel.Thumbnails,
                 R.string.viewer_page_layout_menu to Panel.PageLayout,
                 R.string.viewer_reading_mode_menu to Panel.ReadingMode,

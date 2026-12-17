@@ -128,6 +128,53 @@
     <string name="viewer_repaired">This file is damaged. It was repaired to open it, but some content may be missing.</string>
     <string name="viewer_page_damaged">Page %1$d is damaged and can’t be shown.</string>
     <string name="viewer_bookmarks">Bookmarks</string>
+    <string name="viewer_annotations">Annotations</string>
+    <string name="viewer_annotations_looking">Looking for annotations…</string>
+    <string name="viewer_annotations_none">This document has no annotations.</string>
+    <string name="viewer_annotations_none_match">No annotations match these filters.</string>
+    <string name="viewer_annotations_clear_filters">Clear filters</string>
+    <plurals name="viewer_annotations_count">
+        <item quantity="one">%1$,d annotation</item>
+        <item quantity="other">%1$,d annotations</item>
+    </plurals>
+    <plurals name="viewer_annotations_so_far">
+        <item quantity="one">%1$,d annotation so far…</item>
+        <item quantity="other">%1$,d annotations so far…</item>
+    </plurals>
+    <!-- The list stops at its limit, as nobody goes through more. -->
+    <plurals name="viewer_annotations_first">
+        <item quantity="one">%1$,d annotation, the most the list shows</item>
+        <item quantity="other">%1$,d annotations, the most the list shows</item>
+    </plurals>
+    <!-- How many of all the annotations the filters show: "12 of 80 annotations". -->
+    <plurals name="viewer_annotations_shown">
+        <item quantity="one">%1$,d of %2$,d annotation</item>
+        <item quantity="other">%1$,d of %2$,d annotations</item>
+    </plurals>
+    <string name="viewer_annotations_type">Type</string>
+    <string name="viewer_annotations_author">Author</string>
+    <string name="viewer_annotations_all_types">All types</string>
+    <string name="viewer_annotations_all_authors">All authors</string>
+    <string name="viewer_annotations_no_author">No author</string>
+    <!-- Between the type, author, replies and status of an annotation in its row. -->
+    <string name="viewer_annotations_separator">" · "</string>
+    <string name="viewer_kind_note">Note</string>
+    <string name="viewer_kind_text_box">Text box</string>
+    <string name="viewer_kind_line">Line</string>
+    <string name="viewer_kind_rectangle">Rectangle</string>
+    <string name="viewer_kind_ellipse">Ellipse</string>
+    <string name="viewer_kind_polygon">Polygon</string>
+    <string name="viewer_kind_polyline">Polyline</string>
+    <string name="viewer_kind_highlight">Highlight</string>
+    <string name="viewer_kind_underline">Underline</string>
+    <string name="viewer_kind_squiggly">Squiggly underline</string>
+    <string name="viewer_kind_strikeout">Strikethrough</string>
+    <string name="viewer_kind_stamp">Stamp</string>
+    <string name="viewer_kind_caret">Insertion mark</string>
+    <string name="viewer_kind_ink">Drawing</string>
+    <string name="viewer_kind_redact">Marked for redaction</string>
+    <string name="viewer_kind_attachment">Attached file</string>
+    <string name="viewer_kind_other">Other</string>
     <string name="viewer_bookmark_add">Bookmark this page</string>
     <string name="viewer_bookmark_remove">Remove bookmark</string>
     <string name="viewer_bookmark_added">Page %1$s bookmarked</string>

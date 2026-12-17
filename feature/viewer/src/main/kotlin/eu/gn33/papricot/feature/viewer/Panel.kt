@@ -13,6 +13,7 @@ internal enum class Panel(val isAtSide: Boolean = false) {
     GoToPage,
     Outline(isAtSide = true),
     Bookmarks(isAtSide = true),
+    Annotations(isAtSide = true),
     Thumbnails(isAtSide = true),
     SearchResults(isAtSide = true),
     PageLayout,
@@ -38,7 +39,7 @@ internal fun OpenPanel(
     onClose: () -> Unit,
 ) {
     when (panel) {
-        Panel.None, Panel.Outline, Panel.Bookmarks, Panel.Thumbnails, Panel.SearchResults -> Unit
+        Panel.None, Panel.Outline, Panel.Bookmarks, Panel.Annotations, Panel.Thumbnails, Panel.SearchResults -> Unit
         Panel.GoToPage -> GoToPageDialog(document.pageLabels, onGo = { target -> onClose().also { goTo(target) } }, onDismiss = onClose)
         Panel.PageLayout -> PageLayoutSheet(mode, onChange = onLayout, onDismiss = onClose)
         Panel.ReadingMode -> ReadingModeSheet(reading.colors, onChange = reading.onChange, onDismiss = onClose)
@@ -57,10 +58,12 @@ internal fun rememberSidePanel(
     search: SearchMode,
     bookmarks: BookmarkCommands,
     goToPage: (page: Int) -> Unit,
+    onAnnotation: (ListedAnnotation) -> Unit,
 ): SidePanel? = when (chosen) {
     Panel.Thumbnails -> rememberThumbnails(document, canvas, goToPage)
     Panel.Outline -> rememberOutlinePanel(document, canvas) { links.follow(it, keepPlace = false) }
     Panel.Bookmarks -> rememberBookmarksPanel(document, canvas, bookmarks, goToPage)
+    Panel.Annotations -> rememberAnnotationsPanel(document, canvas, onAnnotation)
     Panel.SearchResults -> rememberSearchResultsPanel(document, search)
     else -> null
 }
