@@ -9,7 +9,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -133,15 +132,15 @@ internal class ErasingGesture private constructor(
 }
 
 /**
- * Draws what [live] erases: the strokes taken whole, marked in [mark], and the eraser's trail, as wide as it reaches, over
- * the pages.
+ * Draws what [live] erases: the strokes taken whole, marked in [mark], and the eraser's trail in [trailColor], as wide as
+ * it reaches, over the pages.
  */
 internal fun DrawScope.drawErasing(
     state: DocumentCanvasState,
     erasing: CanvasErasing,
     live: LiveErasing,
     mark: Color,
-    filter: ColorFilter?
+    trailColor: Color,
 ) {
     val (page, path) = live.path ?: return
     val origin = state.screenPlaceOf(page, Point(0f, 0f)) ?: return
@@ -157,7 +156,7 @@ internal fun DrawScope.drawErasing(
     }
     val trail = lineThrough(path, offset, scale)
     val reach = Stroke(erasing.width * scale, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    drawPath(trail, Color.Gray, alpha = TRAIL_ALPHA, style = reach, colorFilter = filter)
+    drawPath(trail, trailColor, alpha = TRAIL_ALPHA, style = reach)
 }
 
 private fun lineThrough(points: List<Point>, origin: Offset, scale: Float): Path {

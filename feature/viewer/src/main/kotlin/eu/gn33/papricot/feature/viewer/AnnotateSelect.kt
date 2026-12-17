@@ -57,13 +57,16 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
 
     private val annotationsOn: (Int) -> List<Annotation>? get() = document.contents.notes::annotationsOn
 
-    /** What is selected now, as the page was last read; null for nothing, or once it is all gone. */
+    /**
+     * What is selected now, as the page was last read; null for nothing, or once it is all gone. While an edit of it is
+     * being made, it keeps the box the edit gives it, but still loses what the page no longer has (taken by an undo).
+     */
     val selection: AnnotationSelection?
         get() {
             val chosen = chosen ?: return null
-            if (editing > 0) return chosen
             val annotations = annotationsOn(chosen.page) ?: return chosen
-            return AnnotationSelection.of(chosen.page, annotations.filter { it.id in chosen.ids })
+            val kept = annotations.filter { it.id in chosen.ids }
+            return if (editing > 0 && kept.size == chosen.ids.size) chosen else AnnotationSelection.of(chosen.page, kept)
         }
 
     /** The annotations selected, as the page was last read. */
@@ -171,13 +174,13 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
 
     /** Erases ink along [path] on [page], reaching [radius] points: in part, or each stroke it touches whole. */
     private fun erase(page: Int, path: List<Point>, radius: Float, partly: Boolean) {
-        if (partly) {
-            edit(page) { DocumentEdit.EraseInk(PageIndex(page), path, radius) }
-            return
-        }
         withAnnotations(page) { all ->
             val taken = AnnotationPicking.inkTouched(all, path, radius)
-            if (taken.isNotEmpty()) edit(page) { DocumentEdit.DeleteAnnotations(PageIndex(page), taken.map { it.id }) }
+            when {
+                taken.isEmpty() -> Unit
+                partly -> edit(page) { DocumentEdit.EraseInk(PageIndex(page), path, radius) }
+                else -> edit(page) { DocumentEdit.DeleteAnnotations(PageIndex(page), taken.map { it.id }) }
+            }
         }
     }
 

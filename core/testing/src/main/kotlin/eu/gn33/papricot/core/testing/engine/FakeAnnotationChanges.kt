@@ -53,8 +53,9 @@ internal object FakeAnnotationChanges {
         val emptied = mutableListOf<AnnotationId>()
         for (annotation in page.filter { it.content.kind == AnnotationKind.Ink }) {
             val ink = annotation.content.ink
-            if (!InkErasing.touches(ink, edit.path, edit.radius)) continue
-            val pieces = InkErasing.erased(ink, edit.path, edit.radius)
+            val reach = InkErasing.reachOf(edit.radius, annotation.content.borderWidth)
+            if (!InkErasing.touches(ink, edit.path, reach)) continue
+            val pieces = InkErasing.erased(ink, edit.path, reach)
             if (pieces.isEmpty()) emptied += annotation.id else changes[annotation.id] = annotation.content.copy(ink = pieces)
         }
         for (id in threadsOf(page, emptied)) changes[id] = null

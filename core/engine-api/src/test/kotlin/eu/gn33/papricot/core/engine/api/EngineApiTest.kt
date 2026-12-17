@@ -4,8 +4,10 @@
 package eu.gn33.papricot.core.engine.api
 
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
@@ -86,5 +88,19 @@ class EngineApiTest {
     fun damagedExceptionNamesTheOneBasedPage() {
         assertThat(DocumentDamagedException(PageIndex(4)).message).isEqualTo("Page 5 is damaged")
         assertThat(DocumentDamagedException(null).message).isEqualTo("The document is damaged")
+    }
+
+    @Test
+    fun aMoveRefusesPlacementsThatAreNotBoxes() {
+        val box = Rect(10f, 10f, 50f, 30f)
+        fun move(to: Rect, from: Rect = box) = DocumentEdit.MoveAnnotations(PageIndex(0), listOf(AnnotationId(1)), Placement(from, to))
+        assertThrows(IllegalArgumentException::class.java) { move(Rect(Float.NaN, 10f, 50f, 30f)) }
+        assertThrows(IllegalArgumentException::class.java) { move(Rect(10f, 10f, Float.POSITIVE_INFINITY, 30f)) }
+        assertThrows(IllegalArgumentException::class.java) { move(Rect(50f, 10f, 10f, 30f)) }
+        assertThrows(IllegalArgumentException::class.java) { move(Rect(10f, 10f, 10f, 30f)) }
+        assertThrows(IllegalArgumentException::class.java) { move(box, from = Rect(10f, 30f, 50f, 10f)) }
+        assertThat(move(Rect(0f, 0f, 80f, 20f)).placement.resizes).isTrue()
+        // A box without width, as a vertical line has, moves.
+        assertThat(move(Rect(20f, 10f, 20f, 30f), from = Rect(10f, 10f, 10f, 30f)).placement.resizes).isFalse()
     }
 }

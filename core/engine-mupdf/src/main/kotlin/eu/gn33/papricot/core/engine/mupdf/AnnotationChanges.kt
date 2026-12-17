@@ -87,7 +87,8 @@ internal class AnnotationChanges(
                     moveInDictionary(annotation, placement)
                     areas += listOfNotNull(annotations.coverOf(annotation))
                 } else {
-                    rewrite(annotation, content.placed(placement))
+                    // A resized text box keeps the box it is given, rather than being fitted to its text again.
+                    rewrite(annotation, content.placed(placement), fitted = !placement.resizes)
                 }
             }
         }
@@ -104,15 +105,17 @@ internal class AnnotationChanges(
         }
     }
 
-    /** Erases the ink along [path] within [radius]; ink left with nothing is deleted. */
+    /**
+     * Erases the ink along [path] within [radius] of what it draws, half its width beyond its lines; ink left with nothing
+     * is deleted.
+     */
     fun erase(path: List<Point>, radius: Float) {
         val emptied = mutableListOf<AnnotationId>()
-        val ink = annotations.read(Int.MAX_VALUE).filter { it.content.kind == AnnotationKind.Ink }.map { it.id }
-        for (id in ink) {
+        for (id in inkTouched(path, radius)) {
             annotations.withAnnotation(id) { annotation ->
                 val content = annotations.contentOf(annotation) ?: return@withAnnotation
-                if (!InkErasing.touches(content.ink, path, radius)) return@withAnnotation
-                val pieces = InkErasing.erased(content.ink, path, radius)
+                val reach = InkErasing.reachOf(radius, content.borderWidth)
+                val pieces = InkErasing.erased(content.ink, path, reach)
                 if (pieces.isEmpty()) {
                     emptied += id
                     return@withAnnotation
@@ -123,6 +126,12 @@ internal class AnnotationChanges(
         }
         if (emptied.isNotEmpty()) delete(emptied)
     }
+
+    /** The ink on the page that the eraser along [path] within [radius] of what it draws reaches. */
+    fun inkTouched(path: List<Point>, radius: Float): List<AnnotationId> = annotations.read(Int.MAX_VALUE)
+        .filter { it.content.kind == AnnotationKind.Ink }
+        .filter { InkErasing.touches(it.content.ink, path, InkErasing.reachOf(radius, it.content.borderWidth)) }
+        .map { it.id }
 
     /** [ids], each note followed by the replies in its thread that are not among them. */
     private fun withReplies(ids: List<AnnotationId>): List<AnnotationId> {

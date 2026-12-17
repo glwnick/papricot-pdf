@@ -125,6 +125,26 @@ abstract class AnnotationChangesContract {
     }
 
     @Test
+    fun aResizedTextBoxKeepsTheBoxItIsGivenRatherThanItsTextsSize() = runTest {
+        engine.openOrFail(annotated()).use { session ->
+            val box = AnnotationsDocument.TEXT_BOX
+            val bounds = box.content.bounds
+            // Wider and taller than its one short line needs.
+            val wanted = Rect(bounds.left, bounds.top, bounds.right + 100f, bounds.bottom + 60f)
+            val _ = session.edit(DocumentEdit.MoveAnnotations(PAGE, listOf(box.id), Placement(bounds, wanted)))
+
+            val actual = session.annotations(PAGE).first { it.id == box.id }.content.bounds
+            val sides = listOf(
+                actual.left - wanted.left,
+                actual.top - wanted.top,
+                actual.right - wanted.right,
+                actual.bottom - wanted.bottom
+            )
+            assertWithMessage("$actual is the box given, $wanted").that(sides.all { abs(it) <= BOX_TOLERANCE }).isTrue()
+        }
+    }
+
+    @Test
     fun aNoteMovesButKeepsItsSize() = runTest {
         engine.openOrFail(annotated()).use { session ->
             val note = AnnotationsDocument.NOTE
@@ -221,8 +241,12 @@ abstract class AnnotationChangesContract {
             val pieces = read.getValue(crossed).content.ink
             assertWithMessage("$pieces").that(pieces).hasSize(2)
             assertWithMessage("${pieces[0]}").that(pieces[0].first().isNear(Point(100f, 300f))).isTrue()
-            assertWithMessage("${pieces[0]}").that(abs(pieces[0].last().x - (200f - RADIUS))).isAtMost(EDGE_TOLERANCE)
-            assertWithMessage("${pieces[1]}").that(abs(pieces[1].first().x - (200f + RADIUS))).isAtMost(EDGE_TOLERANCE)
+            assertWithMessage(
+                "${pieces[0]}"
+            ).that(abs(pieces[0].last().x - (200f - RADIUS - STROKE.borderWidth / 2))).isAtMost(EDGE_TOLERANCE)
+            assertWithMessage(
+                "${pieces[1]}"
+            ).that(abs(pieces[1].first().x - (200f + RADIUS + STROKE.borderWidth / 2))).isAtMost(EDGE_TOLERANCE)
             assertWithMessage("${pieces[1]}").that(pieces[1].last().isNear(Point(300f, 300f))).isTrue()
             assertThat(read.getValue(crossed).content.bounds.right).isAtMost(STROKE.bounds.right + EDGE_TOLERANCE)
             assertContentNear(read.getValue(untouched).content, before.single { it.id == untouched }.content, "untouched")
@@ -230,6 +254,27 @@ abstract class AnnotationChangesContract {
             val _ = session.undo()
             assertThat(session.annotations(PAGE).map { it.id }).containsExactly(crossed, taken, untouched).inOrder()
             assertThat(session.annotations(PAGE).single { it.id == crossed }.content.ink).isEqualTo(STROKE.ink)
+        }
+    }
+
+    @Test
+    fun anEraserThatTouchesOnlyTheEdgeOfAThickStrokeCutsIt() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val thick = STROKE.copy(bounds = Rect(90f, 290f, 310f, 310f), borderWidth = THICK, outline = emptyList())
+            val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, thick)).added)
+            // Down across the stroke's lower edge, at 310, never nearer its middle line than 12 points.
+            val _ = session.edit(DocumentEdit.EraseInk(PAGE, listOf(Point(200f, 312f), Point(200f, 330f)), RADIUS))
+
+            val pieces = session.annotations(PAGE).first { it.id == id }.content.ink
+            assertWithMessage("$pieces").that(pieces).hasSize(2)
+        }
+    }
+
+    @Test
+    fun anEraserOnAPageWithoutInkLeavesTheDocumentUnchanged() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val _ = session.edit(DocumentEdit.EraseInk(PAGE, listOf(Point(200f, 400f)), RADIUS))
+            assertThat(session.editState()).isEqualTo(EditState.Unchanged)
         }
     }
 
@@ -319,6 +364,7 @@ abstract class AnnotationChangesContract {
         const val BLUE = 0x0000FF
         const val HALF = 0.5f
         const val RADIUS = 5f
+        const val THICK = 20f
 
         /** Where the eraser's reach ends along a line is found by halving, and the engine keeps it in its own coordinates. */
         const val EDGE_TOLERANCE = 0.05f
@@ -326,6 +372,9 @@ abstract class AnnotationChangesContract {
         /** In points, as in [DocumentEditingContract]; places pass through float arithmetic in the engine's coordinates. */
         const val POINT_TOLERANCE = 0.02f
         const val OPACITY_TOLERANCE = 0.01f
+
+        /** How near a box written to a file comes to the one given: the file's numbers are rounded to hundredths. */
+        const val BOX_TOLERANCE = 0.02f
 
         /** A level stroke 6 points wide, with the outline a pen gives it. */
         val STROKE = AnnotationContent(

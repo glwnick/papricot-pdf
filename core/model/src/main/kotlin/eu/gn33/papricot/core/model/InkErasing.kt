@@ -27,6 +27,12 @@ object InkErasing {
         return lines.flatMap { line -> if (reach.touches(line)) piecesOf(line, reach) else listOf(line) }
     }
 
+    /**
+     * How far from a line drawn [width] points wide an eraser reaching [radius] points takes it: to where it touches the
+     * line's ink, half the width to either side of the line.
+     */
+    fun reachOf(radius: Float, width: Float): Float = radius + width.coerceAtLeast(0f) / 2
+
     /** Whether the eraser along [path] with [radius] reaches any of [lines]. */
     fun touches(lines: List<List<Point>>, path: List<Point>, radius: Float): Boolean {
         if (path.isEmpty()) return false

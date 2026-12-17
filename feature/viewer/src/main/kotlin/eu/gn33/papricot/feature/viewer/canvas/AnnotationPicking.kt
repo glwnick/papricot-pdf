@@ -29,7 +29,8 @@ internal object AnnotationPicking {
 
     /** The ink among [annotations] that an eraser along [path] reaching [radius] points touches, in the page's order. */
     fun inkTouched(annotations: List<Annotation>, path: List<Point>, radius: Float): List<Annotation> = annotations.filter {
-        it.content.kind == AnnotationKind.Ink && InkErasing.touches(it.content.ink, path, radius + it.content.borderWidth / 2)
+        val content = it.content
+        content.kind == AnnotationKind.Ink && InkErasing.touches(content.ink, path, InkErasing.reachOf(radius, content.borderWidth))
     }
 
     /** The smallest box around all [contents]; null for none. */

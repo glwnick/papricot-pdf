@@ -41,6 +41,8 @@ internal class DocumentJournal(
             }
             else -> changes.check(edit)
         }
+        // An eraser that reaches no ink changes nothing, and leaves no step to undo.
+        if (edit is DocumentEdit.EraseInk && changes.inkTouched(edit.path, edit.radius).isEmpty()) return EditResult(emptyList(), state())
         if (!journaling) {
             document.enableJournal()
             journaling = true

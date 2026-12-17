@@ -181,7 +181,9 @@ internal class DocumentChanges(
      */
     suspend fun edit(edit: DocumentEdit): EditResult {
         check(consent.editingAllowed) { "Edits would break the signatures, which the reader has not accepted" }
-        return changed(session.edit(edit)) { EditStep.Edit(edit, it.added) }
+        val result = session.edit(edit)
+        // An edit that changed nothing (an eraser that reached no ink) is no step.
+        return if (result.changes.isEmpty()) result else changed(result) { EditStep.Edit(edit, it.added) }
     }
 
     suspend fun undo(): EditResult = changed(session.undo()) { EditStep.Undo }

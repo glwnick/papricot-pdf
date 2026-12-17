@@ -42,9 +42,19 @@ import kotlinx.coroutines.delay
  */
 @Composable
 @ReadOnlyComposable
-internal fun onPaperColor(): Color = MaterialTheme.colorScheme.run {
-    val (lighter, darker) = if (primary.luminance() > inversePrimary.luminance()) primary to inversePrimary else inversePrimary to primary
-    if (LocalPageColors.current?.isDarkPaper == true) lighter else darker
+internal fun onPaperColor(): Color = MaterialTheme.colorScheme.run { onPaper(primary, inversePrimary) }
+
+/** The theme's error color as it reads on the paper of the pages, as [onPaperColor] chooses the main one. */
+@Composable
+@ReadOnlyComposable
+internal fun onPaperErrorColor(): Color = MaterialTheme.colorScheme.run { onPaper(error, errorContainer) }
+
+/** The lighter of [one] and [other] on dark paper, the darker on light paper. */
+@Composable
+@ReadOnlyComposable
+private fun onPaper(one: Color, other: Color): Color {
+    val (lighter, darker) = if (one.luminance() > other.luminance()) one to other else other to one
+    return if (LocalPageColors.current?.isDarkPaper == true) lighter else darker
 }
 
 /**

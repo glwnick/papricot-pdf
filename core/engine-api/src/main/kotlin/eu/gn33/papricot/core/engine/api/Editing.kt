@@ -76,11 +76,17 @@ sealed interface DocumentEdit {
      * Moves the annotations [ids] on [page], and resizes them, by [placement] (docs/adr/0044-selecting-and-erasing.md):
      * as [eu.gn33.papricot.core.model.placed] says, keeping how each looks. Each must be of a kind that
      * [eu.gn33.papricot.core.model.canMove], and if the placement resizes, that
-     * [eu.gn33.papricot.core.model.canResize]; the rest of the page must take them, or [IllegalArgumentException].
+     * [eu.gn33.papricot.core.model.canResize], or [IllegalArgumentException]. The placement's boxes are finite and not
+     * turned inside out, and one with width or height keeps it: a box squashed to a line cannot be stretched back.
      */
     data class MoveAnnotations(override val page: PageIndex, val ids: List<AnnotationId>, val placement: Placement) : DocumentEdit {
         init {
             requireIds(ids)
+            val (from, to) = placement
+            require(from.isFiniteBox() && to.isFiniteBox()) { "A placement goes from and to finite boxes: $placement" }
+            require((from.width == 0f || to.width > 0f) && (from.height == 0f || to.height > 0f)) {
+                "A placement keeps a box's width and height: $placement"
+            }
         }
     }
 
@@ -103,9 +109,10 @@ sealed interface DocumentEdit {
     }
 
     /**
-     * Erases the ink on [page] along [path], as far as [radius] points to either side
-     * ([eu.gn33.papricot.core.model.InkErasing]): each ink annotation loses what the eraser reached, keeping how the rest
-     * of it looks, and one left with nothing is deleted. Ink the eraser did not reach stays as it is.
+     * Erases the ink on [page] along [path], as far as [radius] points to either side of what it draws
+     * ([eu.gn33.papricot.core.model.InkErasing.reachOf]): each ink annotation loses what the eraser reached, keeping how
+     * the rest of it looks, and one left with nothing is deleted. Ink the eraser did not reach stays as it is; reaching
+     * none, the edit changes nothing and is no step to undo (an [EditResult] without changes).
      */
     data class EraseInk(override val page: PageIndex, val path: List<Point>, val radius: Float) : DocumentEdit {
         init {
@@ -126,6 +133,9 @@ sealed interface DocumentEdit {
         const val MAX_ERASER_RADIUS: Float = 200f
 
         private const val RGB_MAX = 0xFFFFFF
+
+        private fun Rect.isFiniteBox(): Boolean =
+            listOf(left, top, right, bottom).all { it.isFinite() } && width >= 0f && height >= 0f
 
         private fun requireIds(ids: List<AnnotationId>) {
             require(ids.size in 1..MAX_IDS) { "An edit takes 1 to $MAX_IDS annotations: ${ids.size}" }
@@ -179,6 +189,7 @@ data class EditState(
 
 /**
  * The outcome of [DocumentSession.edit], [DocumentSession.undo] or [DocumentSession.redo]: what changed on screen
- * ([changes]), the [state] afterwards, and for an added annotation the id it got ([added]).
+ * ([changes]), the [state] afterwards, and for an added annotation the id it got ([added]). An edit that changed
+ * nothing has no [changes].
  */
 data class EditResult(val changes: List<PageChange>, val state: EditState, val added: AnnotationId? = null)

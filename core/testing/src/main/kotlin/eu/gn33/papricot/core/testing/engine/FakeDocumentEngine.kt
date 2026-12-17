@@ -266,14 +266,17 @@ class FakeDocumentEngine : DocumentEngine {
                             listOf(coverOf(old.content), coverOf(content))
                     }
                     else -> changed(before, FakeAnnotationChanges.of(edit, before), now) { content ->
-                        // As the real engine: moved ink keeps its outline, only a resized text box is fitted again.
+                        // As the real engine: moved ink keeps its outline, and a resized text box the box it is given.
                         when (edit) {
                             is DocumentEdit.EraseInk -> true
-                            is DocumentEdit.MoveAnnotations -> edit.placement.resizes && content.kind != AnnotationKind.Ink
+                            is DocumentEdit.MoveAnnotations ->
+                                edit.placement.resizes && content.kind != AnnotationKind.Ink && content.kind != AnnotationKind.FreeText
                             else -> false
                         }
                     }
                 }
+                // As the real engine: an eraser that reaches no ink changes nothing, and leaves no step to undo.
+                if (edit is DocumentEdit.EraseInk && after == before) return@synchronized EditResult(emptyList(), state())
                 annotationsByPage[page] = after
                 val step = Step(edit.page, before, after, areas)
                 undoSteps.addLast(step)

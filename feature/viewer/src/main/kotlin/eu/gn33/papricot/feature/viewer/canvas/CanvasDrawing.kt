@@ -8,7 +8,6 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -146,7 +145,7 @@ internal fun Modifier.drawStrokes(
     val filter = remember(colors) { colors?.let { ColorFilter.colorMatrix(ColorMatrix(it.matrix())) } }
     val live = remember(state, ink, mark, view) { Live(ink, mark, view, dotsPerInch, { currentColors }, { sizes }) }
     val frame = onPaperColor()
-    val taken = MaterialTheme.colorScheme.error
+    val taken = onPaperErrorColor()
     return pointerInput(state, live) { drawStrokes(state, { current }, live, touches) }
         .drawWithContent {
             drawContent()
@@ -163,7 +162,7 @@ internal fun Modifier.drawStrokes(
             current.typing?.let { drawPlacing(state, it, live.typing, filter) }
             current.noting?.let { drawPlacedNotes(state, it, filter) }
             current.selecting?.let { drawSelecting(state, it, frame, filter) }
-            (current.erasing ?: current.eraser)?.let { drawErasing(state, it, live.erasing, taken, filter) }
+            (current.erasing ?: current.eraser)?.let { drawErasing(state, it, live.erasing, taken, frame) }
         }
 }
 

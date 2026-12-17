@@ -13,6 +13,7 @@ MuPDF sets an annotation's `/Rect` around the shape it is given by the `/RD` it 
 
 - **Edits**: four `DocumentEdit`s, each one named journal operation (ADR 0035): `DeleteAnnotations`, `MoveAnnotations` (a `Placement`, from one box to another, which moves and stretches), `RestyleAnnotations` (a color, an opacity or both) and `EraseInk` (a path and a radius).
   Each names at most 1000 annotations of one page; an eraser's path has at most 10,000 points and a radius of at most 200 points.
+  A placement goes between finite boxes that are not inside out, and a box with width or height keeps it.
   Every edit is checked before its operation begins, so a refused one changes nothing.
   They are carried through binder (`AnnotationsEditParcel`), the edit log (format version 6, ADR 0037) and the fake engine.
 - **What may change**: marks on text never move (their places are the text's); everything else moves; everything but notes resizes; the twelve kinds the app makes are restyled.
@@ -23,6 +24,8 @@ MuPDF sets an annotation's `/Rect` around the shape it is given by the `/RD` it 
 - **Ink keeps its outline**: `InkOutlines` reads the outline back from the appearance stream the app wrote, only when it is exactly as `InkAppearance` writes it (an identity or missing `/Matrix`, `/BBox` equal to `/Rect`, one color and filled shapes); moved, resized or recolored ink is drawn from the outline placed anew, and erased ink from what `OutlineCut` leaves of it (`Path.op` difference with the eraser's reach).
   Ink of other apps is drawn again by MuPDF from its lines.
 - **Erasing**: `InkErasing` cuts each line of ink where the eraser's reach starts and ends, stepping a quarter point along the line and halving ten times to find each edge; ink left with no line is deleted in the same operation.
+  The eraser reaches a stroke's ink, not only its line: its radius plus half the stroke's width (`InkErasing.reachOf`), in whole and in part alike.
+  An eraser that reaches no ink is no edit: the engine returns a result without changes and makes no step, and the app sends none.
   The eraser is a tool of annotate mode (`AnnotateTool.Eraser`, `ToolKind.Eraser`, 12 points wide as shipped) that takes whole strokes, as most readers do, or only where it touches (`erasePartly` in the settings); the other end of a stylus erases with it whatever the tool.
 - **Selecting**: the select tool (`AnnotateTool.Select`) takes the annotation drawn on top under a tap, by what it draws rather than its bounds (`AnnotationPicking`, `AnnotationReach`): a tap inside an empty square or between the lines of a drawing takes nothing.
   A drag from where there is nothing draws a lasso, which takes those whose middle it rounds; replies are never taken on their own.
@@ -48,5 +51,5 @@ MuPDF sets an annotation's `/Rect` around the shape it is given by the `/RD` it 
 ## Tests
 
 - JVM: `PlacementTest`, `InkErasingTest`, `AnnotationPickingTest`, `EditLogFormatTest`, `EditReplayTest`, `SettingsRepositoryTest`.
-- `AnnotationChangesContract`: every kind moved, shapes resized with their borders kept, a note moved at its size, marks on text kept in place, restyling, several deleted and restored as one, an eraser that splits a stroke and one that misses, on the fake, MuPDF in process and the isolated engine; `InkOutlineChangesTest` checks the pixels of ink moved, recolored, resized and erased.
+- `AnnotationChangesContract`: every kind moved, shapes resized with their borders kept, a note moved at its size, marks on text kept in place, restyling, several deleted and restored as one, an eraser that splits a stroke, one that cuts a thick stroke by its edge and one that misses (no step), a text box resized to a box larger than its text, on the fake, MuPDF in process and the isolated engine; `InkOutlineChangesTest` checks the pixels of ink moved, recolored, resized and erased.
 - Devices: `SelectAndEraseTest` (a tap, a tap on empty paper, a move and its undo, a resize by a corner, a lasso deleted as one step, the Delete key, a color and its undo, a text box written again, the eraser whole and in part, and a stylus's eraser end with the pen).
