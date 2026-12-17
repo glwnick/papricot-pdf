@@ -334,6 +334,21 @@
     <string name="viewer_note_edit">Edit</string>
     <string name="viewer_note_delete">Delete</string>
     <string name="viewer_note_deleted">Note deleted</string>
+    <string name="viewer_tool_select">Select</string>
+    <string name="viewer_select_hint">Tap an annotation, or draw around several</string>
+    <!-- The bar of actions on the annotations selected, for TalkBack. -->
+    <string name="viewer_selection_menu">Selection</string>
+    <string name="viewer_selection_style">Color and opacity</string>
+    <string name="viewer_selection_edit_text">Edit text</string>
+    <string name="viewer_selection_open_note">Open note</string>
+    <string name="viewer_selection_delete">Delete</string>
+    <string name="viewer_text_box_edit_title">Edit text box</string>
+    <string name="viewer_tool_eraser">Eraser</string>
+    <string name="viewer_tool_style_eraser">How it erases</string>
+    <string name="viewer_eraser_erases">Erases</string>
+    <string name="viewer_eraser_whole">Whole strokes</string>
+    <string name="viewer_eraser_partly">Where it touches</string>
+    <string name="viewer_eraser_size">Size</string>
     <string name="viewer_note_reply_deleted">Reply deleted</string>
     <string name="viewer_note_status">Status</string>
     <!-- A note's review status and who set it, as in "Accepted by Sam". -->

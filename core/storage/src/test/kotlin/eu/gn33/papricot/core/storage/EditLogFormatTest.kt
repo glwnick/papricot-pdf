@@ -103,7 +103,7 @@ class EditLogFormatTest {
         val NOTE = AnnotationContent(AnnotationKind.Text, Rect(10f, 20f, 30f, 40f), color = 0xFFCC00, text = "A note", author = "Ana")
 
         val FIRST = EditStep.Edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE), added = AnnotationId(17))
-        val SECOND = EditStep.Edit(DocumentEdit.DeleteAnnotation(PageIndex(3), AnnotationId(17)))
+        val SECOND = EditStep.Edit(DocumentEdit.DeleteAnnotations(PageIndex(3), listOf(AnnotationId(17))))
 
         val EVERY_VALUE = AnnotationContent(
             kind = AnnotationKind.Ink,

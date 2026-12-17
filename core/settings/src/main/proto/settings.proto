@@ -47,6 +47,9 @@ message StoredSettings {
   // What annotate mode's text box tool makes, a text box or a callout, by its tool's stable name; empty or unknown is
   // a text box (Phase 2 task 8, ADR 0042).
   string text_box = 17;
+  // Annotate mode's eraser takes only the part of an ink stroke it touches, rather than whole strokes (Phase 2 task 10,
+  // ADR 0044).
+  bool erase_partly = 18;
 }
 
 // How a tool draws. Zero values are the tool's shipped ones, field by field.

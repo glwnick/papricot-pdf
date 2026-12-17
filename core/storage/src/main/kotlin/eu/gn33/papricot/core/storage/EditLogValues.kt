@@ -12,6 +12,7 @@ import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.NoteIcon
 import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
@@ -22,6 +23,9 @@ import java.io.IOException
 private const val EDIT_ADD = 1
 private const val EDIT_CHANGE = 2
 private const val EDIT_DELETE = 3
+private const val EDIT_MOVE = 4
+private const val EDIT_RESTYLE = 5
+private const val EDIT_ERASE = 6
 
 /** Writes the values of a log record ([EditLogFormat]); [EditReader] reads them in the same order. */
 internal class EditWriter(private val output: DataOutput) : DataOutput by output {
@@ -38,10 +42,31 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
                 writeInt(edit.id.value)
                 content(edit.content)
             }
-            is DocumentEdit.DeleteAnnotation -> {
+            is DocumentEdit.DeleteAnnotations -> {
                 writeByte(EDIT_DELETE)
                 writeInt(edit.page.value)
-                writeInt(edit.id.value)
+                list(edit.ids) { writeInt(it.value) }
+            }
+            is DocumentEdit.MoveAnnotations -> {
+                writeByte(EDIT_MOVE)
+                writeInt(edit.page.value)
+                list(edit.ids) { writeInt(it.value) }
+                rect(edit.placement.from)
+                rect(edit.placement.to)
+            }
+            is DocumentEdit.RestyleAnnotations -> {
+                writeByte(EDIT_RESTYLE)
+                writeInt(edit.page.value)
+                list(edit.ids) { writeInt(it.value) }
+                nullableInt(edit.color)
+                writeBoolean(edit.opacity != null)
+                edit.opacity?.let(::writeFloat)
+            }
+            is DocumentEdit.EraseInk -> {
+                writeByte(EDIT_ERASE)
+                writeInt(edit.page.value)
+                list(edit.path, ::point)
+                writeFloat(edit.radius)
             }
         }
     }
@@ -119,7 +144,15 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
     fun edit(): DocumentEdit = when (val kind = readByte().toInt()) {
         EDIT_ADD -> DocumentEdit.AddAnnotation(PageIndex(readInt()), content())
         EDIT_CHANGE -> DocumentEdit.ChangeAnnotation(PageIndex(readInt()), AnnotationId(readInt()), content())
-        EDIT_DELETE -> DocumentEdit.DeleteAnnotation(PageIndex(readInt()), AnnotationId(readInt()))
+        EDIT_DELETE -> DocumentEdit.DeleteAnnotations(PageIndex(readInt()), ids())
+        EDIT_MOVE -> DocumentEdit.MoveAnnotations(PageIndex(readInt()), ids(), Placement(rect(), rect()))
+        EDIT_RESTYLE -> DocumentEdit.RestyleAnnotations(
+            PageIndex(readInt()),
+            ids(),
+            color = nullableInt(),
+            opacity = if (readBoolean()) readFloat() else null,
+        )
+        EDIT_ERASE -> DocumentEdit.EraseInk(PageIndex(readInt()), list(::point), readFloat())
         else -> throw IOException("Unknown edit $kind")
     }
 
@@ -146,6 +179,8 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
         icon = NoteIcon.valueOf(text()),
         state = text().takeIf { it.isNotEmpty() }?.let(NoteState::valueOf),
     )
+
+    private fun ids(): List<AnnotationId> = list { AnnotationId(readInt()) }
 
     private fun rect(): Rect = Rect(readFloat(), readFloat(), readFloat(), readFloat())
 

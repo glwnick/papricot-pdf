@@ -255,11 +255,13 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
             EngineProtocol.EDIT_ADD -> DocumentEdit.AddAnnotation(index, AnnotationParcels.decodeContent(requireNotNull(content)))
             EngineProtocol.EDIT_CHANGE ->
                 DocumentEdit.ChangeAnnotation(index, AnnotationId(id), AnnotationParcels.decodeContent(requireNotNull(content)))
-            EngineProtocol.EDIT_DELETE -> DocumentEdit.DeleteAnnotation(index, AnnotationId(id))
             else -> throw IllegalArgumentException("Unknown edit: $action")
         }
         return editReply { session.edit(edit) }
     }
+
+    override fun editAnnotations(page: Int, edit: AnnotationsEditParcel): EditReply =
+        editReply { session.edit(AnnotationsEdits.decode(PageIndex(page), edit)) }
 
     override fun undo(): EditReply = stepReply { session.undo() }
 

@@ -31,23 +31,24 @@ internal class DocumentJournal(
     /** Makes [edit] on [page], the edit's page, loaded, as one operation; one that fails is taken back whole. */
     fun edit(page: PDFPage, edit: DocumentEdit): EditResult {
         val annotations = PageAnnotations(page)
+        val areas = mutableListOf<Rect>()
+        val changes = AnnotationChanges(document, page, annotations, Date(), areas)
         // Checked before the operation begins, so a refused edit leaves no trace in the journal.
         when (edit) {
             is DocumentEdit.AddAnnotation -> Unit
             is DocumentEdit.ChangeAnnotation -> annotations.withAnnotation(edit.id) { annotation ->
                 require(AnnotationValues.kindOf(annotation) == edit.content.kind) { "An annotation's kind cannot change" }
             }
-            is DocumentEdit.DeleteAnnotation -> annotations.withAnnotation(edit.id) {}
+            else -> changes.check(edit)
         }
         if (!journaling) {
             document.enableJournal()
             journaling = true
         }
         val before = document.undoRedoPosition()
-        val areas = mutableListOf<Rect>()
         document.beginOperation(operationName(edit))
         val added = try {
-            make(edit, page, annotations, areas).also { document.endOperation() }
+            make(edit, annotations, changes, areas).also { document.endOperation() }
         } catch (e: IllegalArgumentException) {
             abandon()
             throw e
@@ -90,7 +91,12 @@ internal class DocumentJournal(
     )
 
     /** Makes [edit] inside its operation, adding the areas it changes to [areas]; returns the id of an added annotation. */
-    private fun make(edit: DocumentEdit, page: PDFPage, annotations: PageAnnotations, areas: MutableList<Rect>): AnnotationId? {
+    private fun make(
+        edit: DocumentEdit,
+        annotations: PageAnnotations,
+        changes: AnnotationChanges,
+        areas: MutableList<Rect>,
+    ): AnnotationId? {
         val now = Date()
         when (edit) {
             is DocumentEdit.AddAnnotation -> {
@@ -103,14 +109,10 @@ internal class DocumentJournal(
                 annotations.write(document, annotation, edit.content, now)
                 areas += listOfNotNull(annotations.coverOf(annotation))
             }
-            // With its replies and their statuses, which mean nothing without it.
-            is DocumentEdit.DeleteAnnotation -> for (id in listOf(edit.id) + annotations.repliesTo(edit.id)) {
-                annotations.withAnnotation(id) { annotation ->
-                    areas += listOfNotNull(annotations.coverOf(annotation))
-                    page.deleteAnnotation(annotation)
-                    val _ = page.update()
-                }
-            }
+            is DocumentEdit.DeleteAnnotations -> changes.delete(edit.ids)
+            is DocumentEdit.MoveAnnotations -> changes.move(edit.ids, edit.placement)
+            is DocumentEdit.RestyleAnnotations -> changes.restyle(edit.ids, edit.color, edit.opacity)
+            is DocumentEdit.EraseInk -> changes.erase(edit.path, edit.radius)
         }
         return null
     }
@@ -138,7 +140,10 @@ internal class DocumentJournal(
         fun operationName(edit: DocumentEdit): String = when (edit) {
             is DocumentEdit.AddAnnotation -> "Add ${edit.content.kind}"
             is DocumentEdit.ChangeAnnotation -> "Change ${edit.content.kind}"
-            is DocumentEdit.DeleteAnnotation -> "Delete annotation"
+            is DocumentEdit.DeleteAnnotations -> "Delete annotations"
+            is DocumentEdit.MoveAnnotations -> if (edit.placement.resizes) "Resize annotations" else "Move annotations"
+            is DocumentEdit.RestyleAnnotations -> "Restyle annotations"
+            is DocumentEdit.EraseInk -> "Erase ink"
         }
     }
 }

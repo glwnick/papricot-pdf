@@ -90,9 +90,9 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
 
     /**
      * Gives [annotation] [content], whose kind is its own, and draws it again, ink with an outline as that outline
-     * ([InkAppearance]). Called inside a journal operation.
+     * ([InkAppearance]), a text box fitted to its text unless not [fitted]. Called inside a journal operation.
      */
-    fun write(document: PDFDocument, annotation: PDFAnnotation, content: AnnotationContent, now: Date) {
+    fun write(document: PDFDocument, annotation: PDFAnnotation, content: AnnotationContent, now: Date, fitted: Boolean = true) {
         val kept = content.normalized()
         val textBox = kept.kind == AnnotationKind.FreeText
         // A text box's own color fills it; its text and lines take theirs from its default appearance (TextBoxes).
@@ -104,7 +104,7 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
         if (annotation.hasAuthor()) annotation.author = kept.author
         replyTo(document, annotation, kept.inReplyTo)
         if (textBox) {
-            TextBoxes.write(annotation, kept, origin)
+            TextBoxes.write(annotation, kept, origin, fitted)
         } else {
             writeShape(annotation, kept)
             writeLook(annotation, kept)
@@ -125,7 +125,12 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
                 annotation.inkList = content.ink.map { stroke -> stroke.map { it.toFitz(origin) }.toTypedArray() }.toTypedArray()
             annotation.hasVertices() -> annotation.vertices = content.vertices.map { it.toFitz(origin) }.toTypedArray()
             annotation.hasLine() -> content.line?.let { annotation.setLine(it.start.toFitz(origin), it.end.toFitz(origin)) }
-            annotation.hasRect() -> annotation.rect = content.bounds.toFitz(origin)
+            annotation.hasRect() -> {
+                if (content.kind == AnnotationKind.Square || content.kind == AnnotationKind.Circle) {
+                    annotation.keepBorderInside(content.borderWidth)
+                }
+                annotation.rect = content.bounds.toFitz(origin)
+            }
         }
     }
 
@@ -174,7 +179,7 @@ internal class PageAnnotations(private val page: PDFPage, private val origin: Fi
     }
 
     /** What [annotation] shows and says; null if it is too large to report. */
-    private fun contentOf(annotation: PDFAnnotation): AnnotationContent? {
+    fun contentOf(annotation: PDFAnnotation): AnnotationContent? {
         val text = annotation.contents.orEmpty()
         val author = if (annotation.hasAuthor()) annotation.author.orEmpty() else ""
         val tooLarge = text.length + author.length > AnnotationContent.MAX_TEXT ||

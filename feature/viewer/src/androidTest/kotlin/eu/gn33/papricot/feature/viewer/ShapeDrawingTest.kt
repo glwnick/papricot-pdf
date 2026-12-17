@@ -105,7 +105,7 @@ class ShapeDrawingTest {
         composeRule.waitUntilExactlyOneExists(hasContentDescription(context.getString(R.string.viewer_page_of, 1, PAGES)), TIMEOUT_MS)
         composeRule.onNodeWithTag(ANNOTATE_BUTTON_TAG).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(ANNOTATE_TOP_BAR_TAG), TIMEOUT_MS)
-        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_shapes)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_shapes)).performScrollTo().performClick()
         composeRule.waitForIdle()
     }
 
@@ -221,7 +221,7 @@ class ShapeDrawingTest {
         for (corner in listOf(at(page, 0.2f, 0.2f), at(page, 0.7f, 0.25f), at(page, 0.5f, 0.6f))) hands.new().tap(FINGER, corner)
         composeRule.waitForIdle()
         assertThat(annotations()).isEmpty()
-        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_pen)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_pen)).performScrollTo().performClick()
 
         val drawn = awaitAnnotations(1).single().content
         assertThat(drawn.kind).isEqualTo(AnnotationKind.Polygon)
@@ -246,7 +246,7 @@ class ShapeDrawingTest {
         undo.performClick()
         composeRule.waitForIdle()
         assertThat(isEnabled(undo)).isFalse()
-        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_pen)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_pen)).performScrollTo().performClick()
         composeRule.waitForIdle()
         assertThat(annotations()).isEmpty()
     }

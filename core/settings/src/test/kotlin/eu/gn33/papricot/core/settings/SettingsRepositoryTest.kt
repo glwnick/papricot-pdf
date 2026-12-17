@@ -157,8 +157,8 @@ class SettingsRepositoryTest {
 
     @Test
     fun aToolThisVersionDoesNotKnowIsIgnored() = runTest {
-        // Field 14 (tool_styles) with the entry "eraser" -> {}.
-        val key = "eraser".toByteArray()
+        // Field 14 (tool_styles) with the entry "lasso" -> {}.
+        val key = "lasso".toByteArray()
         val entry = byteArrayOf(0x0A, key.size.toByte()) + key + byteArrayOf(0x12, 0x00)
         file.writeBytes(byteArrayOf(0x72, entry.size.toByte()) + entry)
         assertThat(repository().settings.first().annotating).isEqualTo(Annotating())

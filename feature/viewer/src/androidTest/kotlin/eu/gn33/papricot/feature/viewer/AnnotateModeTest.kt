@@ -350,7 +350,7 @@ class AnnotateModeTest {
     fun aStyleChosenRightAfterAnotherShapeIsThatShapes() {
         keepingMs = KEEPING_MS
         startAnnotating()
-        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_shapes)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_shapes)).performScrollTo().performClick()
         composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_style_shape)).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(TOOL_STYLE_SHEET_TAG), TIMEOUT_MS)
         composeRule.onNodeWithContentDescription(string(R.string.viewer_shape_ellipse)).performClick()
@@ -378,6 +378,8 @@ class AnnotateModeTest {
         highlighter.requestFocus().assertIsFocused()
         sendKey(KeyEvent.KEYCODE_ENTER)
         highlighter.assertIsSelected()
+        sendKey(KeyEvent.KEYCODE_TAB)
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_eraser)).assertIsFocused()
         sendKey(KeyEvent.KEYCODE_TAB)
         composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_text)).assertIsFocused()
         sendKey(KeyEvent.KEYCODE_TAB)

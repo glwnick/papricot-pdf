@@ -8,7 +8,9 @@ import android.view.MotionEvent
 import android.view.View
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -66,7 +68,9 @@ class PendingDrawings(
  * its place. A finished stroke goes to [onStroke]; what is [pending], finished but not yet in the page images, is drawn
  * over them until it is.
  * With a [tool], the same pointers do what it does instead.
- * A tap on one of the [notes] opens it whatever the tool, and a drag from one draws (docs/adr/0043-notes.md).
+ * What is [existing] on the pages is reached whatever the tool: a tap on one of its notes opens it, but with the select
+ * tool or the eraser, and a drag from one draws (docs/adr/0043-notes.md); a stylus's other end erases with its eraser
+ * (docs/adr/0044-selecting-and-erasing.md).
  */
 @Stable
 class CanvasDrawing(
@@ -75,8 +79,18 @@ class CanvasDrawing(
     val pending: PendingDrawings,
     val onStroke: (Stroke) -> Unit,
     val tool: CanvasTool? = null,
-    val notes: DocumentNotes? = null,
+    val existing: Existing? = null,
 ) {
+    /** The annotations on the pages: their [notes], and the [eraser] a stylus's other end erases them with. */
+    @Immutable
+    class Existing(val notes: DocumentNotes, val eraser: CanvasErasing)
+
+    /** The notes of the pages, opened by a tap. */
+    val notes: DocumentNotes? get() = existing?.notes
+
+    /** What a stylus's other end erases with. */
+    val eraser: CanvasErasing? get() = existing?.eraser
+
     /** The tool that marks text, if it is that (docs/adr/0039-text-markup.md). */
     val marking: CanvasMarking? get() = tool as? CanvasMarking
 
@@ -89,6 +103,12 @@ class CanvasDrawing(
     /** The tool that places notes, if it is that (docs/adr/0043-notes.md). */
     val noting: CanvasNoting? get() = tool as? CanvasNoting
 
+    /** The tool that selects annotations, if it is that (docs/adr/0044-selecting-and-erasing.md). */
+    val selecting: CanvasSelecting? get() = tool as? CanvasSelecting
+
+    /** The eraser, if it is the tool (docs/adr/0044-selecting-and-erasing.md). */
+    val erasing: CanvasErasing? get() = tool as? CanvasErasing
+
     /** The note on the page at [position] on screen, within half of [reach]'s touch target; null if none is. */
     internal fun noteAt(state: DocumentCanvasState, position: Offset, reach: TapReach): NoteThread? {
         val (page, at) = state.pagePointAt(position) ?: return null
@@ -100,7 +120,8 @@ class CanvasDrawing(
         PointerType.Stylus -> true
         // A pointer that does not say what it is (Android 9's input command, some touch screens) is a finger.
         PointerType.Touch, PointerType.Mouse, PointerType.Unknown -> !stylusOnly
-        // The other end of a stylus erases, once there is an eraser.
+        // The other end of a stylus erases.
+        PointerType.Eraser -> eraser != null
         else -> false
     }
 }
@@ -124,6 +145,8 @@ internal fun Modifier.drawStrokes(
     val dotsPerInch = LocalResources.current.displayMetrics.xdpi
     val filter = remember(colors) { colors?.let { ColorFilter.colorMatrix(ColorMatrix(it.matrix())) } }
     val live = remember(state, ink, mark, view) { Live(ink, mark, view, dotsPerInch, { currentColors }, { sizes }) }
+    val frame = onPaperColor()
+    val taken = MaterialTheme.colorScheme.error
     return pointerInput(state, live) { drawStrokes(state, { current }, live, touches) }
         .drawWithContent {
             drawContent()
@@ -139,6 +162,8 @@ internal fun Modifier.drawStrokes(
             }
             current.typing?.let { drawPlacing(state, it, live.typing, filter) }
             current.noting?.let { drawPlacedNotes(state, it, filter) }
+            current.selecting?.let { drawSelecting(state, it, frame, filter) }
+            (current.erasing ?: current.eraser)?.let { drawErasing(state, it, live.erasing, taken, filter) }
         }
 }
 
@@ -156,6 +181,7 @@ private class Live(
 ) {
     val shape = LiveShape()
     val typing = LiveTyping()
+    val erasing = LiveErasing()
 
     /** How far a pointer moves before it drags, and how wide a note's touch target is. */
     var reach = TapReach()
@@ -209,6 +235,11 @@ private fun startDrawing(
     pointer: PointerInputChange,
     event: PointerEvent,
 ): DrawingGesture? = when {
+    pointer.type == PointerType.Eraser -> drawing.eraser?.let { ErasingGesture.start(state, it, live.pageSizes(), pointer, live.erasing) }
+    drawing.erasing != null -> drawing.erasing?.takeIf { drawing.draws(pointer.type) }?.let {
+        ErasingGesture.start(state, it, live.pageSizes(), pointer, live.erasing)
+    }
+    drawing.selecting != null -> SelectingGesture.start(state, drawing, live.pageSizes(), pointer, live.reach)
     drawing.typing != null -> TypingGesture.start(state, drawing, live.pageSizes(), pointer, live.typing)
     drawing.noting != null -> NotingGesture.start(state, drawing, live.pageSizes(), pointer, live.reach)
     drawing.shaping != null -> ShapeGesture.start(state, drawing, live.pageSizes(), pointer, live.shape)
@@ -249,7 +280,9 @@ private suspend fun AwaitPointerEventScope.awaitFirstDrawing(
     down: PointerInputChange,
     start: (PointerInputChange, PointerEvent) -> DrawingGesture?,
 ): DrawingGesture? {
-    val onNote = currentEvent.isDown() && drawing.draws(down.type) && drawing.noteAt(state, down.position, live.reach) != null
+    // The select tool selects a note rather than opening it, and the eraser goes over it.
+    val opensNotes = drawing.selecting == null && drawing.erasing == null && down.type != PointerType.Eraser
+    val onNote = opensNotes && currentEvent.isDown() && drawing.draws(down.type) && drawing.noteAt(state, down.position, live.reach) != null
     if (!onNote) return awaitDrawing(down, start)
     val dragged = awaitDragFrom(down, live.reach.slop) ?: return null
     return start(dragged, currentEvent)
@@ -378,7 +411,7 @@ private class StrokeGesture(
 internal class StrokePlace(
     private val state: DocumentCanvasState,
     private val page: Int,
-    private val size: PageSize,
+    val size: PageSize,
     private val minimumStep: Float,
 ) {
     /** Screen pixels a point of the page is wide now. */
@@ -397,7 +430,6 @@ internal class StrokePlace(
     }
 }
 
-/** Every place the pointer passed since the last event, the last one included. */
 /** What the pointers that draw do instead of drawing strokes. */
 sealed interface CanvasTool
 

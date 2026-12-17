@@ -111,7 +111,8 @@ class TextBoxTest {
         composeRule.waitUntilExactlyOneExists(hasContentDescription(context.getString(R.string.viewer_page_of, 1, PAGES)), TIMEOUT_MS)
         composeRule.onNodeWithTag(ANNOTATE_BUTTON_TAG).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(ANNOTATE_TOP_BAR_TAG), TIMEOUT_MS)
-        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_text_box)).performClick()
+        // On a narrow phone the tools scroll to it.
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_text_box)).performScrollTo().performClick()
         composeRule.waitForIdle()
     }
 
@@ -158,7 +159,7 @@ class TextBoxTest {
         val page = pageBounds()
         hands.new().tap(FINGER, at(page, 0.3f, 0.3f))
         awaitField().performTextInput("   ")
-        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_pen)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_pen)).performScrollTo().performClick()
         composeRule.waitForIdle()
         hands.new().stroke(FINGER, at(page, 0.2f, 0.6f), at(page, 0.4f, 0.7f))
 

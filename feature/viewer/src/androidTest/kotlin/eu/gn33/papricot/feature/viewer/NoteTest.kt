@@ -265,7 +265,8 @@ class NoteTest {
     private fun startTool(label: Int) {
         composeRule.onNodeWithTag(ANNOTATE_BUTTON_TAG).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(ANNOTATE_TOP_BAR_TAG), TIMEOUT_MS)
-        composeRule.onNodeWithContentDescription(string(label)).performClick()
+        // On a narrow phone the tools scroll to it.
+        composeRule.onNodeWithContentDescription(string(label)).performScrollTo().performClick()
         composeRule.waitForIdle()
     }
 

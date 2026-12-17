@@ -178,7 +178,7 @@ class UnsavedEditsTest {
         first.edit(DocumentEdit.AddAnnotation(PAGE, NOTE))
         stop(first)
         // A step no engine takes: an annotation that is not on the page.
-        kept.add(REPORT, EditStep.Edit(DocumentEdit.DeleteAnnotation(PAGE, AnnotationId(999))))
+        kept.add(REPORT, EditStep.Edit(DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationId(999)))))
         kept.add(REPORT, EditStep.Edit(DocumentEdit.AddAnnotation(PAGE, NOTE.copy(text = "After"))))
 
         val second = open()

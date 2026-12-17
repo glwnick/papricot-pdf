@@ -115,7 +115,7 @@ class UnsavedEditStoreTest {
         const val URI = "content://documents/a.pdf"
         const val OTHER = "content://documents/b.pdf"
         val FINGERPRINT = FileFingerprint(100, 200, "edges")
-        val A = EditStep.Edit(DocumentEdit.DeleteAnnotation(PageIndex(0), AnnotationId(1)))
-        val B = EditStep.Edit(DocumentEdit.DeleteAnnotation(PageIndex(1), AnnotationId(2)), added = null)
+        val A = EditStep.Edit(DocumentEdit.DeleteAnnotations(PageIndex(0), listOf(AnnotationId(1))))
+        val B = EditStep.Edit(DocumentEdit.DeleteAnnotations(PageIndex(1), listOf(AnnotationId(2))), added = null)
     }
 }

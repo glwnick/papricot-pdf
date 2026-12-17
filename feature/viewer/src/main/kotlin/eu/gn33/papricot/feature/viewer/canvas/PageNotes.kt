@@ -102,7 +102,8 @@ internal object NoteThreads {
 }
 
 /**
- * The notes on the pages of a document (docs/adr/0043-notes.md), read from the [session] as the pages come on screen and
+ * The notes on the pages of a document (docs/adr/0043-notes.md), and the annotations they are among, which annotate mode
+ * selects and erases (docs/adr/0044-selecting-and-erasing.md): read from the [session] as the pages come on screen and
  * again once the document changed (a new version, given to [load]), shown as they were until then. Only used on the
  * main thread.
  */
@@ -114,6 +115,16 @@ class DocumentNotes internal constructor(private val read: suspend (page: Int) -
     val ofPages: Map<Int, List<NoteThread>> get() = notes
 
     private val notes = mutableStateMapOf<Int, List<NoteThread>>()
+    private val annotations = mutableStateMapOf<Int, List<Annotation>>()
+
+    /** The annotations of [page] as last read, in the page's order; null while the page was not read. */
+    fun annotationsOn(page: Int): List<Annotation>? = annotations[page]
+
+    /** The annotations of [page] in the document's [version], read now unless they were already. */
+    suspend fun annotationsNow(page: Int, version: Int): List<Annotation> {
+        if (readFrom[page] != version) reload(page, version)
+        return annotations[page].orEmpty()
+    }
 
     /** The version of the document the notes of each page were read from. */
     private val readFrom = HashMap<Int, Int>()
@@ -141,14 +152,17 @@ class DocumentNotes internal constructor(private val read: suspend (page: Int) -
     suspend fun load(pages: List<Int>, version: Int) {
         val kept = pages.toSet()
         notes.keys.retainAll(kept)
+        annotations.keys.retainAll(kept)
         readFrom.keys.retainAll(kept)
         for (page in pages) if (readFrom[page] != version) reload(page, version)
     }
 
     /** Reads the notes of [page] of the document's [version] now. */
     suspend fun reload(page: Int, version: Int) {
-        val threads = NoteThreads.of(page, read(page)).take(MAX_NOTES)
+        val all = read(page)
+        val threads = NoteThreads.of(page, all).take(MAX_NOTES)
         notes[page] = threads
+        annotations[page] = all
         readFrom[page] = version
     }
 

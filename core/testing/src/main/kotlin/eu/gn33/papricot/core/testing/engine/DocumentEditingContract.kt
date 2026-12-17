@@ -153,7 +153,7 @@ abstract class DocumentEditingContract {
     @Test
     fun aDeletedAnnotationComesBackWithItsIdOnUndo() = runTest {
         engine.openOrFail(annotated()).use { session ->
-            val deleted = session.edit(DocumentEdit.DeleteAnnotation(PAGE, AnnotationsDocument.SQUARE.id))
+            val deleted = session.edit(DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationsDocument.SQUARE.id)))
             assertCovers(deleted, AnnotationsDocument.SQUARE.content.bounds)
             assertThat(session.annotations(PAGE).map { it.id }).doesNotContain(AnnotationsDocument.SQUARE.id)
 
@@ -433,7 +433,7 @@ abstract class DocumentEditingContract {
             val before = session.annotations(PAGE).map { it.id }
             val thread = setOf(note.id, AnnotationsDocument.REPLY.id, AnnotationsDocument.STATUS.id, answerId)
 
-            val _ = session.edit(DocumentEdit.DeleteAnnotation(PAGE, note.id))
+            val _ = session.edit(DocumentEdit.DeleteAnnotations(PAGE, listOf(note.id)))
             assertThat(session.annotations(PAGE).map { it.id }).containsExactlyElementsIn(before - thread).inOrder()
 
             val _ = session.undo()
@@ -476,16 +476,18 @@ abstract class DocumentEditingContract {
     fun editsOfAnnotationsThatAreNotThereFail() = runTest {
         engine.openOrFail(annotated()).use { session ->
             val missing = AnnotationId(9_999)
-            assertThrowsSuspending<IllegalArgumentException> { session.edit(DocumentEdit.DeleteAnnotation(PAGE, missing)) }
+            assertThrowsSuspending<IllegalArgumentException> { session.edit(DocumentEdit.DeleteAnnotations(PAGE, listOf(missing))) }
             assertThrowsSuspending<IllegalArgumentException> {
                 session.edit(DocumentEdit.ChangeAnnotation(PAGE, missing, RED_SQUARE))
             }
             // On another page than the one it is on.
             assertThrowsSuspending<IllegalArgumentException> {
-                session.edit(DocumentEdit.DeleteAnnotation(PageIndex(1), AnnotationsDocument.SQUARE.id))
+                session.edit(DocumentEdit.DeleteAnnotations(PageIndex(1), listOf(AnnotationsDocument.SQUARE.id)))
             }
             // A link is an annotation in the file, but not one a reader edits.
-            assertThrowsSuspending<IllegalArgumentException> { session.edit(DocumentEdit.DeleteAnnotation(PAGE, AnnotationId(16))) }
+            assertThrowsSuspending<IllegalArgumentException> {
+                session.edit(DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationId(16))))
+            }
             assertThat(session.editState()).isEqualTo(EditState.Unchanged)
         }
     }

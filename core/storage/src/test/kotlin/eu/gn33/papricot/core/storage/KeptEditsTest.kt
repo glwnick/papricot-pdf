@@ -42,8 +42,8 @@ class KeptEditsTest {
     }
 
     private companion object {
-        val A = EditStep.Edit(DocumentEdit.DeleteAnnotation(PageIndex(0), AnnotationId(1)))
-        val B = EditStep.Edit(DocumentEdit.DeleteAnnotation(PageIndex(0), AnnotationId(2)))
-        val C = EditStep.Edit(DocumentEdit.DeleteAnnotation(PageIndex(0), AnnotationId(3)))
+        val A = EditStep.Edit(DocumentEdit.DeleteAnnotations(PageIndex(0), listOf(AnnotationId(1))))
+        val B = EditStep.Edit(DocumentEdit.DeleteAnnotations(PageIndex(0), listOf(AnnotationId(2))))
+        val C = EditStep.Edit(DocumentEdit.DeleteAnnotations(PageIndex(0), listOf(AnnotationId(3))))
     }
 }

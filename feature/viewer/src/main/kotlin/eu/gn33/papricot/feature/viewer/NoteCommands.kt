@@ -147,7 +147,7 @@ internal class NoteCommands(
         if (isNote) close()
         val message = if (isNote) R.string.viewer_note_deleted else R.string.viewer_note_reply_deleted
         change(thread.page, then = { scope.launch { offerUndo(message, thread.page) } }) {
-            document.file.edit(DocumentEdit.DeleteAnnotation(PageIndex(thread.page), annotation.id))
+            document.file.edit(DocumentEdit.DeleteAnnotations(PageIndex(thread.page), listOf(annotation.id)))
         }
     }
 

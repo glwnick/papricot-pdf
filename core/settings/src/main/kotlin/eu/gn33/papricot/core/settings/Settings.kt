@@ -102,6 +102,7 @@ class SettingsRepository(private val store: DataStore<StoredSettings>) {
             setTextMark(annotating.textMark.key)
             setShape(annotating.shape.key)
             setTextBox(annotating.textBox.key)
+            setErasePartly(annotating.erasePartly)
             clearToolStyles()
             for ((tool, style) in annotating.styles) putToolStyles(tool.key, style.stored)
         }
@@ -149,6 +150,7 @@ private fun StoredSettingsOrBuilder.toAnnotating() = Annotating(
     textMark = AnnotatingTool.entries.firstOrNull { it.marksText && it.key == textMark } ?: AnnotatingTool.TextHighlight,
     shape = AnnotatingTool.entries.firstOrNull { it.drawsShape && it.key == shape } ?: AnnotatingTool.Rectangle,
     textBox = AnnotatingTool.entries.firstOrNull { it.writesText && it.key == textBox } ?: AnnotatingTool.TextBox,
+    erasePartly = erasePartly,
 )
 
 /** A style read field by field: a value no version writes (zero, out of range) reads as the tool's shipped one. */

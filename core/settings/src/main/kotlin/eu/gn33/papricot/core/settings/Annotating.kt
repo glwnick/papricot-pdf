@@ -9,13 +9,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
-/** What a tool does: draws freehand, marks text, draws a shape, writes text in a box, or leaves a note. */
+/** What a tool does: draws freehand, marks text, draws a shape, writes text in a box, leaves a note, or erases ink. */
 enum class ToolKind {
     Freehand,
     TextMark,
     Shape,
     TextBox,
     Note,
+    Eraser,
 }
 
 /**
@@ -23,7 +24,8 @@ enum class ToolKind {
  * annotate mode (docs/adr/0038-annotate-mode.md), those that mark text (docs/adr/0039-text-markup.md), whose lines MuPDF
  * draws as wide as the text is high, so they have no width of their own ([hasWidth]), and those that draw shapes
  * (docs/adr/0041-shapes.md), and those that write text in a box, the callout with a border [ToolStyle.width] wide and a line
- * from it (docs/adr/0042-text-boxes.md), and the one that leaves notes, drawn as an [ToolStyle.icon] (docs/adr/0043-notes.md).
+ * from it (docs/adr/0042-text-boxes.md), the one that leaves notes, drawn as an [ToolStyle.icon] (docs/adr/0043-notes.md),
+ * and the eraser, which reaches [ToolStyle.width] points across and draws nothing (docs/adr/0044-selecting-and-erasing.md).
  */
 enum class AnnotatingTool(val key: String, val shipped: ToolStyle, val kind: ToolKind) {
     Pen("pen", ToolStyle(color = 0x1565C0, width = 2f, opacity = 1f), ToolKind.Freehand),
@@ -42,6 +44,7 @@ enum class AnnotatingTool(val key: String, val shipped: ToolStyle, val kind: Too
     TextBox("text-box", ToolStyle(color = SHAPE_RED, width = 1f, opacity = 1f), ToolKind.TextBox),
     Callout("callout", ToolStyle(color = SHAPE_RED, width = 1f, opacity = 1f, lineStart = LineEnding.OpenArrow), ToolKind.TextBox),
     Note("note", ToolStyle(color = NOTE_YELLOW, width = 1f, opacity = 1f, icon = NoteIcon.Comment), ToolKind.Note),
+    Eraser("eraser", ToolStyle(color = 0x000000, width = 12f, opacity = 1f), ToolKind.Eraser),
     ;
 
     /** Whether this tool marks text rather than drawing. */
@@ -109,7 +112,8 @@ data class ToolStyle(
  * (blank for none, never taken from an account), how each tool draws ([styles], by tool; a tool missing there draws
  * as the app ships it), which mark annotate mode's text tool makes ([textMark], one of the tools that mark text), and
  * which shape its shape tool draws ([shape], one of the tools that draw shapes), and what its text box tool makes
- * ([textBox], one of the tools that write text).
+ * ([textBox], one of the tools that write text); whether its eraser takes only the part of a stroke it touches
+ * ([erasePartly]) rather than whole strokes.
  */
 data class Annotating(
     val stylusOnly: Boolean = false,
@@ -118,6 +122,7 @@ data class Annotating(
     val textMark: AnnotatingTool = AnnotatingTool.TextHighlight,
     val shape: AnnotatingTool = AnnotatingTool.Rectangle,
     val textBox: AnnotatingTool = AnnotatingTool.TextBox,
+    val erasePartly: Boolean = false,
 ) {
     init {
         require(author.length <= MAX_AUTHOR) { "The author name is longer than $MAX_AUTHOR characters" }

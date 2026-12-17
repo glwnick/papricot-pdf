@@ -8,6 +8,8 @@ import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Placement
+import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
 
 /**
@@ -63,8 +65,73 @@ sealed interface DocumentEdit {
      */
     data class ChangeAnnotation(override val page: PageIndex, val id: AnnotationId, val content: AnnotationContent) : DocumentEdit
 
-    /** Deletes the annotation [id] from [page]. */
-    data class DeleteAnnotation(override val page: PageIndex, val id: AnnotationId) : DocumentEdit
+    /** Deletes the annotations [ids] from [page], with the replies to them (docs/adr/0043-notes.md). */
+    data class DeleteAnnotations(override val page: PageIndex, val ids: List<AnnotationId>) : DocumentEdit {
+        init {
+            requireIds(ids)
+        }
+    }
+
+    /**
+     * Moves the annotations [ids] on [page], and resizes them, by [placement] (docs/adr/0044-selecting-and-erasing.md):
+     * as [eu.gn33.papricot.core.model.placed] says, keeping how each looks. Each must be of a kind that
+     * [eu.gn33.papricot.core.model.canMove], and if the placement resizes, that
+     * [eu.gn33.papricot.core.model.canResize]; the rest of the page must take them, or [IllegalArgumentException].
+     */
+    data class MoveAnnotations(override val page: PageIndex, val ids: List<AnnotationId>, val placement: Placement) : DocumentEdit {
+        init {
+            requireIds(ids)
+        }
+    }
+
+    /**
+     * Gives the annotations [ids] on [page] [color] (`0xRRGGBB`, a text box's text) and [opacity], where given, keeping
+     * how each is drawn otherwise: ink keeps its outline.
+     */
+    data class RestyleAnnotations(
+        override val page: PageIndex,
+        val ids: List<AnnotationId>,
+        val color: Int? = null,
+        val opacity: Float? = null,
+    ) : DocumentEdit {
+        init {
+            requireIds(ids)
+            require(color == null || color in 0..RGB_MAX) { "A color is 0xRRGGBB: $color" }
+            require(opacity == null || opacity in 0f..1f) { "Opacity is from 0 to 1: $opacity" }
+            require(color != null || opacity != null) { "A restyle changes something" }
+        }
+    }
+
+    /**
+     * Erases the ink on [page] along [path], as far as [radius] points to either side
+     * ([eu.gn33.papricot.core.model.InkErasing]): each ink annotation loses what the eraser reached, keeping how the rest
+     * of it looks, and one left with nothing is deleted. Ink the eraser did not reach stays as it is.
+     */
+    data class EraseInk(override val page: PageIndex, val path: List<Point>, val radius: Float) : DocumentEdit {
+        init {
+            require(path.size in 1..MAX_ERASER_POINTS) { "An eraser path has 1 to $MAX_ERASER_POINTS points: ${path.size}" }
+            require(radius > 0f && radius <= MAX_ERASER_RADIUS) { "An eraser reaches up to $MAX_ERASER_RADIUS points: $radius" }
+            require(path.all { it.x.isFinite() && it.y.isFinite() }) { "An eraser path is finite" }
+        }
+    }
+
+    companion object {
+        /** The most annotations one edit takes. */
+        const val MAX_IDS: Int = 1_000
+
+        /** The most points of one eraser's path. */
+        const val MAX_ERASER_POINTS: Int = 10_000
+
+        /** The widest an eraser reaches to either side, in points. */
+        const val MAX_ERASER_RADIUS: Float = 200f
+
+        private const val RGB_MAX = 0xFFFFFF
+
+        private fun requireIds(ids: List<AnnotationId>) {
+            require(ids.size in 1..MAX_IDS) { "An edit takes 1 to $MAX_IDS annotations: ${ids.size}" }
+            require(ids.toSet().size == ids.size) { "An annotation is named twice: $ids" }
+        }
+    }
 }
 
 /** The kinds of annotation the engine can make. */

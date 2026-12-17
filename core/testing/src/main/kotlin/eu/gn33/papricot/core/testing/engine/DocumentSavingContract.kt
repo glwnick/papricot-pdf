@@ -144,7 +144,7 @@ abstract class DocumentSavingContract {
     @Test
     fun annotationsOtherAppsMadeAreKept() = runTest {
         kept(engine.openOrFail(kept(annotationsSource()))).let { session ->
-            session.edit(DocumentEdit.DeleteAnnotation(PAGE, AnnotationsDocument.SQUARE.id))
+            session.edit(DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationsDocument.SQUARE.id)))
             val path = saveInto(session)
             kept(engine.openOrFail(sourceOf(path))).let { written ->
                 val expected = AnnotationsDocument.PAGE_ONE.filter { it.id != AnnotationsDocument.SQUARE.id }

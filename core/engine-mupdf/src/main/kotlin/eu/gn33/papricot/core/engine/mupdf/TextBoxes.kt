@@ -23,14 +23,17 @@ import com.artifex.mupdf.fitz.Rect as FitzRect
  * MuPDF lays it out with, so its text never runs out of it.
  */
 internal object TextBoxes {
-    /** Writes [content]'s text, style, box and callout to [annotation]; its border width and text are written already. */
-    fun write(annotation: PDFAnnotation, content: AnnotationContent, origin: FitzRect) {
+    /**
+     * Writes [content]'s text, style, box (fitted to its text unless not [fitted]) and callout to [annotation]; its border
+     * width and text are written already.
+     */
+    fun write(annotation: PDFAnnotation, content: AnnotationContent, origin: FitzRect, fitted: Boolean = true) {
         val text = RichText.cleaned(content.text)
         val style = styleOf(content, text)
         annotation.setDefaultAppearance(FONT, content.fontSize, rgbFloats(content.color ?: BLACK))
         writeStyle(annotation, style)
         annotation.setRichContents(text, RichText.richTextOf(text))
-        annotation.rect = fit(content, text).toFitz(origin)
+        annotation.rect = (if (fitted) fit(content, text) else content.bounds).toFitz(origin)
         val callout = content.callout
         if (callout == null) {
             if (annotation.calloutLine.orEmpty().isNotEmpty()) annotation.setCalloutLine()

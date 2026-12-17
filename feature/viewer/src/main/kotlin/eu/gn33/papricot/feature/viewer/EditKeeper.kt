@@ -187,6 +187,9 @@ private fun DocumentEdit.withIds(ids: Map<AnnotationId, AnnotationId>): Document
     return when (this) {
         is DocumentEdit.AddAnnotation -> copy(content = content.now())
         is DocumentEdit.ChangeAnnotation -> copy(id = id.now(), content = content.now())
-        is DocumentEdit.DeleteAnnotation -> copy(id = id.now())
+        is DocumentEdit.DeleteAnnotations -> copy(ids = this.ids.map { it.now() })
+        is DocumentEdit.MoveAnnotations -> copy(ids = this.ids.map { it.now() })
+        is DocumentEdit.RestyleAnnotations -> copy(ids = this.ids.map { it.now() })
+        is DocumentEdit.EraseInk -> this
     }
 }

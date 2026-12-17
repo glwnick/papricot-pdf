@@ -265,14 +265,13 @@ class FakeDocumentEngine : DocumentEngine {
                         before.toMutableList().apply { set(index, old.copy(content = content, modified = now)) } to
                             listOf(coverOf(old.content), coverOf(content))
                     }
-                    is DocumentEdit.DeleteAnnotation -> {
-                        // With its replies, and theirs, as the real engine deletes a thread.
-                        val thread = mutableSetOf(before[indexIn(before, edit.page, edit.id)].id)
-                        do {
-                            val grew = thread.addAll(before.filter { it.content.inReplyTo in thread }.map { it.id })
-                        } while (grew)
-                        val gone = before.filter { it.id in thread }
-                        (before - gone.toSet()) to gone.map { coverOf(it.content) }
+                    else -> changed(before, FakeAnnotationChanges.of(edit, before), now) { content ->
+                        // As the real engine: moved ink keeps its outline, only a resized text box is fitted again.
+                        when (edit) {
+                            is DocumentEdit.EraseInk -> true
+                            is DocumentEdit.MoveAnnotations -> edit.placement.resizes && content.kind != AnnotationKind.Ink
+                            else -> false
+                        }
                     }
                 }
                 annotationsByPage[page] = after
@@ -346,6 +345,28 @@ class FakeDocumentEngine : DocumentEngine {
                 hasUnsavedChanges = changed,
                 savesInFull = !appendable
             )
+
+        /**
+         * [before] with [changes] made, and the areas they cover before and after; those that [reshape] says are shaped as
+         * when they were made, the rest keep the bounds they were given.
+         */
+        private fun changed(
+            before: List<Annotation>,
+            changes: Map<AnnotationId, AnnotationContent?>,
+            now: Instant,
+            reshape: (AnnotationContent) -> Boolean,
+        ): Pair<List<Annotation>, List<Rect>> {
+            val areas = mutableListOf<Rect>()
+            val after = before.mapNotNull { annotation ->
+                if (annotation.id !in changes) return@mapNotNull annotation
+                areas += coverOf(annotation.content)
+                val content = changes[annotation.id] ?: return@mapNotNull null
+                val shaped = if (reshape(content)) shaped(content) else content.normalized()
+                areas += coverOf(shaped)
+                annotation.copy(content = shaped, modified = now)
+            }
+            return after to areas
+        }
 
         private fun indexIn(annotations: List<Annotation>, page: PageIndex, id: AnnotationId): Int =
             annotations.indexOfFirst { it.id == id }.also { require(it >= 0) { "No annotation $id on page ${page.number}" } }

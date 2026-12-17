@@ -45,8 +45,8 @@ class EditReplayTest {
             EditStep.Edit(DocumentEdit.AddAnnotation(PAGE, NOTE.copy(inReplyTo = AnnotationId(40))), added = AnnotationId(41)),
             EditStep.Edit(DocumentEdit.ChangeAnnotation(PAGE, AnnotationId(40), NOTE.copy(text = "Changed"))),
             // An annotation of the file keeps its id.
-            EditStep.Edit(DocumentEdit.DeleteAnnotation(PAGE, AnnotationId(7))),
-            EditStep.Edit(DocumentEdit.DeleteAnnotation(PAGE, AnnotationId(41))),
+            EditStep.Edit(DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationId(7)))),
+            EditStep.Edit(DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationId(41)))),
         )
 
         assertThat(replay(steps, engine::edit, engine::saveAside)).isTrue()
@@ -55,8 +55,8 @@ class EditReplayTest {
             DocumentEdit.AddAnnotation(PAGE, NOTE),
             DocumentEdit.AddAnnotation(PAGE, NOTE.copy(inReplyTo = AnnotationId(100))),
             DocumentEdit.ChangeAnnotation(PAGE, AnnotationId(100), NOTE.copy(text = "Changed")),
-            DocumentEdit.DeleteAnnotation(PAGE, AnnotationId(7)),
-            DocumentEdit.DeleteAnnotation(PAGE, AnnotationId(101)),
+            DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationId(7))),
+            DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationId(101))),
         ).inOrder()
     }
 
@@ -64,7 +64,7 @@ class EditReplayTest {
     fun savesIntoPrivateStorageAreMadeAgainWhereTheyWere() = runTest {
         val engine = Engine()
         val first = EditStep.Edit(DocumentEdit.AddAnnotation(PAGE, NOTE), added = AnnotationId(5))
-        val then = EditStep.Edit(DocumentEdit.DeleteAnnotation(PAGE, AnnotationId(5)))
+        val then = EditStep.Edit(DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationId(5))))
         var savedAfter = -1
         val saveAside: suspend () -> Boolean = {
             savedAfter = engine.made.size
@@ -74,16 +74,16 @@ class EditReplayTest {
         assertThat(replay(listOf(first, EditStep.SavedAside, then), engine::edit, saveAside)).isTrue()
 
         assertThat(savedAfter).isEqualTo(1)
-        assertThat(engine.made.last()).isEqualTo(DocumentEdit.DeleteAnnotation(PAGE, AnnotationId(100)))
+        assertThat(engine.made.last()).isEqualTo(DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationId(100))))
     }
 
     @Test
     fun aRefusedEditStopsTheReplayWithWhatCameBeforeMade() = runTest {
         for (refusal in listOf(IllegalArgumentException("No such annotation"), DocumentDamagedException(PAGE, RuntimeException()))) {
-            val engine = Engine { if (it is DocumentEdit.DeleteAnnotation) refusal else null }
+            val engine = Engine { if (it is DocumentEdit.DeleteAnnotations) refusal else null }
             val steps = listOf(
                 EditStep.Edit(DocumentEdit.AddAnnotation(PAGE, NOTE)),
-                EditStep.Edit(DocumentEdit.DeleteAnnotation(PAGE, AnnotationId(3))),
+                EditStep.Edit(DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationId(3)))),
                 EditStep.Edit(DocumentEdit.AddAnnotation(PAGE, NOTE)),
             )
             assertThat(replay(steps, engine::edit, engine::saveAside)).isFalse()

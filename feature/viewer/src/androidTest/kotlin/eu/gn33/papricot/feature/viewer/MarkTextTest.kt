@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -248,7 +249,7 @@ class MarkTextTest {
         open()
         composeRule.onNodeWithContentDescription(string(R.string.viewer_annotate)).performClick()
         val tool = composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_text))
-        tool.performClick()
+        tool.performScrollTo().performClick()
         tool.assertIsSelected()
 
         // From "second" on the first line to the middle of "fifth" on the next.
@@ -279,7 +280,7 @@ class MarkTextTest {
     fun aTapWithTheTextToolMarksNothing() {
         open()
         composeRule.onNodeWithContentDescription(string(R.string.viewer_annotate)).performClick()
-        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_text)).performClick()
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_text)).performScrollTo().performClick()
         val place = place(8f, line = 0)
         canvas.performTouchInput {
             down(place)

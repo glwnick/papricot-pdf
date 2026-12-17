@@ -1,0 +1,207 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.feature.viewer
+
+import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.model.Annotation
+import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Placement
+import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.canRestyle
+import eu.gn33.papricot.core.model.placed
+import eu.gn33.papricot.feature.viewer.canvas.AnnotationPicking
+import eu.gn33.papricot.feature.viewer.canvas.AnnotationSelection
+import eu.gn33.papricot.feature.viewer.canvas.CanvasErasing
+import eu.gn33.papricot.feature.viewer.canvas.CanvasSelecting
+import eu.gn33.papricot.feature.viewer.canvas.LiveSelecting
+import eu.gn33.papricot.feature.viewer.canvas.MovedAnnotations
+import eu.gn33.papricot.feature.viewer.canvas.SelectionChanges
+import eu.gn33.papricot.feature.viewer.canvas.awaitView
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+
+/**
+ * The select tool and the eraser of annotate mode (docs/adr/0044-selecting-and-erasing.md): the annotations selected,
+ * which are moved, resized, restyled or deleted as one step each, and ink erased whole or in part, through [document]'s
+ * file. What is selected follows the document: an undo that takes a selected annotation away takes it out of the
+ * selection. Only used on the main thread.
+ */
+@Stable
+internal class AnnotateSelect(private val document: ShownDocument, private val scope: CoroutineScope) : SelectionChanges {
+    private var chosen: AnnotationSelection? by mutableStateOf(null)
+
+    /** Edits of the selection being made: meanwhile it stays as the edit leaves it, not as the pages were read. */
+    private var editing by mutableIntStateOf(0)
+
+    private val moved = mutableStateListOf<MovedAnnotations>()
+    private val live = LiveSelecting()
+
+    /** Whether the selection's color and opacity are being chosen. */
+    var styling: Boolean by mutableStateOf(false)
+
+    /** The text box whose text is being written again, if any. */
+    var editingText: Annotation? by mutableStateOf(null)
+        private set
+
+    private val annotationsOn: (Int) -> List<Annotation>? get() = document.contents.notes::annotationsOn
+
+    /** What is selected now, as the page was last read; null for nothing, or once it is all gone. */
+    val selection: AnnotationSelection?
+        get() {
+            val chosen = chosen ?: return null
+            if (editing > 0) return chosen
+            val annotations = annotationsOn(chosen.page) ?: return chosen
+            return AnnotationSelection.of(chosen.page, annotations.filter { it.id in chosen.ids })
+        }
+
+    /** The annotations selected, as the page was last read. */
+    val selected: List<Annotation>
+        get() {
+            val selection = selection ?: return emptyList()
+            return annotationsOn(selection.page).orEmpty().filter { it.id in selection.ids }
+        }
+
+    /** Whether the selection can be given another color and opacity: all of it can. */
+    val canRestyle: Boolean get() = selected.let { all -> all.isNotEmpty() && all.all { it.content.kind.canRestyle } }
+
+    /** The one text box or note selected, whose text can be written again; null for anything else. */
+    val withText: Annotation?
+        get() = selected.singleOrNull()?.takeIf { it.content.kind == AnnotationKind.FreeText || it.content.kind == AnnotationKind.Text }
+
+    /** What to do, while nothing is selected. */
+    @get:StringRes
+    val hint: Int? get() = if (selection == null) R.string.viewer_select_hint else null
+
+    /** What the canvas selects with, the selection's [menu] shown by it. */
+    fun selecting(menu: @Composable () -> Unit): CanvasSelecting =
+        CanvasSelecting(selection, annotationsOn, moved, this, menu, live)
+
+    /** What the canvas erases with, [width] points across, taking only what it touches of a stroke if [partly]. */
+    fun erasing(width: Float, partly: Boolean): CanvasErasing = CanvasErasing(width, partly, annotationsOn) { page, path ->
+        erase(page, path, width / 2, partly)
+    }
+
+    fun clear() {
+        chosen = null
+        styling = false
+        editingText = null
+    }
+
+    private fun select(selection: AnnotationSelection?) {
+        chosen = selection
+        styling = false
+    }
+
+    override fun tap(page: Int, at: Point, reach: Float, onFrame: Boolean) = withAnnotations(page) { all ->
+        val picked = AnnotationPicking.at(all, at, reach)
+        val selection = selection
+        when {
+            picked != null -> if (selection?.ids != listOf(picked.id) || selection.page != page) {
+                select(AnnotationSelection.of(page, listOf(picked)))
+            }
+            !onFrame || selection == null -> select(null)
+        }
+    }
+
+    override fun lasso(page: Int, corners: List<Point>) = withAnnotations(page) { all ->
+        select(AnnotationSelection.of(page, AnnotationPicking.inLasso(all, corners)))
+    }
+
+    /**
+     * Runs [block] with the annotations of [page] as they are now: at once if they were read, else once they are, so a
+     * pointer that lifts before the page's annotations were first read still takes what it touched.
+     */
+    private fun withAnnotations(page: Int, block: (List<Annotation>) -> Unit) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            block(document.contents.notes.annotationsNow(page, document.changes.steps))
+        }
+    }
+
+    /** Moves the selection by [placement]; drawn where it goes until the pages show it there. */
+    override fun place(selection: AnnotationSelection, placement: Placement) {
+        val contents = annotationsOn(selection.page).orEmpty().filter { it.id in selection.ids }.map { it.content.placed(placement) }
+        val shown = MovedAnnotations(selection.page, contents)
+        chosen = selection.copy(box = placement.map(selection.box))
+        edit(selection.page, during = { moved.add(shown) }, after = { moved.remove(shown) }) {
+            DocumentEdit.MoveAnnotations(PageIndex(selection.page), selection.ids, placement)
+        }
+    }
+
+    /** Gives the selection [color] and [opacity], where given. */
+    fun restyle(color: Int? = null, opacity: Float? = null) {
+        val selection = selection ?: return
+        edit(selection.page) { DocumentEdit.RestyleAnnotations(PageIndex(selection.page), selection.ids, color, opacity) }
+    }
+
+    /** Deletes what is selected. */
+    fun delete() {
+        val selection = selection ?: return
+        clear()
+        edit(selection.page) { DocumentEdit.DeleteAnnotations(PageIndex(selection.page), selection.ids) }
+    }
+
+    /** Starts writing the selected text box's text again. */
+    fun startEditingText() {
+        editingText = withText?.takeIf { it.content.kind == AnnotationKind.FreeText }
+    }
+
+    fun stopEditingText() {
+        editingText = null
+    }
+
+    /** Writes [text] as the text of the text box being edited. */
+    fun writeText(text: String) {
+        val box = editingText ?: return
+        val page = selection?.page ?: return
+        editingText = null
+        edit(page) { DocumentEdit.ChangeAnnotation(PageIndex(page), box.id, box.content.copy(text = text)) }
+    }
+
+    /** Erases ink along [path] on [page], reaching [radius] points: in part, or each stroke it touches whole. */
+    private fun erase(page: Int, path: List<Point>, radius: Float, partly: Boolean) {
+        if (partly) {
+            edit(page) { DocumentEdit.EraseInk(PageIndex(page), path, radius) }
+            return
+        }
+        withAnnotations(page) { all ->
+            val taken = AnnotationPicking.inkTouched(all, path, radius)
+            if (taken.isNotEmpty()) edit(page) { DocumentEdit.DeleteAnnotations(PageIndex(page), taken.map { it.id }) }
+        }
+    }
+
+    /**
+     * Makes the edit [make] gives on [page], with [during] run until the pages show it, and the page's annotations read
+     * again before the selection follows them.
+     */
+    private fun edit(page: Int, during: () -> Unit = {}, after: () -> Unit = {}, make: () -> DocumentEdit) {
+        val edit = make()
+        editing += 1
+        during()
+        scope.launch {
+            try {
+                document.file.edit(edit)
+                document.contents.notes.reload(page, document.changes.steps)
+                document.renderer.awaitView()
+            } catch (expected: EngineDiedException) {
+                // The viewer says so; the edit goes with the document.
+            } catch (expected: IllegalArgumentException) {
+                // Gone meanwhile, by an undo: the selection follows the document.
+            } finally {
+                after()
+                editing -= 1
+            }
+        }
+    }
+}

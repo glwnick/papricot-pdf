@@ -342,7 +342,7 @@ class RecentDocumentsTest {
         const val RACE_MS = 500L
         val PLACE = DocumentPlace(page = 41, pageOffset = 0.25, centerX = 0.4, topY = 0.1, zoom = 2.5f, layout = "paged two-pages")
         val FINGERPRINT = FileFingerprint(10, 20, "edges")
-        val STEP = EditStep.Edit(DocumentEdit.DeleteAnnotation(PageIndex(0), AnnotationId(1)))
+        val STEP = EditStep.Edit(DocumentEdit.DeleteAnnotations(PageIndex(0), listOf(AnnotationId(1))))
     }
 
     private class FakePermissions : UriPermissions {

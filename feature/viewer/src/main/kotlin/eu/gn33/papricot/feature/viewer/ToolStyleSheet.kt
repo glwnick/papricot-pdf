@@ -40,8 +40,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -83,11 +85,13 @@ internal object ToolPresets {
     fun widths(tool: AnnotatingTool): List<Float> = when {
         tool == AnnotatingTool.Pen || tool.drawsShape || (tool.writesText && tool.hasWidth) -> PEN_WIDTHS
         tool == AnnotatingTool.Highlighter -> HIGHLIGHTER_WIDTHS
+        tool == AnnotatingTool.Eraser -> ERASER_WIDTHS
         else -> emptyList()
     }
 
     private val PEN_WIDTHS = listOf(1f, 2f, 4f, 8f)
     private val HIGHLIGHTER_WIDTHS = listOf(8f, 12f, 16f, 24f)
+    private val ERASER_WIDTHS = listOf(4f, 12f, 24f, 48f)
 
     val opacities: List<Float> = listOf(0.25f, 0.5f, 0.75f, 1f)
 }
@@ -123,6 +127,12 @@ internal fun ToolStyleSheet(mode: AnnotateMode, onDismiss: () -> Unit) {
                 style = MaterialTheme.typography.titleLarge,
             )
             WhatGroup(mode)
+            val styleTool = tool.styleTool(mode.annotating)
+            // The eraser draws nothing: it has only a size.
+            if (styleTool == AnnotatingTool.Eraser) {
+                WidthGroup(ToolPresets.widths(styleTool), style, onChange, R.string.viewer_eraser_size)
+                return@Column
+            }
             Group(R.string.viewer_style_color) {
                 for ((color, name) in ToolPresets.colors) {
                     val label = stringResource(name)
@@ -131,7 +141,6 @@ internal fun ToolStyleSheet(mode: AnnotateMode, onDismiss: () -> Unit) {
                     }
                 }
             }
-            val styleTool = tool.styleTool(mode.annotating)
             if (styleTool.writesText) FontSizeGroup(style, onChange)
             if (styleTool.hasFill) FillGroup(style, onChange)
             val widths = ToolPresets.widths(styleTool)
@@ -163,9 +172,14 @@ private fun MarkGroup(chosen: TextMark, styleOf: (TextMark) -> ToolStyle, onChoo
 
 /** The [widths] of a tool that draws in [style]. */
 @Composable
-private fun WidthGroup(widths: List<Float>, style: ToolStyle, onChange: ((ToolStyle) -> ToolStyle) -> Unit) {
+private fun WidthGroup(
+    widths: List<Float>,
+    style: ToolStyle,
+    onChange: ((ToolStyle) -> ToolStyle) -> Unit,
+    @StringRes title: Int = R.string.viewer_style_width,
+) {
     val numbers = NumberFormat.getInstance()
-    Group(R.string.viewer_style_width) {
+    Group(title) {
         // At the scale of the page at zoom 1, unless the widest would not fit the choice.
         val dpPerPoint = minOf(DP_PER_POINT, MAX_SAMPLE_HEIGHT / widths.max())
         for (width in widths) {
@@ -185,8 +199,50 @@ private fun WhatGroup(mode: AnnotateMode) {
         AnnotateTool.Shape -> ShapeGroup(mode.shapes.shape, mode.shapes::choose)
         AnnotateTool.TextBox -> TextBoxGroup(mode.textBoxes.textBox, mode.textBoxes::choose)
         AnnotateTool.Note -> NoteIconGroup(mode.style, mode::changeStyle)
-        AnnotateTool.Pen, AnnotateTool.Highlighter -> Unit
+        AnnotateTool.Eraser -> EraseGroup(mode.annotating.erasePartly, mode::setErasePartly)
+        AnnotateTool.Select, AnnotateTool.Pen, AnnotateTool.Highlighter -> Unit
     }
+}
+
+/** Whether the eraser takes whole strokes or, [partly], only where it touches them. */
+@Composable
+private fun EraseGroup(partly: Boolean, onChoose: (Boolean) -> Unit) {
+    Group(R.string.viewer_eraser_erases) {
+        for (each in listOf(false, true)) {
+            val label = stringResource(if (each) R.string.viewer_eraser_partly else R.string.viewer_eraser_whole)
+            Choice(label, selected = partly == each, onSelect = { onChoose(each) }) { EraseSample(each) }
+        }
+    }
+}
+
+/**
+ * A stroke as an eraser leaves it, across its middle: gone, but for a faint trace, or cut in two. A picture, as a color
+ * dot is, named by its label.
+ */
+@Composable
+private fun EraseSample(partly: Boolean) {
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    Box(
+        Modifier
+            .width(STYLE_SAMPLE_LENGTH)
+            .height(ERASE_SAMPLE_HEIGHT)
+            .drawBehind {
+                val line = Stroke(width = ERASE_SAMPLE_LINE.toPx(), cap = StrokeCap.Round)
+                val middle = size.height / 2
+                val third = size.width / THIRDS
+                val wave = Path().apply {
+                    moveTo(0f, middle)
+                    cubicTo(third, 0f, size.width - third, size.height, size.width, middle)
+                }
+                if (partly) {
+                    // Cut where the eraser went: the middle third is gone.
+                    clipRect(right = third) { drawPath(wave, ink, style = line) }
+                    clipRect(left = size.width - third) { drawPath(wave, ink, style = line) }
+                } else {
+                    drawPath(wave, ink.copy(alpha = GONE_ALPHA), style = line)
+                }
+            },
+    )
 }
 
 /** A titled group of [choices], one of which is selected. */
@@ -280,6 +336,12 @@ private fun MarkSample(mark: TextMark, style: ToolStyle) {
 }
 
 internal val STYLE_SWATCH_SIZE: Dp = 32.dp
+private val ERASE_SAMPLE_HEIGHT = 20.dp
+private val ERASE_SAMPLE_LINE = 3.dp
+private const val THIRDS = 3
+
+/** How faint a stroke the eraser takes whole is in its sample. */
+private const val GONE_ALPHA = 0.2f
 private val SAMPLE_TEXT_SIZE = 18.dp
 private val SAMPLE_LINE_HEIGHT = 24.dp
 private val CHOICE_SIZE = 48.dp
@@ -288,7 +350,7 @@ internal val STYLE_SAMPLE_LENGTH: Dp = 40.dp
 /** A page 840 dp wide at zoom 1 is a letter page's 612 points: about 1.37 dp a point. */
 private const val DP_PER_POINT = 840f / 612f
 private const val MAX_SAMPLE_HEIGHT = 20f
-private const val PERCENT = 100
+internal const val PERCENT = 100
 private const val OPAQUE = -0x1000000
 
 /** Where a line of text is in its line box: the mark covers its letters, not the room above and below them. */

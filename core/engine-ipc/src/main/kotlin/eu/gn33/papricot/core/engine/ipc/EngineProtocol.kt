@@ -30,6 +30,9 @@ internal object EngineProtocol {
     const val EDIT_ADD = 0
     const val EDIT_CHANGE = 1
     const val EDIT_DELETE = 2
+    const val EDIT_MOVE = 3
+    const val EDIT_RESTYLE = 4
+    const val EDIT_ERASE = 5
 
     /** Page label styles in PageLabelsReply: the names the PDF format uses, as characters. */
     private val LABEL_STYLES = mapOf(

@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -50,23 +51,30 @@ import kotlinx.coroutines.launch
 import eu.gn33.papricot.core.ui.R as UiR
 
 /**
- * The tools of annotate mode, with their [icon] and [label]: those that draw, the one that marks text, as the settings' text
- * mark says (docs/adr/0039-text-markup.md), the one that draws shapes, as the settings' shape says, whose icon is that
- * shape's (docs/adr/0041-shapes.md), and the one that writes text boxes, as the settings' text box says
- * (docs/adr/0042-text-boxes.md).
+ * The tools of annotate mode, with their [icon] and [label]: the one that selects annotations and the eraser
+ * (docs/adr/0044-selecting-and-erasing.md), those that draw, the one that marks text, as the settings' text mark says
+ * (docs/adr/0039-text-markup.md), the one that draws shapes, as the settings' shape says, whose icon is that shape's
+ * (docs/adr/0041-shapes.md), the one that writes text boxes, as the settings' text box says (docs/adr/0042-text-boxes.md),
+ * and the one that leaves notes (docs/adr/0043-notes.md).
  */
 internal enum class AnnotateTool(@DrawableRes private val icon: Int, @StringRes val label: Int) {
+    Select(UiR.drawable.ic_arrow_selector_tool_24, R.string.viewer_tool_select),
     Pen(UiR.drawable.ic_ink_pen_24, R.string.viewer_tool_pen),
     Highlighter(UiR.drawable.ic_ink_highlighter_24, R.string.viewer_tool_highlighter),
+    Eraser(UiR.drawable.ic_ink_eraser_24, R.string.viewer_tool_eraser),
     Text(UiR.drawable.ic_format_ink_highlighter_24, R.string.viewer_tool_text),
     Shape(UiR.drawable.ic_rectangle_24, R.string.viewer_tool_shapes),
     TextBox(UiR.drawable.ic_text_fields_24, R.string.viewer_tool_text_box),
     Note(UiR.drawable.ic_sticky_note_2_24, R.string.viewer_tool_note),
     ;
 
-    /** The tool whose style this one uses, with [annotating]'s settings. */
+    /** Whether this tool has a style to choose: all but the select tool. */
+    val hasStyle: Boolean get() = this != Select
+
+    /** The tool whose style this one uses, with [annotating]'s settings; the select tool has none, and shows the pen's. */
     fun styleTool(annotating: Annotating): AnnotatingTool = when (this) {
-        Pen -> AnnotatingTool.Pen
+        Select, Pen -> AnnotatingTool.Pen
+        Eraser -> AnnotatingTool.Eraser
         Highlighter -> AnnotatingTool.Highlighter
         Text -> annotating.textMark
         Shape -> annotating.shape
@@ -138,6 +146,9 @@ internal class AnnotateMode(
     /** The note tool: the note being written, and the notes it is making. */
     val notes = AnnotateNotes(settings, kept.noteDraft) { page, content, then -> annotate(page, content, then) }
 
+    /** The select tool and the eraser: what is selected, and how it and ink are changed. */
+    val select = AnnotateSelect(document, scope)
+
     /**
      * Whether there is something to take back (a text box being written, a shape's corner, or an edit), or something
      * taken back to make again (in the text being written, or an edit).
@@ -152,6 +163,7 @@ internal class AnnotateMode(
             AnnotateTool.Shape -> shapes.hint
             AnnotateTool.TextBox -> textBoxes.hint
             AnnotateTool.Note -> notes.hint
+            AnnotateTool.Select -> select.hint
             else -> null
         }
 
@@ -183,6 +195,7 @@ internal class AnnotateMode(
         shapes.finish()
         textBoxes.finish()
         notes.cancel()
+        select.clear()
     }
 
     fun setStylusOnly(on: Boolean) = settings.change { it.copy(stylusOnly = on) }
@@ -202,6 +215,9 @@ internal class AnnotateMode(
     /** The text tool makes [mark] from now on. */
     fun setTextMark(mark: TextMark) = settings.change { it.copy(textMark = mark.tool) }
 
+    /** The eraser takes only the part of a stroke it touches from now on if [partly], else whole strokes. */
+    fun setErasePartly(partly: Boolean) = settings.change { it.copy(erasePartly = partly) }
+
     /** Takes back the last change to the text being written, or the last corner of the shape being drawn, or else the last edit. */
     fun undo() {
         if (!textBoxes.undo() && !shapes.takeBackCorner()) change { document.file.undo() }
@@ -216,19 +232,22 @@ internal class AnnotateMode(
         }
     }
 
-    /** What the canvas draws with while annotate mode is on. */
-    fun drawing(): CanvasDrawing? {
+    /** What the canvas draws with while annotate mode is on; the select tool's selection shows [menu]. */
+    fun drawing(menu: @Composable () -> Unit = {}): CanvasDrawing? {
         if (!isOn) return null
         val style = style.let { StrokeStyle(it.color, it.width, it.opacity, followsPressure = tool == AnnotateTool.Pen) }
+        val eraser = settings.now().run { select.erasing(styleOf(AnnotatingTool.Eraser).width, erasePartly) }
         val canvasTool: CanvasTool? = when (tool) {
             AnnotateTool.Pen, AnnotateTool.Highlighter -> null
+            AnnotateTool.Select -> select.selecting(menu)
+            AnnotateTool.Eraser -> eraser
             AnnotateTool.Text -> CanvasMarking(textMark.kind, style, document.contents.texts, ::mark)
             AnnotateTool.Shape -> shapes.shaping()
             AnnotateTool.TextBox -> textBoxes.typing()
             AnnotateTool.Note -> notes.noting()
         }
         val drawings = PendingDrawings(pending, pendingMarks, shapes.pending)
-        return CanvasDrawing(style, stylusOnly, drawings, ::add, canvasTool, document.contents.notes)
+        return CanvasDrawing(style, stylusOnly, drawings, ::add, canvasTool, CanvasDrawing.Existing(document.contents.notes, eraser))
     }
 
     /** Makes [stroke] an ink annotation; it stays drawn over its page until the page's images show it. */
@@ -299,15 +318,22 @@ internal fun rememberAnnotateMode(
     }
 }
 
-/** While annotate mode is on, Ctrl+Z undoes, and Ctrl+Shift+Z or Ctrl+Y redoes. */
+/** While annotate mode is on, Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes, and Delete deletes what is selected. */
 internal fun Modifier.annotateKeys(mode: AnnotateMode): Modifier = onPreviewKeyEvent { event ->
-    val undo = mode.isOn && event.isCtrlPressed && !event.isShiftPressed && event.key == Key.Z
-    val redo = mode.isOn && event.isCtrlPressed && (event.key == Key.Y || (event.isShiftPressed && event.key == Key.Z))
-    if (event.type == KeyEventType.KeyDown) {
-        if (undo) mode.undo()
-        if (redo) mode.redo()
+    val command = if (mode.isOn) annotateCommandOf(event, mode) else null
+    if (command != null && event.type == KeyEventType.KeyDown) command()
+    command != null
+}
+
+/** What [event] does in annotate [mode]; null if nothing. */
+private fun annotateCommandOf(event: KeyEvent, mode: AnnotateMode): (() -> Unit)? {
+    val redo = event.key == Key.Y || (event.isShiftPressed && event.key == Key.Z)
+    return when {
+        event.isCtrlPressed && event.key == Key.Z && !event.isShiftPressed -> mode::undo
+        event.isCtrlPressed && redo -> mode::redo
+        mode.select.selection != null && (event.key == Key.Delete || event.key == Key.Backspace) -> mode.select::delete
+        else -> null
     }
-    undo || redo
 }
 
 /** Back leaves annotate mode, before anything else it would do. */

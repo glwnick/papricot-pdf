@@ -142,6 +142,7 @@ fun DocumentCanvas(
                     placeholder = stringResource(R.string.viewer_text_box_placeholder),
                 )
             }
+            drawing?.selecting?.let { SelectionMenuPlace(state, it) }
             if (selection != null) SelectionHandles(selection, state)
         }
     }

@@ -49,12 +49,6 @@ private fun permissionFlags(document: Document): Int? {
 private fun integerOrNull(value: PDFObject): Int? = if (value.isInteger) value.asInteger() else null
 
 /** Runs [block] with this object, then releases it, also when [block] fails. */
-private inline fun <T> PDFObject.using(block: (PDFObject) -> T): T = try {
-    block(this)
-} finally {
-    destroy()
-}
-
 /**
  * Reads MuPDF's description of a document's encryption (`pdf_lookup_metadata` in `pdf-xref.c`): "None", "Standard V4 R4
  * 128-bit AES", or with different methods for streams and strings "Standard V4 R4 128-bit streams: AES strings: RC4",

@@ -12,9 +12,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 
-/** A finger and a stylus, as [Hand]s name them. */
+/** A finger, a stylus and a stylus's other end, its eraser, as [Hand]s name them. */
 internal const val FINGER: Int = 0
 internal const val STYLUS: Int = 1
+internal const val ERASER: Int = 2
 
 /**
  * The hands a test uses on [composeRule]'s screen, lifted afterwards: a pointer left down would make the next test's events
@@ -31,7 +32,7 @@ internal class Hands(private val composeRule: ComposeContentTestRule) {
 }
 
 /**
- * Pointers on the screen, injected in one stream as Android's input sends them: [FINGER] and [STYLUS] say which,
+ * Pointers on the screen, injected in one stream as Android's input sends them: [FINGER], [STYLUS] and [ERASER] say which,
  * each gets the lowest id free as it goes down, and places are in the root's coordinates.
  */
 internal class Hand(composeRule: ComposeContentTestRule) {
@@ -97,7 +98,11 @@ internal class Hand(composeRule: ComposeContentTestRule) {
         val properties = pointers.map { pointer ->
             MotionEvent.PointerProperties().apply {
                 this.id = ids.getValue(pointer)
-                toolType = if (pointer == STYLUS) MotionEvent.TOOL_TYPE_STYLUS else MotionEvent.TOOL_TYPE_FINGER
+                toolType = when (pointer) {
+                    STYLUS -> MotionEvent.TOOL_TYPE_STYLUS
+                    ERASER -> MotionEvent.TOOL_TYPE_ERASER
+                    else -> MotionEvent.TOOL_TYPE_FINGER
+                }
             }
         }
         val coords = pointers.map { pointer ->
