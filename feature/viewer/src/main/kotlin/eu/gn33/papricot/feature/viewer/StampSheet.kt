@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,6 +45,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.gn33.papricot.core.storage.StampPicture
+import eu.gn33.papricot.core.ui.LinedButton
 
 /** Test tag of the stamp sheet's choice that picks a picture. */
 internal const val STAMP_PICTURE_TAG: String = "stamp_picture"
@@ -74,7 +74,7 @@ internal fun StampGroup(stamps: AnnotateStamps) {
             Choice(label, selected = stamps.placesPicture, onSelect = stamps::choosePicture) { PictureSample(picture) }
         }
     }
-    OutlinedButton(
+    LinedButton(
         onClick = { pick.launch(arrayOf("image/*")) },
         enabled = !stamps.reading,
         modifier = Modifier

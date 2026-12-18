@@ -10,6 +10,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -46,6 +47,17 @@ fun TonalButton(
         modifier = modifier.ringed(ButtonDefaults.filledTonalShape, MaterialTheme.colorScheme.primary),
         enabled = enabled,
         contentPadding = contentPadding,
+        content = content,
+    )
+}
+
+/** Material's [OutlinedButton], for an action beside a screen's content that is not its main one. */
+@Composable
+fun LinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.ringed(ButtonDefaults.outlinedShape, MaterialTheme.colorScheme.primary),
+        enabled = enabled,
         content = content,
     )
 }
