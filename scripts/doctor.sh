@@ -92,12 +92,13 @@ check_tool() { if command -v "$1" >/dev/null 2>&1; then ok "$1 ($2)"; else fail 
 check_tool qpdf "structural validation" "sudo apt install qpdf"
 check_tool pdftoppm "Poppler rendering" "sudo apt install poppler-utils"
 check_tool gs "Ghostscript rendering" "sudo apt install ghostscript"
-check_tool node "pdf.js rendering" "install Node.js 20 or newer"
+check_tool node "pdf.js rendering" "install Node.js 22.13 or newer"
 check_tool python3 "pypdfium2 rendering" "install Python 3"
 check_tool diffoscope "reproducible-build comparison" "sudo apt install diffoscope"
 check_tool reuse "license header check" "sudo apt install reuse"
 check_tool rsync "copy for the license header check" "sudo apt install rsync"
 if python3 -I -c "import PIL" 2>/dev/null; then ok "python3 Pillow (round-trip image comparison)"; else fail "python3 Pillow (round-trip image comparison)" "sudo apt install python3-pil"; fi
+if python3 -I tools/interop/fetch.py --verify >/dev/null 2>&1; then ok "PDFium and pdf.js (round-trip rendering)"; else fail "PDFium and pdf.js (round-trip rendering)" "python3 -I tools/interop/fetch.py"; fi
 
 printf '\n'
 if [ "$failures" -eq 0 ]; then

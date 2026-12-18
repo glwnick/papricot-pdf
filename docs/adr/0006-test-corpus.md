@@ -31,6 +31,7 @@ The app does not save files yet, so the round-trip check has to be ready and pro
   Up to 20 pages must render the same in Poppler and Ghostscript, within 2 gray levels on average.
   Its self-test rewrites 12 corpus files with qpdf, which must pass, and damages them by truncating, rotating a page and dropping the last page, which must each fail.
   PDFium and pdf.js renderers join when their packages are approved for download.
+  They joined with `docs/adr/0047-interoperability.md`, which also adds a drawing over page 1 to the self-test's damages.
 
 ## Findings from the first runs
 

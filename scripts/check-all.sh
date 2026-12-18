@@ -9,7 +9,8 @@
 #                                   scan, REUSE license headers, Google Play listing,
 #                                   reproducible release build (two clean builds must match; about 4 minutes),
 #                                   test corpus checksums and the round-trip validator's self-test
-#                                   (the corpus must be fetched once: python3 -I tools/corpus/fetch.py)
+#                                   (the corpus and the other renderers must be fetched once:
+#                                   python3 -I tools/corpus/fetch.py and python3 -I tools/interop/fetch.py)
 #   scripts/check-all.sh --device   also run instrumented tests, including the corpus test, and the benchmarks on every
 #                                   connected device/emulator (benchmark baselines need ol_phone_api37 and ol_lowend_api28)
 set -euo pipefail
@@ -79,6 +80,7 @@ scripts/check-reproducible.sh
 
 echo "==> Test corpus and round-trip validator"
 python3 -I tools/corpus/fetch.py --verify
+python3 -I tools/interop/fetch.py --verify
 python3 -I tools/corpus/roundtrip.py --self-test
 
 if $run_device_tests; then
@@ -107,6 +109,10 @@ if $run_device_tests; then
   # CorpusTextMarkupTest saved files with text marked in each way; Poppler and Ghostscript must draw the marks alike.
   echo "==> Marked corpus files on all connected devices (docs/adr/0039-text-markup.md)"
   python3 -I tools/corpus/check-marked.py
+
+  # InteropFilesTest saved one file per kind of annotation and option; every other reader must draw them as MuPDF does.
+  echo "==> Annotations in other readers on all connected devices (docs/adr/0047-interoperability.md)"
+  python3 -I tools/interop/check-interop.py
 
   # Benchmarks run the release code (the app's benchmark build and release-built engine tests), so they also
   # prove that R8 keeps everything the release build needs. Stale results must never be compared.

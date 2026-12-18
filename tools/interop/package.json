@@ -1,0 +1,11 @@
+{
+  "name": "papricot-interop",
+  "private": true,
+  "description": "pdf.js for the round-trip checks: renders PDFs the way Firefox shows them",
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "pdfjs-dist": "6.5.438"
+  }
+}

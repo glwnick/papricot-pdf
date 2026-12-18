@@ -49,5 +49,6 @@ MuPDF also reads files with bytes before their `%PDF-` header, but its stream wr
 - Fault injection covers each failure: the engine stopped during a save, a provider failing half way through the write, a full disk (a private file that refuses every write, since Android lets no app open `/dev/full`), and the file changed by another app; in each, the original is unchanged or the complete new file is kept.
 - The corpus round trip (`CorpusEngineTest`) adds a square to page 1 of every corpus file that opens and saves it; a file qpdf finds valid must save, and every save must be as incremental as `savesInFull` said.
   `tools/corpus/check-saved.py` pulls what each device wrote and checks it with `roundtrip.py --annotated`: no worse in qpdf (an error the original has may stay, as appending keeps the original's bytes, but no new one), the same pages rendering the same in Poppler and Ghostscript with annotations hidden, and page 1 listing exactly one annotation more.
+  Since `docs/adr/0047-interoperability.md`, PDFium and pdf.js render too, and every annotation of the original must stay unchanged.
   A square, because MuPDF gives a note a pop-up annotation as well.
   Explained differences are listed in `tools/corpus/roundtrip-known-differences.tsv`; they are damaged files that MuPDF repairs and other readers read otherwise.

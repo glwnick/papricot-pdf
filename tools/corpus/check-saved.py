@@ -6,8 +6,8 @@
 
 The test adds one square to page 1 of every corpus file that opens and saves it as the app does, into
 /data/local/tmp/papricot-corpus-saved on the device. This script pulls those files and checks each against its
-original with `roundtrip.py --annotated`: no worse in qpdf, the same pages rendering the same in Poppler and Ghostscript,
-and exactly the one annotation more. Files that are byte for byte the same on several devices are checked once.
+original with `roundtrip.py --annotated`: no worse in qpdf, the same pages rendering the same in Poppler, Ghostscript,
+PDFium and pdf.js, every annotation of the original unchanged, and exactly one annotation more. Files that are byte for byte the same on several devices are checked once.
 
 Explained failures are listed in roundtrip-known-differences.tsv (path, problem, reason); any other failure fails the
 check, and so does a listed one that no longer happens, so the list stays true.

@@ -28,6 +28,7 @@ internal class DocumentJournal(
     /** What each step of the journal changed: step `n` (from 1) at `n - 1`; null for a step MuPDF made itself. */
     private val steps = mutableListOf<Step?>()
     private var journaling = false
+    private val danglingReferences = DanglingReferences(document)
 
     /** What one step changed: areas of pages, and whether the outline. */
     private class Step(val changes: List<PageChange>, val outline: Boolean)
@@ -112,6 +113,7 @@ internal class DocumentJournal(
         val before = document.undoRedoPosition()
         document.beginOperation(name)
         val step = try {
+            danglingReferences.reserve()
             make().also { document.endOperation() }
         } catch (e: IllegalArgumentException) {
             abandon()

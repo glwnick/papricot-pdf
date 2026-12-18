@@ -6,8 +6,9 @@
 A written file passes when:
   - qpdf finds it no worse than the original (clean stays clean; existing warnings may remain; never errors);
   - it has as many pages as the original;
-  - every checked page renders the same as the original, both in Poppler (pdftoppm) and in Ghostscript, within a
-    small per-pixel tolerance for anti-aliasing differences.
+  - every checked page renders the same as the original in Poppler (pdftoppm), Ghostscript, PDFium (as Chrome shows
+    it) and pdf.js (as Firefox shows it), within a small per-pixel tolerance for anti-aliasing differences.
+PDFium and pdf.js come from tools/interop/fetch.py.
 With --annotated, the written file is the original with one annotation added on page 1, as the app's save round trip
 makes it (tools/corpus/check-saved.py): page 1 has one annotation more and every other checked page as many as before,
 and pages are compared without their annotations.
@@ -15,7 +16,8 @@ and pages are compared without their annotations.
 Usage:
   roundtrip.py ORIGINAL WRITTEN               validate one pair; exit 1 on failure
   roundtrip.py --annotated ORIGINAL WRITTEN   validate a pair whose page 1 gained one annotation
-  roundtrip.py --self-test                    rewrite sample corpus files with qpdf (must pass) and damage them (must fail)
+  roundtrip.py --self-test                    rewrite sample corpus files with qpdf (must pass) and damage them (must fail),
+                                              in every renderer on its own too
 """
 
 import json
@@ -34,6 +36,10 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from fetch import corpus_dir  # noqa: E402
 
+# Poppler and Ghostscript, then PDFium and pdf.js from tools/interop, which fetch.py there installs.
+RENDERERS = ("poppler", "ghostscript", "pdfium", "pdfjs")
+INTEROP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "interop")
+
 DPI = 50
 MAX_PAGES = 20
 # The images compared are this script's own renders at DPI, not files from elsewhere: the largest page PDF allows
@@ -42,17 +48,33 @@ Image.MAX_IMAGE_PIXELS = (201 * DPI) ** 2
 # Mean absolute difference per pixel, in 8-bit gray levels, that still counts as the same rendering.
 TOLERANCE = 2.0
 TIMEOUT_SECONDS = 120
+NODE_HEAP_MB = 2048
+# A page with a large green box, laid over a page to plant a difference.
+OVERLAY = os.path.join(os.path.dirname(os.path.dirname(INTEROP)), "core", "testing", "src", "main", "assets", "papricot-fixtures",
+                       "smoke.pdf")
+
+
+def pdfjs_project():
+    """Where tools/interop/fetch.py installed pdf.js."""
+    return os.path.join(os.environ.get("PAPRICOT_INTEROP") or os.path.expanduser("~/papricot-interop"), "pdfjs")
 
 
 def limit_child():
+    limit_child_memory_freely()
     resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
-    # Keeps crashes of the validators out of the system crash reporter (see expectations.py).
+
+
+def limit_child_memory_freely():
+    """
+    Keeps crashes of the validators out of the system crash reporter (see expectations.py); alone, for Node, whose
+    engine reserves far more address space than it uses (its heap is limited by an option instead).
+    """
     resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
 
 
-def run(*args, stderr=subprocess.DEVNULL):
+def run(*args, stderr=subprocess.DEVNULL, limit=limit_child):
     return subprocess.run(args, stdout=subprocess.PIPE, stderr=stderr, text=True, errors="replace",
-                          timeout=TIMEOUT_SECONDS, preexec_fn=limit_child)
+                          timeout=TIMEOUT_SECONDS, preexec_fn=limit)
 
 
 def page_count(path):
@@ -110,27 +132,143 @@ def annotation_counts(path, pages):
     return counts
 
 
-def render(renderer, path, pages, out_dir, annotations=True):
+def objects_of(path, ids, stream_data=False):
     """
-    Renders pages 1..pages to grayscale images, with or without their annotations; returns their paths in page order,
-    those rendered before the renderer gave up or ran out of time.
+    The objects [ids] ("12 0 R") of [path] as qpdf gives their values, streams as {"stream": {"dict", "data"}}, with their
+    data decoded as far as qpdf can and in base64 if [stream_data]; None if qpdf cannot give them.
+    """
+    if not ids:
+        return {}
+    data = ["--json-stream-data=inline", "--decode-level=generalized"] if stream_data else []
+    selected = (f"--json-object={','.join(i.split()[:2])}" for i in ids)
+    result = run("qpdf", "--json=2", "--json-key=qpdf", *selected, *data, path)
+    try:
+        found = json.loads(result.stdout)["qpdf"][1]
+    except (ValueError, KeyError, IndexError):
+        return None
+    return {key[len("obj:"):]: value for key, value in found.items() if key.startswith("obj:")}
+
+
+REFERENCE = re.compile(r"^\d+ \d+ R$")
+# Keys that point back up, to the page or to other annotations, which are compared on their own.
+NOT_FOLLOWED = {"/P", "/Parent", "/Popup", "/IRT"}
+# More objects than this under a page's annotations are not compared: a file built to be slow.
+MAX_ANNOTATION_OBJECTS = 3000
+
+
+def annotations_by_page(path, pages):
+    """
+    Every annotation of the first [pages] pages of [path], each as one text of everything it holds, the objects it refers
+    to put in place of the references (so object numbers, which a full save changes, do not count), streams with their
+    decoded data, and numbers to four decimals; None if qpdf cannot give them or they are too many.
+    """
+    listed = qpdf_json(path, "pages")
+    if not listed:
+        return None
+    page_ids = [page["object"] for page in listed[:pages]]
+    known = objects_of(path, page_ids)
+    if known is None:
+        return None
+    annots = [(known.get(p) or {}).get("value", {}).get("/Annots") for p in page_ids]
+    # Every object the annotations reach, level by level, one qpdf call per level.
+    # An annotation may also be written in the page's array itself, not as an object of its own.
+    wanted = sorted({r for a in annots for r in references(a)})
+    while wanted:
+        if len(known) > MAX_ANNOTATION_OBJECTS:
+            return None
+        found = objects_of(path, wanted)
+        if found is None:
+            return None
+        known.update(found)
+        wanted = sorted({r for v in found.values() for r in references(v) if r not in known})
+    streams = [i for i, v in known.items() if "stream" in v and i not in page_ids]
+    with_data = objects_of(path, streams, stream_data=True)
+    if with_data is None:
+        return None
+    known.update(with_data)
+
+    def canonical(value, seen):
+        if isinstance(value, str) and REFERENCE.match(value):
+            target = known.get(value)
+            if target is None or value in seen or value in page_ids:
+                return "<reference>"
+            inner = target.get("stream", target.get("value"))
+            return canonical(inner, seen | {value})
+        if isinstance(value, dict):
+            return {k: "<reference>" if k in NOT_FOLLOWED else canonical(v, seen) for k, v in value.items()}
+        if isinstance(value, list):
+            return [canonical(v, seen) for v in value]
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            # 1.0 and 1 are the same number, which a writer may write either way.
+            number = round(float(value), 4)
+            return int(number) if number.is_integer() else number
+        return value
+
+    result = []
+    for a in annots:
+        if isinstance(a, str) and REFERENCE.match(a):
+            a = (known.get(a) or {}).get("value")
+        result.append([json.dumps(canonical(r, frozenset()), sort_keys=True) for r in a] if isinstance(a, list) else [])
+    return result
+
+
+def references(value):
+    """The objects [value] refers to, not following NOT_FOLLOWED keys."""
+    if isinstance(value, str):
+        return [value] if REFERENCE.match(value) else []
+    if isinstance(value, dict):
+        return [r for k, v in value.items() if k not in NOT_FOLLOWED for r in references(v)]
+    if isinstance(value, list):
+        return [r for v in value for r in references(v)]
+    return []
+
+
+def changed_annotations(original, written, pages):
+    """
+    How the annotations of [original] fare in [written], which has one annotation more on page 1: a problem if one is gone
+    or changed in any way; None if they are all kept (or qpdf cannot compare them).
+    """
+    before, after = annotations_by_page(original, pages), annotations_by_page(written, pages)
+    if before is None or after is None:
+        return None
+    for number, (kept, now) in enumerate(zip(before, after), 1):
+        remaining = list(now)
+        for annotation in kept:
+            if annotation not in remaining:
+                return f"page {number}: an annotation of the original is changed or gone: {annotation[:300]}"
+            remaining.remove(annotation)
+    return None
+
+
+def render(renderer, path, pages, out_dir, annotations=True, color=False, dpi=DPI):
+    """
+    Renders pages 1..pages to grayscale images (or in [color]), with or without their annotations; returns their paths
+    in page order, those rendered before the renderer gave up or ran out of time.
     """
     os.makedirs(out_dir, exist_ok=True)
     try:
-        render_with(renderer, path, pages, out_dir, annotations)
+        render_with(renderer, path, pages, out_dir, annotations, color, dpi)
     except subprocess.TimeoutExpired:
         pass
     return sorted(os.path.join(out_dir, name) for name in os.listdir(out_dir))
 
 
-def render_with(renderer, path, pages, out_dir, annotations):
+def render_with(renderer, path, pages, out_dir, annotations, color, dpi):
+    mode, shown = "color" if color else "gray", "annotations" if annotations else "plain"
     if renderer == "poppler":
         hide = [] if annotations else ["-hide-annotations"]
-        run("pdftoppm", "-r", str(DPI), "-gray", *hide, "-f", "1", "-l", str(pages), path, os.path.join(out_dir, "p"))
-    else:
+        gray = [] if color else ["-gray"]
+        run("pdftoppm", "-r", str(dpi), *gray, *hide, "-f", "1", "-l", str(pages), path, os.path.join(out_dir, "p"))
+    elif renderer == "ghostscript":
         hide = [] if annotations else ["-dShowAnnots=false"]
-        run("gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", "-sDEVICE=pgmraw", f"-r{DPI}", *hide, "-dFirstPage=1",
-            f"-dLastPage={pages}", f"-sOutputFile={os.path.join(out_dir, 'p-%04d.pgm')}", path)
+        device = "ppmraw" if color else "pgmraw"
+        run("gs", "-q", "-dNOPAUSE", "-dBATCH", "-dSAFER", f"-sDEVICE={device}", f"-r{dpi}", *hide, "-dFirstPage=1",
+            f"-dLastPage={pages}", f"-sOutputFile={os.path.join(out_dir, 'p-%04d.' + device[:3])}", path)
+    elif renderer == "pdfium":
+        run(sys.executable, "-I", os.path.join(INTEROP, "render-pdfium.py"), path, str(pages), str(dpi), out_dir, mode, shown)
+    else:
+        run("node", f"--max-old-space-size={NODE_HEAP_MB}", os.path.join(INTEROP, "render-pdfjs.mjs"), pdfjs_project(), path,
+            str(pages), str(dpi), out_dir, mode, shown, limit=limit_child_memory_freely)
 
 
 def difference(image_a, image_b):
@@ -140,7 +278,7 @@ def difference(image_a, image_b):
         return ImageStat.Stat(ImageChops.difference(a.convert("L"), b.convert("L"))).mean[0]
 
 
-def validate(original, written, annotated=False):
+def validate(original, written, annotated=False, renderers=RENDERERS):
     """Returns a list of problems; empty when the written file passes (with [annotated], see --annotated)."""
     # The written file may not be worse than the original: a clean original must stay clean, and qpdf warnings already
     # in the original may remain, but errors may never appear.
@@ -169,16 +307,20 @@ def validate(original, written, annotated=False):
                 return [f"annotations per page {counts_written}, expected {expected}"]
         elif counts_written and counts_written[0] < 1:
             return ["page 1 of the written file has no annotation"]
+        changed = changed_annotations(original, written, counted)
+        if changed:
+            return [changed]
     problems = []
     work = tempfile.mkdtemp(prefix="roundtrip-")
     try:
-        for renderer in ("poppler", "ghostscript"):
+        for renderer in renderers:
             images_original = render(renderer, original, pages, os.path.join(work, renderer, "original"), not annotated)
-            if len(images_original) != pages:
+            if not images_original:
                 continue  # the original itself does not render in this renderer; nothing to compare
+            # The pages the renderer draws of the original: renderers may read a broken page tree differently.
             images_written = render(renderer, written, pages, os.path.join(work, renderer, "written"), not annotated)
-            if len(images_written) != pages:
-                problems.append(f"{renderer}: rendered {len(images_written)} of {pages} pages")
+            if len(images_written) < len(images_original):
+                problems.append(f"{renderer}: rendered {len(images_written)} of {len(images_original)} pages")
                 continue
             for number, (a, b) in enumerate(zip(images_original, images_written), 1):
                 diff = difference(a, b)
@@ -224,11 +366,23 @@ def self_test():
                 "truncated": truncate(rewritten, os.path.join(work, "truncated.pdf")),
                 "rotated page 1": qpdf_copy(rewritten, os.path.join(work, "rotated.pdf"), "--rotate=+90:1"),
             }
+            # A note of its own: one like the first would stand in for it once that one changed.
+            twice = add_note(annotated, os.path.join(work, "annotated-twice.pdf"), text="Second note")
             annotated_damages = {
                 "no note added": rewritten,
                 "note added and page 1 rotated": qpdf_copy(annotated, os.path.join(work, "annotated-rotated.pdf"), "--rotate=+90:1"),
-                "two notes added": add_note(annotated, os.path.join(work, "annotated-twice.pdf")),
+                "two notes added": twice,
             }
+            # A file whose page 1 has a note of another app keeps it as it was when one more is added.
+            problems = validate(annotated, twice, annotated=True)
+            if problems:
+                failures += 1
+                print(f"FAIL  {name}: a note added next to an existing one was rejected: {problems}")
+                continue
+            checked_damages.add("existing note changed")
+            if not validate(annotated, change_first_note(twice, os.path.join(work, "changed.pdf")), annotated=True):
+                failures += 1
+                print(f"FAIL  {name}: an existing note changed while one more was added was accepted")
             if page_count(sample) > 1:
                 damaged["last page dropped"] = qpdf_copy(
                     rewritten, os.path.join(work, "dropped.pdf"), "--pages", ".", f"1-{page_count(sample) - 1}", "--")
@@ -237,6 +391,14 @@ def self_test():
                 if not validate(sample, path):
                     failures += 1
                     print(f"FAIL  {name}: {damage} was accepted")
+            # Each renderer on its own sees a drawing laid over page 1, at the page's own size: one that drew nothing, or
+            # could not run, would let every damaged copy pass.
+            overlaid = qpdf_copy(rewritten, os.path.join(work, "overlaid.pdf"), "--overlay", OVERLAY, "--to=1", "--from=1", "--")
+            for renderer in RENDERERS:
+                checked_damages.add(f"drawing over page 1 in {renderer}")
+                if not validate(sample, overlaid, renderers=(renderer,)):
+                    failures += 1
+                    print(f"FAIL  {name}: a drawing over page 1 was accepted by {renderer}")
             for damage, path in annotated_damages.items():
                 checked_damages.add(damage)
                 if not validate(sample, path, annotated=True):
@@ -255,14 +417,16 @@ def self_test():
             failures += 1
             print("FAIL  a new error was taken for one the original has")
         expected_damages = {"truncated", "rotated page 1", "last page dropped", "no note added", "note added and page 1 rotated",
-                            "two notes added"}
+                            "two notes added", "existing note changed"} | {f"drawing over page 1 in {renderer}" for renderer in RENDERERS}
         if checked_damages != expected_damages:
             print(f"FAIL  self-test exercised only {sorted(checked_damages)}")
             return 1
         if failures:
             return 1
         print(f"OK    self-test: {len(samples)} faithful rewrites pass, with and without a note added; "
-              "truncated, rotated and shortened copies fail, and so do copies with no note or two")
+              "truncated, rotated and shortened copies fail, and so do copies with no note or two, "
+              "or with one more note and the existing one changed; "
+              f"a drawing over page 1 fails in each of {', '.join(RENDERERS)}")
         return 0
     finally:
         shutil.rmtree(work)
@@ -276,13 +440,13 @@ def truncate(source, target):
     return target
 
 
-def add_note(source, target):
-    """Writes [source] with a text annotation added to page 1, through qpdf's JSON update; returns [target]."""
+def add_note(source, target, text="Note"):
+    """Writes [source] with a note saying [text] added to page 1, through qpdf's JSON update; returns [target]."""
     page = qpdf_json(source, "pages")[0]["object"]
     header, objects = qpdf_json(source, "qpdf", page)
     note = f"{header['maxobjectid'] + 1} 0 R"
     value = dict(objects[f"obj:{page}"]["value"])
-    update = {f"obj:{note}": {"value": {"/Type": "/Annot", "/Subtype": "/Text", "/Rect": [10, 10, 30, 30], "/Contents": "u:Note"}}}
+    update = {f"obj:{note}": {"value": {"/Type": "/Annot", "/Subtype": "/Text", "/Rect": [10, 10, 30, 30], "/Contents": f"u:{text}"}}}
     annots = value.get("/Annots")
     if isinstance(annots, str):
         listed = qpdf_json(source, "qpdf", annots)[1][f"obj:{annots}"]["value"]
@@ -293,6 +457,24 @@ def add_note(source, target):
     update_file = target + ".json"
     with open(update_file, "w") as f:
         json.dump({"qpdf": [header, update]}, f)
+    run("qpdf", source, f"--update-from-json={update_file}", target)
+    os.remove(update_file)
+    return target
+
+
+def change_first_note(source, target):
+    """Writes [source] with the text of the first note of page 1 changed, through qpdf's JSON update; returns [target]."""
+    page = qpdf_json(source, "pages")[0]["object"]
+    header, objects = qpdf_json(source, "qpdf", page)
+    annots = objects[f"obj:{page}"]["value"]["/Annots"]
+    if isinstance(annots, str):
+        annots = qpdf_json(source, "qpdf", annots)[1][f"obj:{annots}"]["value"]
+    notes = qpdf_json(source, "qpdf", *annots)[1]
+    first = next(r for r in annots if notes[f"obj:{r}"]["value"].get("/Subtype") == "/Text")
+    value = dict(notes[f"obj:{first}"]["value"], **{"/Contents": "u:Changed"})
+    update_file = target + ".json"
+    with open(update_file, "w") as f:
+        json.dump({"qpdf": [header, {f"obj:{first}": {"value": value}}]}, f)
     run("qpdf", source, f"--update-from-json={update_file}", target)
     os.remove(update_file)
     return target

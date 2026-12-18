@@ -23,9 +23,11 @@ These four sets were chosen on 2026-11-27; the pdf.js real-world files were decl
 - `expectations.py`: asks qpdf what each file should be (valid with its page count, password-protected, repaired with warnings, or broken) and writes `expectations.json` into the corpus directory.
   Child processes get a memory limit and a core limit of 1, so the pathological files cannot exhaust memory or open the system crash reporter.
 - `push.sh`: copies the corpus and expectations to every connected device (`/data/local/tmp/papricot-corpus`).
-- `roundtrip.py ORIGINAL WRITTEN`: validates a written PDF against its original: qpdf finds it no worse, the page count is unchanged, and every page (up to 20) renders the same in Poppler and Ghostscript.
-  `--self-test` rewrites sample files with qpdf (must pass) and damages them by truncating, rotating a page and dropping the last page (each must fail).
-  `--annotated` validates a file saved with one annotation added on page 1: errors qpdf finds in the original may stay but no new ones, every page renders the same with annotations left out, and page 1 has exactly one annotation more.
+- `roundtrip.py ORIGINAL WRITTEN`: validates a written PDF against its original: qpdf finds it no worse, the page count is unchanged, and every page (up to 20) renders the same in Poppler, Ghostscript, PDFium and pdf.js (`docs/adr/0047-interoperability.md`; `tools/interop/fetch.py` installs the last two).
+  A renderer that draws none of the original's pages is left out for that file; one that draws fewer of the written file's pages fails it.
+  `--self-test` rewrites sample files with qpdf (must pass) and damages them by truncating, rotating a page, dropping the last page and laying a drawing over page 1, which each renderer alone must catch (each must fail).
+  `--annotated` validates a file saved with one annotation added on page 1: errors qpdf finds in the original may stay but no new ones, every page renders the same with annotations left out, every annotation of the original is still on its page unchanged, and page 1 has exactly one annotation more.
+  Its self-test also adds a note next to an existing one (must pass), and changes the existing one while adding it (must fail).
 - `check-saved.py`: the corpus round trip of the save pipeline (`docs/adr/0036-saving.md`).
   `CorpusEngineTest` adds a square to page 1 of every corpus file that opens and saves it as the app does; this script pulls those files from every connected device and checks each with `roundtrip.py --annotated`.
   Explained failures are listed in `roundtrip-known-differences.tsv` with their reasons; any other failure fails, and so does a listed one that no longer happens.
