@@ -43,10 +43,14 @@ Neither does what a reader would expect:
     They are drawn into a display list, which becomes the stamp's appearance (`PDFAnnotation.setAppearance`), and the stamp is as large as that look.
     Their `/Name` is never one of the PDF format's fourteen standard names: MuPDF draws a stamp of a standard name again in English capitals whenever it changes, over the look written.
     The app names them as Acrobat names its business stamps (`SBApproved`, `SBDraft`, and so on), which tells other apps what they are; `/Contents` says the title and the second line, for the annotation list and screen readers.
+    Each line reads in its own direction (`dir="rtl"` when its first strong character is right to left), as MuPDF's HTML engine reads every paragraph left to right unless told: a Hebrew date under a Latin title reads right to left.
   - **Pictures** (`Stamp.Picture`): a PNG or JPEG of at most 4 MB, which MuPDF embeds as the stamp's image (`setStampImage`) and draws stretched over the stamp; its proportions are the picture's.
     The app reads the picture the reader picks through the system picker, makes it at most 2,000 pixels across and encodes it again (PNG if it has transparency, else JPEG), so it is small, holds nothing but its pixels (no place or camera details) and fits the edit log's records (ADR 0037).
     Through binder the picture goes in shared memory, as a document opened from memory does (ADR 0004).
   - Stamps move and resize as other kinds whose look is kept (ADR 0044); their color does not change.
+- **The stamp tool** of annotate mode (ADR 0038) places the chosen stamp where the reader taps, two inches wide, centered on the tap and within the page.
+  Its sheet shows the built-in stamps as they are written (Approved, Not approved, Draft, Final, Completed, Received, For comment, Confidential, Void, each in a color of its own, its title in capitals in the reader's language), "Add today's date" (in the reader's medium date format) and "Picture…".
+  The chosen stamp and the date switch are settings; a picture is kept with the open document in memory only, never written anywhere but into the document.
 - **The viewer**: "Flatten into the page" in the selection's menu (ADR 0044) flattens what is selected; "Flatten annotations…" in the document's menu asks first, then flattens every annotation, with Undo in the message.
   "Add to the document's contents" in the bookmarks panel adds every bookmark, with Undo in the message; on a phone the panel closes, for the message to show.
   Both start editing through `SignatureConsent` (ADR 0036) and are offered for PDFs only.
@@ -73,4 +77,8 @@ Neither does what a reader would expect:
 - `DocumentSavingContract`: a flattened document with new outline entries saved, checked and opened again, its square still drawn where it was.
 - `FlatteningStateTest` with MuPDF: a page whose content turns it upside down outside any `q` keeps its flattened annotations where they were.
 - `ContentBalanceTest` and `AnnotationTransformTest` on the JVM, `EditLogFormatTest` for every kind of edit, `DocumentOutlineTest` for reading the outline again after a change.
+- `StampsContract` on the fake, MuPDF in process and the isolated engine: words as large as fits and centered, as one step with undo and redo, in any script; a picture in its own proportions, with no color or text; bytes that are no picture refused, changing nothing; stamps moved and resized keeping their look. `DocumentSavingContract` saves both kinds and opens them again.
+- `StampLookTest` with MuPDF: words drawn in their color inside the stamp only, in Latin, Hebrew, Japanese and Arabic; each line reading in its own direction; a picture over the whole stamp.
+- `StampPicturesTest` on devices: a large photo made smaller and a JPEG, transparency kept as a PNG, a picture made smaller until it fits, a file that is no picture refused.
+- `StampTest` on devices: a tap places the shipped stamp centered there under the reader's name; the stamp chosen in the sheet, with the date, is kept and placed; a picture is placed in its own proportions and can be chosen again after a built-in stamp.
 - `SelectAndEraseTest`, `AnnotationsPanelTest` and `BookmarksTest` on devices: flattening a selection as one step, flattening everything from the menu after the question (and nothing after Cancel), the list following it and Undo, and the bookmarks added to the contents once, taken out by Undo, and shown by the table of contents at once.

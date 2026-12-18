@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.feature.viewer.canvas.Flow
 import eu.gn33.papricot.feature.viewer.canvas.LayoutMode
@@ -134,7 +135,10 @@ private fun Choices(title: Int, options: List<Pair<Int, Boolean>>, onSelect: (In
     }
 }
 
-/** A row that turns something on or off, the whole row being the control; [supporting] says more below the label. */
+/**
+ * A row that turns something on or off, the whole row being the control; [supporting] says more below the label. It has
+ * [horizontalPadding] at its sides, as a sheet's content: none inside content padded already.
+ */
 @Composable
 internal fun SwitchRow(
     label: Int,
@@ -142,6 +146,7 @@ internal fun SwitchRow(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     supporting: String? = null,
+    horizontalPadding: Dp = 24.dp,
     onChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -149,7 +154,7 @@ internal fun SwitchRow(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
-            .padding(horizontal = 24.dp, vertical = 8.dp),
+            .padding(horizontal = horizontalPadding, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(

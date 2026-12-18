@@ -420,4 +420,24 @@
     <string name="viewer_note_state_completed">Completed</string>
     <string name="viewer_note_state_marked">Marked</string>
     <string name="viewer_note_state_unmarked">Unmarked</string>
+    <!-- The stamp tool of annotate mode and its sheet (docs/adr/0046-outline-stamps-flattening.md). -->
+    <string name="viewer_tool_stamp">Stamp</string>
+    <string name="viewer_stamp_hint">Tap where the stamp goes</string>
+    <string name="viewer_stamp_choose">Stamp</string>
+    <string name="viewer_tool_style_stamp">Which stamp</string>
+    <string name="viewer_stamp_with_date">Add today’s date</string>
+    <string name="viewer_stamp_picture">Picture…</string>
+    <string name="viewer_stamp_picture_label">Your picture</string>
+    <string name="viewer_stamp_picture_reading">Reading the picture…</string>
+    <string name="viewer_stamp_picture_unreadable">Couldn’t read that picture. Try a PNG or JPEG.</string>
+    <!-- Stamp titles: written on the page in capitals in the reader's language. -->
+    <string name="viewer_stamp_approved">Approved</string>
+    <string name="viewer_stamp_not_approved">Not approved</string>
+    <string name="viewer_stamp_draft">Draft</string>
+    <string name="viewer_stamp_final">Final</string>
+    <string name="viewer_stamp_completed">Completed</string>
+    <string name="viewer_stamp_received">Received</string>
+    <string name="viewer_stamp_for_comment">For comment</string>
+    <string name="viewer_stamp_confidential">Confidential</string>
+    <string name="viewer_stamp_void">Void</string>
 </resources>

@@ -50,6 +50,11 @@ message StoredSettings {
   // Annotate mode's eraser takes only the part of an ink stroke it touches, rather than whole strokes (Phase 2 task 10,
   // ADR 0044).
   bool erase_partly = 18;
+  // The stamp annotate mode's stamp tool places, by the stable name the viewer gives it; empty or unknown is "Approved"
+  // (Phase 2 task 12, docs/adr/0046-outline-stamps-flattening.md).
+  string stamp = 19;
+  // The stamp tool adds the day's date to its stamps.
+  bool stamp_date = 20;
 }
 
 // How a tool draws. Zero values are the tool's shipped ones, field by field.

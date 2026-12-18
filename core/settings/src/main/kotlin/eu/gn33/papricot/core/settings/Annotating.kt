@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
-/** What a tool does: draws freehand, marks text, draws a shape, writes text in a box, leaves a note, or erases ink. */
+/** What a tool does: draws freehand, marks text, draws a shape, writes text in a box, leaves a note, erases ink, or stamps. */
 enum class ToolKind {
     Freehand,
     TextMark,
@@ -17,6 +17,7 @@ enum class ToolKind {
     TextBox,
     Note,
     Eraser,
+    Stamp,
 }
 
 /**
@@ -45,13 +46,16 @@ enum class AnnotatingTool(val key: String, val shipped: ToolStyle, val kind: Too
     Callout("callout", ToolStyle(color = SHAPE_RED, width = 1f, opacity = 1f, lineStart = LineEnding.OpenArrow), ToolKind.TextBox),
     Note("note", ToolStyle(color = NOTE_YELLOW, width = 1f, opacity = 1f, icon = NoteIcon.Comment), ToolKind.Note),
     Eraser("eraser", ToolStyle(color = 0x000000, width = 12f, opacity = 1f), ToolKind.Eraser),
+
+    /** Stamps have their own colors (docs/adr/0046-outline-stamps-flattening.md): this style is never drawn. */
+    Stamp("stamp", ToolStyle(color = 0x1565C0, width = 1f, opacity = 1f), ToolKind.Stamp),
     ;
 
     /** Whether this tool marks text rather than drawing. */
     val marksText: Boolean get() = kind == ToolKind.TextMark
 
     /** Whether this tool draws lines of its own width: a text box has none, a callout its border and line. */
-    val hasWidth: Boolean get() = kind != ToolKind.TextMark && kind != ToolKind.Note && this != TextBox
+    val hasWidth: Boolean get() = kind != ToolKind.TextMark && kind != ToolKind.Note && kind != ToolKind.Stamp && this != TextBox
 
     /** Whether this tool draws a shape. */
     val drawsShape: Boolean get() = kind == ToolKind.Shape
@@ -113,7 +117,8 @@ data class ToolStyle(
  * as the app ships it), which mark annotate mode's text tool makes ([textMark], one of the tools that mark text), and
  * which shape its shape tool draws ([shape], one of the tools that draw shapes), and what its text box tool makes
  * ([textBox], one of the tools that write text); whether its eraser takes only the part of a stroke it touches
- * ([erasePartly]) rather than whole strokes.
+ * ([erasePartly]) rather than whole strokes; which stamp its stamp tool places ([stamp], a name the viewer gives it, empty
+ * for its first), and whether with the day's date ([stampDate]).
  */
 data class Annotating(
     val stylusOnly: Boolean = false,
@@ -123,6 +128,8 @@ data class Annotating(
     val shape: AnnotatingTool = AnnotatingTool.Rectangle,
     val textBox: AnnotatingTool = AnnotatingTool.TextBox,
     val erasePartly: Boolean = false,
+    val stamp: String = "",
+    val stampDate: Boolean = false,
 ) {
     init {
         require(author.length <= MAX_AUTHOR) { "The author name is longer than $MAX_AUTHOR characters" }

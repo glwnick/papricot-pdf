@@ -102,6 +102,9 @@ class CanvasDrawing(
     /** The tool that places notes, if it is that (docs/adr/0043-notes.md). */
     val noting: CanvasNoting? get() = tool as? CanvasNoting
 
+    /** The tool that places stamps, if it is that (docs/adr/0046-outline-stamps-flattening.md). */
+    val stamping: CanvasStamping? get() = tool as? CanvasStamping
+
     /** The tool that selects annotations, if it is that (docs/adr/0044-selecting-and-erasing.md). */
     val selecting: CanvasSelecting? get() = tool as? CanvasSelecting
 
@@ -240,7 +243,7 @@ private fun startDrawing(
     }
     drawing.selecting != null -> SelectingGesture.start(state, drawing, live.pageSizes(), pointer, live.reach)
     drawing.typing != null -> TypingGesture.start(state, drawing, live.pageSizes(), pointer, live.typing)
-    drawing.noting != null -> NotingGesture.start(state, drawing, live.pageSizes(), pointer, live.reach)
+    drawing.noting != null || drawing.stamping != null -> PlacingGesture.start(state, drawing, live.pageSizes(), pointer, live.reach)
     drawing.shaping != null -> ShapeGesture.start(state, drawing, live.pageSizes(), pointer, live.shape)
     drawing.marking != null -> MarkGesture.start(state, drawing, live.pageSizes(), pointer, live.mark)
     else -> StrokeGesture.start(state, drawing, pointer, event, live)

@@ -276,6 +276,11 @@ class FakeDocumentEngine : DocumentEngine {
                         val content = shaped(edit.content)
                         (before + Annotation(id, content, created = now, modified = now)) to listOf(coverOf(content))
                     }
+                    is DocumentEdit.AddStamp -> {
+                        val id = AnnotationId(nextId++).also { added = it }
+                        val content = FakeStamps.contentOf(edit)
+                        (before + Annotation(id, content, created = now, modified = now)) to listOf(coverOf(content))
+                    }
                     is DocumentEdit.ChangeAnnotation -> {
                         val index = indexIn(before, edit.page, edit.id)
                         val old = before[index]

@@ -103,6 +103,8 @@ class SettingsRepository(private val store: DataStore<StoredSettings>) {
             setShape(annotating.shape.key)
             setTextBox(annotating.textBox.key)
             setErasePartly(annotating.erasePartly)
+            setStamp(annotating.stamp)
+            setStampDate(annotating.stampDate)
             clearToolStyles()
             for ((tool, style) in annotating.styles) putToolStyles(tool.key, style.stored)
         }
@@ -151,6 +153,8 @@ private fun StoredSettingsOrBuilder.toAnnotating() = Annotating(
     shape = AnnotatingTool.entries.firstOrNull { it.drawsShape && it.key == shape } ?: AnnotatingTool.Rectangle,
     textBox = AnnotatingTool.entries.firstOrNull { it.writesText && it.key == textBox } ?: AnnotatingTool.TextBox,
     erasePartly = erasePartly,
+    stamp = stamp.take(MAX_STAMP_NAME),
+    stampDate = stampDate,
 )
 
 /** A style read field by field: a value no version writes (zero, out of range) reads as the tool's shipped one. */
@@ -185,6 +189,9 @@ private const val ALPHA_SHIFT = 24
 private const val OPAQUE_ALPHA = 0xFF
 private const val OPAQUE = -0x1000000
 private const val RGB = 0xFFFFFF
+
+/** Longer than any stamp name the viewer gives; a damaged file gives no longer one. */
+private const val MAX_STAMP_NAME = 64
 
 /** A theme this version does not know, written by a newer one, reads as the system's. */
 private fun StoredTheme.toTheme(): Theme = when (this) {

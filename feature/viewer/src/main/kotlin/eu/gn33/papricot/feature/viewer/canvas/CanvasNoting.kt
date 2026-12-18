@@ -50,13 +50,12 @@ class CanvasNoting(
 }
 
 /**
- * One pointer on the pages with the note tool, from its [down] on: a tap places a note, a drag places none. A finger's is
- * given up by a second finger, for the document to scroll or zoom.
+ * One pointer on the pages with a tool that places something where it taps (a note, a stamp), from its [down] on: a tap
+ * runs [onTap], a drag nothing. A finger's is given up by a second finger, for the document to scroll or zoom.
  */
-internal class NotingGesture private constructor(
+internal class PlacingGesture private constructor(
     private val down: PointerInputChange,
-    private val noting: CanvasNoting,
-    private val placed: PlacedNote,
+    private val onTap: () -> Unit,
     private val slop: Float,
 ) : DrawingGesture {
     private var finished = false
@@ -73,7 +72,7 @@ internal class NotingGesture private constructor(
         if ((change.position - down.position).getDistance() > slop) dragged = true
         if (!finished && !change.pressed) {
             finished = true
-            if (!dragged) noting.onPlace(placed)
+            if (!dragged) onTap()
         }
         return change.pressed || (byStylus && event.changes.any { it.pressed })
     }
@@ -84,8 +83,9 @@ internal class NotingGesture private constructor(
 
     companion object {
         /**
-         * The gesture from [down], if [drawing] places notes and takes its pointer, on a page and not on a note there, which
-         * opens as a tap on it does: null otherwise. A note's touch target is as wide as [reach] says, at least.
+         * The gesture from [down], if [drawing] places notes or stamps and takes its pointer, on a page and not on a note
+         * (a tap there opens it, a note's touch target as wide as [reach] says at least); null otherwise. A note is placed
+         * where the tap is ([CanvasNoting.placedAt]), a stamp around it.
          */
         fun start(
             state: DocumentCanvasState,
@@ -93,13 +93,19 @@ internal class NotingGesture private constructor(
             pageSizes: List<PageSize>,
             down: PointerInputChange,
             reach: TapReach,
-        ): NotingGesture? {
-            val noting = drawing.noting ?: return null
+        ): PlacingGesture? {
             if (!drawing.draws(down.type)) return null
             val (page, at) = state.pagePointAt(down.position) ?: return null
             val size = pageSizes.getOrNull(page) ?: return null
             if (drawing.noteAt(state, down.position, reach) != null) return null
-            return NotingGesture(down, noting, noting.placedAt(page, size, at), reach.slop)
+            val noting = drawing.noting
+            val stamping = drawing.stamping
+            val tap: () -> Unit = when {
+                noting != null -> noting.placedAt(page, size, at).let { placed -> { noting.onPlace(placed) } }
+                stamping != null -> { { stamping.onPlace(page, size, at) } }
+                else -> return null
+            }
+            return PlacingGesture(down, tap, reach.slop)
         }
     }
 }
@@ -111,3 +117,9 @@ internal fun DrawScope.drawPlacedNotes(state: DocumentCanvasState, noting: Canva
         drawNoteAt(note.style, note.bounds, Offset(origin.x, origin.y), state.pointScale(note.page), filter)
     }
 }
+
+/**
+ * The stamp tool of annotate mode (docs/adr/0046-outline-stamps-flattening.md): a tap on a page gives [onPlace] the page,
+ * its size and where on it, in points; a tap on a note opens it instead, as with every tool.
+ */
+class CanvasStamping(val onPlace: (page: Int, size: PageSize, at: Point) -> Unit) : CanvasTool

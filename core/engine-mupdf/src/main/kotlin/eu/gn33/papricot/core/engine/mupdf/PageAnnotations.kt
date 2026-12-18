@@ -29,7 +29,7 @@ import com.artifex.mupdf.fitz.Rect as FitzRect
  * a reader makes, and an annotation written straight into the page's list without an object of its own cannot be named,
  * so neither is reported. Called under the document lock.
  */
-internal class PageAnnotations(private val page: PDFPage, private val origin: FitzRect = page.bounds) {
+internal class PageAnnotations(val page: PDFPage, private val origin: FitzRect = page.bounds) {
     /**
      * The reported annotations, in the file's order, at most [limit]. One larger than [AnnotationContent.MAX_TEXT] or
      * [AnnotationContent.MAX_POINTS] allows is left out: no app makes one, and it could not pass between processes.

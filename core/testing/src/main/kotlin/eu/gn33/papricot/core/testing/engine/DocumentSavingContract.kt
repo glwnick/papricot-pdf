@@ -15,6 +15,7 @@ import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FileDescriptorSource
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.RenderRequest
+import eu.gn33.papricot.core.engine.api.Stamp
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
@@ -179,6 +180,27 @@ abstract class DocumentSavingContract {
     }
 
     @Test
+    fun stampsAreSavedAsTheyWereMade() = runTest {
+        kept(engine.openOrFail(kept(smokeSource()))).let { session ->
+            val words = Stamp.Words("SBDraft", "BROUILLON", "17 déc. 2026", STAMP_BLUE)
+            session.edit(DocumentEdit.AddStamp(PAGE, Rect(100f, 400f, 300f, 500f), words, "Dana Levi"))
+            session.edit(DocumentEdit.AddStamp(PAGE, Rect(100f, 550f, 200f, 600f), Stamp.Picture(TestPictures.png(40, 20, STAMP_BLUE))))
+            val made = session.annotations(PAGE)
+            val path = saveInto(session)
+            kept(engine.openOrFail(sourceOf(path))).let { written ->
+                val read = written.annotations(PAGE)
+                assertThat(read.map { it.content.kind }).containsExactly(AnnotationKind.Stamp, AnnotationKind.Stamp)
+                assertThat(read.map { it.content.copy(bounds = Rect(0f, 0f, 0f, 0f)) })
+                    .containsExactlyElementsIn(made.map { it.content.copy(bounds = Rect(0f, 0f, 0f, 0f)) }).inOrder()
+                for ((after, before) in read.zip(made)) {
+                    assertThat(after.content.bounds.coversNear(before.content.bounds, POINT_TOLERANCE)).isTrue()
+                    assertThat(before.content.bounds.coversNear(after.content.bounds, POINT_TOLERANCE)).isTrue()
+                }
+            }
+        }
+    }
+
+    @Test
     fun aDocumentWithoutEditsIsWrittenAsItIs() = runTest {
         kept(engine.openOrFail(kept(smokeSource()))).let { session ->
             val path = saveInto(session)
@@ -286,6 +308,8 @@ abstract class DocumentSavingContract {
         val PAGE = PageIndex(0)
         const val RED: Int = 0xFFFF0000.toInt()
         const val COLOR_TOLERANCE = 8
+        const val STAMP_BLUE = 0x1565C0
+        const val POINT_TOLERANCE = 0.05f
 
         /** A filled square below the smoke document's green box, where the page is white. */
         val RED_SQUARE = AnnotationContent(

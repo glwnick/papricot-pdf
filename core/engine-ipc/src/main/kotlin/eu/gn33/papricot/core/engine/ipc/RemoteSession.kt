@@ -234,6 +234,10 @@ internal class RemoteSession(
                 is DocumentEdit.AddAnnotation -> remote.edit(page, EngineProtocol.EDIT_ADD, 0, AnnotationParcels.encode(edit.content))
                 is DocumentEdit.ChangeAnnotation ->
                     remote.edit(page, EngineProtocol.EDIT_CHANGE, edit.id.value, AnnotationParcels.encode(edit.content))
+                is DocumentEdit.AddStamp -> {
+                    val (stamp, picture) = StampParcels.encode(edit)
+                    picture.use { remote.addStamp(page, stamp, it) }
+                }
                 else -> remote.editAnnotations(page, checkNotNull(AnnotationsEdits.encode(edit)))
             }
         }

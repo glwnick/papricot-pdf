@@ -5,6 +5,7 @@ package eu.gn33.papricot.core.storage
 
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.Stamp
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
@@ -149,6 +150,19 @@ class EditLogFormatTest {
             EditStep.Edit(DocumentEdit.EraseInk(PageIndex(4), listOf(Point(1f, 2f), Point(3.5f, -4f)), radius = 6.25f)),
             EditStep.Edit(DocumentEdit.FlattenAnnotations(PageIndex(2), listOf(AnnotationId(8), AnnotationId(9)))),
             EditStep.Edit(DocumentEdit.FlattenAllAnnotations),
+            EditStep.Edit(
+                DocumentEdit.AddStamp(
+                    PageIndex(1),
+                    Rect(10f, 20f, 154f, 80f),
+                    Stamp.Words("SBDraft", "טיוטה", "17 déc. 2026", 0x1565C0),
+                    "Dana"
+                ),
+                added = AnnotationId(12),
+            ),
+            EditStep.Edit(
+                DocumentEdit.AddStamp(PageIndex(0), Rect(0f, 0f, 30f, 10f), Stamp.Picture(byteArrayOf(0x89.toByte(), 1, 2, 3))),
+                added = AnnotationId(13),
+            ),
             EditStep.Edit(
                 DocumentEdit.AddOutlineEntries(
                     "Bookmarks · סימניות",

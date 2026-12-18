@@ -107,6 +107,9 @@ class ShownDocument internal constructor(
 
     internal val livePlace = LivePlace(openedAt)
 
+    /** The picture picked to stamp with, kept while the document is open, in memory only. */
+    internal val pickedStamp = PickedStampPicture()
+
     /** Where the reader is, now or when the document was last on screen. */
     val place: ReadingPlace get() = livePlace.now
 

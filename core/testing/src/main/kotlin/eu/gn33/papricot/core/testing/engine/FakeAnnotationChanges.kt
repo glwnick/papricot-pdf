@@ -45,7 +45,9 @@ internal object FakeAnnotationChanges {
                 }
             }
             is DocumentEdit.EraseInk -> erased(page, edit)
-            is DocumentEdit.AddAnnotation, is DocumentEdit.ChangeAnnotation -> error("Not a change of annotations on the page: $edit")
+            is DocumentEdit.AddAnnotation, is DocumentEdit.ChangeAnnotation, is DocumentEdit.AddStamp -> error(
+                "Not a change of annotations on the page: $edit"
+            )
         }
     }
 

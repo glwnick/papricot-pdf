@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
@@ -255,6 +256,27 @@ class InkDrawingTest {
         assertThat(awaitAnnotations(1)).hasSize(1)
     }
 
+    @Test
+    fun strokesOverTheBarsDrawNothingEvenBetweenTheirButtons() {
+        val tools = composeRule.onNodeWithTag(TOOL_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val top = composeRule.onNodeWithTag(ANNOTATE_TOP_BAR_TAG).fetchSemanticsNode().boundsInRoot
+        val gap = with(composeRule.density) { BAR_GAP.toPx() }
+        // Above the tool bar's buttons (below them is the system's gesture area), and in the middle of the top bar, where no
+        // button is.
+        val strokes = listOf(
+            Offset(tools.left + tools.width * 0.1f, tools.top + gap) to Offset(tools.left + tools.width * 0.9f, tools.top + gap),
+            Offset(top.left + top.width * 0.45f, top.bottom - gap) to Offset(top.left + top.width * 0.6f, top.bottom - gap),
+        )
+        for ((from, to) in strokes) {
+            hands.new().stroke(FINGER, from, to)
+            hands.new().stroke(STYLUS, from, to)
+        }
+        composeRule.waitForIdle()
+        Thread.sleep(SETTLE_MS)
+        composeRule.waitForIdle()
+        assertThat(annotations()).isEmpty()
+    }
+
     /** Whether the screen shows the pen's color within [RADIUS] pixels of [place]. */
     private fun inkAround(place: android.graphics.Point): Boolean {
         val shot = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
@@ -303,5 +325,11 @@ class InkDrawingTest {
         const val COLOR_TOLERANCE = 24
         const val TIMEOUT_MS = 10_000L
         const val BUDGET_BYTES = 128L * 1024 * 1024
+
+        /** How far from a bar's edge the strokes over it go: inside the bar, clear of its buttons. */
+        val BAR_GAP = 4.dp
+
+        /** Long enough for a stroke's annotation to be made, had it been drawn. */
+        const val SETTLE_MS = 1_000L
     }
 }

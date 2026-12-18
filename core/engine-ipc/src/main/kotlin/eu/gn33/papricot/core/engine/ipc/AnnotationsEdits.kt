@@ -36,7 +36,7 @@ internal object AnnotationsEdits {
             radius = edit.radius
         }
         is DocumentEdit.FlattenAnnotations -> parcel(EngineProtocol.EDIT_FLATTEN) { ids = idsOf(edit.ids) }
-        is DocumentEdit.AddAnnotation, is DocumentEdit.ChangeAnnotation -> null
+        is DocumentEdit.AddAnnotation, is DocumentEdit.ChangeAnnotation, is DocumentEdit.AddStamp -> null
     }
 
     /** The edit [parcel] says, on [page]; one of the wrong shape throws [IllegalArgumentException]. */

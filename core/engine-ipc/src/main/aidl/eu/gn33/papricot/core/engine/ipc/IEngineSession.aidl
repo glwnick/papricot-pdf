@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor;
 import eu.gn33.papricot.core.engine.ipc.AnnotationParcel;
 import eu.gn33.papricot.core.engine.ipc.AnnotationsEditParcel;
 import eu.gn33.papricot.core.engine.ipc.DocumentEditParcel;
+import eu.gn33.papricot.core.engine.ipc.StampParcel;
 import eu.gn33.papricot.core.engine.ipc.AnnotationsReply;
 import eu.gn33.papricot.core.engine.ipc.EditReply;
 import eu.gn33.papricot.core.engine.ipc.LinksReply;
@@ -67,6 +68,9 @@ interface IEngineSession {
 
     /** An edit of annotations already on the page: deleting, moving, restyling, erasing ink or flattening. */
     EditReply editAnnotations(int page, in AnnotationsEditParcel edit);
+
+    /** A stamp added to the page: words, or the picture in picture (docs/adr/0046-outline-stamps-flattening.md). */
+    EditReply addStamp(int page, in StampParcel stamp, in @nullable SharedMemory picture);
 
     /** An edit of the whole document: flattening every annotation, or adding outline entries. */
     EditReply editDocument(in DocumentEditParcel edit);

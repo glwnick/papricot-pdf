@@ -101,6 +101,7 @@ internal fun ToolSettings(mode: AnnotateMode, onStyle: () -> Unit) {
         AnnotateTool.TextBox -> R.string.viewer_tool_style_text_box
         AnnotateTool.Note -> R.string.viewer_tool_style_note
         AnnotateTool.Eraser -> R.string.viewer_tool_style_eraser
+        AnnotateTool.Stamp -> R.string.viewer_tool_style_stamp
         else -> R.string.viewer_tool_style
     }
     when {
@@ -108,6 +109,11 @@ internal fun ToolSettings(mode: AnnotateMode, onStyle: () -> Unit) {
         !mode.tool.hasStyle -> Box(Modifier.size(BUTTON_SIZE))
         // The eraser shows white, as paper an eraser leaves.
         mode.tool == AnnotateTool.Eraser -> StyleButton(stringResource(styleLabel), WHITE, 1f, onStyle)
+        // A stamp has its own color: the button shows the chosen one's, or the picture it places.
+        mode.tool == AnnotateTool.Stamp -> StyleButton(stringResource(styleLabel), onStyle) {
+            val picture = mode.stamps.picture?.takeIf { mode.stamps.placesPicture }
+            if (picture == null) ColorDot(mode.stamps.chosen.color, 1f, SWATCH_SIZE) else PictureDot(picture, SWATCH_SIZE)
+        }
         else -> StyleButton(stringResource(styleLabel), mode.style.color, mode.style.opacity, onStyle)
     }
     ToggleButton(UiR.drawable.ic_do_not_touch_24, stringResource(R.string.viewer_stylus_only), mode.stylusOnly, mode::setStylusOnly)
@@ -154,6 +160,12 @@ private fun ToggleButton(@DrawableRes icon: Int, label: String, on: Boolean, onC
 /** The current tool's [color] at its [opacity], as a button named [label] that opens its style. */
 @Composable
 private fun StyleButton(label: String, color: Int, opacity: Float, onClick: () -> Unit) {
+    StyleButton(label, onClick) { ColorDot(color, opacity, SWATCH_SIZE) }
+}
+
+/** A button named [label] that opens the current tool's style, showing it as [sample]. */
+@Composable
+private fun StyleButton(label: String, onClick: () -> Unit, sample: @Composable () -> Unit) {
     WithTooltip(label) {
         Box(
             modifier = Modifier
@@ -164,7 +176,7 @@ private fun StyleButton(label: String, color: Int, opacity: Float, onClick: () -
                 .semantics { contentDescription = label },
             contentAlignment = Alignment.Center,
         ) {
-            ColorDot(color, opacity, SWATCH_SIZE)
+            sample()
         }
     }
 }

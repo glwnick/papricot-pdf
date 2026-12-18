@@ -128,6 +128,8 @@ internal fun ToolStyleSheet(mode: AnnotateMode, onDismiss: () -> Unit) {
             )
             WhatGroup(mode)
             val styleTool = tool.styleTool(mode.annotating)
+            // A stamp has its own colors.
+            if (styleTool == AnnotatingTool.Stamp) return@Column
             // The eraser draws nothing: it has only a size.
             if (styleTool == AnnotatingTool.Eraser) {
                 WidthGroup(ToolPresets.widths(styleTool), style, onChange, R.string.viewer_eraser_size)
@@ -200,6 +202,7 @@ private fun WhatGroup(mode: AnnotateMode) {
         AnnotateTool.TextBox -> TextBoxGroup(mode.textBoxes.textBox, mode.textBoxes::choose)
         AnnotateTool.Note -> NoteIconGroup(mode.style, mode::changeStyle)
         AnnotateTool.Eraser -> EraseGroup(mode.annotating.erasePartly, mode::setErasePartly)
+        AnnotateTool.Stamp -> StampGroup(mode.stamps)
         AnnotateTool.Select, AnnotateTool.Pen, AnnotateTool.Highlighter -> Unit
     }
 }

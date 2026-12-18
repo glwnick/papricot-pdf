@@ -392,6 +392,8 @@ class AnnotateModeTest {
         sendKey(KeyEvent.KEYCODE_TAB)
         composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_note)).assertIsFocused()
         sendKey(KeyEvent.KEYCODE_TAB)
+        composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_stamp)).assertIsFocused()
+        sendKey(KeyEvent.KEYCODE_TAB)
         composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_style_shape)).assertIsFocused()
     }
 

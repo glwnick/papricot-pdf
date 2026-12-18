@@ -4,6 +4,7 @@
 package eu.gn33.papricot.core.storage
 
 import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.Stamp
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
@@ -29,9 +30,21 @@ private const val EDIT_ERASE = 6
 private const val EDIT_FLATTEN = 7
 private const val EDIT_FLATTEN_ALL = 8
 private const val EDIT_OUTLINE = 9
+private const val EDIT_STAMP = 10
+private const val STAMP_WORDS = 1
+private const val STAMP_PICTURE = 2
 
 /** Writes the values of a log record ([EditLogFormat]); [EditReader] reads them in the same order. */
 internal class EditWriter(private val output: DataOutput) : DataOutput by output {
+    // In the order EditReader reads them: page, box, stamp, author.
+    private fun addStamp(edit: DocumentEdit.AddStamp) {
+        writeByte(EDIT_STAMP)
+        writeInt(edit.page.value)
+        rect(edit.bounds)
+        stamp(edit.stamp)
+        text(edit.author)
+    }
+
     fun edit(edit: DocumentEdit) {
         when (edit) {
             is DocumentEdit.AddAnnotation -> {
@@ -39,6 +52,7 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
                 writeInt(edit.page.value)
                 content(edit.content)
             }
+            is DocumentEdit.AddStamp -> addStamp(edit)
             is DocumentEdit.ChangeAnnotation -> {
                 writeByte(EDIT_CHANGE)
                 writeInt(edit.page.value)
@@ -84,6 +98,23 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
                     text(entry.title)
                     writeInt(entry.page.value)
                 }
+            }
+        }
+    }
+
+    private fun stamp(stamp: Stamp) {
+        when (stamp) {
+            is Stamp.Words -> {
+                writeByte(STAMP_WORDS)
+                text(stamp.name)
+                text(stamp.title)
+                text(stamp.detail)
+                writeInt(stamp.color)
+            }
+            is Stamp.Picture -> {
+                writeByte(STAMP_PICTURE)
+                writeInt(stamp.image.size)
+                write(stamp.image)
             }
         }
     }
@@ -160,6 +191,8 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
 internal class EditReader(private val input: DataInput) : DataInput by input {
     fun edit(): DocumentEdit = when (val kind = readByte().toInt()) {
         EDIT_ADD -> DocumentEdit.AddAnnotation(PageIndex(readInt()), content())
+        // In the order written: page, box, stamp, author.
+        EDIT_STAMP -> DocumentEdit.AddStamp(PageIndex(readInt()), rect(), stamp(), text())
         EDIT_CHANGE -> DocumentEdit.ChangeAnnotation(PageIndex(readInt()), AnnotationId(readInt()), content())
         EDIT_DELETE -> DocumentEdit.DeleteAnnotations(PageIndex(readInt()), ids())
         EDIT_MOVE -> DocumentEdit.MoveAnnotations(PageIndex(readInt()), ids(), Placement(rect(), rect()))
@@ -199,6 +232,16 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
         icon = NoteIcon.valueOf(text()),
         state = text().takeIf { it.isNotEmpty() }?.let(NoteState::valueOf),
     )
+
+    private fun stamp(): Stamp = when (val kind = readByte().toInt()) {
+        STAMP_WORDS -> Stamp.Words(text(), text(), text(), readInt())
+        STAMP_PICTURE -> {
+            val size = readInt()
+            if (size !in 1..Stamp.MAX_PICTURE_BYTES) throw IOException("A picture of $size bytes")
+            Stamp.Picture(ByteArray(size).also(::readFully))
+        }
+        else -> throw IOException("Unknown stamp $kind")
+    }
 
     private fun ids(): List<AnnotationId> = list { AnnotationId(readInt()) }
 

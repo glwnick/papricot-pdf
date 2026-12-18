@@ -40,6 +40,7 @@ internal class DocumentJournal(
         // Checked before the operation begins, so a refused edit leaves no trace in the journal.
         when (edit) {
             is DocumentEdit.AddAnnotation -> Unit
+            is DocumentEdit.AddStamp -> Stamps.check(edit)
             is DocumentEdit.ChangeAnnotation -> annotations.withAnnotation(edit.id) { annotation ->
                 require(AnnotationValues.kindOf(annotation) == edit.content.kind) { "An annotation's kind cannot change" }
             }
@@ -169,6 +170,11 @@ internal class DocumentJournal(
                 areas += listOfNotNull(cover)
                 return id
             }
+            is DocumentEdit.AddStamp -> {
+                val (id, cover) = Stamps(annotations.page).add(edit, now)
+                areas += listOfNotNull(cover)
+                return id
+            }
             is DocumentEdit.ChangeAnnotation -> annotations.withAnnotation(edit.id) { annotation ->
                 areas += listOfNotNull(annotations.coverOf(annotation))
                 annotations.write(document, annotation, edit.content, now)
@@ -205,6 +211,7 @@ internal class DocumentJournal(
         /** The name of [edit]'s step in the journal, which a saved journal keeps. */
         fun operationName(edit: DocumentEdit): String = when (edit) {
             is DocumentEdit.AddAnnotation -> "Add ${edit.content.kind}"
+            is DocumentEdit.AddStamp -> "Add stamp"
             is DocumentEdit.ChangeAnnotation -> "Change ${edit.content.kind}"
             is DocumentEdit.DeleteAnnotations -> "Delete annotations"
             is DocumentEdit.MoveAnnotations -> if (edit.placement.resizes) "Resize annotations" else "Move annotations"

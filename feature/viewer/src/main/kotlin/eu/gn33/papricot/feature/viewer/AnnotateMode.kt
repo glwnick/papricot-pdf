@@ -3,6 +3,7 @@
 
 package eu.gn33.papricot.feature.viewer
 
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -30,7 +31,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EngineDiedException
-import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.settings.Annotating
 import eu.gn33.papricot.core.settings.AnnotatingTool
@@ -66,6 +66,7 @@ internal enum class AnnotateTool(@DrawableRes private val icon: Int, @StringRes 
     Shape(UiR.drawable.ic_rectangle_24, R.string.viewer_tool_shapes),
     TextBox(UiR.drawable.ic_text_fields_24, R.string.viewer_tool_text_box),
     Note(UiR.drawable.ic_sticky_note_2_24, R.string.viewer_tool_note),
+    Stamp(UiR.drawable.ic_approval_24, R.string.viewer_tool_stamp),
     ;
 
     /** Whether this tool has a style to choose: all but the select tool. */
@@ -80,6 +81,7 @@ internal enum class AnnotateTool(@DrawableRes private val icon: Int, @StringRes 
         Shape -> annotating.shape
         TextBox -> annotating.textBox
         Note -> AnnotatingTool.Note
+        Stamp -> AnnotatingTool.Stamp
     }
 
     /** The icon this tool shows, with [annotating]'s settings. */
@@ -138,13 +140,24 @@ internal class AnnotateMode(
     private val pendingMarks = mutableStateListOf<MarkedText>()
 
     /** The shape tool: what it draws, and the shapes it is making. */
-    val shapes = AnnotateShapes(settings) { page, content, then -> annotate(page, content, then) }
+    val shapes = AnnotateShapes(settings) { page, content, then ->
+        addAnnotation(DocumentEdit.AddAnnotation(PageIndex(page), content), then)
+    }
 
     /** The text box tool: what it writes, and the boxes it is making. */
-    val textBoxes = AnnotateTextBoxes(settings, rightToLeft) { page, content, then -> annotate(page, content, then) }
+    val textBoxes = AnnotateTextBoxes(settings, rightToLeft) { page, content, then ->
+        addAnnotation(DocumentEdit.AddAnnotation(PageIndex(page), content), then)
+    }
 
     /** The note tool: the note being written, and the notes it is making. */
-    val notes = AnnotateNotes(settings, kept.noteDraft) { page, content, then -> annotate(page, content, then) }
+    val notes = AnnotateNotes(settings, kept.noteDraft) { page, content, then ->
+        addAnnotation(DocumentEdit.AddAnnotation(PageIndex(page), content), then)
+    }
+
+    /** The stamp tool: which stamp it places. */
+    val stamps = AnnotateStamps(settings, scope, document.pickedStamp) { page, bounds, stamp ->
+        addAnnotation(DocumentEdit.AddStamp(PageIndex(page), bounds, stamp, settings.now().author))
+    }
 
     /** The select tool and the eraser: what is selected, and how it and ink are changed. */
     val select = AnnotateSelect(document, scope)
@@ -163,6 +176,7 @@ internal class AnnotateMode(
             AnnotateTool.Shape -> shapes.hint
             AnnotateTool.TextBox -> textBoxes.hint
             AnnotateTool.Note -> notes.hint
+            AnnotateTool.Stamp -> stamps.hint
             AnnotateTool.Select -> select.hint
             else -> null
         }
@@ -232,8 +246,11 @@ internal class AnnotateMode(
         }
     }
 
-    /** What the canvas draws with while annotate mode is on; the select tool's selection shows [menu]. */
-    fun drawing(menu: @Composable () -> Unit = {}): CanvasDrawing? {
+    /**
+     * What the canvas draws with while annotate mode is on; the select tool's selection shows [menu], and stamps are
+     * written as [resources] say.
+     */
+    fun drawing(resources: Resources, menu: @Composable () -> Unit = {}): CanvasDrawing? {
         if (!isOn) return null
         val style = style.let { StrokeStyle(it.color, it.width, it.opacity, followsPressure = tool == AnnotateTool.Pen) }
         val eraser = settings.now().run { select.erasing(styleOf(AnnotatingTool.Eraser).width, erasePartly) }
@@ -245,6 +262,7 @@ internal class AnnotateMode(
             AnnotateTool.Shape -> shapes.shaping()
             AnnotateTool.TextBox -> textBoxes.typing()
             AnnotateTool.Note -> notes.noting()
+            AnnotateTool.Stamp -> stamps.stamping(resources)
         }
         val drawings = PendingDrawings(pending, pendingMarks, shapes.pending)
         return CanvasDrawing(style, stylusOnly, drawings, ::add, canvasTool, CanvasDrawing.Existing(document.contents.notes, eraser))
@@ -254,21 +272,22 @@ internal class AnnotateMode(
     private fun add(stroke: Stroke) {
         if (stroke.shape.line.isEmpty()) return
         pending.add(stroke)
-        annotate(stroke.page, stroke.content(settings.now().author)) { pending.remove(stroke) }
+        addAnnotation(DocumentEdit.AddAnnotation(PageIndex(stroke.page), stroke.content(settings.now().author))) { pending.remove(stroke) }
     }
 
     /** Makes [marked] a markup annotation; it stays drawn over its page until the page's images show it. */
     private fun mark(marked: MarkedText) {
         pendingMarks.add(marked)
         val style = ToolStyle(marked.style.color, marked.style.width, marked.style.opacity)
-        annotate(marked.page, markContent(marked.kind, marked.quads, style, settings.now().author)) { pendingMarks.remove(marked) }
+        val content = markContent(marked.kind, marked.quads, style, settings.now().author)
+        addAnnotation(DocumentEdit.AddAnnotation(PageIndex(marked.page), content)) { pendingMarks.remove(marked) }
     }
 
-    /** Adds [content] to [page], and once the pages show it, or it is gone with the document, runs [then]. */
-    private fun annotate(page: Int, content: AnnotationContent, then: () -> Unit) {
+    /** Makes [edit], which adds an annotation, and once the pages show it, or it is gone with the document, runs [then]. */
+    private fun addAnnotation(edit: DocumentEdit, then: () -> Unit = {}) {
         scope.launch {
             try {
-                document.file.edit(DocumentEdit.AddAnnotation(PageIndex(page), content))
+                document.file.edit(edit)
                 document.renderer.awaitView()
             } catch (expected: EngineDiedException) {
                 // The viewer says so; the annotation goes with the document.

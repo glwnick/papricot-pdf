@@ -263,6 +263,12 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
     override fun editAnnotations(page: Int, edit: AnnotationsEditParcel): EditReply =
         editReply { session.edit(AnnotationsEdits.decode(PageIndex(page), edit)) }
 
+    override fun addStamp(page: Int, stamp: StampParcel, picture: SharedMemory?): EditReply = try {
+        editReply { session.edit(StampParcels.decode(PageIndex(page), stamp, picture)) }
+    } finally {
+        picture?.close()
+    }
+
     override fun editDocument(edit: DocumentEditParcel): EditReply =
         editReply { session.edit(DocumentEdits.decode(edit, session.info.pageCount)) }
 

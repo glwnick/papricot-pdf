@@ -63,6 +63,17 @@ sealed interface DocumentEdit {
     }
 
     /**
+     * Makes a stamp on [page] that looks as [stamp] says, by [author] (empty for none), as large as fits in [bounds]
+     * keeping its proportions, centered in them (docs/adr/0046-outline-stamps-flattening.md).
+     */
+    data class AddStamp(override val page: PageIndex, val bounds: Rect, val stamp: Stamp, val author: String = "") : PageEdit {
+        init {
+            require(bounds.isFiniteBox() && bounds.width > 0f && bounds.height > 0f) { "A stamp goes in a finite box: $bounds" }
+            require(author.length <= AnnotationContent.MAX_TEXT) { "An author of at most ${AnnotationContent.MAX_TEXT} characters" }
+        }
+    }
+
+    /**
      * Gives the annotation [id] on [page] new [content]; its kind cannot change. Its points ([AnnotationContent.quads],
      * [AnnotationContent.ink], and so on) are replaced too, so moving an annotation means giving it moved points.
      */

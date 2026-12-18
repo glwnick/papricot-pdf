@@ -400,7 +400,7 @@ private fun Document(
         focus = search.canvasFocus,
         colors = PageColors.of(reading),
         pictures = document.contents.pictures,
-        drawing = annotate.drawing {
+        drawing = annotate.drawing(LocalResources.current) {
             AnnotationMenu(annotate.select) { note ->
                 notes.notes.ofPages.values.flatten().firstOrNull { it.id == note.id }?.let(notes::open)
             }
