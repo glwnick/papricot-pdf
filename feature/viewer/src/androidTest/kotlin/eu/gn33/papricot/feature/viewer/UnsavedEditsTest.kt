@@ -9,6 +9,8 @@ import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.OpenResult
+import eu.gn33.papricot.core.engine.api.SaveReport
+import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
@@ -21,8 +23,11 @@ import eu.gn33.papricot.core.storage.UnsavedEdits
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,10 +52,13 @@ class UnsavedEditsTest {
         engine.assertNoLeaks()
     }
 
-    /** The report opened as the viewer opens it, the history knowing it; nothing kept yet if [learn] is false. */
-    private fun open(learn: Boolean = true): DocumentChanges = runBlocking {
+    /**
+     * The report opened as the viewer opens it, the history knowing it; nothing kept yet if [learn] is false. The viewer
+     * reads it through [through] the session.
+     */
+    private fun open(learn: Boolean = true, through: (DocumentSession) -> DocumentSession = { it }): DocumentChanges = runBlocking {
         val session = (engine.open(FakeDocument(listOf(FakePage(), FakePage())).asSource("report.pdf")) as OpenResult.Opened).session
-        val changes = DocumentChanges(session, {}, files, REPORT, Dispatchers.IO, kept)
+        val changes = DocumentChanges(through(session), {}, files, REPORT, Dispatchers.IO, kept)
         opened += changes to session
         if (learn) settle(changes)
         changes
@@ -226,6 +234,34 @@ class UnsavedEditsTest {
         assertThat(second.hasUnsavedChanges).isTrue()
         assertThat(second.save()).isTrue()
         assertThat(kept.kept(REPORT)).isNull()
+    }
+
+    @Test
+    fun anEditMadeWhileTheDocumentIsSavingIsKeptAfterTheSave() = runBlocking<Unit> {
+        val written = CompletableDeferred<Unit>()
+        val goOn = CompletableDeferred<Unit>()
+        // The engine has written the document, and the save is on its way to the reader's file.
+        val changes = open { session ->
+            object : DocumentSession by session {
+                override suspend fun save(target: WritableDocumentFile): SaveReport = session.save(target).also {
+                    written.complete(Unit)
+                    goOn.await()
+                }
+            }
+        }
+        changes.edit(DocumentEdit.AddAnnotation(PAGE, NOTE))
+        val saved = async { changes.save() }
+        written.await()
+        val late = DocumentEdit.AddAnnotation(PAGE, NOTE.copy(text = "While saving"))
+        val edited = async { changes.edit(late) }
+        yield()
+        goOn.complete(Unit)
+        assertThat(saved.await()).isTrue()
+        val added = edited.await().added
+
+        // The file has the first note only; the second is kept, as it is not in the file.
+        assertThat(changes.hasUnsavedChanges).isTrue()
+        assertThat(kept.kept(REPORT)!!.steps).containsExactly(EditStep.Edit(late, added))
     }
 
     /** Edits kept in memory, as [UnsavedEdits] keeps them for a document the history keeps. */

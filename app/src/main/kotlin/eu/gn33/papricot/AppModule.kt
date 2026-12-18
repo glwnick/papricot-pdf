@@ -54,6 +54,9 @@ abstract class AppModule {
     @Binds
     abstract fun documentHistory(recents: RecentDocuments): DocumentHistory
 
+    @Binds
+    abstract fun documentFiles(files: ContentDocumentFiles): DocumentFiles
+
     companion object {
         /** The isolated engine process, which every document is opened in (docs/adr/0004-isolated-engine-process.md). */
         @Provides
@@ -66,7 +69,7 @@ abstract class AppModule {
 
         @Provides
         @Singleton
-        fun documentFiles(@ApplicationContext context: Context): DocumentFiles = ContentDocumentFiles(context)
+        fun contentDocumentFiles(@ApplicationContext context: Context): ContentDocumentFiles = ContentDocumentFiles(context)
 
         @Provides
         fun pageImages(): ImageFactory<ImageBitmap> = BitmapPageImageFactory

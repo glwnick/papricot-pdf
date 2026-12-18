@@ -18,7 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
 import eu.gn33.papricot.core.engine.api.DocumentEdit
-import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
@@ -140,7 +140,7 @@ internal class NoteCommands(
         val isNote = annotation.id == thread.id
         if (isNote) close()
         val message = if (isNote) R.string.viewer_note_deleted else R.string.viewer_note_reply_deleted
-        change(thread.page, then = { scope.launch { offerUndo(message, thread.page) } }) {
+        change(thread.page, then = { offerUndo(message, thread.page) }) {
             document.file.edit(DocumentEdit.DeleteAnnotations(PageIndex(thread.page), listOf(annotation.id)))
         }
     }
@@ -161,8 +161,8 @@ internal class NoteCommands(
     }
 
     /** Tells the reader [message], with Undo, which takes the deletion back while it is still the last change. */
-    private suspend fun offerUndo(message: Int, page: Int) {
-        if (offerUndo(document.changes, messages, resources, resources.getString(message))) change(page) { document.file.undo() }
+    private fun offerUndo(message: Int, page: Int) {
+        change(page) { val _ = offerUndo(document.file, messages, resources, resources.getString(message)) }
     }
 
     /**
@@ -176,8 +176,8 @@ internal class NoteCommands(
                     change()
                     notes.reload(page, document.changes.steps)
                     then()
-                } catch (expected: EngineDiedException) {
-                    // The viewer says so.
+                } catch (expected: EngineException) {
+                    // The viewer says so: the engine stopped, or the document is damaged.
                 } catch (expected: IllegalStateException) {
                     // Nothing left to undo: another change took it already.
                 }

@@ -54,8 +54,6 @@ internal class RemoteSession(
     override val info: DocumentInfo,
     private val memoryPool: SharedMemoryPool,
 ) : DocumentSession {
-    /** Files saves wrote, which the session owns until it closes. */
-    private val savedFiles = mutableListOf<WritableDocumentFile>()
     private val closed = AtomicBoolean(false)
     private val nextRequestId = AtomicLong()
 
@@ -251,8 +249,9 @@ internal class RemoteSession(
         EditReplies.decodeState(call { remote.editState().also { check(null, it.error) } })
 
     /**
-     * The engine gets its own descriptor of [target]; this side keeps [target] until the session closes, as the session
-     * owns it once saved. Sent whole: a save is not cancelled once it began.
+     * The engine gets its own descriptor of [target], which it reads the document from once saved and closes when it no
+     * longer does; this side never reads it, so it closes [target] as soon as the session owns it. Sent whole: a save is
+     * not cancelled once it began.
      */
     override suspend fun save(target: WritableDocumentFile): SaveReport {
         require(target is FileDescriptorFile) { "The isolated engine writes only into a file descriptor" }
@@ -260,15 +259,8 @@ internal class RemoteSession(
             call { ParcelFileDescriptor.dup(target.fileDescriptor).use { remote.save(it) } }
         }
         check(null, reply.error)
-        val report = decoded(null) { SaveReport(reply.incremental, reply.size) }
-        synchronized(savedFiles) { savedFiles += target }
-        if (closed.get()) closeSavedFiles()
-        return report
-    }
-
-    private fun closeSavedFiles() {
-        val files = synchronized(savedFiles) { savedFiles.toList().also { savedFiles.clear() } }
-        files.forEach { it.close() }
+        target.close()
+        return decoded(null) { SaveReport(reply.incremental, reply.size) }
     }
 
     /** Sends an edit, undo or redo, which the engine makes whole or not at all, so it is not cancelled once sent. */
@@ -313,8 +305,6 @@ internal class RemoteSession(
             remote.close()
         } catch (expected: RemoteException) {
             // The engine is gone, and the document with it.
-        } finally {
-            closeSavedFiles()
         }
     }
 

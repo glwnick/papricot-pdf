@@ -11,7 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import eu.gn33.papricot.core.engine.api.DocumentEdit
-import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
@@ -92,8 +92,10 @@ internal class TextMarker(
                         document.file.edit(DocumentEdit.AddAnnotation(PageIndex(page), content))
                     }
                     document.renderer.awaitView()
-                } catch (expected: EngineDiedException) {
-                    // The viewer says so.
+                } catch (expected: EngineException) {
+                    // The viewer says so: the engine stopped, or the page is damaged.
+                } catch (expected: IllegalArgumentException) {
+                    // The engine refused a mark: those before it are made.
                 } finally {
                     then()
                 }

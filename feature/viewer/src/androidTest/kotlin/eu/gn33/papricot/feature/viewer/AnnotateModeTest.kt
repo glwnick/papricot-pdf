@@ -30,6 +30,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -48,10 +49,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentEngine
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationKind
@@ -93,10 +97,22 @@ class AnnotateModeTest {
     private val fake = FakeDocumentEngine()
     private val sessions = mutableListOf<DocumentSession>()
 
+    /** Whether the engine fails every edit, as MuPDF does on a page it cannot change. */
+    @Volatile
+    private var editsFail = false
+
     /** The fake engine, keeping the sessions it opens, so the tests can read their annotations. */
     private val engine = object : DocumentEngine by fake {
-        override suspend fun open(source: DocumentSource, password: DocumentPassword?) =
-            fake.open(source, password).also { if (it is OpenResult.Opened) sessions += it.session }
+        override suspend fun open(source: DocumentSource, password: DocumentPassword?): OpenResult {
+            val result = fake.open(source, password)
+            if (result !is OpenResult.Opened) return result
+            sessions += result.session
+            val failing = object : DocumentSession by result.session {
+                override suspend fun edit(edit: DocumentEdit): EditResult =
+                    if (editsFail) throw DocumentDamagedException(PageIndex(0)) else result.session.edit(edit)
+            }
+            return OpenResult.Opened(failing)
+        }
     }
     private lateinit var viewModel: ViewerViewModel
     private var annotating by mutableStateOf(Annotating(author = AUTHOR))
@@ -395,6 +411,19 @@ class AnnotateModeTest {
         composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_stamp)).assertIsFocused()
         sendKey(KeyEvent.KEYCODE_TAB)
         composeRule.onNodeWithContentDescription(string(R.string.viewer_tool_style_shape)).assertIsFocused()
+    }
+
+    @Test
+    fun aStrokeThePageCannotTakeIsToldAndDrawingGoesOn() {
+        startAnnotating()
+        editsFail = true
+        drawWithAFinger()
+        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_edit_damaged, 1)), TIMEOUT_MS)
+        assertThat(annotations()).isEmpty()
+
+        editsFail = false
+        drawWithAFinger()
+        assertThat(awaitAnnotations(1).single().content.kind).isEqualTo(AnnotationKind.Ink)
     }
 
     private fun sendKey(code: Int) {

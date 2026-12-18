@@ -287,6 +287,36 @@ abstract class DocumentSavingContract {
     }
 
     @Test
+    fun aSavedFileIsLetGoOnceALaterSaveTookItsPlace() = runTest {
+        kept(engine.openOrFail(kept(smokeSource()))).let { session ->
+            session.edit(DocumentEdit.AddAnnotation(PAGE, RED_SQUARE))
+            val (first, firstClosed) = trackedFile()
+            session.save(first)
+            session.edit(DocumentEdit.AddAnnotation(PAGE, NOTE))
+            val (second, _) = trackedFile()
+            session.save(second)
+
+            // The document is read from the second file now: the first is closed, so its storage is given back once its
+            // name goes, rather than when the document closes.
+            assertThat(firstClosed()).isTrue()
+            assertRedAt(session, SQUARE_CENTER)
+            assertThat(session.annotations(PAGE)).hasSize(2)
+        }
+    }
+
+    /** An empty file a save writes into, and whether it was closed; the test closes it unless a session took it. */
+    private fun trackedFile(): Pair<WritableDocumentFile, () -> Boolean> {
+        val path = File.createTempFile("saved-", ".pdf", scratchDirectory()).also(files::add)
+        val access = RandomAccessFile(path, "rw")
+        var closed = false
+        val owner = AutoCloseable {
+            closed = true
+            access.close()
+        }
+        return FileDescriptorFile(path.name, access.fd, owner) to { closed }
+    }
+
+    @Test
     fun aClosedSessionCannotSave() = runTest {
         val session = engine.openOrFail(kept(smokeSource()))
         session.close()

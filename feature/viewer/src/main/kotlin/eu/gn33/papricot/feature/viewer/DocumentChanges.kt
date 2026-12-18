@@ -15,17 +15,16 @@ import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
-import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.EditStep
 import eu.gn33.papricot.core.storage.FileFingerprint
 import eu.gn33.papricot.core.storage.OriginalChangedException
 import eu.gn33.papricot.core.storage.UnsavedEdits
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.IOException
-import java.io.RandomAccessFile
 
 /** Why a save did not reach the reader's file (docs/adr/0036-saving.md). */
 enum class SaveProblem {
@@ -99,12 +98,34 @@ internal class ChangesPrompts {
     }
 }
 
+/** A change the document could not take, the [count]th, on [page] (from 0), or on the document if null. */
+data class NotMade(val count: Int, val page: Int?)
+
+/** The changes the document could not take, being damaged, so the screen can say so. */
+@Stable
+internal class RefusedChanges {
+    /** The last one, or null. */
+    var last: NotMade? by mutableStateOf(null)
+        private set
+
+    /** Runs [change]; a [DocumentDamagedException] it throws is the [last] one. */
+    suspend fun told(change: suspend () -> EditResult): EditResult = try {
+        change()
+    } catch (e: DocumentDamagedException) {
+        last = NotMade((last?.count ?: 0) + 1, e.page?.value)
+        throw e
+    }
+}
+
 /**
  * The changes made to the open document and how they are saved (docs/adr/0036-saving.md): edits, undo and redo
  * through the [session], whose changed areas the [renderer] draws again, and saves into the reader's file at [uri]
  * (null for a document that has none) or into a copy, through [files], working on [work]. Edits and saves that break
  * the document's signatures wait for the reader's [consent]. Until they are saved, the [keeper] keeps them in [edits]
  * (docs/adr/0037-unsaved-edits.md).
+ *
+ * Edits, undos, redos, saves and restores each wait for the one before ([turns]), so the engine, the kept edits and the
+ * reader's file see them in one order: an edit made while a save is on its way is made after it, and kept.
  *
  * Only used on the main thread; its state is Compose state the screen reads.
  */
@@ -143,6 +164,12 @@ internal class DocumentChanges(
 
     val prompt: ChangesPrompt? get() = prompts.current
 
+    /** Edits, undos and redos the document could not take, being damaged. */
+    val refused = RefusedChanges()
+
+    /** Taken by each edit, undo, redo, save and restore while it runs. */
+    private val turns = Mutex()
+
     /** How many saves reached the reader's file, so the screen can say each one did. */
     var saves: Int by mutableIntStateOf(0)
         private set
@@ -159,18 +186,18 @@ internal class DocumentChanges(
         private set
 
     /** A saved document that did not reach [uri] yet, kept in private storage. */
-    private var pending: File? = null
+    private val pending = PendingSave(session, files, work)
 
     /** What [uri] held when it was opened or last saved; null if unknown, which counts as changed. */
     private var fingerprint: FileFingerprint? = null
 
     /** The size of the reader's file after the last save, null before. */
-    val fileSize: Long? get() = if (pending == null) savedSize else null
+    val fileSize: Long? get() = if (pending.file == null) savedSize else null
 
     private var savedSize: Long? = null
 
     /** Whether there are changes the reader's file does not have. */
-    val hasUnsavedChanges: Boolean get() = editState.hasUnsavedChanges || pending != null
+    val hasUnsavedChanges: Boolean get() = editState.hasUnsavedChanges || pending.file != null
 
     /**
      * Reads whether [uri] can be written and what it holds now, for saving into it later, and for keeping its edits
@@ -185,26 +212,37 @@ internal class DocumentChanges(
 
     /**
      * Throws [IllegalStateException] unless the [consent] allows editing: a way into editing goes through
-     * [SignatureConsent.startEditing].
+     * [SignatureConsent.startEditing]. Throws as the [session] does; one the document cannot take, being damaged, is
+     * also [refused].
      */
-    suspend fun edit(edit: DocumentEdit): EditResult {
+    suspend fun edit(edit: DocumentEdit): EditResult = turns.withLock { refused.told { editNow(edit) } }
+
+    private suspend fun editNow(edit: DocumentEdit): EditResult {
         check(consent.editingAllowed) { "Edits would break the signatures, which the reader has not accepted" }
         val result = session.edit(edit)
         // An edit that changed nothing (an eraser that reached no ink, bookmarks all in the outline) is no step.
         return if (!result.changedAnything) result else changed(result) { EditStep.Edit(edit, it.added) }
     }
 
-    suspend fun undo(): EditResult = changed(session.undo()) { EditStep.Undo }
+    /**
+     * Takes back the last change; with [ifLast], only if it is still the one that made [steps] what it was then, and
+     * null if it is not. An offer to take a change back gives it, as an edit on its way when the reader chooses Undo is
+     * made first.
+     */
+    suspend fun undo(ifLast: Int? = null): EditResult? = turns.withLock {
+        if (ifLast != null && steps != ifLast) return@withLock null
+        refused.told { changed(session.undo()) { EditStep.Undo } }
+    }
 
-    suspend fun redo(): EditResult = changed(session.redo()) { EditStep.Redo }
+    suspend fun redo(): EditResult = turns.withLock { refused.told { changed(session.redo()) { EditStep.Redo } } }
 
     /**
      * Makes again the edits kept from last time, which the reader chose to restore; editing a signed document was accepted
      * then, as it had to be. Throws [EngineDiedException] if the engine stopped.
      */
-    suspend fun restore() {
+    suspend fun restore() = turns.withLock {
         if (!consent.editingAllowed) consent.allow()
-        keeper.restore(::edit, ::saveAside)
+        keeper.restore(::editNow) { savedDocument() != null }
     }
 
     private fun changed(result: EditResult, step: (EditResult) -> EditStep): EditResult {
@@ -229,9 +267,11 @@ internal class DocumentChanges(
         if (saving || !writable || document == null) return false
         saving = true
         try {
-            val saved = savedDocument(again) ?: return false
-            // A file whose content was not known when it opened counts as changed since.
-            return written(saved, document) { files.replace(document, saved, fingerprint ?: throw OriginalChangedException()) }
+            return turns.withLock {
+                val saved = savedDocument(again) ?: return@withLock false
+                // A file whose content was not known when it opened counts as changed since.
+                written(document) { files.replace(document, saved, fingerprint ?: throw OriginalChangedException()) }
+            }
         } finally {
             saving = false
         }
@@ -245,11 +285,13 @@ internal class DocumentChanges(
         if (saving) return false
         saving = true
         try {
-            val saved = savedDocument(again) ?: return false
-            if (!written(saved, copy) { files.copy(saved, copy) }) return false
-            uri = copy
-            writable = files.canWrite(copy)
-            return true
+            return turns.withLock {
+                val saved = savedDocument(again) ?: return@withLock false
+                if (!written(copy) { files.copy(saved, copy) }) return@withLock false
+                uri = copy
+                writable = files.canWrite(copy)
+                true
+            }
         } finally {
             saving = false
         }
@@ -257,53 +299,30 @@ internal class DocumentChanges(
 
     /**
      * The document with every change, written and checked in private storage: the one kept from a save that did not
-     * reach the reader's file if nothing changed since, else a new one the engine writes. Null if it cannot be written,
-     * or if writing it waits for the reader to accept that it breaks the signatures; then [again] runs once they do.
+     * reach the reader's file if nothing changed since, else a new one the engine writes, from which the session reads
+     * then, as the reader's file has to wait. Null if it cannot be written, and the reader is told why; with [again], also
+     * if writing it waits for the reader to accept that it breaks the signatures, and [again] runs once they do. Throws
+     * [EngineDiedException] if the engine stopped.
      */
-    private suspend fun savedDocument(again: () -> Unit): File? {
-        if (consent.saveWaits(again)) return null
-        if (pending != null && !editState.hasUnsavedChanges) return pending
-        return if (saveAside()) pending else null
+    private suspend fun savedDocument(again: (() -> Unit)? = null): File? {
+        if (again != null && consent.saveWaits(again)) return null
+        if (pending.file == null || editState.hasUnsavedChanges) {
+            if (pending.write()) {
+                keeper.record(EditStep.SavedAside)
+                editState = session.editState()
+            } else {
+                val _ = prompts.failed(SaveProblem.NotWritten)
+            }
+        }
+        return pending.file?.takeIf { !editState.hasUnsavedChanges }
     }
 
     /**
-     * Writes the document with every change into private storage, from where the session reads it then, as the reader's
-     * file has to wait; returns whether it was written, and says why not otherwise. Throws [EngineDiedException] if the
-     * engine stopped.
-     */
-    private suspend fun saveAside(): Boolean {
-        val file = withContext(work) { files.newSaveFile() }
-        val access = withContext(work) { RandomAccessFile(file, "rw") }
-        val target = FileDescriptorFile(file.name, access.fd, access)
-        val written = try {
-            session.save(target)
-            true
-        } catch (expected: DocumentDamagedException) {
-            false
-        } catch (e: EngineDiedException) {
-            target.close()
-            files.remove(file)
-            throw e
-        }
-        if (!written) {
-            target.close()
-            files.remove(file)
-            return prompts.failed(SaveProblem.NotWritten)
-        }
-        // The session reads the document from the new file now, which has every change.
-        editState = session.editState()
-        pending?.let(files::remove)
-        pending = file
-        keeper.record(EditStep.SavedAside)
-        return true
-    }
-
-    /**
-     * Writes [saved] into the reader's file or a copy, [target], through [write], and returns whether it got there. Once
-     * it did, the name of [saved] goes, while the engine still reads it, the edits kept until then go, and the reader
+     * Writes the [pending] document into the reader's file or a copy, [target], through [write], and returns whether it
+     * got there. Once it did, its name goes, while the engine still reads it, the edits kept until then go, and the reader
      * leaves if they were leaving; otherwise they are told why it did not.
      */
-    private suspend fun written(saved: File, target: String, write: suspend () -> FileFingerprint): Boolean {
+    private suspend fun written(target: String, write: suspend () -> FileFingerprint): Boolean {
         val problem = try {
             val written = write()
             fingerprint = written
@@ -319,8 +338,7 @@ internal class DocumentChanges(
         }
         if (problem != null) return prompts.failed(problem)
         saves++
-        files.remove(saved)
-        pending = null
+        pending.drop()
         prompts.settled()
         return true
     }
@@ -332,8 +350,7 @@ internal class DocumentChanges(
 
     /** Drops the changes the reader's file does not have, and leaves if the reader was leaving. */
     fun discard() {
-        pending?.let(files::remove)
-        pending = null
+        pending.drop()
         editState = EditState.Unchanged
         keeper.discarded()
         prompts.settled()
@@ -343,10 +360,7 @@ internal class DocumentChanges(
      * The document closes: a saved document that never reached the reader's file is no longer needed, as the kept edits
      * make it again.
      */
-    fun close() {
-        pending?.let(files::remove)
-        pending = null
-    }
+    fun close() = pending.drop()
 }
 
 private suspend fun DocumentFiles.fingerprintOrNull(document: String): FileFingerprint? = try {

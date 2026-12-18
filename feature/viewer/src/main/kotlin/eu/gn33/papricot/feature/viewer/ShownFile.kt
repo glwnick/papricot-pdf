@@ -13,8 +13,6 @@ import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.storage.DocumentFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * The file of a shown document: what the properties sheet shows of it (ADR 0027), and the [changes] made to the
@@ -48,28 +46,27 @@ class ShownFile internal constructor(
     /** Whether the document can be saved into its own file, rather than only into a copy. Known shortly after it opens. */
     val canSave: Boolean get() = changes.writable
 
-    /** Edits, undos and redos wait for the one before, so they reach the document in the order they were made. */
-    private val changing = Mutex()
-
     /**
-     * Makes [edit] in the document and draws again what it changed. Called on the main thread; throws as
-     * [DocumentChanges.edit] does, and if the engine stopped, the viewer says so too.
+     * Makes [edit] in the document and draws again what it changed, after the changes and saves before it
+     * ([DocumentChanges]). Called on the main thread; throws as [DocumentChanges.edit] does, and if the engine stopped,
+     * the viewer says so too.
      */
     suspend fun edit(edit: DocumentEdit): EditResult = change { changes.edit(edit) }
 
     /** Takes back the last edit, as [edit] makes one; throws [IllegalStateException] if there is none. */
-    suspend fun undo(): EditResult = change { changes.undo() }
+    suspend fun undo(): EditResult = change { checkNotNull(changes.undo()) }
 
     /** Makes again the last edit taken back, as [edit] makes one; throws [IllegalStateException] if there is none. */
     suspend fun redo(): EditResult = change { changes.redo() }
 
-    private suspend fun change(change: suspend () -> EditResult): EditResult = changing.withLock {
-        try {
-            change()
-        } catch (e: EngineDiedException) {
-            engineStopped()
-            throw e
-        }
+    /** Takes back the last edit if it is still the one made at [step] ([DocumentChanges.undo]); returns whether it did. */
+    suspend fun undoIfLast(step: Int): Boolean = change { changes.undo(ifLast = step) != null }
+
+    private suspend fun <T> change(change: suspend () -> T): T = try {
+        change()
+    } catch (e: EngineDiedException) {
+        engineStopped()
+        throw e
     }
 
     /** Makes again the edits kept from last time (docs/adr/0037-unsaved-edits.md), which the reader chose to restore. */

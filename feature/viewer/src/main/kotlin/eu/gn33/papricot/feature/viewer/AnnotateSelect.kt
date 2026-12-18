@@ -12,7 +12,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import eu.gn33.papricot.core.engine.api.DocumentEdit
-import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
@@ -204,8 +204,8 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
                 document.file.edit(edit)
                 document.contents.notes.reload(page, document.changes.steps)
                 document.renderer.awaitView()
-            } catch (expected: EngineDiedException) {
-                // The viewer says so; the edit goes with the document.
+            } catch (expected: EngineException) {
+                // The viewer says so: the engine stopped, and the edit goes with the document, or the page is damaged.
             } catch (expected: IllegalArgumentException) {
                 // Gone meanwhile, by an undo: the selection follows the document.
             } finally {

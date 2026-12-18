@@ -53,8 +53,9 @@ internal fun rememberSaveCopy(document: ShownDocument, actions: ChangeActions, m
 
 /**
  * The questions and answers about the [changes] made to the document called [name]: whether to save before leaving,
- * why a save failed, whether to break its signatures, that it is saving (after a moment) and that it saved; and whether
- * to [restore] the edits kept from last time (docs/adr/0037-unsaved-edits.md), or why they were not.
+ * why a save failed, whether to break its signatures, that it is saving (after a moment) and that it saved, and that a
+ * change could not be made as the document is damaged; and whether to [restore] the edits kept from last time
+ * (docs/adr/0037-unsaved-edits.md), or why they were not.
  */
 @Composable
 internal fun SavePrompts(
@@ -76,6 +77,13 @@ internal fun SavePrompts(
         if (changes.saves == 0) return@LaunchedEffect
         messages.currentSnackbarData?.dismiss()
         messages.showSnackbar(resources.getString(R.string.viewer_saved))
+    }
+    LaunchedEffect(changes.refused.last) {
+        val notMade = changes.refused.last ?: return@LaunchedEffect
+        val text = notMade.page?.let { resources.getString(R.string.viewer_edit_damaged, it + 1) }
+            ?: resources.getString(R.string.viewer_edit_damaged_document)
+        messages.currentSnackbarData?.dismiss()
+        messages.showSnackbar(text, duration = SnackbarDuration.Long)
     }
     LaunchedEffect(changes.saving, changes.prompt) {
         // A message about saving goes once the save is over, whatever came of it.

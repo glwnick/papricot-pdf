@@ -427,7 +427,7 @@ class MuPdfSession internal constructor(
         targets = LinkTargets(saved, info.pageCount)
         // MuPDF wrote it from its header on, or appended to a file it could append to.
         journal = DocumentJournal(saved, appendable = true)
-        saves.destroyReplaced(displayLists.inUse)
+        saves.destroyReplaced(displayLists.inUse, ::closeQuietly)
         report
     }
 
@@ -566,7 +566,7 @@ class MuPdfSession internal constructor(
     /** Called under [mutex]. */
     private fun destroyIfUnused() {
         if (!closed.get()) {
-            saves.destroyReplaced(displayLists.inUse)
+            saves.destroyReplaced(displayLists.inUse, ::closeQuietly)
             return
         }
         displayLists.retireAll()
@@ -574,9 +574,9 @@ class MuPdfSession internal constructor(
             destroyed = true
             pages.values.forEach { it.destroy() }
             pages.clear()
-            saves.destroyReplaced(displayListsInUse = false)
+            saves.destroyReplaced(displayListsInUse = false, ::closeQuietly)
             document.destroy()
-            saves.closeFiles(::closeQuietly)
+            saves.closeCurrent(::closeQuietly)
             destroyed()
         }
         if (destroyed) releasedAfterDestroy.getAndSet(null)?.let(::closeQuietly)

@@ -14,12 +14,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.selects.select
 
 /**
- * Tells the reader [message] in [messages], with Undo, for the last change made to [changes]; the message goes once another
- * change is made. Whether the reader chose Undo while that change was still the last one: the caller then takes it back.
+ * Tells the reader [message] in [messages], with Undo, for the last change made to [file]; the message goes once another
+ * change is made. If the reader chooses Undo, the change is taken back while it is still the last one, also when another
+ * was on its way then ([ShownFile.undoIfLast]). Returns whether it was taken back; throws as [ShownFile.undoIfLast] does.
  */
-internal suspend fun offerUndo(changes: DocumentChanges, messages: SnackbarHostState, resources: Resources, message: String): Boolean =
-    coroutineScope {
-        val after = changes.steps
+internal suspend fun offerUndo(file: ShownFile, messages: SnackbarHostState, resources: Resources, message: String): Boolean {
+    val changes = file.changes
+    val after = changes.steps
+    val chosen = coroutineScope {
         messages.currentSnackbarData?.dismiss()
         val undone = async {
             messages.showSnackbar(
@@ -36,5 +38,7 @@ internal suspend fun offerUndo(changes: DocumentChanges, messages: SnackbarHostS
         }
         if (!undone.isCompleted) messages.currentSnackbarData?.dismiss()
         changed.cancel()
-        takeBack && changes.steps == after
+        takeBack
     }
+    return chosen && file.undoIfLast(after)
+}

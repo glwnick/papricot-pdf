@@ -29,6 +29,7 @@ Neither does what a reader would expect:
   The heading is closed (a negative `/Count`), so the outline the document came with reads as before until it is opened; the outline's own `/Count` is worked out again from its top-level entries.
   Each entry goes to the top of its page (`[page /XYZ null top null]`, keeping the zoom and the place across), titled with the bookmark's name, or "Page" and the page's label.
   An entry already under the heading, by title and page, is not added again; adding only those makes no step, and the reader is told they are all there.
+  Finding them runs outside the edit's journal operation, where MuPDF takes no new object, so it reads the outline as it is; only the edit itself makes an outline written in the catalog (which PDF does not allow, but readers read) an object of its own, as entries name their parent (`DirectOutlineTest`).
   At most 1,000 entries of 200 characters at a time, so an edit stays well inside a binder transaction.
 - **Flattening is the app's own** (`Flattening`): each annotation a reader sees is drawn as MuPDF draws it, with its own appearance stream, placed where `pdf_annot_transform` and `pdf_annot_display_rect` put it (`AnnotationTransform`, a port: no-zoom and no-rotate included), then deleted with its pop-up.
   The appearance becomes a form XObject of the page (`/Resources /XObject`, inherited resources given to the page first), drawn after the page's content as `q matrix cm /Name Do Q`.

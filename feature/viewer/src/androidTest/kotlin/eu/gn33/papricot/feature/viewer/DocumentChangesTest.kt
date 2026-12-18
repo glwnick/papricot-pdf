@@ -11,6 +11,8 @@ import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.OpenResult
+import eu.gn33.papricot.core.engine.api.SaveReport
+import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
@@ -18,8 +20,14 @@ import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -238,6 +246,78 @@ class DocumentChangesTest {
             assertThat(files.documents.getValue(COPY)).isNotEmpty()
             signedChanges.close()
         }
+    }
+
+    @Test
+    fun aSaveStoppedOnceTheEngineWroteLeavesNothingBehind() = runBlocking {
+        val written = CompletableDeferred<Unit>()
+        val goOn = CompletableDeferred<Unit>()
+        // As the isolated engine's save: not cancelled once sent.
+        val sent = object : DocumentSession by session {
+            override suspend fun save(target: WritableDocumentFile): SaveReport = withContext(NonCancellable) {
+                session.save(target).also {
+                    written.complete(Unit)
+                    goOn.await()
+                }
+            }
+        }
+        val sentChanges = DocumentChanges(sent, {}, files, REPORT, Dispatchers.IO)
+        files.documents[REPORT] = ORIGINAL
+        sentChanges.learnFile()
+        sentChanges.edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE))
+        val saving = launch { sentChanges.save() }
+        written.await()
+        // The reader leaves the document while it saves.
+        saving.cancel()
+        goOn.complete(Unit)
+        saving.join()
+        sentChanges.close()
+        assertThat(files.directory.list().orEmpty()).isEmpty()
+    }
+
+    @Test
+    fun aSaveTheEngineRefusesSaysSoAndLeavesNothingBehind() = runBlocking {
+        val refusing = object : DocumentSession by session {
+            override suspend fun save(target: WritableDocumentFile): SaveReport = error("Not a PDF")
+        }
+        val refusingChanges = DocumentChanges(refusing, {}, files, REPORT, Dispatchers.IO)
+        files.documents[REPORT] = ORIGINAL
+        refusingChanges.learnFile()
+        refusingChanges.edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE))
+        assertThat(refusingChanges.save()).isFalse()
+        assertThat(refusingChanges.prompt).isEqualTo(ChangesPrompt.Failed(SaveProblem.NotWritten))
+        assertThat(files.directory.list().orEmpty()).isEmpty()
+        refusingChanges.close()
+    }
+
+    @Test
+    fun takingBackTheLastChangeLeavesAnEditMadeSinceAsItIs() = runBlocking {
+        var held: CompletableDeferred<Unit>? = null
+        val slow = object : DocumentSession by session {
+            override suspend fun edit(edit: DocumentEdit): EditResult {
+                held?.await()
+                return session.edit(edit)
+            }
+        }
+        val slowChanges = DocumentChanges(slow, {}, files, REPORT, Dispatchers.IO)
+        val file = ShownFile(DocumentProperties("report.pdf", 3, session.info), slowChanges, this, files, {}) { _, _ -> }
+        files.documents[REPORT] = ORIGINAL
+        slowChanges.learnFile()
+        file.edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE))
+        val last = slowChanges.steps
+
+        // Undo is chosen for the note while a later edit is on its way to the engine.
+        held = CompletableDeferred()
+        val later = async { file.edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE.copy(text = "Later"))) }
+        yield()
+        val undone = async { file.undoIfLast(last) }
+        yield()
+        held.complete(Unit)
+        later.await()
+        undone.await()
+
+        assertThat(session.annotations(PageIndex(0)).map { it.content.text }).containsExactly("A note", "Later").inOrder()
+        slowChanges.close()
     }
 
     private companion object {

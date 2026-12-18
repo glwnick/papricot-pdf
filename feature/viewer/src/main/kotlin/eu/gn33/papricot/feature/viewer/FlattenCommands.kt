@@ -21,7 +21,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import eu.gn33.papricot.core.engine.api.DocumentEdit
-import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.ui.DialogButtons
 import eu.gn33.papricot.core.ui.PlainButton
 import kotlinx.coroutines.CoroutineScope
@@ -66,11 +66,11 @@ internal class FlattenCommands(
                     if (!result.changedAnything) {
                         messages.currentSnackbarData?.dismiss()
                         messages.showSnackbar(resources.getString(R.string.viewer_flatten_none))
-                    } else if (offerUndo(document.changes, messages, resources, resources.getString(R.string.viewer_flattened))) {
-                        document.file.undo()
+                    } else {
+                        val _ = offerUndo(document.file, messages, resources, resources.getString(R.string.viewer_flattened))
                     }
-                } catch (expected: EngineDiedException) {
-                    // The viewer says so.
+                } catch (expected: EngineException) {
+                    // The viewer says so: the engine stopped, or the document is damaged.
                 } catch (expected: IllegalStateException) {
                     // Nothing left to undo: another change took it already.
                 }

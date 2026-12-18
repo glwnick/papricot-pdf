@@ -25,14 +25,18 @@ MuPDF also reads files with bytes before their `%PDF-` header, but its stream wr
   MuPDF's journal belongs to one document object, so undo and redo start again after a save, as in many mobile editors.
 - **The app writes the original only from a checked file** (`DocumentFiles` in `:core:storage`, which names documents by their URIs as text like the recent documents do, driven by the viewer's `DocumentChanges`).
   1. The new file is written into `noBackupFilesDir/saving/`, under a name of its own, which is kept until the save is complete.
+     A file the engine could not write is closed and removed whatever stopped it, and the names start with one prefix per process, so the app removes those of an earlier process (one Android stopped while a save waited) when it starts.
   2. When the document opens, the app notes its original's size, its last change time when the provider gives one, and a hash of its first and last 64 KiB (`FileFingerprint`); before writing, it reads them again, and if anything differs, another app changed the file: nothing is written, and the reader is offered "Save a copy".
   3. It then opens the original with mode `"rwt"` through `askProvider`, streams the checked file into it, flushes it to storage where the provider gives a real file, and reads it back to compare its SHA-256 with the checked file's.
-  4. Only when they match is the private file's name removed; the engine still holds it open, and it ends with the session.
+  4. Only when they match is the private file's name removed; the engine still holds it open, until the session closes or the next save replaces the document it reads (the app's side lets go of its descriptor once the isolated engine has its own).
   5. On any failure the private file is kept, and the reader is offered "Try again" and "Save a copy"; its bytes are complete, so a failure while the original was being written loses nothing the reader had.
 - **"Save a copy" is "save as"**: the checked file is written into a new document the reader creates with the system picker (`ActivityResultContracts.CreateDocument`), checked the same way, and the copy becomes the open document, on the recent documents, with its own place.
   A document the app has no permission to write (most attachments and documents shared by other apps) offers only "Save a copy" from the start; the write permission is kept with the read permission for recent documents, where the provider grants it.
   The permission decides, not the provider's `FLAG_SUPPORTS_WRITE`: Android's media documents provider, which the system picker gives for files in Downloads on recent versions, takes writes without setting it.
   A provider that grants the permission but refuses the write fails when the file is opened for writing, before anything changes, and the reader is offered "Save a copy".
+- **Edits and saves take turns** (`DocumentChanges`): each edit, undo, redo, save and restore of kept edits waits for the one before, so the engine, the kept edits (ADR 0037) and the reader's file see them in one order, and an edit made while a save is on its way is made after it and kept.
+  "Undo" offered after a change takes it back only if it is still the last one, decided in the same turn.
+  An edit a damaged page cannot take is refused, the reader is told which page, and editing goes on.
 - **Nothing is saved unless the reader asks.** Leaving a document with unsaved changes (back, "Open another", another document sent by an app) asks: save, discard, or keep editing.
   There is no autosave into the reader's file; task 3 keeps unsaved edits safe in private storage instead.
 - **Signatures**: a document with signature fields that cannot be saved incrementally warns before its first edit that saving will break the signatures; one that can be saved incrementally keeps them valid and asks nothing.

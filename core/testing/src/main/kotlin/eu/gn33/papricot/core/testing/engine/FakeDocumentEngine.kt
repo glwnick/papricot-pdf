@@ -423,7 +423,14 @@ class FakeDocumentEngine : DocumentEngine {
                 redoSteps.clear()
                 changed = false
             }
-            synchronized(lock) { savedFiles += target }
+            // As the real engine, the file read before is let go: the document is read from target now.
+            val earlier = synchronized(lock) {
+                val before = savedFiles.toList()
+                savedFiles.clear()
+                savedFiles += target
+                before
+            }
+            earlier.forEach { it.close() }
             val incremental = appendable
             appendable = true
             return SaveReport(incremental = incremental, size = target.size)

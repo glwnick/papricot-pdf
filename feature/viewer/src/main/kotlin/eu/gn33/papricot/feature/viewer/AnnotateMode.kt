@@ -30,7 +30,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import eu.gn33.papricot.core.engine.api.DocumentEdit
-import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.settings.Annotating
 import eu.gn33.papricot.core.settings.AnnotatingTool
@@ -289,8 +289,10 @@ internal class AnnotateMode(
             try {
                 document.file.edit(edit)
                 document.renderer.awaitView()
-            } catch (expected: EngineDiedException) {
-                // The viewer says so; the annotation goes with the document.
+            } catch (expected: EngineException) {
+                // The viewer says so: the engine stopped, and the annotation goes with the document, or the page is damaged.
+            } catch (expected: IllegalArgumentException) {
+                // The engine refused it: nothing was made.
             } finally {
                 then()
             }
@@ -301,8 +303,8 @@ internal class AnnotateMode(
         scope.launch {
             try {
                 change()
-            } catch (expected: EngineDiedException) {
-                // The viewer says so.
+            } catch (expected: EngineException) {
+                // The viewer says so: the engine stopped, or the document is damaged.
             } catch (expected: IllegalStateException) {
                 // Nothing left to undo or redo: an earlier tap took it already.
             }

@@ -17,8 +17,9 @@ interface DocumentSaving {
     /**
      * Writes the document with its edits into [target], an empty private file, then opens what it wrote and checks it:
      * it parses, has the same pages, and every annotation on a page edited since the last save is there as this session
-     * has it. Only then does the session read the document from [target] and own it, closing it when the session
-     * closes; undo and redo start again from there, and the document has no unsaved changes.
+     * has it. Only then does the session read the document from [target] and own it, closing it once it no longer reads
+     * from it (a later save took its place, or the session closed); undo and redo start again from there, and the
+     * document has no unsaved changes.
      *
      * Throws [DocumentDamagedException] if writing fails or what was written does not pass the check, or
      * [IllegalStateException] if the document cannot be saved (it is not a PDF); the session then goes on as before and

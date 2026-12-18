@@ -43,7 +43,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import eu.gn33.papricot.core.engine.api.DocumentEdit
-import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.storage.Bookmark
 import eu.gn33.papricot.core.storage.BookmarkChange
@@ -130,10 +130,10 @@ internal class BookmarkCommands(
                         tell(resources.getString(R.string.viewer_bookmarks_in_contents))
                     } else {
                         val added = resources.getString(R.string.viewer_bookmarks_added_to_contents, heading)
-                        if (offerUndo(document.changes, messages, resources, added)) document.file.undo()
+                        val _ = offerUndo(document.file, messages, resources, added)
                     }
-                } catch (expected: EngineDiedException) {
-                    // The viewer says so.
+                } catch (expected: EngineException) {
+                    // The viewer says so: the engine stopped, or the document is damaged.
                 } catch (expected: IllegalStateException) {
                     // Nothing left to undo: another change took it already.
                 }

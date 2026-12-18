@@ -8,14 +8,18 @@ import eu.gn33.papricot.core.engine.api.EditResult
 
 /**
  * What a [MuPdfSession] keeps about saving (docs/adr/0036-saving.md): the pages edited since the document was opened or
- * last saved, the documents saves replaced, destroyed once no display list built from them is in use, and the files
- * saves wrote, closed once the document reading the last of them is destroyed. Only touched under the session's lock,
- * but for [replacedLeft].
+ * last saved, the documents saves replaced, destroyed once no display list built from them is in use, each with the file
+ * it was read from, closed with it, and the file the document is read from now, closed once that document is destroyed.
+ * Only touched under the session's lock, but for [replacedLeft].
  */
 internal class SessionSaves {
     private val edited = mutableSetOf<Int>()
-    private val replaced = mutableListOf<Document>()
-    private val files = mutableListOf<AutoCloseable>()
+
+    /** Documents saves replaced, with the file a save wrote that each was read from (null for the opened source). */
+    private val replaced = mutableListOf<Pair<Document, AutoCloseable?>>()
+
+    /** The file the last save wrote, which the document is read from now; null before a save. */
+    private var current: AutoCloseable? = null
 
     /** Pages whose annotations changed since the document was opened or last saved. */
     val editedPages: Set<Int> get() = edited
@@ -36,23 +40,29 @@ internal class SessionSaves {
 
     /** A save replaced [document] by one reading [file]; nothing is edited since. */
     fun replaced(document: Document, file: AutoCloseable) {
-        replaced += document
+        replaced += document to current
+        current = file
         replacedLeft = true
-        files += file
         edited.clear()
     }
 
-    /** Destroys the replaced documents, unless a display list built from one is in use. */
-    fun destroyReplaced(displayListsInUse: Boolean) {
+    /**
+     * Destroys the replaced documents and closes the files they were read from with [close], unless a display list built
+     * from one is in use.
+     */
+    fun destroyReplaced(displayListsInUse: Boolean, close: (AutoCloseable) -> Unit) {
         if (replaced.isEmpty() || displayListsInUse) return
-        replaced.forEach { it.destroy() }
+        for ((document, file) in replaced) {
+            document.destroy()
+            file?.let(close)
+        }
         replaced.clear()
         replacedLeft = false
     }
 
-    /** Closes the files saves wrote, once the document reading the last of them is destroyed. */
-    fun closeFiles(close: (AutoCloseable) -> Unit) {
-        files.forEach(close)
-        files.clear()
+    /** Closes the file the last save wrote with [close], once the document reading it is destroyed. */
+    fun closeCurrent(close: (AutoCloseable) -> Unit) {
+        current?.let(close)
+        current = null
     }
 }

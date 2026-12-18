@@ -41,16 +41,20 @@ internal class OutlineEntries(private val document: PDFDocument) {
         }
     }
 
-    /** Runs [block] with the document's `/Outlines`, made if [create] and missing, or null. */
+    /**
+     * Runs [block] with the document's `/Outlines`, or null. Only with [create], inside a journal operation, is anything
+     * written: a missing outline is made, and one written in the catalog itself becomes an object of its own. Without, it
+     * is read as it is, as MuPDF takes no new object outside an operation.
+     */
     private fun <T> withRoot(create: Boolean, block: (PDFObject?) -> T): T {
         val catalog = document.trailer.using { it.get(ROOT) }
         return catalog.using { held ->
             val outlines = held.get(OUTLINES)
             when {
+                outlines.isDictionary && (outlines.isIndirect || !create) -> outlines.using(block)
                 // Entries name their parent, so the outline must be an object of its own.
-                outlines.isDictionary && outlines.isIndirect -> outlines.using(block)
                 outlines.isDictionary -> outlines.using { document.addOwnObject(it) }.using { made ->
-                    if (create) held.put(OUTLINES, made)
+                    held.put(OUTLINES, made)
                     block(made)
                 }
                 !create -> outlines.using { block(null) }

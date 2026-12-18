@@ -73,11 +73,26 @@ interface DocumentFiles {
     suspend fun copy(saved: File, uri: String): FileFingerprint
 }
 
-/** [DocumentFiles] of the documents providers give this app, with saves in `noBackupFilesDir/saving`. */
+/**
+ * [DocumentFiles] of the documents providers give this app, with saves in `noBackupFilesDir/saving`, each named after
+ * the object that made it, one per process: [removeLeftovers] removes those of processes that ended.
+ */
 class ContentDocumentFiles(context: Context, private val io: CoroutineDispatcher = Dispatchers.IO) : DocumentFiles {
     private val context = context.applicationContext
     private val resolver = context.contentResolver
     private val saving = File(context.noBackupFilesDir, SAVING_DIRECTORY)
+
+    /** What the names of this object's saves start with. */
+    private val prefix = "${UUID.randomUUID()}-"
+
+    /**
+     * Removes the saves no longer in use: those of a process that ended before it could remove them, as when Android
+     * stops the app in the background while a save waits for the reader's file (docs/adr/0036-saving.md).
+     */
+    suspend fun removeLeftovers() = withContext(io) {
+        saving.listFiles()?.filterNot { it.name.startsWith(prefix) }?.forEach { it.delete() }
+        Unit
+    }
 
     override suspend fun canWrite(uri: String): Boolean = withContext(io) { Uri.parse(uri).let { isGranted(it) || isOwn(it) } }
 
@@ -120,7 +135,7 @@ class ContentDocumentFiles(context: Context, private val io: CoroutineDispatcher
 
     override fun newSaveFile(): File {
         if (!saving.isDirectory && !saving.mkdirs()) throw IOException("Cannot make $saving")
-        return File(saving, "${UUID.randomUUID()}.pdf").also { if (!it.createNewFile()) throw IOException("Cannot make $it") }
+        return File(saving, "$prefix${UUID.randomUUID()}.pdf").also { if (!it.createNewFile()) throw IOException("Cannot make $it") }
     }
 
     override fun remove(saved: File) {

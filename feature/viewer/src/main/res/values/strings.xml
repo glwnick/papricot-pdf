@@ -261,6 +261,8 @@
     <string name="viewer_save_copy">Save a copy…</string>
     <string name="viewer_saving">Saving…</string>
     <string name="viewer_saved">Saved</string>
+    <string name="viewer_edit_damaged">Page %1$d is damaged and can’t be changed.</string>
+    <string name="viewer_edit_damaged_document">This document is damaged and can’t be changed.</string>
     <string name="viewer_unsaved_title">Save changes to %1$s?</string>
     <string name="viewer_unsaved_text">Changes you don’t save are lost.</string>
     <string name="viewer_unsaved_discard">Discard</string>
