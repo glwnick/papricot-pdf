@@ -6,7 +6,6 @@ package eu.gn33.papricot.core.storage
 import android.content.Context
 import android.content.res.AssetFileDescriptor
 import android.net.Uri
-import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
@@ -55,20 +54,7 @@ class ContentDocumentSources(context: Context, private val io: CoroutineDispatch
         }
     }
 
-    private fun displayName(uri: Uri): String {
-        val queried = try {
-            askProvider {
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) cursor.getString(0) else null
-                }
-            }
-        } catch (expected: SecurityException) {
-            null
-        } catch (expected: IOException) {
-            null
-        }
-        return queried?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment ?: FALLBACK_NAME
-    }
+    private fun displayName(uri: Uri): String = context.contentResolver.documentName(uri) ?: uri.lastPathSegment ?: FALLBACK_NAME
 
     internal companion object {
         const val FALLBACK_NAME = "document.pdf"

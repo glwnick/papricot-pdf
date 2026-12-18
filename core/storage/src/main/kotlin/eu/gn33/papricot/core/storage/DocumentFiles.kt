@@ -11,7 +11,6 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.provider.DocumentsContract
-import android.provider.OpenableColumns
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
@@ -93,19 +92,7 @@ class ContentDocumentFiles(context: Context, private val io: CoroutineDispatcher
         return context.packageManager.resolveContentProvider(authority, 0)?.applicationInfo?.uid == Process.myUid()
     }
 
-    override suspend fun nameOf(uri: String): String? = withContext(io) {
-        try {
-            askProvider {
-                resolver.query(Uri.parse(uri), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getString(0) else null
-                }
-            }?.takeIf { it.isNotBlank() }
-        } catch (expected: IOException) {
-            null
-        } catch (expected: SecurityException) {
-            null
-        }
-    }
+    override suspend fun nameOf(uri: String): String? = withContext(io) { resolver.documentName(Uri.parse(uri)) }
 
     override suspend fun fingerprint(uri: String): FileFingerprint = withContext(io) { fingerprintOf(Uri.parse(uri)) }
 
