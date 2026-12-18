@@ -8,6 +8,8 @@ Each document stands for a kind of file people open, and stresses a different pa
 - text-1000.pdf: a 1,000-page text document (a book or long report): parsing a large file, text layout, fonts.
 - scan-10.pdf: ten scanned pages as full-page JPEG images (a phone or office scan): image decoding and scaling.
 - vector-3.pdf: three dense vector drawings (a map or technical drawing): the rasterizer.
+- annotated-100.pdf: a hundred text pages, the tenth with 10,000 annotations (a heavily reviewed page): reading,
+  drawing and scrolling past many annotations.
 
 The output is deterministic: the same script writes the same bytes, so benchmark results stay comparable.
 Needs Pillow for the JPEG pages.
@@ -86,9 +88,8 @@ def document(path, page_contents, resources):
     writer.write(path, pages_number, catalog)
 
 
-def text_document(path, pages=1000):
-    rng = random.Random(1000)
-    writer = PdfWriter()
+def text_pages(writer, rng, pages):
+    """Content streams of [pages] pages of text, a heading and 48 lines of words each, and their resources."""
     font = writer.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
     bold = writer.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>")
     contents = []
@@ -102,7 +103,70 @@ def text_document(path, pages=1000):
         lines.append("ET")
         lines.append(f"BT /F1 9 Tf 290 30 Td ({page + 1}) Tj ET")
         contents.append({"stream": writer.stream("\n".join(lines).encode("latin-1"))})
-    document(path, (writer, contents), lambda _: f"<< /Font << /F1 {font} 0 R /F2 {bold} 0 R >> >>")
+    return contents, f"<< /Font << /F1 {font} 0 R /F2 {bold} 0 R >> >>"
+
+
+def text_document(path, pages=1000):
+    writer = PdfWriter()
+    contents, resources = text_pages(writer, random.Random(1000), pages)
+    document(path, (writer, contents), lambda _: resources)
+
+
+def annotation(writer, rng, page_number, index, kind, cell):
+    """Annotation [index] in [cell] (x, y, width, height), of [kind] 0 to 3, with its own appearance stream."""
+    x, y, w, h = cell
+    color = f"{rng.random():.3f} {rng.random():.3f} {rng.random():.3f}"
+    if kind == 0:
+        # Ink: a short stroke, as a pen leaves.
+        points = [(x + w * i / 3, y + rng.uniform(0, h)) for i in range(4)]
+        line = " ".join(f"{px:.2f} {py:.2f}" for px, py in points)
+        drawing = f"{color} RG 1 w 1 J 1 j {points[0][0]:.2f} {points[0][1]:.2f} m " + " ".join(
+            f"{px:.2f} {py:.2f} l" for px, py in points[1:]) + " S"
+        extra = f"/Subtype /Ink /InkList [[{line}]] /BS << /W 1 >>"
+    elif kind == 1:
+        drawing = f"{color} RG 0.8 w {x + 0.4:.2f} {y + 0.4:.2f} {w - 0.8:.2f} {h - 0.8:.2f} re S"
+        extra = "/Subtype /Square /BS << /W 0.8 >>"
+    elif kind == 2:
+        drawing = f"/G0 gs {color} rg {x:.2f} {y:.2f} {w:.2f} {h:.2f} re f"
+        quad = f"{x:.2f} {y + h:.2f} {x + w:.2f} {y + h:.2f} {x:.2f} {y:.2f} {x + w:.2f} {y:.2f}"
+        extra = f"/Subtype /Highlight /QuadPoints [{quad}]"
+    else:
+        drawing = f"{color} rg {x:.2f} {y:.2f} {w:.2f} {h:.2f} re f 0 g {x + 1:.2f} {y + h / 2:.2f} m {x + w - 1:.2f} {y + h / 2:.2f} l S"
+        extra = f"/Subtype /Text /Name /Comment /Contents (Note {index + 1})"
+    rect = f"{x:.2f} {y:.2f} {x + w:.2f} {y + h:.2f}"
+    resources = "/Resources << /ExtGState << /G0 << /BM /Multiply >> >> >> " if kind == 2 else ""
+    appearance = writer.stream(drawing.encode("latin-1"), f"/Type /XObject /Subtype /Form /BBox [{rect}] {resources}")
+    return writer.add(
+        f"<< /Type /Annot {extra} /Rect [{rect}] /C [{color}] /P {page_number} 0 R /F 4 /T (Reviewer {index % 7 + 1}) "
+        f"/M (D:20261201120000Z) /AP << /N {appearance} 0 R >> >>"
+    )
+
+
+def annotated_document(path, pages=100, annotated_page=9, count=10_000):
+    rng = random.Random(20)
+    writer = PdfWriter()
+    contents, resources = text_pages(writer, rng, pages)
+    pages_number = writer.reserve()
+    kids = [writer.reserve() for _ in range(pages)]
+    # A grid of 100 by 100 cells over the page, one annotation in each.
+    columns = 100
+    width, height = A4[0] / columns, A4[1] / (count // columns)
+    annotations = [
+        annotation(
+            writer, rng, kids[annotated_page], index, (index + index // columns) % 4,
+            (index % columns * width, index // columns * height, width, height),
+        )
+        for index in range(count)
+    ]
+    for page, kid in enumerate(kids):
+        annots = f"/Annots [{' '.join(f'{a} 0 R' for a in annotations)}] " if page == annotated_page else ""
+        writer.set(kid, (
+            f"<< /Type /Page /Parent {pages_number} 0 R /MediaBox [0 0 {A4[0]} {A4[1]}] "
+            f"/Resources {resources} /Contents {contents[page]['stream']} 0 R {annots}>>"
+        ))
+    writer.set(pages_number, f"<< /Type /Pages /Count {pages} /Kids [{' '.join(f'{k} 0 R' for k in kids)}] >>")
+    catalog = writer.add(f"<< /Type /Catalog /Pages {pages_number} 0 R >>")
+    writer.write(path, pages_number, catalog)
 
 
 def scanned_page(rng, number, size=(1654, 2339)):
@@ -174,6 +238,7 @@ def main():
     text_document(out / "text-1000.pdf")
     scan_document(out / "scan-10.pdf")
     vector_document(out / "vector-3.pdf")
+    annotated_document(out / "annotated-100.pdf")
 
 
 if __name__ == "__main__":

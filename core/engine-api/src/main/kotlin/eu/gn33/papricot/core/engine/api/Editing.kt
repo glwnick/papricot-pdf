@@ -219,9 +219,15 @@ object AnnotationKinds {
 
 /**
  * Where an edit, undo or redo changed how [page] looks: [areas] in page coordinates, which must be rendered again.
- * The rest of the page is unchanged.
+ * The rest of the page is unchanged: at any zoom, every pixel that changed lies within [SMOOTHED_EDGE_PIXELS] of an area,
+ * so rendering only the areas, that much wider, is enough (docs/adr/0048-editing-performance.md).
  */
-data class PageChange(val page: PageIndex, val areas: List<Rect>)
+data class PageChange(val page: PageIndex, val areas: List<Rect>) {
+    companion object {
+        /** How far past the edge of what is drawn smoothing it reaches, in pixels. */
+        const val SMOOTHED_EDGE_PIXELS: Int = 2
+    }
+}
 
 /**
  * Whether there is a step to undo or redo, and whether the document differs from the file it was opened from.

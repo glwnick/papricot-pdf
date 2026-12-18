@@ -206,4 +206,4 @@ object RenderPlanner {
     }
 }
 
-private const val BYTES_PER_PIXEL = 4L
+internal const val BYTES_PER_PIXEL = 4L

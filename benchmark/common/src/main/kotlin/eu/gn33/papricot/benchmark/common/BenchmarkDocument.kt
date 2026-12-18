@@ -19,6 +19,9 @@ enum class BenchmarkDocument(val fileName: String) {
 
     /** Three dense vector drawings, like maps or technical drawings: the rasterizer. */
     Vector("vector-3.pdf"),
+
+    /** A hundred text pages, the tenth with 10,000 annotations, as on a heavily reviewed page: many annotations at once. */
+    Annotated("annotated-100.pdf"),
     ;
 
     /**

@@ -21,6 +21,7 @@ import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.NoteIcon
 import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
@@ -438,6 +439,31 @@ abstract class DocumentEditingContract {
 
             val _ = session.undo()
             assertThat(session.annotations(PAGE).map { it.id }).containsExactlyElementsIn(before).inOrder()
+        }
+    }
+
+    /** What the viewer relies on to render again only what changed (ADR 0048), at a zoom where pixels fall between points. */
+    @Test
+    fun everyPixelAStepChangesIsNearTheAreasItReportsAndRendersAloneAsOnThePage() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            var before = ChangedPixels.wholePage(session, PAGE)
+            var changed = 0
+            suspend fun check(what: String, result: EditResult) {
+                val after = ChangedPixels.assertOnlyNearItsAreas(session, PAGE, before, result, what)
+                changed += after.changedPixels
+                before = after
+            }
+            for (content in MADE) check("adding a ${content.kind}", session.edit(DocumentEdit.AddAnnotation(PAGE, content)))
+            val added = session.edit(DocumentEdit.AddAnnotation(PAGE, RED_SQUARE))
+            check("adding a square", added)
+            val square = listOf(checkNotNull(added.added))
+            check("moving it", session.edit(DocumentEdit.MoveAnnotations(PAGE, square, Placement(RED_SQUARE.bounds, MOVED))))
+            check("restyling it", session.edit(DocumentEdit.RestyleAnnotations(PAGE, square, color = BLUE_RGB, opacity = 0.5f)))
+            check("deleting it", session.edit(DocumentEdit.DeleteAnnotations(PAGE, square)))
+            check("undoing that", session.undo())
+            check("undoing the style", session.undo())
+            check("redoing it", session.redo())
+            assertThat(changed).isGreaterThan(0)
         }
     }
 

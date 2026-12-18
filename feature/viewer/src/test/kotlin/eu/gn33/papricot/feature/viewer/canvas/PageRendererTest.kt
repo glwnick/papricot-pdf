@@ -8,6 +8,7 @@ import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.PageChange
+import eu.gn33.papricot.core.engine.api.PixelRegion
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
@@ -19,10 +20,13 @@ import eu.gn33.papricot.core.testing.engine.FakePage
 import eu.gn33.papricot.core.testing.engine.openOrFail
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -140,9 +144,76 @@ class PageRendererTest {
         assertThat(renderer.cache.isFresh(base)).isFalse()
 
         advanceUntilIdle()
-        assertThat(engine.renderRequests.drop(rendered).map { it.page.value }).containsExactly(1)
+        // Only the square, 2 pixels wider on every side for its smoothed edges, is rendered again, over the old image.
+        val again = engine.renderRequests.drop(rendered)
+        assertThat(again.map { it.page.value }).containsExactly(1)
+        assertThat(again.single().region).isEqualTo(PixelRegion(8, 8, 44, 44))
         assertThat(renderer.cache.isFresh(base)).isTrue()
+        assertThat(renderer.cache.patchesOf(base)).hasSize(1)
         assertThat(renderer.isViewComplete).isTrue()
+    }
+
+    @Test
+    fun anImageWithSeveralPatchesIsRenderedWholeOnceNothingElseWaits() = test { fixture ->
+        val renderer = fixture.renderer
+        renderer.update(fixture.planAt(0.0))
+        advanceUntilIdle()
+        val base = PageImageKey.base(1, 1f)
+        repeat(3) {
+            renderer.redraw(listOf(PageChange(PageIndex(1), listOf(Rect(0f, 0f, 10f, 10f)))))
+            advanceUntilIdle()
+        }
+        assertThat(renderer.cache.patchesOf(base)).hasSize(3)
+        val rendered = engine.renderRequests.size
+
+        // The fourth patch is drawn at once; then the page is rendered whole, without its patches.
+        renderer.redraw(listOf(PageChange(PageIndex(1), listOf(Rect(0f, 0f, 10f, 10f)))))
+        advanceUntilIdle()
+        assertThat(engine.renderRequests.drop(rendered).map { it.region })
+            .containsExactly(PixelRegion(0, 0, 12, 12), PixelRegion(0, 0, 100, 140)).inOrder()
+        assertThat(renderer.cache.patchesOf(base)).isEmpty()
+        assertThat(renderer.cache.isFresh(base)).isTrue()
+    }
+
+    @Test
+    fun anEditOfMostOfAPageRendersItWhole() = test { fixture ->
+        val renderer = fixture.renderer
+        renderer.update(fixture.planAt(0.0))
+        advanceUntilIdle()
+        val rendered = engine.renderRequests.size
+        val base = PageImageKey.base(1, 1f)
+
+        renderer.redraw(listOf(PageChange(PageIndex(1), listOf(Rect(0f, 0f, 100f, 100f)))))
+        advanceUntilIdle()
+        assertThat(engine.renderRequests.drop(rendered).single().region).isEqualTo(PixelRegion(0, 0, 100, 140))
+        assertThat(renderer.cache.isFresh(base)).isTrue()
+        assertThat(renderer.cache.patchesOf(base)).isEmpty()
+    }
+
+    @Test
+    fun awaitViewReadyReturnsAsTheNewImagesArrive() = test { fixture ->
+        val renderer = fixture.renderer
+        renderer.update(fixture.planAt(0.0))
+        advanceUntilIdle()
+        renderer.awaitViewReady()
+        val gate = CompletableDeferred<Unit>()
+        engine.beforeRender = { gate.await() }
+
+        renderer.redraw(listOf(PageChange(PageIndex(1), listOf(Rect(0f, 0f, 10f, 10f)))))
+        val waiting = async { renderer.awaitViewReady() }
+        runCurrent()
+        assertThat(waiting.isCompleted).isFalse()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(waiting.isCompleted).isTrue()
+
+        engine.beforeRender = { awaitCancellation() }
+        renderer.redraw(listOf(PageChange(PageIndex(1), listOf(Rect(0f, 0f, 10f, 10f)))))
+        val closing = async { renderer.awaitViewReady() }
+        runCurrent()
+        renderer.close()
+        runCurrent()
+        assertThat(closing.isCompleted).isTrue()
     }
 
     @Test

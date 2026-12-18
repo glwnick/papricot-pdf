@@ -16,7 +16,8 @@ directory, one per device, and checks each metric's median:
 
 Frame timing comes as percentiles of all frames: the CPU time per frame (UI and render thread) is gated against
 baselines; frame overrun (how late a frame was, negative when on time) is only checked against targets, because a
-relative tolerance means nothing for a value around zero.
+relative tolerance means nothing for a value around zero. So is the slowest redraw after an edit in each iteration
+(editRedrawnMaxMs), a single worst case too uneven for a baseline; their average is gated against baselines.
 
 Every device with baselines must have results, every result must have a baseline, so nothing is silently skipped.
 
@@ -53,12 +54,17 @@ BASELINES = ROOT / "benchmark" / "baselines.json"
 RESULT_GLOB = "benchmark/*/build/outputs/connected_android_test_additional_output/**/*benchmarkData.json"
 
 # Metrics that are gated. Allocation counts are reported by microbenchmarks too, but are not timing. Trace sections are
-# reported with the open steps; those that measure going to a page (ADR 0014) and searching (ADR 0022) are gated as well.
-GATED_METRICS = {"timeNs", "timeToInitialDisplayMs", "timeToFullDisplayMs", "goToPageFirstMs", "searchFirstMs"}
+# reported with the open steps; those that measure going to a page (ADR 0014), searching (ADR 0022) and the pages drawn
+# again after an edit (ADR 0048) are gated as well.
+GATED_METRICS = {
+    "timeNs", "timeToInitialDisplayMs", "timeToFullDisplayMs", "goToPageFirstMs", "searchFirstMs",
+    "editRedrawnAverageMs", "editRedrawnMaxMs",
+}
 
-# Percentiles of sampled metrics (one sample per frame) that are read, and those only checked against targets.
+# Percentiles of sampled metrics (one sample per frame) that are read, and those only checked against targets: how late
+# a frame was, and the slowest of an iteration's redraws after an edit, both too uneven to compare with a baseline.
 SAMPLED_METRICS = {"frameDurationCpuMs": ("P50", "P90"), "frameOverrunMs": ("P99",)}
-TARGET_ONLY_METRICS = {"frameOverrunMs"}
+TARGET_ONLY_METRICS = {"frameOverrunMs", "editRedrawnMaxMs"}
 
 # androidx.benchmark prefixes names with the errors it was told to ignore, such as EMULATOR_; they are not part of
 # the benchmark's identity.

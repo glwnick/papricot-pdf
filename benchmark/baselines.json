@@ -16,15 +16,33 @@
     "startup GoToPageBenchmark\\.goToPage900 goToPageFirstMs": 1000,
     "startup SearchBenchmark\\.firstResults searchFirstMs": 500,
     "startup ReopenBenchmark\\.reopenAtPage900 timeToFullDisplayMs": 1000,
-    "engine EngineBenchmark\\.saveOneAnnotationIntoLargeDocument\\[(local|remote)\\] timeNs": 25000000
+    "engine EngineBenchmark\\.saveOneAnnotationIntoLargeDocument\\[(local|remote)\\] timeNs": 25000000,
+    "engine EditBenchmark\\.saveLargeDocumentInFull\\[(local|remote)\\] timeNs": 25000000,
+    "startup UndoBenchmark\\.undoAndRedo editRedrawnAverageMs": 16,
+    "startup UndoBenchmark\\.undoAndRedo editRedrawnMaxMs": 16,
+    "engine EditBenchmark\\.(firstEditOf|editLargeDocument|undoIn|redoIn|undoAndPatchIn).*\\[(local|remote)\\] timeNs": 16000000
   },
   "realDeviceTargets": {
     "startup ScrollBenchmark\\.flingThroughTextDocument frameOverrunMs P99": 0,
     "startup ThumbnailsBenchmark\\.flingThroughThumbnails frameOverrunMs P99": 0,
-    "startup InkBenchmark\\.drawStrokes frameOverrunMs P99": 0
+    "startup InkBenchmark\\.drawStrokes frameOverrunMs P99": 0,
+    "startup UndoBenchmark\\.undoAndRedo frameOverrunMs P99": 0,
+    "startup AnnotatedScrollBenchmark\\.flingPastTenThousandAnnotations frameOverrunMs P99": 0
   },
   "devices": {
     "ol_lowend_api28(AVD) - 9": {
+      "engine EditBenchmark.editLargeDocument[local] timeNs": 4689135.0,
+      "engine EditBenchmark.editLargeDocument[remote] timeNs": 4813664.3,
+      "engine EditBenchmark.firstEditOfLargeDocument[local] timeNs": 13128227.9,
+      "engine EditBenchmark.firstEditOfLargeDocument[remote] timeNs": 13684796.7,
+      "engine EditBenchmark.redoInLargeDocument[local] timeNs": 730420.3,
+      "engine EditBenchmark.redoInLargeDocument[remote] timeNs": 1067385.6,
+      "engine EditBenchmark.saveLargeDocumentInFull[local] timeNs": 20884890.0,
+      "engine EditBenchmark.saveLargeDocumentInFull[remote] timeNs": 21697317.5,
+      "engine EditBenchmark.undoAndPatchInLargeDocument[local] timeNs": 2053051.7,
+      "engine EditBenchmark.undoAndPatchInLargeDocument[remote] timeNs": 3027528.8,
+      "engine EditBenchmark.undoInLargeDocument[local] timeNs": 290820.2,
+      "engine EditBenchmark.undoInLargeDocument[remote] timeNs": 785907.9,
       "engine EngineBenchmark.firstPageScan[local] timeNs": 63395525.0,
       "engine EngineBenchmark.firstPageScan[remote] timeNs": 62146120.0,
       "engine EngineBenchmark.firstPageText[local] timeNs": 13567333.3,
@@ -53,6 +71,8 @@
       "engine EngineBenchmark.search50Pages[remote] timeNs": 107057240.0,
       "engine EngineBenchmark.zoomedTileVector[local] timeNs": 32021113.3,
       "engine EngineBenchmark.zoomedTileVector[remote] timeNs": 33686202.5,
+      "startup AnnotatedScrollBenchmark.flingPastTenThousandAnnotations frameDurationCpuMs P50": 5.2,
+      "startup AnnotatedScrollBenchmark.flingPastTenThousandAnnotations frameDurationCpuMs P90": 6.8,
       "startup GoToPageBenchmark.goToPage900 goToPageFirstMs": 64.0,
       "startup InkBenchmark.drawStrokes frameDurationCpuMs P50": 5.3,
       "startup InkBenchmark.drawStrokes frameDurationCpuMs P90": 5.8,
@@ -74,9 +94,24 @@
       "startup StartupBenchmark.coldStartWith200Recents timeToFullDisplayMs": 320.0,
       "startup StartupBenchmark.coldStartWith200Recents timeToInitialDisplayMs": 320.0,
       "startup ThumbnailsBenchmark.flingThroughThumbnails frameDurationCpuMs P50": 6.0,
-      "startup ThumbnailsBenchmark.flingThroughThumbnails frameDurationCpuMs P90": 6.8
+      "startup ThumbnailsBenchmark.flingThroughThumbnails frameDurationCpuMs P90": 6.8,
+      "startup UndoBenchmark.undoAndRedo editRedrawnAverageMs": 7.1,
+      "startup UndoBenchmark.undoAndRedo frameDurationCpuMs P50": 5.6,
+      "startup UndoBenchmark.undoAndRedo frameDurationCpuMs P90": 6.7
     },
     "ol_phone_api37(AVD) - 17": {
+      "engine EditBenchmark.editLargeDocument[local] timeNs": 4137872.8,
+      "engine EditBenchmark.editLargeDocument[remote] timeNs": 3745535.7,
+      "engine EditBenchmark.firstEditOfLargeDocument[local] timeNs": 9894914.1,
+      "engine EditBenchmark.firstEditOfLargeDocument[remote] timeNs": 10798626.4,
+      "engine EditBenchmark.redoInLargeDocument[local] timeNs": 903791.3,
+      "engine EditBenchmark.redoInLargeDocument[remote] timeNs": 942667.0,
+      "engine EditBenchmark.saveLargeDocumentInFull[local] timeNs": 15076750.3,
+      "engine EditBenchmark.saveLargeDocumentInFull[remote] timeNs": 15839771.2,
+      "engine EditBenchmark.undoAndPatchInLargeDocument[local] timeNs": 1341174.9,
+      "engine EditBenchmark.undoAndPatchInLargeDocument[remote] timeNs": 1461271.7,
+      "engine EditBenchmark.undoInLargeDocument[local] timeNs": 115934.7,
+      "engine EditBenchmark.undoInLargeDocument[remote] timeNs": 191664.5,
       "engine EngineBenchmark.firstPageScan[local] timeNs": 52829037.5,
       "engine EngineBenchmark.firstPageScan[remote] timeNs": 51839226.0,
       "engine EngineBenchmark.firstPageText[local] timeNs": 11278222.9,
@@ -105,6 +140,8 @@
       "engine EngineBenchmark.search50Pages[remote] timeNs": 66829828.0,
       "engine EngineBenchmark.zoomedTileVector[local] timeNs": 26371950.7,
       "engine EngineBenchmark.zoomedTileVector[remote] timeNs": 26178402.5,
+      "startup AnnotatedScrollBenchmark.flingPastTenThousandAnnotations frameDurationCpuMs P50": 2.1,
+      "startup AnnotatedScrollBenchmark.flingPastTenThousandAnnotations frameDurationCpuMs P90": 3.0,
       "startup GoToPageBenchmark.goToPage900 goToPageFirstMs": 34.3,
       "startup InkBenchmark.drawStrokes frameDurationCpuMs P50": 2.6,
       "startup InkBenchmark.drawStrokes frameDurationCpuMs P90": 4.4,
@@ -126,7 +163,10 @@
       "startup StartupBenchmark.coldStartWith200Recents timeToFullDisplayMs": 111.8,
       "startup StartupBenchmark.coldStartWith200Recents timeToInitialDisplayMs": 111.8,
       "startup ThumbnailsBenchmark.flingThroughThumbnails frameDurationCpuMs P50": 1.7,
-      "startup ThumbnailsBenchmark.flingThroughThumbnails frameDurationCpuMs P90": 2.3
+      "startup ThumbnailsBenchmark.flingThroughThumbnails frameDurationCpuMs P90": 2.3,
+      "startup UndoBenchmark.undoAndRedo editRedrawnAverageMs": 6.0,
+      "startup UndoBenchmark.undoAndRedo frameDurationCpuMs P50": 2.4,
+      "startup UndoBenchmark.undoAndRedo frameDurationCpuMs P90": 3.1
     }
   },
   "acceptedSlowdowns": [

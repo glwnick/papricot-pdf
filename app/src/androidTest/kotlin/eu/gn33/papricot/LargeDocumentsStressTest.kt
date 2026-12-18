@@ -69,7 +69,7 @@ class LargeDocumentsStressTest {
     fun aOneGigabyteScanOpensScrollsAndJumpsWithinMemory() {
         val random = Random(SEED)
         val jpegs = List(DISTINCT_IMAGES) { scannedPage(random) }
-        val pages = StressDocuments.scan(file, GIGABYTE, jpegs, SCAN_WIDTH, SCAN_HEIGHT)
+        val pages = StressDocuments.scan(file, GIGABYTE, StressDocuments.Scans(jpegs, SCAN_WIDTH, SCAN_HEIGHT))
         read(pages) { scroll(pages) }
     }
 

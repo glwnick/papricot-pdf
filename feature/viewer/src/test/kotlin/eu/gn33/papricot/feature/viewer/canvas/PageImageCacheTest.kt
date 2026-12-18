@@ -36,6 +36,70 @@ class PageImageCacheTest {
     }
 
     @Test
+    fun aSmallChangeIsRenderedAgainAsAPatchOverItsImage() {
+        val dropped = mutableListOf<String>()
+        val cache = PageImageCache<String>(budgetBytes = 100_000, dropped::add)
+        // A tile of 100 by 100 pixels at zoom 2, from pixel 100 to the right.
+        val tile = PageImageKey(0, 2f, 1, 0)
+        cache.put(tile, "tile", 40_000, PixelRegion(100, 0, 100, 100))
+        assertThat(cache.nextRender(tile)).isEqualTo(NextRender.Nothing)
+
+        // Points 60 to 70 by 10 to 20 are pixels 120 to 140 by 20 to 40, and 2 more around for smoothed edges.
+        val _ = cache.markStale(0, Rect(60f, 10f, 70f, 20f))
+        val region = PixelRegion(118, 18, 24, 24)
+        assertThat(cache.nextRender(tile)).isEqualTo(NextRender.Patch(region))
+
+        cache.patch(tile, "patch", region.pixelCount * 4, region)
+        assertThat(cache.isFresh(tile)).isTrue()
+        assertThat(cache.nextRender(tile)).isEqualTo(NextRender.Nothing)
+        assertThat(cache.bytes).isEqualTo(40_000 + region.pixelCount * 4)
+        // In the tile's own pixels.
+        assertThat(cache.patchesOf(tile).single().region).isEqualTo(PixelRegion(18, 18, 24, 24))
+        assertThat(cache[tile]).isEqualTo("tile")
+
+        // A change reaching past the tile is rendered only where it is on the tile.
+        val _ = cache.markStale(0, Rect(90f, 0f, 120f, 5f))
+        assertThat(cache.nextRender(tile)).isEqualTo(NextRender.Patch(PixelRegion(178, 0, 22, 12)))
+
+        // Replaced, the image goes with its patches.
+        cache.put(tile, "tile again", 40_000, PixelRegion(100, 0, 100, 100))
+        assertThat(dropped).containsExactly("tile", "patch")
+        assertThat(cache.patchesOf(tile)).isEmpty()
+        assertThat(cache.bytes).isEqualTo(40_000)
+    }
+
+    @Test
+    fun anImageMostlyChangedOrPatchedOftenIsRenderedWhole() {
+        val cache = PageImageCache<String>(budgetBytes = 1_000_000)
+        val base = key(0)
+        cache.put(base, "base", 40_000, PixelRegion(0, 0, 100, 100))
+        val _ = cache.markStale(0, Rect(0f, 0f, 80f, 80f))
+        assertThat(cache.nextRender(base)).isEqualTo(NextRender.Whole)
+        assertThat(cache.isFresh(base)).isFalse()
+
+        cache.put(base, "base", 40_000, PixelRegion(0, 0, 100, 100))
+        repeat(32) {
+            val _ = cache.markStale(0, Rect(10f, 10f, 11f, 11f))
+            val region = (cache.nextRender(base) as NextRender.Patch).region
+            cache.patch(base, "patch $it", region.pixelCount * 4, region)
+            // From the fourth patch on, a whole new image would replace them while nothing waits.
+            assertThat(cache.nextRender(base)).isEqualTo(if (it >= 3) NextRender.WholeWhenIdle else NextRender.Nothing)
+        }
+        val _ = cache.markStale(0, Rect(10f, 10f, 11f, 11f))
+        assertThat(cache.nextRender(base)).isEqualTo(NextRender.Whole)
+        assertThat(cache.isFresh(base)).isFalse()
+    }
+
+    @Test
+    fun aPatchForAnImageNoLongerCachedIsDropped() {
+        val dropped = mutableListOf<String>()
+        val cache = PageImageCache<String>(budgetBytes = 100_000, dropped::add)
+        cache.patch(key(0), "patch", 4, PixelRegion(0, 0, 1, 1))
+        assertThat(dropped).containsExactly("patch")
+        assertThat(cache.bytes).isEqualTo(0)
+    }
+
+    @Test
     fun anAreaWithinAPixelOfAnImageTouchesIt() {
         val tile = PageImageKey(0, 1f, 1, 0)
         cache.put(tile, "tile", 10, PixelRegion(100, 0, 100, 100))

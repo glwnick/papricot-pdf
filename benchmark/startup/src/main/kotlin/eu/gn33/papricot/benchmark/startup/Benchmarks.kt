@@ -4,6 +4,7 @@
 package eu.gn33.papricot.benchmark.startup
 
 import android.content.Intent
+import android.graphics.Point
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.ExperimentalMetricApi
 import androidx.benchmark.macro.MacrobenchmarkScope
@@ -98,6 +99,21 @@ internal val OPEN_STEPS: List<Metric> = listOf(
 }
 
 /** What [selector] matches, once it is on screen. */
+/**
+ * Draws a stroke with a finger in annotate mode, [fromTop] (a share of the screen's height) down: from a fifth of the
+ * screen's width to four fifths, dipping a little in the middle.
+ */
+internal fun UiDevice.drawStroke(fromTop: Float) {
+    val width = displayWidth
+    val y = (displayHeight * fromTop).toInt()
+    val ends = width / STROKE_MARGIN
+    swipe(arrayOf(Point(ends, y), Point(width / 2, y + displayHeight / STROKE_DIP), Point(width - ends, y)), STROKE_STEPS)
+}
+
+private const val STROKE_MARGIN = 5
+private const val STROKE_DIP = 20
+private const val STROKE_STEPS = 30
+
 internal fun UiDevice.waitFor(selector: BySelector): UiObject2 =
     checkNotNull(wait(Until.findObject(selector), TIMEOUT_MS)) { "Nothing on screen matches $selector" }
 

@@ -12,18 +12,17 @@ import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.PageChange
+import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.feature.viewer.canvas.NextRender.WholeWhenIdle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Turns rendered pixels into an image the canvas can draw. */
@@ -102,9 +101,15 @@ class PageRenderer<I : Any>(
     private var plan = RenderPlan.EMPTY
     private var thumbnails = RenderPlan.EMPTY
     private val firstView = CompletableDeferred<Unit>()
+
+    /** Who waits in [awaitViewReady]; let go by [schedule] as the view is complete, at once rather than at a frame. */
+    private val viewWaiters = Waiters()
     private val sizesWanted = CompletableDeferred<Unit>()
     private val sizes = arrayOfNulls<PageSize>(session.info.pageCount)
-    private val inFlight = HashMap<PageImageKey, Job>()
+    private val inFlight = RenderJobs(scope, MAX_IN_FLIGHT) { key ->
+        if (key.isThumbnail) thumbnailGeneration++ else generation++
+        schedule()
+    }
     private var closed = false
 
     /** Whether nothing is rendered until [resume]. */
@@ -133,6 +138,14 @@ class PageRenderer<I : Any>(
 
     /** Returns once the first view has been complete, so work that can wait does not delay it. */
     suspend fun awaitFirstView() = firstView.await()
+
+    /**
+     * Returns once every visible page has its image as the document is now, which the next frame draws: as soon as the
+     * last one arrives, where watching [isViewComplete] learns of it only at a frame. Returns at once after [close].
+     */
+    suspend fun awaitViewReady() {
+        if (!isViewComplete && !closed) viewWaiters.await()
+    }
 
     /**
      * Returns once the sizes not read yet are the next thing to do: the first view has been complete, or it waits for
@@ -177,8 +190,9 @@ class PageRenderer<I : Any>(
 
     /**
      * Renders again the images that show what [changes] changed, the visible ones first, as for any image missing; until
-     * each new one arrives, its old one is drawn. Renders of those pages already on their way began before the change
-     * and are started again.
+     * each new one arrives, its old one is drawn. Where little of an image changed, only that part is rendered and drawn
+     * over it ([PageImageCache.nextRender]). Renders of those pages already on their way began before the change and
+     * are started again.
      */
     fun redraw(changes: List<PageChange>) {
         if (closed) return
@@ -188,7 +202,7 @@ class PageRenderer<I : Any>(
                 val _ = cache.markStale(change.page.value, area)
             }
         }
-        cancelRenders { it.page in pages }
+        inFlight.cancel { it.page in pages }
         // The view is complete again only once its new images are drawn.
         schedule()
     }
@@ -196,8 +210,8 @@ class PageRenderer<I : Any>(
     /** Stops all work; the session can be closed afterwards. */
     fun close() {
         closed = true
-        inFlight.values.forEach { it.cancel() }
-        inFlight.clear()
+        viewWaiters.release()
+        inFlight.cancel { true }
         cache.clear()
     }
 
@@ -209,26 +223,32 @@ class PageRenderer<I : Any>(
         val affordable = if (paused) emptyList() else affordable()
         val wanted = affordable.mapTo(HashSet()) { it.key }
         // Until the pages on screen are drawn, they have the engine to themselves: nothing planned ahead competes.
-        val required = plan.required.mapTo(HashSet()) { it.key }
         val viewPending = plan.required.any { !it.isDone }
-        cancelRenders { it !in wanted || viewPending && it.isThumbnail }
+        inFlight.cancel { it !in wanted || viewPending && it.isThumbnail }
         // While paused, what was kept is all there is.
         if (!paused) cache.trim(wanted)
-        val missing = affordable.filter { it.key !in inFlight && !it.isDone }
-        val next = if (viewPending) missing.filter { it.key in required } else missing
-        for (image in next.filter { sizes[it.key.page] == it.pageSize }.take((MAX_IN_FLIGHT - inFlight.size).coerceAtLeast(0))) {
-            // Started lazily, so the job is registered before it can finish.
-            val job = scope.launch(start = CoroutineStart.LAZY) { render(image) }
-            inFlight[image.key] = job
-            job.start()
-        }
+        startRenders(affordable, viewPending)
         isViewComplete = plan.hasView && plan.required.all { it.isDone }
-        if (isViewComplete) firstView.complete(Unit)
+        if (isViewComplete) {
+            firstView.complete(Unit)
+            viewWaiters.release()
+        }
         if (isViewComplete || plan.required.any { !it.isDone && sizes[it.key.page] == null }) sizesWanted.complete(Unit)
     }
 
-    private fun cancelRenders(stale: (PageImageKey) -> Boolean) {
-        inFlight.entries.removeAll { (key, job) -> stale(key).also { if (it) job.cancel() } }
+    /**
+     * Starts rendering the [affordable] images missing, only those of the view while it is [viewPending]; once nothing
+     * is missing, those with several patches are rendered whole again (ADR 0048). A page waits for its size.
+     */
+    private fun startRenders(affordable: List<PlannedImage>, viewPending: Boolean) {
+        val required = plan.required.mapTo(HashSet()) { it.key }
+        val missing = affordable.filter { it.key !in inFlight && !it.isDone }
+        val next = when {
+            viewPending -> missing.filter { it.key in required }
+            missing.isEmpty() && !paused -> affordable.filter { it.key !in inFlight && cache.nextRender(it.key) == WholeWhenIdle }
+            else -> missing
+        }
+        inFlight.start(next.filter { sizes[it.key.page] == it.pageSize }, ::render)
     }
 
     /**
@@ -244,14 +264,23 @@ class PageRenderer<I : Any>(
     private suspend fun render(image: PlannedImage) {
         val key = image.key
         val job = currentCoroutineContext().job
+        // A stale image changed in a small part has only that part rendered again (ADR 0048).
+        val patch = (cache.nextRender(key) as? NextRender.Patch)?.region
+        val request = if (patch == null) image.request else RenderRequest(image.request.page, image.request.zoom, patch)
         try {
-            images.createFrom(session.render(image.request), imageDispatcher) { created ->
-                finish(key, job) { cache.put(key, created, image.bytes, image.request.region) }
+            images.createFrom(session.render(request), imageDispatcher) { created ->
+                inFlight.finish(key, job) {
+                    if (patch == null) {
+                        cache.put(key, created, image.bytes, image.request.region)
+                    } else {
+                        cache.patch(key, created, patch.pixelCount * BYTES_PER_PIXEL, patch)
+                    }
+                }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (expected: DocumentDamagedException) {
-            finish(key, job) {
+            val _ = inFlight.finish(key, job) {
                 damagedPages = damagedPages + key.page
                 // Also when its thumbnail was the first to find out.
                 generation++
@@ -262,19 +291,6 @@ class PageRenderer<I : Any>(
             // The session was closed under a render that was already on its way; anything else is a bug.
             if (!closed) throw e
         }
-    }
-
-    /**
-     * Records the result of [job], the render of [key], and plans the next renders. A job that is no longer the one
-     * registered for [key] was abandoned, and its result is dropped: false.
-     */
-    private inline fun finish(key: PageImageKey, job: Job, record: () -> Unit): Boolean {
-        if (closed || inFlight[key] !== job) return false
-        inFlight.remove(key)
-        record()
-        if (key.isThumbnail) thumbnailGeneration++ else generation++
-        schedule()
-        return true
     }
 
     companion object {

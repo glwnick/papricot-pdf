@@ -13,11 +13,12 @@ import java.io.OutputStream
  *
  * Pages are A4 and say their number in large type, so a test can tell which page it sees.
  * Pages sit in a tree of [PAGES_PER_BRANCH] pages a branch, as in files from real producers, so finding a page takes a
- * walk down the tree.
+ * walk down the tree. A [prefix] goes before the header, as some mail gateways and servers put a line there; offsets
+ * count from the header, as readers take them (MuPDF's `bias`).
  */
 object StressDocuments {
     /** A text document of [pages] pages, each with its number and a few lines of text, like a long book. */
-    fun text(file: File, pages: Int) = write(file, pages) { writer, page ->
+    fun text(file: File, pages: Int, prefix: ByteArray = NO_PREFIX) = write(file, pages, prefix) { writer, page ->
         val lines = (0 until TEXT_LINES).joinToString("\n") { line ->
             "BT /F1 11 Tf 56 ${TEXT_TOP - line * LEADING} Td " +
                 "(Line ${line + 1} of page ${page + 1}: the quick brown fox jumps over the lazy dog.) Tj ET"
@@ -42,19 +43,26 @@ object StressDocuments {
         writer.page(number(page), image = null, annotations = annotations)
     }
 
+    /** Scanned pages: JPEG images of [width] by [height] pixels. */
+    class Scans(val jpegs: List<ByteArray>, val width: Int, val height: Int) {
+        init {
+            require(jpegs.isNotEmpty()) { "No images" }
+        }
+    }
+
     /**
      * A document of at least [bytes] bytes made of whole-page JPEG images, like a long scan: page after page takes one of
-     * [jpegs] in turn, each page its own copy, so the file is as large as it says and every page is read from a
-     * different place in it. [width] and [height] are the images' size in pixels.
+     * the [scans] in turn, each page its own copy, so the file is as large as it says and every page is read from a
+     * different place in it.
      */
-    fun scan(file: File, bytes: Long, jpegs: List<ByteArray>, width: Int, height: Int): Int {
-        require(jpegs.isNotEmpty()) { "No images" }
+    fun scan(file: File, bytes: Long, scans: Scans, prefix: ByteArray = NO_PREFIX): Int {
+        val jpegs = scans.jpegs
         val average = jpegs.sumOf { it.size.toLong() } / jpegs.size
         val pages = ((bytes + average - 1) / average).toInt()
-        write(file, pages) { writer, page ->
+        write(file, pages, prefix) { writer, page ->
             val image = writer.stream(
                 jpegs[page % jpegs.size],
-                "/Type /XObject /Subtype /Image /Width $width /Height $height /ColorSpace /DeviceRGB " +
+                "/Type /XObject /Subtype /Image /Width ${scans.width} /Height ${scans.height} /ColorSpace /DeviceRGB " +
                     "/BitsPerComponent 8 /Filter /DCTDecode",
             )
             writer.page("q $A4_WIDTH 0 0 $A4_HEIGHT 0 0 cm /Im1 Do Q\n" + number(page), image)
@@ -65,8 +73,9 @@ object StressDocuments {
 
     private fun number(page: Int) = "BT /F1 72 Tf 56 700 Td (${page + 1}) Tj ET"
 
-    private fun write(file: File, pages: Int, page: (Writer, Int) -> Unit) {
+    private fun write(file: File, pages: Int, prefix: ByteArray = NO_PREFIX, page: (Writer, Int) -> Unit) {
         BufferedOutputStream(file.outputStream(), BUFFER_BYTES).use { out ->
+            out.write(prefix)
             val writer = Writer(out)
             writer.header()
             val catalog = writer.reserve()
@@ -148,6 +157,11 @@ object StressDocuments {
             position += data.size
         }
     }
+
+    /** What a mail gateway puts before the header; a file with it cannot be appended to (ADR 0036). */
+    val GATEWAY_LINE: ByteArray = "Received: from gateway.example\n".toByteArray(Charsets.ISO_8859_1)
+
+    private val NO_PREFIX = ByteArray(0)
 
     const val A4_WIDTH = 595
     const val A4_HEIGHT = 842

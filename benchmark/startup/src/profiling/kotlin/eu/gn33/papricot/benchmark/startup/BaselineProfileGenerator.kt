@@ -22,8 +22,9 @@ import java.util.regex.Pattern
  * without R8; `scripts/update-baseline-profile.sh` runs it and stores the result in the app.
  *
  * The journey: start the app, open a long text document and a scan from another app, read by flinging, zoom in and
- * out, use the reader's tools (go to a page, search, the thumbnails, a bookmark, select text), open another document
- * while the app runs, then start the app again to see both on home's recent documents.
+ * out, use the reader's tools (go to a page, search, the thumbnails, a bookmark, select text), annotate (draw strokes,
+ * take one back and make it again, take both back), open another document while the app runs, then start the app again
+ * to see both on home's recent documents.
  */
 @RunWith(AndroidJUnit4::class)
 class BaselineProfileGenerator {
@@ -43,6 +44,7 @@ class BaselineProfileGenerator {
         canvas().pinchClose(PINCH_PERCENT)
         device.waitForIdle()
         useTheReadersTools()
+        annotate()
         openDocument(BenchmarkDocument.Scan)
         device.waitForIdle()
         pressHome()
@@ -80,6 +82,28 @@ class BaselineProfileGenerator {
         device.waitForIdle()
     }
 
+    /**
+     * Draws two strokes in annotate mode, takes the second back and makes it again, then takes both back, so the document
+     * is left as it was and opening the next one asks nothing (docs/adr/0048-editing-performance.md).
+     */
+    private fun MacrobenchmarkScope.annotate() {
+        showBars()
+        device.waitFor(By.res(ANNOTATE_BUTTON_ID)).click()
+        device.waitFor(By.res(ANNOTATE_TOP_BAR_ID))
+        for (row in 1..STROKES) {
+            device.drawStroke(row / (STROKES + 1f))
+            device.waitFor(By.desc(UNDO).enabled(true))
+        }
+        device.waitFor(By.desc(UNDO).enabled(true)).click()
+        device.waitFor(By.desc(REDO).enabled(true)).click()
+        repeat(STROKES) {
+            device.waitFor(By.desc(UNDO).enabled(true)).click()
+            device.waitForIdle()
+        }
+        device.waitFor(By.desc(DONE)).click()
+        device.waitForIdle()
+    }
+
     /** Shows the bars, which hide while the reader scrolls, with a tap on the page. */
     private fun MacrobenchmarkScope.showBars() {
         if (device.wait(Until.hasObject(By.desc("More options")), BARS_TIMEOUT_MS)) return
@@ -98,6 +122,12 @@ class BaselineProfileGenerator {
 
     private companion object {
         const val CANVAS_ID = "document_canvas"
+        const val ANNOTATE_BUTTON_ID = "annotate_button"
+        const val ANNOTATE_TOP_BAR_ID = "annotate_top_bar"
+        const val UNDO = "Undo"
+        const val REDO = "Redo"
+        const val DONE = "Done"
+        const val STROKES = 2
         const val FLINGS = 2
         const val GESTURE_MARGIN_FRACTION = 5
         const val PINCH_PERCENT = 0.6f

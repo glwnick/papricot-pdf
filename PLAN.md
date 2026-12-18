@@ -414,6 +414,7 @@ All in app-private storage, all deletable from Settings, none sent anywhere.
 | Scroll jank | < 1% janky frames during fling | Macrobenchmark FrameTimingMetric |
 | Search | First results < 500 ms, streams progressively | Benchmark test |
 | Large files | 5,000 pages / 1 GB files open and scroll without OOM | Instrumented stress test |
+| Editing | Undo, redo and the redraw after an edit within one frame (16 ms); 1,000-page and 1 GB files save incrementally and in full without OOM; a page with 10,000 annotations scrolls as smoothly as any | Macrobenchmark + custom trace, microbenchmark, instrumented stress test |
 | Memory | Bitmap cache within ~40% of `memoryClass`, trims on `onTrimMemory` | Instrumented test |
 | APK size | Target < 35 MB per ABI including core OCR language | Size report in the gates, fails on regression > 5% |
 | Baseline Profiles | Shipped for startup and viewer paths | Macrobenchmark |

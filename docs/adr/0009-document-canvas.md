@@ -29,6 +29,7 @@ The app must be genuinely fast: something meaningful must appear at once and the
   It is capped at 4 megapixels, so a tablet-width or huge page gets a coarser base.
   When the zoom on screen differs from the base by more than 1%, the visible part of the page is rendered as 512-pixel tiles at exactly the zoom on screen.
   While a pinch or zoom animation changes the zoom, no tiles are requested: the base and earlier tiles are scaled, and sharp tiles follow when the zoom settles.
+  After an edit, an image that changed in a small part has only that part rendered again and drawn over it (ADR 0048).
 - **Planning and priorities.**
   `RenderPlanner` turns the view into an ordered plan: base images of visible pages (nearest the middle first), then visible tiles (nearest the middle first), then base images of up to four pages within one screen ahead (in the scroll direction first), then tiles within half a screen around the view.
   `PageRenderer` runs the newest plan: at most four renders in flight, renders the plan no longer has are cancelled at once (MuPDF stops through its cookie), and nothing beyond the visible pages is requested if it would not fit the memory budget.

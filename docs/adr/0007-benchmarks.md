@@ -31,6 +31,7 @@ Automated runs have only emulators; real phones give real values at the phase ch
   The CPU time per frame (P50 and P90 of all frames) is gated against baselines; frame overrun is checked only against the jank target, on real devices (see the gate below).
 - **`ThumbnailsBenchmark.flingThroughThumbnails`** (added with the thumbnails panel, ADR 0020): the same flings through the page thumbnails of the same document, gated the same way.
 - **`InkBenchmark.drawStrokes`** (added with ink, ADR 0040): opens the 1,000-page document and starts annotate mode (not measured), then draws six zigzag strokes across the first page with the pen, each becoming an annotation, gated as the flings are.
+- **`UndoBenchmark.undoAndRedo`** and **`AnnotatedScrollBenchmark.flingPastTenThousandAnnotations`** (added for editing, ADR 0048): undo and redo from the bar, with the app's trace section from an edit to the view drawn again (`editRedrawnAverageMs`, `editRedrawnMaxMs`, a 16 ms target), and flings past a page with 10,000 annotations.
 - **`GoToPageBenchmark.goToPage900`** (added with page navigation, ADR 0014): opens the 1,000-page document (not measured) and goes to page 900 through the menu and the "Go to page" dialog.
   The app's trace section from the request to the view drawn (`goToPageFirstMs`) is gated against baselines and the 1 s target for 1,000-page files.
 - **`ReopenBenchmark.reopenAtPage900`** (added with the remembered place, ADR 0018): opens the 1,000-page document where it was left, at page 900, with the same 1 s target.
@@ -41,6 +42,7 @@ Automated runs have only emulators; real phones give real values at the phase ch
   Each runs through `RemoteDocumentEngine` (the isolated process the app uses) and through `MuPdfDocumentEngine` in-process, so the cost of the process boundary is visible.
   `saveOneAnnotationIntoLargeDocument` (added with saving, ADR 0036) saves the 1,000-page document with one annotation added: the engine writes it, opens what it wrote and checks it.
   Its target, 25 ms on the phone emulator, was set from its first measurement (9 ms there, 14 ms on Android 9).
+  `EditBenchmark` (added for editing, ADR 0048) measures the first edit, an edit, undo, redo, an undo with the render of what it changed, and saving in full, each against one frame (16 ms) but the save (25 ms).
 - **Gate**: `scripts/check-benchmarks.py` compares each metric's median with its baseline for that device in `benchmark/baselines.json`, and with the targets in the same file.
   A metric slower than its baseline by more than the tolerance fails; so does a median above a target, on any device.
   Every device with baselines must have results and every result must have a baseline, so a benchmark that did not run cannot pass.

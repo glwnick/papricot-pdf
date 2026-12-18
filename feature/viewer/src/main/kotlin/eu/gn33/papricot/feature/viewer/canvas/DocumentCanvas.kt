@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
@@ -416,13 +417,19 @@ private fun DrawScope.drawImages(
                 IntOffset(left, top) to IntSize(right - left, bottom - top)
             }
             val exact = size.width == image.width && size.height == image.height
-            drawImage(
-                image,
-                dstOffset = offset,
-                dstSize = size,
-                colorFilter = filter,
-                filterQuality = if (exact) FilterQuality.None else FilterQuality.Low,
-            )
+            val quality = if (exact) FilterQuality.None else FilterQuality.Low
+            drawImage(image, dstOffset = offset, dstSize = size, colorFilter = filter, filterQuality = quality)
+            // What changed since, in the image's own pixels, so each falls exactly on the pixels it replaces (ADR 0048).
+            val patches = cache.patchesOf(key)
+            withTransform({
+                translate(offset.x.toFloat(), offset.y.toFloat())
+                scale(size.width / image.width.toFloat(), size.height / image.height.toFloat(), pivot = Offset.Zero)
+            }) {
+                for (patch in patches) {
+                    val at = IntOffset(patch.region.left, patch.region.top)
+                    drawImage(patch.image, dstOffset = at, colorFilter = filter, filterQuality = quality)
+                }
+            }
         }
     }
 }
