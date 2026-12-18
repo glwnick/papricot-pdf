@@ -48,7 +48,13 @@ Image.MAX_IMAGE_PIXELS = (201 * DPI) ** 2
 # Mean absolute difference per pixel, in 8-bit gray levels, that still counts as the same rendering.
 TOLERANCE = 2.0
 TIMEOUT_SECONDS = 120
-NODE_HEAP_MB = 2048
+# Address space a validator may use.
+MEMORY_LIMIT_BYTES = 2 << 30
+# Writable memory Node may map (see limit_node): its threads and allocators map far more than they touch, and at 2 GB
+# pdf.js dropped the 5000 by 5000 image of pdfium/bug_1646.pdf now and then (580 MB resident), so a check flaked.
+NODE_MEMORY_LIMIT_BYTES = 4 << 30
+# Node's JavaScript heap, inside NODE_MEMORY_LIMIT_BYTES with room for image and canvas buffers, which it does not count.
+NODE_HEAP_MB = 1536
 # A page with a large green box, laid over a page to plant a difference.
 OVERLAY = os.path.join(os.path.dirname(os.path.dirname(INTEROP)), "core", "testing", "src", "main", "assets", "papricot-fixtures",
                        "smoke.pdf")
@@ -60,16 +66,18 @@ def pdfjs_project():
 
 
 def limit_child():
-    limit_child_memory_freely()
-    resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
+    """Keeps crashes of the validators out of the system crash reporter (see expectations.py), and their memory bounded."""
+    resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
+    resource.setrlimit(resource.RLIMIT_AS, (MEMORY_LIMIT_BYTES, MEMORY_LIMIT_BYTES))
 
 
-def limit_child_memory_freely():
+def limit_node():
     """
-    Keeps crashes of the validators out of the system crash reporter (see expectations.py); alone, for Node, whose
-    engine reserves far more address space than it uses (its heap is limited by an option instead).
+    As limit_child for Node, whose engine reserves far more address space than it uses: its writable memory is limited
+    instead (RLIMIT_DATA), which counts what its heap option does not, the buffers of decoded images and of the canvas.
     """
     resource.setrlimit(resource.RLIMIT_CORE, (1, 1))
+    resource.setrlimit(resource.RLIMIT_DATA, (NODE_MEMORY_LIMIT_BYTES, NODE_MEMORY_LIMIT_BYTES))
 
 
 def run(*args, stderr=subprocess.DEVNULL, limit=limit_child):
@@ -152,19 +160,23 @@ def objects_of(path, ids, stream_data=False):
 REFERENCE = re.compile(r"^\d+ \d+ R$")
 # Keys that point back up, to the page or to other annotations, which are compared on their own.
 NOT_FOLLOWED = {"/P", "/Parent", "/Popup", "/IRT"}
-# More objects than this under a page's annotations are not compared: a file built to be slow.
+# More objects than this under a page's annotations are too many to compare, which fails the check.
 MAX_ANNOTATION_OBJECTS = 3000
+# What annotations_by_page gives for a file whose annotations reach more objects than that.
+TOO_MANY = "too many"
 
 
 def annotations_by_page(path, pages):
     """
     Every annotation of the first [pages] pages of [path], each as one text of everything it holds, the objects it refers
     to put in place of the references (so object numbers, which a full save changes, do not count), streams with their
-    decoded data, and numbers to four decimals; None if qpdf cannot give them or they are too many.
+    decoded data, and numbers to four decimals; None if qpdf cannot give them, TOO_MANY if they reach too many objects.
+    Pages are never followed, as a link's destination or an action may name one: a reference to a page stands for any.
     """
     listed = qpdf_json(path, "pages")
     if not listed:
         return None
+    every_page = {page["object"] for page in listed}
     page_ids = [page["object"] for page in listed[:pages]]
     known = objects_of(path, page_ids)
     if known is None:
@@ -172,15 +184,15 @@ def annotations_by_page(path, pages):
     annots = [(known.get(p) or {}).get("value", {}).get("/Annots") for p in page_ids]
     # Every object the annotations reach, level by level, one qpdf call per level.
     # An annotation may also be written in the page's array itself, not as an object of its own.
-    wanted = sorted({r for a in annots for r in references(a)})
+    wanted = sorted({r for a in annots for r in references(a)} - every_page)
     while wanted:
-        if len(known) > MAX_ANNOTATION_OBJECTS:
-            return None
+        if len(known) + len(wanted) > MAX_ANNOTATION_OBJECTS:
+            return TOO_MANY
         found = objects_of(path, wanted)
         if found is None:
             return None
         known.update(found)
-        wanted = sorted({r for v in found.values() for r in references(v) if r not in known})
+        wanted = sorted({r for v in found.values() for r in references(v) if r not in known} - every_page)
     streams = [i for i, v in known.items() if "stream" in v and i not in page_ids]
     with_data = objects_of(path, streams, stream_data=True)
     if with_data is None:
@@ -190,7 +202,7 @@ def annotations_by_page(path, pages):
     def canonical(value, seen):
         if isinstance(value, str) and REFERENCE.match(value):
             target = known.get(value)
-            if target is None or value in seen or value in page_ids:
+            if target is None or value in seen or value in every_page:
                 return "<reference>"
             inner = target.get("stream", target.get("value"))
             return canonical(inner, seen | {value})
@@ -229,6 +241,8 @@ def changed_annotations(original, written, pages):
     or changed in any way; None if they are all kept (or qpdf cannot compare them).
     """
     before, after = annotations_by_page(original, pages), annotations_by_page(written, pages)
+    if TOO_MANY in (before, after):
+        return f"the annotations reach more than {MAX_ANNOTATION_OBJECTS} objects, too many to compare"
     if before is None or after is None:
         return None
     for number, (kept, now) in enumerate(zip(before, after), 1):
@@ -268,7 +282,7 @@ def render_with(renderer, path, pages, out_dir, annotations, color, dpi):
         run(sys.executable, "-I", os.path.join(INTEROP, "render-pdfium.py"), path, str(pages), str(dpi), out_dir, mode, shown)
     else:
         run("node", f"--max-old-space-size={NODE_HEAP_MB}", os.path.join(INTEROP, "render-pdfjs.mjs"), pdfjs_project(), path,
-            str(pages), str(dpi), out_dir, mode, shown, limit=limit_child_memory_freely)
+            str(pages), str(dpi), out_dir, mode, shown, limit=limit_node)
 
 
 def difference(image_a, image_b):

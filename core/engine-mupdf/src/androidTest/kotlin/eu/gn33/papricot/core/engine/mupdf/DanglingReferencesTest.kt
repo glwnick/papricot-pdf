@@ -67,6 +67,28 @@ class DanglingReferencesTest {
         }
     }
 
+    /**
+     * Only objects a reader reaches are read: one nothing refers to, whose place in the table is wrong, would make MuPDF
+     * repair the whole file in the middle of the first edit.
+     */
+    @Test
+    fun objectsNothingReachesAreNotReadAtTheFirstEdit() {
+        MuPdfDocumentEngine.loadNativeLibrary()
+        val document = PDFDocument.openDocument(unreachableBrokenObject(), "application/pdf") as PDFDocument
+        try {
+            val count = document.countObjects()
+            document.enableJournal()
+            document.beginOperation("Reserve")
+            DanglingReferences(document).reserve()
+            document.endOperation()
+
+            assertThat(document.wasRepaired()).isFalse()
+            assertThat(document.countObjects()).isEqualTo(count)
+        } finally {
+            document.destroy()
+        }
+    }
+
     /** Where the page shows red, as (x, y) in pixels from its top left. */
     private suspend fun redPixels(session: DocumentSession): List<Pair<Int, Int>> =
         session.render(RenderRequest.wholePage(PAGE, session.pageSize(PAGE), zoom = 1f)).use { rendered ->
@@ -93,6 +115,18 @@ class DanglingReferencesTest {
         const val LINKS = 7
         const val FIRST_MISSING = 5 + LINKS
 
+        /** A blank page whose file also holds object 5, which nothing refers to, listed in its table at a wrong place. */
+        fun unreachableBrokenObject(): ByteArray = pdfOf(
+            listOf(
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>",
+                "<< /Length 0 >> stream\n\nendstream",
+                "<< /Unused 99 0 R >>",
+            ),
+            misplaced = 5,
+        )
+
         /**
          * A blank 200-point page, with a correct cross-reference table, whose links cover it and each give as their
          * appearance an object the file does not have: the numbers just past its last object.
@@ -108,13 +142,20 @@ class DanglingReferencesTest {
             ) + links.mapIndexed { index, _ ->
                 "<< /Type /Annot /Subtype /Link /Rect [1 1 199 199] /F 4 /AP << /N ${FIRST_MISSING + index} 0 R >> >>"
             }
+            return pdfOf(objects)
+        }
+
+        /** A file of [objects], numbered from 1, with its table; object [misplaced] is listed where object 2 is. */
+        private fun pdfOf(objects: List<String>, misplaced: Int = 0): ByteArray {
             val pdf = StringBuilder("%PDF-1.7\n")
             val offsets = objects.mapIndexed { index, body ->
                 pdf.length.also { pdf.append("${index + 1} 0 obj\n$body\nendobj\n") }
             }
             val table = pdf.length
             pdf.append("xref\n0 ${objects.size + 1}\n0000000000 65535 f \n")
-            for (offset in offsets) pdf.append("%010d 00000 n \n".format(offset))
+            for ((index, offset) in offsets.withIndex()) pdf.append(
+                "%010d 00000 n \n".format(if (index + 1 == misplaced) offsets[1] else offset)
+            )
             pdf.append("trailer\n<< /Size ${objects.size + 1} /Root 1 0 R >>\nstartxref\n$table\n%%EOF\n")
             return pdf.toString().encodeToByteArray()
         }

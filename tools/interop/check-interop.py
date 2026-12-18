@@ -10,7 +10,8 @@ checks each file:
   - Poppler, Ghostscript, PDFium (Chrome) and pdf.js (Firefox) draw page 1 as MuPDF does: the page being blank, every
     pixel that is not paper is the annotations'; each renderer's drawing lies within a pixel or two of MuPDF's, both
     ways (anti-aliasing and line widths differ by about that much: Ghostscript draws thin lines a pixel wider), and the
-    two have the same color inside, where no edge blends them with the paper.
+    two have the same color inside, where no edge blends them with the paper, or for drawings too thin to have an inside,
+    in their strongest half.
 
 Usage: check-interop.py   (devices from `adb devices`; run after the device tests)
 """
@@ -88,12 +89,25 @@ def shared(mask, other):
 def color_apart(reference, image, expected, found):
     """
     How far apart, in the channel furthest apart, most pixels inside both drawings are, away from their edges (the median,
-    which details drawn a pixel heavier, as Ghostscript draws thin lines, do not shift); None if too little is inside.
+    which details drawn a pixel heavier, as Ghostscript draws thin lines, do not shift). Drawings too thin to have an
+    inside (lines, ink, text marks, outlines) are compared by the color of their strongest half instead.
     """
     core = ImageChops.multiply(*(mask.filter(ImageFilter.MinFilter(2 * REACH + 1)) for mask in (expected, found)))
-    if count(core) < MIN_INSIDE:
-        return None
-    return ImageStat.Stat(max_channel(ImageChops.difference(reference, image)), core).median[0]
+    if count(core) >= MIN_INSIDE:
+        return ImageStat.Stat(max_channel(ImageChops.difference(reference, image)), core).median[0]
+    colors = (strongest_color(reference, expected), strongest_color(image, found))
+    return max(abs(a - b) for a, b in zip(*colors))
+
+
+def strongest_color(image, mask):
+    """
+    The color of a thin drawing: the median of each channel over the half of its pixels furthest from white, where edges
+    blended with the paper are left out.
+    """
+    distance = max_channel(ImageChops.difference(image, Image.new("RGB", image.size, "white")))
+    middle = ImageStat.Stat(distance, mask).median[0]
+    strong = ImageChops.multiply(mask, distance.point(lambda value: 255 if value >= middle else 0))
+    return ImageStat.Stat(image, strong).median
 
 
 def compare(reference, image):
@@ -150,6 +164,11 @@ def self_test(folder):
     a small part (a line's ending), and pass against its own.
     """
     failures = 0
+    recolored = tempfile.mkdtemp(prefix="interop-recolored-")
+    try:
+        failures += recolored_failures(folder, recolored)
+    finally:
+        shutil.rmtree(recolored)
     for renderer in RENDERERS:
         for drawn_as, expected, difference in PLANTED:
             pdf, png = (os.path.join(folder, f"{name}.{kind}") for name, kind in ((drawn_as, "pdf"), (expected, "png")))
@@ -160,7 +179,23 @@ def self_test(folder):
                 print(f"FAIL  {renderer}: {drawn_as} was rejected against MuPDF's own image of it")
                 failures += 1
     if not failures:
-        print(f"OK    self-test: {', '.join(d for _, _, d in PLANTED)} rejected in each of {', '.join(RENDERERS)}")
+        differences = [d for _, _, d in PLANTED] + ["thin drawings in another color"]
+        print(f"OK    self-test: {', '.join(differences)} rejected in each of {', '.join(RENDERERS)}")
+    return failures
+
+
+def recolored_failures(folder, work):
+    """In each renderer, thin drawings must fail against MuPDF's image of them with red and blue swapped."""
+    failures = 0
+    for name in RECOLORED:
+        with Image.open(os.path.join(folder, f"{name}.png")) as png:
+            red, green, blue = png.convert("RGB").split()
+        swapped = os.path.join(work, f"{name}.png")
+        Image.merge("RGB", (blue, green, red)).save(swapped)
+        for renderer in RENDERERS:
+            if not problems_of(os.path.join(folder, f"{name}.pdf"), swapped, (renderer,)):
+                print(f"FAIL  {renderer}: {name} was accepted against MuPDF's image of it in other colors")
+                failures += 1
     return failures
 
 
@@ -171,6 +206,9 @@ PLANTED = (
     ("line-openarrow", "line-closedarrow", "another line ending"),
     ("stamp-dated", "stamp-approved", "other words"),
 )
+
+# Drawings too thin to have an inside, blue or red, which must fail against MuPDF's image of them with red and blue swapped.
+RECOLORED = ("ink-pen", "mark-strikeout", "line-none", "textbox-callout")
 
 
 def main(args):

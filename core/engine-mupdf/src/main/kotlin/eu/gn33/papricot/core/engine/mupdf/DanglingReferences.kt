@@ -28,21 +28,39 @@ internal class DanglingReferences(private val document: PDFDocument) {
     /**
      * One more than the highest number of an object the document refers to beyond its table, within [MAX_RESERVED] of
      * its end: a reference further out is never reached, as an editing session adds far fewer objects.
+     *
+     * Only objects reachable from the trailer are read, as only they lead a reader to an object: the others are never
+     * loaded, so one of them with a broken offset does not make MuPDF repair the file in the middle of an edit, nor stay
+     * in memory for the rest of the session.
      */
     private fun firstFreeNumber(): Int {
         val count = document.countObjects()
+        val limit = count + MAX_RESERVED
         var highest = count - 1
-        for (number in 1 until count) {
-            val text: String? = try {
-                document.newIndirect(number, 0).using { reference -> reference.resolve().using { it.toString(true, true) } }
-            } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
-                // An object MuPDF cannot read refers to nothing it reads either.
-                null
+        val seen = BooleanArray(count)
+        val pending = ArrayDeque<Int>()
+        val follow = { text: String? ->
+            if (text != null) {
+                forEachReference(text) { number ->
+                    if (number >= count) {
+                        if (number in (highest + 1)..limit) highest = number
+                    } else if (number > 0 && !seen[number]) {
+                        seen[number] = true
+                        pending.addLast(number)
+                    }
+                }
             }
-            if (text == null) continue
-            highest = maxOf(highest, highestReference(text, count + MAX_RESERVED))
         }
+        follow(document.trailer.using { it.toString(true, true) })
+        while (pending.isNotEmpty()) follow(textOf(pending.removeFirst()))
         return highest + 1
+    }
+
+    /** Object [number] in MuPDF's compact form; null if MuPDF cannot read it, when it refers to nothing it reads either. */
+    private fun textOf(number: Int): String? = try {
+        document.newIndirect(number, 0).using { reference -> reference.resolve().using { it.toString(true, true) } }
+    } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
+        null
     }
 
     internal companion object {
@@ -51,23 +69,21 @@ internal class DanglingReferences(private val document: PDFDocument) {
         const val MAX_RESERVED = 10_000
 
         /**
-         * The highest object number, up to [limit], that [text], an object in MuPDF's compact form, refers to; -1 if none.
-         * That form writes every reference as "12 0 R"; a string that only reads like one costs a free entry. A plain
-         * scan, as a regular expression takes twice as long as MuPDF takes to load the objects.
+         * Calls [action] with the number of every object [text], an object in MuPDF's compact form, refers to. That form
+         * writes every reference as "12 0 R"; a string that only reads like one costs a free entry or a read. A plain scan,
+         * as a regular expression takes twice as long as MuPDF takes to load the objects.
          */
-        fun highestReference(text: String, limit: Int): Int {
-            var highest = -1
+        inline fun forEachReference(text: String, action: (Int) -> Unit) {
             var at = text.indexOf(" R")
             while (at >= 0) {
                 val number = numberOfReferenceEndingAt(text, at)
-                if (number in (highest + 1)..limit) highest = number
+                if (number >= 0) action(number)
                 at = text.indexOf(" R", at + 2)
             }
-            return highest
         }
 
         /** The object number of the reference whose " R" starts at [at] in [text]; -1 if none ends there. */
-        private fun numberOfReferenceEndingAt(text: String, at: Int): Int {
+        fun numberOfReferenceEndingAt(text: String, at: Int): Int {
             // Generation digits, a space, then the number's digits.
             var start = at
             while (start > 0 && text[start - 1].isAsciiDigit()) start--

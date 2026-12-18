@@ -13,6 +13,7 @@ It also counted annotations without looking at them: a save that changed an anno
 ## Decision
 
 - **Four renderers besides MuPDF**: Poppler and Ghostscript from the system, PDFium through pypdfium2 5.15.2, and pdf.js 6.5.438 in Node 22.13 or newer, drawing on `@napi-rs/canvas` 1.2.1.
+  Every renderer runs with its memory bounded, as it reads hostile files: 2 GB of address space, and for Node, whose engine reserves far more address space than it uses, 4 GB of writable memory (`RLIMIT_DATA`), which also counts the decoded images and the canvas that its heap option leaves out; at 2 GB pdf.js dropped a large image now and then, as its threads map far more than they use.
   `tools/interop/fetch.py` installs the last two into `~/papricot-interop` (or `$PAPRICOT_INTEROP`), outside the source tree: the pypdfium2 wheel is checked against its sha256 and unpacked, needing no pip; pdf.js is installed by `npm ci --ignore-scripts` from `tools/interop/package-lock.json`, whose integrity hashes npm checks.
   `fetch.py --verify` checks what is installed, and `scripts/check-all.sh` and `scripts/doctor.sh` run it.
   `tools/interop/render-pdfium.py` and `render-pdfjs.mjs` render pages to PGM or PPM files, as `pdftoppm` and Ghostscript do; pdf.js runs with `isEvalSupported` off and draws form fields as Firefox does.
@@ -21,6 +22,8 @@ It also counted annotations without looking at them: a save that changed an anno
   Before, a renderer that drew fewer pages was compared only on those, and a renderer that failed silently let every copy pass.
   The self-test lays a drawing over page 1 (`qpdf --overlay` with a fixture page), which each renderer on its own must reject.
 - **Every annotation of the original stays as it was** (`roundtrip.py --annotated`): each annotation of each page, with everything it refers to (its appearance streams decoded, actions, borders), but not its page, parent, pop-up or `/IRT`, which point elsewhere, must be on the same page of the written file, unchanged.
+  Pages are never followed, as a link's destination names one: following them reached most of a linked document, its images decoded.
+  Annotations that still reach more than 3,000 objects fail the check as too many to compare, rather than pass it.
   Numbers compare by value (MuPDF may write `1.0` as `1`) to four decimals, and objects compare by content, not by number, as a save may renumber them.
   The self-test adds a note next to one already there, which must pass, and changes the one there while adding another, which must fail.
 - **One file per kind and option** (`InteropFilesTest` in `:core:engine-ipc`, samples in `InteropSamples`): through the isolated engine, as the app writes them, on a blank page from the corpus.
@@ -31,12 +34,14 @@ It also counted annotations without looking at them: a save that changed an anno
   At least 98% of MuPDF's drawing must lie within 2 pixels of the renderer's, and 98% of the renderer's within 2 pixels of MuPDF's: anti-aliasing and line widths differ by about that much.
   Inside both drawings, 2 pixels from their edges, the median difference of the channel furthest apart must be at most 24 levels.
   A median, as Ghostscript draws thin lines about a pixel heavier: the darker edges of a note's icon moved its mean color, though both match at 300 dpi.
-  The self-test checks pairs of files that differ (another shape, another color, another line ending, other words) against each other's MuPDF images, which every renderer must reject, while each passes against its own.
+  Drawings too thin to have such an inside (ink, lines, text marks, outlines, text) are compared by the median color of their strongest half, the pixels furthest from white, which leaves out the edges blended with the paper.
+  The self-test checks pairs of files that differ (another shape, another color, another line ending, other words) against each other's MuPDF images, which every renderer must reject, while each passes against its own, and thin drawings against their MuPDF image with red and blue swapped.
 - **References to objects a file does not have keep meaning nothing** (`DanglingReferences` in `:core:engine-mupdf`).
   MuPDF numbers new objects from the end of the file's cross-reference table, and some files refer to numbers past it, which mean nothing (PDF 2.0, 7.3.10).
   In the corpus's `pdfium/launch_action.pdf` a link's appearance is `8 0 R` while its objects end at 6: after a square was added, its appearance became object 8, and Poppler drew it over the whole page as the link's.
-  Before the first operation that may add objects, the journal reads every object once and reserves free entries up to the highest number referred to beyond the table (within 10,000 of its end).
-  That costs about 17 µs per object, once per document at its first edit (35 ms for the 2,004 objects of the 1,000-page benchmark document), and loads every object as the save that follows does anyway.
+  Before the first operation that may add objects, the journal reads every object reachable from the trailer once and reserves free entries up to the highest number referred to beyond the table (within 10,000 of its end).
+  Only reachable objects, as only they lead a reader anywhere: reading every number also loaded objects nothing uses, and one listed at a wrong place made MuPDF repair the whole file in the middle of the first edit (`DanglingReferencesTest`).
+  That costs at most about 17 µs per object, once per document at its first edit (35 ms for the 2,004 objects of the 1,000-page benchmark document), objects that the save that follows loads anyway.
 
 ## Consequences
 
