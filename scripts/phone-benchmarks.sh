@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: 2026 The Papricot Authors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 #
-# Runs the app's benchmarks (start, open, go to page, search, scroll and thumbnails) on one real phone connected by
+# Runs the app's benchmarks (start, open, go to page, search, scroll, thumbnails, drawing ink, undo and redo, and
+# scrolling past 10,000 annotations) on one real phone connected by
 # USB, and checks them against the targets in benchmark/baselines.json: the jank target ("realDeviceTargets"), which
 # only real hardware can measure, fails here; the others are reported (docs/adr/0007-benchmarks.md).
 # The phone keeps no baselines: phones differ, so its results are compared with the targets alone.
@@ -37,7 +38,7 @@ if [ "$wakefulness" != "Awake" ] || [ "$keyguard" = "true" ]; then
 fi
 model=$("$adb" shell getprop ro.product.model | tr -d '\r')
 release=$("$adb" shell getprop ro.build.version.release | tr -d '\r')
-echo "==> Benchmarks on $model (Android $release); about 20 minutes, keep the phone unlocked and leave it alone"
+echo "==> Benchmarks on $model (Android $release); about 30 minutes, keep the phone unlocked and leave it alone"
 "$adb" shell svc power stayon usb > /dev/null || true
 
 output=benchmark/startup/build/outputs/connected_android_test_additional_output
