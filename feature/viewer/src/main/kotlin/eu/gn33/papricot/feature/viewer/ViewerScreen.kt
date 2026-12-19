@@ -412,7 +412,9 @@ private fun Document(
         state = canvas,
         labels = document.pageLabels,
         previews = document.previews,
-        shown = barsShown || search.isOpen || annotate.isOn,
+        // Annotate mode's bars stay, and the scroller with its page counter would stay over the page's edge with them:
+        // there it shows only while the document moves (docs/adr/0038-annotate-mode.md).
+        shown = (barsShown || search.isOpen) && !annotate.isOn,
         label = stringResource(R.string.viewer_page_scroller),
         onGoTo = goToPage,
         modifier = horizontalInsets,

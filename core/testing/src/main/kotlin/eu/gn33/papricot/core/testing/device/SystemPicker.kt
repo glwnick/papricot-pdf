@@ -3,7 +3,10 @@
 
 package eu.gn33.papricot.core.testing.device
 
+import android.os.SystemClock
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
 
@@ -16,13 +19,31 @@ class SystemPicker(private val device: UiDevice) {
         checkNotNull(device.wait(Until.findObject(By.pkg(DOCUMENTS_UI_PACKAGE_PATTERN).depth(0)), PICKER_TIMEOUT_MS)) {
             "The system picker did not open"
         }
-        var file = device.wait(Until.findObject(By.text(name)), SHORT_TIMEOUT_MS)
-        if (file == null) {
+        if (!click(By.text(name), SHORT_TIMEOUT_MS)) {
             device.findObject(By.desc(SHOW_ROOTS_PATTERN))?.click()
-            device.wait(Until.findObject(By.text(DOWNLOADS_PATTERN)), SHORT_TIMEOUT_MS)?.click()
-            file = device.wait(Until.findObject(By.text(name)), PICKER_TIMEOUT_MS)
+            click(By.text(DOWNLOADS_PATTERN), SHORT_TIMEOUT_MS)
+            check(click(By.text(name), PICKER_TIMEOUT_MS)) { "$name is not shown in the system picker" }
         }
-        checkNotNull(file) { "$name is not shown in the system picker" }.click()
+    }
+
+    /**
+     * Clicks what [selector] finds within [timeoutMs], and whether it was there. The picker draws its lists again as
+     * they load and as its side panel moves, which replaces what was found before the click reached it: it is then
+     * found again.
+     */
+    private fun click(selector: BySelector, timeoutMs: Long): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (true) {
+            val left = deadline - SystemClock.uptimeMillis()
+            val found = if (left > 0) device.wait(Until.findObject(selector), left) else null
+            if (found == null) return false
+            try {
+                found.click()
+                return true
+            } catch (_: StaleObjectException) {
+                // Drawn again between finding and clicking: look again.
+            }
+        }
     }
 
     private companion object {

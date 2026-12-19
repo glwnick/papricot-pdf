@@ -19,7 +19,8 @@ import java.util.regex.Pattern
 /**
  * Takes the pictures of the Google Play listing (docs/STORE.md), in the order of its captions, as a user would see
  * them: it opens the made-up documents of `tools/store/make_demo_documents.py` through the system picker, so home
- * lists them, then reads, searches, opens the table of contents, turns night mode on and shows the privacy settings.
+ * lists them, then reads, searches, opens the table of contents, turns night mode on, marks up a page with the
+ * annotating tools and shows the privacy settings.
  *
  * Not a check: it runs only when `scripts/store-shots.sh` asks for it (`-e storeShots true`), which puts the
  * documents in Downloads, tidies the status bar and pulls the pictures from this app's `files/store`.
@@ -49,6 +50,7 @@ class StoreScreenshots {
         app.start()
         homeShot()
         documentShots()
+        annotateShot()
         privacyShot()
     }
 
@@ -116,16 +118,47 @@ class StoreScreenshots {
         save("search")
     }
 
+    /** Page 3 of the handbook marked up as a reader would (PageMarkup), with annotate mode's bar showing. */
+    private fun annotateShot() {
+        app.device.pressBack()
+        menu("viewer_go_to_page_menu")
+        app.find(By.clazz("android.widget.EditText")).text = CHOOSING_PAGE.toString()
+        app.find(By.text(app.string("viewer_go")).enabled(true)).click()
+        // Selectors change as they are used (`pkg`), so each look makes its own.
+        val pageThree = { By.desc(app.string("viewer_page_of", CHOOSING_PAGE, HANDBOOK_PAGES)) }
+        app.find(pageThree())
+        settle()
+        showBars()
+        app.find(By.desc(app.string("viewer_annotate"))).click()
+        app.find(By.desc(app.string("viewer_annotate_done")))
+        settle()
+        PageMarkup(app, SETTLE_MS).markUp(app.find(pageThree()).visibleBounds)
+        // The page counter beside the scroll bar fades a moment after the last scroll.
+        settle()
+        settle()
+        save("annotate")
+        app.find(By.desc(app.string("viewer_annotate_done"))).click()
+    }
+
     private fun privacyShot() {
-        // Back leaves search, any jump search made, then the document; home is there once it lists the handbook.
-        // Selectors change as they are used (`pkg`), so each check makes its own.
+        // Back goes back from the jumps made, then leaves the document, whose marks are not saved; home is there once it
+        // lists the handbook. Selectors change as they are used (`pkg`), so each check makes its own.
         val home = { By.desc(app.string("home_document_options", HANDBOOK)) }
-        repeat(BACK_PRESSES) { if (!app.device.wait(Until.hasObject(home().pkg(PACKAGE)), BACK_WAIT_MS)) app.device.pressBack() }
+        val discard = { By.text(app.string("viewer_unsaved_discard")) }
+        repeat(BACK_PRESSES) {
+            when {
+                app.device.wait(Until.hasObject(home().pkg(PACKAGE)), BACK_WAIT_MS) -> Unit
+                app.shows(discard()) -> app.find(discard()).click()
+                else -> app.device.pressBack()
+            }
+        }
         app.find(home())
         openSettings()
-        // The privacy section from its heading down, scrolled by touch as a user does, so the bar takes its scrolled tone.
-        app.find(By.text(app.string("settings_privacy")))
-        swipeUp()
+        // The privacy section from its heading down, scrolled by touch as a user does, so the bar takes its scrolled tone:
+        // the heading is dragged to just below the top bar, slowly, and the drag ends where it is.
+        val heading = app.find(By.text(app.string("settings_privacy"))).visibleBounds
+        val top = (app.device.displayHeight * PRIVACY_TOP).toInt()
+        app.device.swipe(heading.centerX(), heading.centerY(), heading.centerX(), top, SWIPE_STEPS)
         settle()
         app.find(By.text(app.string("settings_incognito"))).click()
         settle()
@@ -185,11 +218,12 @@ class StoreScreenshots {
 
     private companion object {
         const val PACKAGE = "eu.gn33.papricot"
-        const val BACK_PRESSES = 5
+        const val BACK_PRESSES = 8
         const val BACK_WAIT_MS = 1_000L
         const val SWIPE_FROM = 0.75f
         const val SWIPE_TO = 0.4f
         const val SWIPE_STEPS = 40
+        const val PRIVACY_TOP = 0.17f
         const val MAX_SWIPES = 3
         const val ABOVE_KEYBOARD = 0.25f
         const val HANDBOOK = "The Apricot Orchard.pdf"
@@ -197,6 +231,7 @@ class StoreScreenshots {
         const val FIRST_CHAPTER = "1. Choosing a site"
         const val PRUNING = "3. Pruning"
         const val PRUNING_PAGE = 5
+        const val CHOOSING_PAGE = 3
         const val FAVORITE = "Northern Ridge trails.pdf"
         const val SEARCH = "apricot"
         val SEARCH_COUNT: Pattern = Pattern.compile("\\d+ of \\d+")
@@ -215,6 +250,6 @@ class StoreScreenshots {
         )
 
         /** The pictures, in the order of the captions in docs/STORE.md. */
-        val SHOTS = listOf("home", "reading", "search", "outline", "night", "privacy")
+        val SHOTS = listOf("home", "annotate", "reading", "search", "outline", "night", "privacy")
     }
 }

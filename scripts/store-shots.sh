@@ -25,7 +25,7 @@ esac
 OUT="store/screenshots/$KIND"
 DOCUMENTS=build/store-documents
 TEST_PACKAGE=eu.gn33.papricot.e2e
-SHOTS=(1_home 2_reading 3_search 4_outline 5_night 6_privacy)
+SHOTS=(1_home 2_annotate 3_reading 4_search 5_outline 6_night 7_privacy)
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 

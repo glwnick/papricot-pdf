@@ -14,6 +14,12 @@ Version code 2 (0.1.1) was built but never uploaded.
 
 The "What's new" text for each version, as entered in the Play Console (at most 500 characters).
 
+### 0.3.0
+
+- Annotate your PDFs: draw with a pen or highlighter (with stylus pressure and palm rejection), mark text, add shapes, text boxes, notes with replies and stamps.
+- Select, move, resize, recolor and erase what you added, and find it all in the annotation list.
+- Save into the file or as a copy; other PDF apps show your annotations, and edits not saved yet are kept if the app closes.
+
 ### 0.2.1
 
 - The app is now called Papricot PDF, so it is easy to tell what it is on your home screen.

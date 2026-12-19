@@ -1,6 +1,6 @@
 # Papricot PDF
 
-[![Papricot PDF - the private PDF reader. No ads. No tracking. No internet.](store/feature_graphic.png)](https://play.google.com/store/apps/details?id=eu.gn33.papricot)
+[![Papricot PDF - private PDF reader and editor. No ads. No tracking. No internet.](store/feature_graphic.png)](https://play.google.com/store/apps/details?id=eu.gn33.papricot)
 
 A native Android PDF reader and editor that respects you.
 
@@ -13,9 +13,11 @@ Papricot is on [Google Play](https://play.google.com/store/apps/details?id=eu.gn
 ## Features
 
 Version 0.1 is a fast, private reader: recent files, continuous and page-by-page layouts, smart zoom, search, text selection, table of contents and links, thumbnails, bookmarks, night and sepia reading modes, printing, incognito mode, and documents of thousands of pages.
+Version 0.3 annotates: pen and highlighter with stylus pressure and palm rejection, text markup, shapes, text boxes, notes with replies, stamps, selecting, moving, restyling and erasing, an annotation list, bookmarks into the outline, and flattening.
+Saving writes a checked file into the original or a copy, unsaved edits survive the app stopping, and other PDF readers show the annotations as Papricot draws them.
 Every PDF is parsed in an isolated process with no access to the app's data.
 
-Next, following [the plan](PLAN.md): annotations (highlight, ink with stylus, shapes, notes), forms, handwritten and digital signatures, page organization (merge, split, reorder, rotate), compression, encryption, true redaction, scanning and OCR.
+Next, following [the plan](PLAN.md): forms, handwritten and digital signatures, page organization (merge, split, reorder, rotate), compression, encryption, true redaction, scanning and OCR.
 
 ## Building
 

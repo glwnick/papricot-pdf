@@ -6,23 +6,22 @@ Rules: the title stays within 30 characters, the short description within 80 and
 `scripts/check-store-listing.py` (part of `scripts/check-all.sh`) checks the lengths, the brands and the pictures.
 The pictures are in `store/`: `icon_512.png`, `feature_graphic.png` (drawn by `scripts/store-art.sh`), and the screenshots in `store/screenshots/phone/` and `store/screenshots/tablet/` (taken by `scripts/store-shots.sh`), in the order of the captions below.
 
-Papricot is a reader in its first versions; editing comes with Phase 2 and later (`PLAN.md` section 15).
-Until then the title and texts say "reader" only: a store listing that promises editing the app cannot do breaks Google Play's metadata policy.
-When annotations ship, the title can become "Papricot PDF: Reader & Editor" (29 characters).
+Papricot was a reader until 0.2.1; 0.3.0 annotates, and the texts say what it does in that version alone.
+Forms, signatures, page organization, scanning and the rest of `PLAN.md` section 15 are named only in the version that brings them: a store listing that promises what the app cannot do breaks Google Play's metadata policy.
 
 ## English
 
-**Title:** Papricot PDF: Private Reader
+**Title:** Papricot PDF: Reader & Editor
 
-**Short description:** A fast PDF reader that collects nothing. No ads, no account, no internet access.
+**Short description:** Read and annotate PDFs privately. No ads, no account, no internet access.
 
 **Full description:**
 
-Papricot is a PDF reader that keeps your documents to yourself.
-It has no permission to use the internet, so nothing you read can leave your device through it.
+Papricot is a PDF reader and editor that keeps your documents to yourself.
+It has no permission to use the internet, so nothing you read or write can leave your device through it.
 No ads, no account, no tracking, no payments and no limits: every feature is free for everyone.
 
-It is built to be fast: documents open in a moment, pages stay sharp at any zoom, and scrolling through a thousand pages stays smooth.
+It is built to be fast: documents open in a moment, pages stay sharp at any zoom, and scrolling through a thousand pages stays smooth, with thousands of annotations on them.
 
 Reading
 - Scroll continuously, turn single pages, or see two pages side by side, with right-to-left page order for books that need it.
@@ -36,9 +35,22 @@ Reading
 - Document properties, and printing through your device's print services.
 - Turn pages with the volume keys, keep the screen on, and lock the orientation while reading.
 
+Annotating
+- Draw with a pen or a highlighter; with a stylus, the line follows your pressure, your palm is ignored, and you can let only the stylus draw.
+- Highlight, underline, strike out or squiggle the text you select.
+- Rectangles, ellipses, lines, arrows, polygons and clouds.
+- Text boxes, and notes with replies and a status.
+- Stamps with your own words or a picture.
+- Select, move, resize, recolor and erase what you added, and undo and redo every step.
+- See every annotation in the document in one list, and jump to any of them.
+- Add bookmarks to the document's table of contents, and flatten annotations into the pages.
+
 Your documents, your business
 - Opens the files you pick, anywhere Android can reach them: your device, a memory card, or a cloud storage app you use.
 - Opens password-protected PDFs; the password is never saved.
+- Your changes go into the file only when you save, after the new file has been checked, or into a copy you choose; other PDF apps show your annotations.
+- Changes you have not saved yet are kept if the app or your device stops, and offered back the next time you open the document.
+- Digital signatures stay valid where the file allows, and you are asked first when a save would break them.
 - Repairs damaged files where it can, and tells you when it did.
 - Incognito mode remembers nothing about the files you open.
 - Hide the app's content from screenshots and the recent apps screen.
@@ -56,11 +68,12 @@ It needs Android 9 or newer.
 **Screenshot captions:**
 
 1. Your documents, on your device alone
-2. Sharp pages, smooth scrolling
-3. Find any word in seconds
-4. Jump anywhere with the table of contents
-5. Night mode keeps photos true
-6. Private by design, with incognito mode
+2. Highlight, draw and add notes
+3. Sharp pages, smooth scrolling
+4. Find any word in seconds
+5. Jump anywhere with the table of contents
+6. Night mode keeps photos true
+7. Private by design, with incognito mode
 
 ## Play Console answers
 
@@ -79,7 +92,7 @@ Check each against the console's own help when filling it in, as Google changes 
 ### Store settings
 
 - **Category:** Productivity.
-- **Tags:** "PDF reader" and "Document viewer", or the nearest the console offers; none that suggests editing, scanning or cloud storage until the app does it.
+- **Tags:** "PDF reader", "PDF editor" and "Document viewer", or the nearest the console offers; none that suggests forms, signing, scanning or cloud storage until the app does it.
 - **Email:** contact.gn33@gmail.com.
 - **Website:** `https://gn33.eu/papricot/`.
 
@@ -101,7 +114,7 @@ Check each against the console's own help when filling it in, as Google changes 
 - **Privacy policy:** `https://gn33.eu/papricot/privacy.html`.
 - **Ads:** no, the app contains no ads.
 - **App access:** all of it is available without special access; no login. Add the note: "No account or login. Open any PDF with the Open PDF button."
-- **Content rating:** category "All other app types" (a document reader); no violence, sexual content, language, controlled substances or gambling; users do not interact or exchange content with each other; no sharing of location; no purchases; no unrestricted internet access (the app has none).
+- **Content rating:** category "All other app types" (a document reader and editor); no violence, sexual content, language, controlled substances or gambling; users do not interact or exchange content with each other; no sharing of location; no purchases; no unrestricted internet access (the app has none).
   Expected result: Everyone / PEGI 3.
   It shows whatever documents the user opens, from their own storage, like a file manager; that is not user-generated content shared through the app.
 - **Target audience:** 13 and over (all age groups from 13 up). Not under 13, which brings the Families policy and its extra requirements.

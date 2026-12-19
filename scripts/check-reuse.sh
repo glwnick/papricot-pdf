@@ -20,7 +20,8 @@ tree="build/reuse-check/tree"
 rm -rf "$tree"
 mkdir -p "$tree"
 trap 'rm -rf "$tree"' EXIT
+# The index still lists a tracked file deleted but not yet staged; it has nothing to check, so rsync skips it.
 git ls-files -z --cached --others --exclude-standard -- . ':!third_party/mupdf' |
-  rsync -a --link-dest="$PWD" --from0 --files-from=- ./ "$tree/"
+  rsync -a --link-dest="$PWD" --from0 --ignore-missing-args --files-from=- ./ "$tree/"
 # Git must not find the repository above the copy: reuse would check that instead, vendored MuPDF included.
 (cd "$tree" && GIT_CEILING_DIRECTORIES="$(dirname "$(pwd -P)")" reuse lint)

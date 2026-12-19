@@ -69,6 +69,7 @@ import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
 import eu.gn33.papricot.core.ui.theme.PapricotTheme
 import eu.gn33.papricot.feature.viewer.canvas.DOCUMENT_CANVAS_TAG
+import eu.gn33.papricot.feature.viewer.canvas.PAGE_SCROLLER_TAG
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -239,6 +240,24 @@ class AnnotateModeTest {
     fun twoFingersScrollTheDocumentAndDrawNothing() {
         startAnnotating()
         val before = pageBounds()
+        scrollWithTwoFingers()
+        assertThat(pageBounds().top).isLessThan(before.top)
+        assertThat(annotations()).isEmpty()
+    }
+
+    @Test
+    fun theScrollerShowsOnlyWhileTheDocumentMoves() {
+        // The bars stay while annotating; the scroller and its page counter would stay over the page's edge with them.
+        composeRule.onNodeWithTag(PAGE_SCROLLER_TAG).assertIsDisplayed()
+        startAnnotating()
+        composeRule.waitUntilDoesNotExist(hasTestTag(PAGE_SCROLLER_TAG), TIMEOUT_MS)
+        scrollWithTwoFingers()
+        composeRule.onNodeWithTag(PAGE_SCROLLER_TAG).assertExists()
+        composeRule.waitUntilDoesNotExist(hasTestTag(PAGE_SCROLLER_TAG), TIMEOUT_MS)
+    }
+
+    /** Two fingers moving up together over the canvas, which scrolls the document in annotate mode. */
+    private fun scrollWithTwoFingers() {
         canvas.performTouchInput {
             down(0, center + Offset(-100f, 0f))
             down(1, center + Offset(100f, 0f))
@@ -250,8 +269,6 @@ class AnnotateModeTest {
             up(1)
         }
         composeRule.waitForIdle()
-        assertThat(pageBounds().top).isLessThan(before.top)
-        assertThat(annotations()).isEmpty()
     }
 
     @Test

@@ -13,7 +13,7 @@ Everything below the line is the page itself.
 
 # Papricot PDF - Privacy Policy
 
-Last updated: 9 December 2026
+Last updated: 19 December 2026
 
 ## Who is responsible
 
@@ -34,6 +34,10 @@ It reads the file where it is and does not copy it elsewhere.
 When another app hands it a file it can only stream, the app keeps a temporary copy in its own private storage while the document is open and deletes it when you leave.
 Documents are read in a separate, isolated part of the app that has no access to anything but the file it is given.
 
+The app changes a file only when you save.
+It first writes the new version in its own private storage and checks it, then writes it into your file, or into a new file you choose with "Save a copy", and deletes its own.
+A picture you pick for a stamp is read once, through Android's picker, and kept in memory until you leave the document; once you place it, it is part of your document.
+
 If a document has a password, you type it in the app, which uses it only to open that document and keeps it in memory until you close it.
 It is never saved.
 
@@ -41,12 +45,13 @@ It is never saved.
 
 So that you can find your way back to your documents, the app saves a few things in its own private storage:
 
-- your settings, such as the theme, reading colors and how pages are laid out;
+- your settings, such as the theme, reading colors, how pages are laid out, and the colors and sizes of your annotating tools;
 - your recent files: each file's name, where it is, when you last opened it, a small picture of its first page, whether you marked it as a favorite, the page and zoom where you left it, and your bookmarks in it;
-- the permission Android gives the app to open those files again;
+- the permission Android gives the app to open those files again, and to save into them where you allowed it;
+- the changes you made to a document and have not saved yet, including what you typed into notes and text boxes, so that they are not lost if the app stops; they are deleted when you save or discard them, or when the file leaves your recent files;
 - crash reports, if the app ever crashes (see below).
 
-You can turn the history off, or use incognito mode, in which the app remembers nothing new about the files you open.
+You can turn the history off, or use incognito mode, in which the app remembers nothing new about the files you open and keeps no unsaved changes.
 You can remove one file from the list, clear the whole list, or delete all of the app's data in Settings.
 Uninstalling the app, or clearing its data in your phone's settings, also deletes all of it.
 
@@ -84,7 +89,7 @@ When you type a document password, and everywhere in the app while incognito mod
 - It does not use crash-reporting services; crash reports stay on your device as described above.
 - It does not ask for an account, an email address or any other contact details.
 - It sells nothing: there are no payments, subscriptions or in-app purchases.
-- It asks for no permission to your files, photos, contacts, location, camera or microphone: it sees only the files you open with it.
+- It asks for no permission to your files, photos, contacts, location, camera or microphone: it sees only the files and pictures you pick.
 
 ## This website
 
