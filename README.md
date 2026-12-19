@@ -1,5 +1,7 @@
 # Papricot PDF
 
+[![Papricot PDF - the private PDF reader. No ads. No tracking. No internet.](store/feature_graphic.png)](https://play.google.com/store/apps/details?id=eu.gn33.papricot)
+
 A native Android PDF reader and editor that respects you.
 
 - **Collects nothing.** No analytics, no telemetry, no account. The app does not even have permission to use the internet.
