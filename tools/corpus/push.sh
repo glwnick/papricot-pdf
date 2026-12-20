@@ -11,7 +11,8 @@ corpus="${PAPRICOT_CORPUS:-$HOME/papricot-corpus}"
 target="/data/local/tmp/papricot-corpus"
 
 python3 -I tools/corpus/fetch.py --verify
-if [ ! -f "$corpus/expectations.json" ] || [ tools/corpus/manifest.json -nt "$corpus/expectations.json" ]; then
+if [ ! -f "$corpus/expectations.json" ] || [ tools/corpus/manifest.json -nt "$corpus/expectations.json" ] \
+  || [ tools/corpus/expectations.py -nt "$corpus/expectations.json" ]; then
   python3 -I tools/corpus/expectations.py
 fi
 

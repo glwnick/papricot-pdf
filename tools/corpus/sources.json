@@ -1,5 +1,5 @@
 {
-  "comment": "Public PDF test sets. Each is pinned to a commit; manifest.json is generated from these by build_manifest.py.",
+  "comment": "Public PDF test sets. A set from a repository is pinned to a commit; a set of files lists each file's addresses, the last an archived copy that never changes. manifest.json is generated from these by build_manifest.py.",
   "sets": [
     {
       "name": "pdf20examples",
@@ -32,6 +32,224 @@
       "directory": "qpdf/qtest",
       "license": "Apache-2.0",
       "attribution": "Jay Berkenbilt and the qpdf contributors, qpdf test files"
+    },
+    {
+      "name": "forms",
+      "directory": "",
+      "license": "public domain (works of the United States Government, 17 U.S.C. 105)",
+      "attribution": "Fillable forms and signed documents published by United States federal agencies (IRS, USCIS, VA, OPM, FAA, the FAA Enterprise Services Center, the Interior Business Center and the Government Publishing Office)",
+      "files": [
+        {
+          "path": "doi-ibc-pcs-200-worksheet.pdf",
+          "urls": [
+            "https://ibc.doi.gov/sites/default/files/FMD/files/IBC-PCS-200-TQSE-worksheet.pdf",
+            "https://web.archive.org/web/20260308192007id_/https://ibc.doi.gov/sites/default/files/FMD/files/IBC-PCS-200-TQSE-worksheet.pdf"
+          ],
+          "exercises": [
+            "calculations",
+            "number-formats",
+            "date-formats",
+            "validation"
+          ]
+        },
+        {
+          "path": "esc-sf1012-travel-voucher.pdf",
+          "urls": [
+            "https://www.esc.gov/docs/TravelServices/TravelVoucher-SF1012Fillable.pdf",
+            "https://web.archive.org/web/20261010000803id_/https://www.esc.gov/docs/TravelServices/TravelVoucher-SF1012Fillable.pdf"
+          ],
+          "exercises": [
+            "calculations",
+            "number-formats",
+            "date-formats"
+          ]
+        },
+        {
+          "path": "faa-8710-1.pdf",
+          "urls": [
+            "https://www.faa.gov/documentLibrary/media/form/faa_form_8710-1.pdf",
+            "https://web.archive.org/web/20260916045804id_/https://www.faa.gov/documentLibrary/media/form/faa_form_8710-1.pdf"
+          ],
+          "exercises": [
+            "date-formats",
+            "radio-groups"
+          ]
+        },
+        {
+          "path": "gpo-public-law-118-1.pdf",
+          "urls": [
+            "https://www.govinfo.gov/content/pkg/PLAW-118publ1/pdf/PLAW-118publ1.pdf",
+            "https://web.archive.org/web/20261212152845id_/https://www.govinfo.gov/content/pkg/PLAW-118publ1/pdf/PLAW-118publ1.pdf"
+          ],
+          "exercises": [
+            "signed"
+          ]
+        },
+        {
+          "path": "gpo-public-law-118-2.pdf",
+          "urls": [
+            "https://www.govinfo.gov/content/pkg/PLAW-118publ2/pdf/PLAW-118publ2.pdf",
+            "https://web.archive.org/web/20260721015202id_/https://www.govinfo.gov/content/pkg/PLAW-118publ2/pdf/PLAW-118publ2.pdf"
+          ],
+          "exercises": [
+            "signed"
+          ]
+        },
+        {
+          "path": "irs-1040-2024.pdf",
+          "urls": [
+            "https://www.irs.gov/pub/irs-prior/f1040--2024.pdf",
+            "https://web.archive.org/web/20261205115508id_/https://www.irs.gov/pub/irs-prior/f1040--2024.pdf"
+          ],
+          "exercises": [
+            "comb",
+            "xfa-static"
+          ]
+        },
+        {
+          "path": "irs-w9-2024.pdf",
+          "urls": [
+            "https://www.irs.gov/pub/irs-prior/fw9--2024.pdf",
+            "https://web.archive.org/web/20260428193413id_/https://www.irs.gov/pub/irs-prior/fw9--2024.pdf"
+          ],
+          "exercises": [
+            "comb",
+            "xfa-static"
+          ]
+        },
+        {
+          "path": "opm-sf2809.pdf",
+          "urls": [
+            "https://www.opm.gov/forms/pdf_fill/sf2809.pdf",
+            "https://web.archive.org/web/20261129020745id_/https://www.opm.gov/forms/pdf_fill/sf2809.pdf"
+          ],
+          "exercises": [
+            "date-formats",
+            "special-formats",
+            "radio-groups",
+            "many-pages"
+          ]
+        },
+        {
+          "path": "opm-sf2823.pdf",
+          "urls": [
+            "https://www.opm.gov/forms/pdf_fill/sf2823.pdf",
+            "https://web.archive.org/web/20261127162245id_/https://www.opm.gov/forms/pdf_fill/sf2823.pdf"
+          ],
+          "exercises": [
+            "date-formats",
+            "special-formats",
+            "radio-groups"
+          ]
+        },
+        {
+          "path": "opm-sf3112.pdf",
+          "urls": [
+            "https://www.opm.gov/forms/pdf_fill/sf3112.pdf",
+            "https://web.archive.org/web/20261125210214id_/https://www.opm.gov/forms/pdf_fill/sf3112.pdf"
+          ],
+          "exercises": [
+            "number-formats",
+            "date-formats",
+            "special-formats",
+            "many-pages"
+          ]
+        },
+        {
+          "path": "opm-sf86.pdf",
+          "urls": [
+            "https://www.opm.gov/forms/pdf_fill/sf86.pdf",
+            "https://web.archive.org/web/20261219063853id_/https://www.opm.gov/forms/pdf_fill/sf86.pdf"
+          ],
+          "exercises": [
+            "radio-groups",
+            "many-pages",
+            "xfa-static"
+          ]
+        },
+        {
+          "path": "uscis-i-129.pdf",
+          "urls": [
+            "https://www.uscis.gov/sites/default/files/document/forms/i-129.pdf",
+            "https://web.archive.org/web/20261201085727id_/https://www.uscis.gov/sites/default/files/document/forms/i-129.pdf"
+          ],
+          "exercises": [
+            "comb",
+            "many-pages",
+            "xfa-static"
+          ]
+        },
+        {
+          "path": "uscis-i-765.pdf",
+          "urls": [
+            "https://www.uscis.gov/sites/default/files/document/forms/i-765.pdf",
+            "https://web.archive.org/web/20261218071658id_/https://www.uscis.gov/sites/default/files/document/forms/i-765.pdf"
+          ],
+          "exercises": [
+            "comb",
+            "xfa-static"
+          ]
+        },
+        {
+          "path": "uscis-i-9.pdf",
+          "urls": [
+            "https://www.uscis.gov/sites/default/files/document/forms/i-9.pdf",
+            "https://web.archive.org/web/20261217211029id_/https://www.uscis.gov/sites/default/files/document/forms/i-9.pdf"
+          ],
+          "exercises": [
+            "special-formats",
+            "validation",
+            "comb"
+          ]
+        },
+        {
+          "path": "va-10-10ez.pdf",
+          "urls": [
+            "https://www.va.gov/vaforms/medical/pdf/VA%20Form%2010-10EZ.pdf",
+            "https://web.archive.org/web/20261020064559id_/https://www.va.gov/vaforms/medical/pdf/VA%20Form%2010-10EZ.pdf"
+          ],
+          "exercises": [
+            "radio-groups",
+            "xfa-static"
+          ]
+        },
+        {
+          "path": "va-21-0966.pdf",
+          "urls": [
+            "https://www.vba.va.gov/pubs/forms/VBA-21-0966-ARE.pdf",
+            "https://web.archive.org/web/20261108021745id_/https://www.vba.va.gov/pubs/forms/VBA-21-0966-ARE.pdf"
+          ],
+          "exercises": [
+            "comb",
+            "radio-groups",
+            "xfa-static"
+          ]
+        },
+        {
+          "path": "va-21p-527ez.pdf",
+          "urls": [
+            "https://www.vba.va.gov/pubs/forms/VBA-21P-527EZ-ARE.pdf",
+            "https://web.archive.org/web/20261021005615id_/https://www.vba.va.gov/pubs/forms/VBA-21P-527EZ-ARE.pdf"
+          ],
+          "exercises": [
+            "comb",
+            "radio-groups",
+            "many-pages",
+            "xfa-static"
+          ]
+        },
+        {
+          "path": "va-26-1880.pdf",
+          "urls": [
+            "https://www.vba.va.gov/pubs/forms/VBA-26-1880-ARE.pdf",
+            "https://web.archive.org/web/20261102180128id_/https://www.vba.va.gov/pubs/forms/VBA-26-1880-ARE.pdf"
+          ],
+          "exercises": [
+            "radio-groups",
+            "xfa-static"
+          ]
+        }
+      ]
     }
   ]
 }

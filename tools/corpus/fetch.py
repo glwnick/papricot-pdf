@@ -4,7 +4,9 @@
 """Downloads the test corpus listed in manifest.json and verifies every file.
 
 Files go to $PAPRICOT_CORPUS, or ~/papricot-corpus, as <set>/<path>. Each one must match the git blob checksum the
-manifest records; a file that does not is downloaded again, and the run fails if it still does not match.
+manifest records; a file that does not is downloaded again, and the run fails if it still does not match. A file
+listed with its own addresses is tried at each in turn: the publisher's may hold a newer version by now, the last is
+an archived copy that never changes.
 Running it again only checks what is there and fetches what is missing.
 
 Usage:
@@ -38,15 +40,33 @@ def matches(path, entry):
         return git_sha1(f.read()) == entry["git_sha1"]
 
 
-def download(source, entry, target):
+def addresses(source, entry):
+    if "urls" in entry:
+        return entry["urls"]
     remote_path = "/".join(p for p in (source["directory"], entry["path"]) if p)
-    url = "https://raw.githubusercontent.com/{}/{}/{}".format(
-        source["repository"], source["commit"], urllib.parse.quote(remote_path))
-    request = urllib.request.Request(url, headers={"User-Agent": "corpus-fetch"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        data = response.read()
-    if git_sha1(data) != entry["git_sha1"]:
-        raise ValueError(f"checksum mismatch for {source['name']}/{entry['path']}")
+    return ["https://raw.githubusercontent.com/{}/{}/{}".format(
+        source["repository"], source["commit"], urllib.parse.quote(remote_path))]
+
+
+def matching_download(source, entry):
+    """The file's bytes from the first of its addresses that has exactly the version the manifest records."""
+    problems = []
+    for url in addresses(source, entry):
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "corpus-fetch"})
+            with urllib.request.urlopen(request, timeout=120) as response:
+                data = response.read()
+        except OSError as error:
+            problems.append(f"{url}: {error}")
+            continue
+        if git_sha1(data) == entry["git_sha1"]:
+            return data
+        problems.append(f"{url}: checksum mismatch")
+    raise ValueError(f"no address has {source['name']}/{entry['path']}: " + "; ".join(problems))
+
+
+def download(source, entry, target):
+    data = matching_download(source, entry)
     os.makedirs(os.path.dirname(target), exist_ok=True)
     temporary = target + ".part"
     with open(temporary, "wb") as f:
@@ -57,8 +77,12 @@ def download(source, entry, target):
 def write_attribution(root, sets):
     lines = ["# Test corpus", "", "Downloaded by tools/corpus/fetch.py from the Papricot project. Sources and licenses:", ""]
     for s in sets:
-        lines.append(f"- `{s['name']}/`: {s['attribution']}, {s['license']}, "
-                     f"https://github.com/{s['repository']}/tree/{s['commit']}/{s['directory']}")
+        if "repository" in s:
+            lines.append(f"- `{s['name']}/`: {s['attribution']}, {s['license']}, "
+                         f"https://github.com/{s['repository']}/tree/{s['commit']}/{s['directory']}")
+            continue
+        lines.append(f"- `{s['name']}/`: {s['attribution']}, {s['license']}:")
+        lines.extend(f"  - `{e['path']}`: {e['urls'][0]} (archived: {e['urls'][-1]})" for e in s["files"])
     with open(os.path.join(root, "ATTRIBUTION.md"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
 

@@ -43,6 +43,18 @@ The app does not save files yet, so the round-trip check has to be ready and pro
 - Three explained differences, all in deliberately corrupt encryption test files: two with an owner key MuPDF rejects, one with a misspelled key length.
 - qpdf 12.3.2 from Ubuntu crashes on one of qpdf's own test files (`xref-compressed-in-compressed.pdf`); it is classified as broken.
 
+## Real forms (2026-12-20)
+
+Forms are filled from Phase 3 on (`docs/adr/0049-forms-in-the-engine.md`), and the corpus's forms were small synthetic test files.
+- **A fifth set, `forms`**: 18 real forms and signed documents from United States federal agencies, which are in the public domain (17 U.S.C. 105).
+  They were chosen for what they exercise, each kind at least twice: calculations, number, date and special formats, validation scripts, comb fields, radio groups, many pages (up to 136), signatures and static XFA forms.
+  The signed ones are public laws as the Government Publishing Office publishes them, certified with a DocMDP signature; agencies publish blank forms, never signed ones.
+- **Pinned by archived copies**: agencies replace a form in place when they revise it, so each file lists its publisher's address and a copy in the Wayback Machine (an `id_` address, the original bytes), and the manifest records the archived copy's checksum.
+  `fetch.py` tries each address in turn and takes the first with exactly that version.
+- **Checked claims**: `tools/corpus/forms.py` reads with qpdf what each form exercises and fails if it differs from what `sources.json` lists, or if a kind has fewer than two forms; a wrong claim and a missing kind were each caught.
+- **Fields reported**: `expectations.py` counts the shown widgets on each of the first ten pages of every file with a form (valid ones, and those with warnings, as half the real forms have only stale linearization hints), and `CorpusEngineTest` requires the engine to report as many; a count changed by one failed it.
+  All 172 such files matched on the first run.
+
 ## Consequences
 
 - Every engine or MuPDF change is checked against thousands of hostile and real files on both emulators.

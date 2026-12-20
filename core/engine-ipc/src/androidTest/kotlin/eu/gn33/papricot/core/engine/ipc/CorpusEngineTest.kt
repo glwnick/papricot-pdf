@@ -18,6 +18,7 @@ import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
 import kotlinx.coroutines.CoroutineScope
@@ -25,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.fail
 import org.junit.Test
@@ -119,7 +121,7 @@ class CorpusEngineTest {
                         ?: pageSizesProblem(engine, session)
                         ?: pageLabelsProblem(engine, session)
                         ?: textProblem(engine, session)
-                        ?: annotationsProblem(engine, session)
+                        ?: annotationsProblem(engine, session, expectation)
                         ?: saveProblem(engine, session, kind, file)
                 }
             } else {
@@ -188,17 +190,19 @@ class CorpusEngineTest {
 
     /**
      * The annotations and form of the first [ANNOTATED_PAGES] pages, read as the annotation list and the form do
-     * (ADR 0035, docs/adr/0049-forms-in-the-engine.md); damage ends only a page.
+     * (ADR 0035, docs/adr/0049-forms-in-the-engine.md); damage ends only a page. Where qpdf counted the form's shown
+     * widgets on a page ("widgets" in [expectation]), the engine must report as many.
      */
-    private suspend fun annotationsProblem(engine: RemoteDocumentEngine, session: DocumentSession): String? {
+    private suspend fun annotationsProblem(engine: RemoteDocumentEngine, session: DocumentSession, expectation: JSONObject): String? {
+        val widgets = expectation.optJSONArray("widgets")
         for (index in 0 until min(session.info.pageCount, ANNOTATED_PAGES)) {
             val page = PageIndex(index)
             val problem = try {
-                when {
-                    withinBudget(engine) { session.annotations(page) } == null -> "engine hang while reading the annotations of page"
-                    withinBudget(engine) { session.formWidgets(page) } == null -> "engine hang while reading the form of page"
-                    else -> null
-                }?.let { "$it ${page.number}" }
+                if (withinBudget(engine) { session.annotations(page) } == null) {
+                    "engine hang while reading the annotations of page ${page.number}"
+                } else {
+                    formProblem(withinBudget(engine) { session.formWidgets(page) }, widgets, page)
+                }
             } catch (expected: DocumentDamagedException) {
                 // A damaged page has no annotations or form to read.
                 null
@@ -208,6 +212,15 @@ class CorpusEngineTest {
             if (problem != null) return problem
         }
         return null
+    }
+
+    /** Whether [found], the form widgets the engine read on [page], are as many as qpdf counted ([expected]). */
+    private fun formProblem(found: List<FormWidget>?, expected: JSONArray?, page: PageIndex): String? = when {
+        found == null -> "engine hang while reading the form of page ${page.number}"
+        expected == null || page.value >= expected.length() -> null
+        found.size != expected.getInt(page.value) ->
+            "${found.size} form widgets on page ${page.number}; qpdf finds ${expected.getInt(page.value)}"
+        else -> null
     }
 
     /** Where saved files are written: the test's own storage, which it may write, until [handSavedFilesToTheHost]. */

@@ -9,6 +9,9 @@ Each file gets a kind:
   password  a password is required; the engine must ask for it
   warnings  qpdf repaired problems; the engine must not crash or hang, and page counts are reported if they differ
   broken    qpdf reports errors; the engine must not crash or hang
+
+A valid file with a form, or one with warnings (many real forms have only stale linearization hints), also gets
+"widgets": the shown form widgets qpdf finds on each of its first pages, which the engine must report alike.
 """
 
 import concurrent.futures
@@ -27,6 +30,11 @@ TIMEOUT_SECONDS = 60
 # Some test files are built to exhaust memory; one qpdf may use at most this much, so a run never takes the machine down.
 MEMORY_LIMIT_BYTES = 1 << 30
 WORKERS = max(1, (os.cpu_count() or 2) // 2)
+# The pages whose form widgets are counted: as many as CorpusEngineTest reads (ANNOTATED_PAGES).
+FORM_PAGES = 10
+# Widgets with these annotation flags are never shown, and the engine does not report them.
+HIDDEN = 1 << 1
+NO_VIEW = 1 << 5
 
 
 def limit_child():
@@ -67,10 +75,26 @@ def classify(path):
     pages_code, pages = qpdf("--show-npages", path)
     page_count = int(pages) if pages_code == 0 and pages.isdigit() else None
     if check == 0 and page_count:
-        return {"kind": "valid", "pages": page_count}
+        return {"kind": "valid", "pages": page_count, **widgets(path, page_count)}
     if check == 3:
-        return {"kind": "warnings", "pages": page_count}
+        return {"kind": "warnings", "pages": page_count, **(widgets(path, page_count) if page_count else {})}
     return {"kind": "broken"}
+
+
+def widgets(path, page_count):
+    """The number of shown form widgets on each of the first FORM_PAGES pages, if the file has a form."""
+    code, output = qpdf("--json", "--json-key=acroform", path)
+    if code != 0:
+        return {}
+    form = json.loads(output)["acroform"]
+    if not form["fields"]:
+        return {}
+    counts = [0] * min(page_count, FORM_PAGES)
+    for field in form["fields"]:
+        page = field["pageposfrom1"]
+        if 1 <= page <= len(counts) and not field["annotation"]["annotationflags"] & (HIDDEN | NO_VIEW):
+            counts[page - 1] += 1
+    return {"widgets": counts}
 
 
 def main():

@@ -8,7 +8,7 @@
 #                                   hash, native library alignment and hardening, third-party license list, tracker
 #                                   scan, REUSE license headers, Google Play listing,
 #                                   reproducible release build (two clean builds must match; about 4 minutes),
-#                                   test corpus checksums and the round-trip validator's self-test
+#                                   test corpus checksums, what its real forms exercise, and the round-trip validator's self-test
 #                                   (the corpus and the other renderers must be fetched once:
 #                                   python3 -I tools/corpus/fetch.py and python3 -I tools/interop/fetch.py)
 #   scripts/check-all.sh --device   also run instrumented tests, including the corpus test, and the benchmarks on every
@@ -80,6 +80,7 @@ scripts/check-reproducible.sh
 
 echo "==> Test corpus and round-trip validator"
 python3 -I tools/corpus/fetch.py --verify
+python3 -I tools/corpus/forms.py
 python3 -I tools/interop/fetch.py --verify
 python3 -I tools/corpus/roundtrip.py --self-test
 
