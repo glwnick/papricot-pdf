@@ -18,6 +18,7 @@ import com.artifex.mupdf.fitz.android.AndroidDrawDevice
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentEditing
+import eu.gn33.papricot.core.engine.api.DocumentForms
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EditResult
@@ -31,6 +32,7 @@ import eu.gn33.papricot.core.engine.api.SearchQuery
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.DocumentInfo
+import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.Link
 import eu.gn33.papricot.core.model.OutlineItem
 import eu.gn33.papricot.core.model.PageIndex
@@ -357,6 +359,10 @@ class MuPdfSession internal constructor(
 
     override suspend fun annotations(page: PageIndex): List<Annotation> = onPage(page, damagedIsFatal = true) { loaded, _ ->
         (loaded as? PDFPage)?.let { PageAnnotations(it).read(DocumentEditing.MAX_ANNOTATIONS) }.orEmpty()
+    }
+
+    override suspend fun formWidgets(page: PageIndex): List<FormWidget> = onPage(page, damagedIsFatal = true) { loaded, _ ->
+        (loaded as? PDFPage)?.let { PageForm(it).read(DocumentForms.MAX_WIDGETS) }.orEmpty()
     }
 
     /**

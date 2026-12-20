@@ -7,10 +7,12 @@ import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.WidgetId
 
 /**
  * How a [DocumentSession] reads the annotations of a document and changes it (ADR 0035), with the errors and threading
@@ -145,6 +147,38 @@ sealed interface DocumentEdit {
         init {
             requireIds(ids)
         }
+    }
+
+    /**
+     * Fills the field of [widget] on [page] with [value] (docs/adr/0049-forms-in-the-engine.md): a text, combo or list box
+     * that [eu.gn33.papricot.core.model.FormWidget.isFillable], or [IllegalArgumentException]. Every widget of the field
+     * shows the new value. The value the field already has, or one the field's own checks refuse, changes nothing and is
+     * no step to undo (an [EditResult] without changes). [isPassword] says the field hides what is typed: such a value is
+     * never written anywhere outside the document, nor in [toString].
+     */
+    data class FillField(
+        override val page: PageIndex,
+        override val widget: WidgetId,
+        val value: String,
+        val isPassword: Boolean = false,
+    ) : FieldEdit {
+        init {
+            require(value.length <= FormWidget.MAX_TEXT) { "A value of at most ${FormWidget.MAX_TEXT} characters" }
+        }
+
+        override fun toString(): String = "FillField(page=$page, widget=$widget, value=${if (isPassword) "(hidden)" else value})"
+    }
+
+    /**
+     * Turns the checkbox or radio button [widget] on [page] on, or off where its field allows that: a checkbox always, a
+     * radio button only in a group that may have none on. Other buttons of a radio group turn off. A widget of another
+     * kind, or one not [eu.gn33.papricot.core.model.FormWidget.isFillable], throws [IllegalArgumentException].
+     */
+    data class ToggleField(override val page: PageIndex, override val widget: WidgetId) : FieldEdit
+
+    /** An edit of the form field shown by [widget] on [page] (docs/adr/0049-forms-in-the-engine.md). */
+    sealed interface FieldEdit : PageEdit {
+        val widget: WidgetId
     }
 
     /**

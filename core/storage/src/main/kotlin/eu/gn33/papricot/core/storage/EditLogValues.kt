@@ -17,6 +17,7 @@ import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.WidgetId
 import java.io.DataInput
 import java.io.DataOutput
 import java.io.IOException
@@ -31,6 +32,8 @@ private const val EDIT_FLATTEN = 7
 private const val EDIT_FLATTEN_ALL = 8
 private const val EDIT_OUTLINE = 9
 private const val EDIT_STAMP = 10
+private const val EDIT_FILL = 11
+private const val EDIT_TOGGLE = 12
 private const val STAMP_WORDS = 1
 private const val STAMP_PICTURE = 2
 
@@ -99,7 +102,17 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
                     writeInt(entry.page.value)
                 }
             }
+            is DocumentEdit.FieldEdit -> field(edit)
         }
+    }
+
+    private fun field(edit: DocumentEdit.FieldEdit) {
+        // What a password field holds is never kept outside the document (docs/adr/0049-forms-in-the-engine.md).
+        require((edit as? DocumentEdit.FillField)?.isPassword != true) { "A password field's value is never written" }
+        writeByte(if (edit is DocumentEdit.FillField) EDIT_FILL else EDIT_TOGGLE)
+        writeInt(edit.page.value)
+        writeInt(edit.widget.value)
+        if (edit is DocumentEdit.FillField) text(edit.value)
     }
 
     private fun stamp(stamp: Stamp) {
@@ -206,7 +219,14 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
         EDIT_FLATTEN -> DocumentEdit.FlattenAnnotations(PageIndex(readInt()), ids())
         EDIT_FLATTEN_ALL -> DocumentEdit.FlattenAllAnnotations
         EDIT_OUTLINE -> DocumentEdit.AddOutlineEntries(text(), list { DocumentEdit.OutlineEntry(text(), PageIndex(readInt())) })
+        EDIT_FILL, EDIT_TOGGLE -> field(kind)
         else -> throw IOException("Unknown edit $kind")
+    }
+
+    private fun field(kind: Int): DocumentEdit.FieldEdit {
+        val page = PageIndex(readInt())
+        val widget = WidgetId(readInt())
+        return if (kind == EDIT_FILL) DocumentEdit.FillField(page, widget, text()) else DocumentEdit.ToggleField(page, widget)
     }
 
     private fun content(): AnnotationContent = AnnotationContent(

@@ -29,6 +29,7 @@ internal class DocumentJournal(
     private val steps = mutableListOf<Step?>()
     private var journaling = false
     private val danglingReferences = DanglingReferences(document)
+    private val pageObjects = PageObjects(document)
 
     /** What one step changed: areas of pages, and whether the outline. */
     private class Step(val changes: List<PageChange>, val outline: Boolean)
@@ -64,9 +65,28 @@ internal class DocumentJournal(
      * taken back whole.
      */
     fun edit(edit: DocumentEdit, pageCount: Int, pageAt: (Int) -> PDFPage): EditResult = when (edit) {
+        is DocumentEdit.FieldEdit -> fill(edit, pageAt)
         is DocumentEdit.PageEdit -> edit(pageAt(edit.page.value), edit)
         is DocumentEdit.FlattenAllAnnotations -> flattenAll(pageCount, pageAt)
         is DocumentEdit.AddOutlineEntries -> addToOutline(edit)
+    }
+
+    /**
+     * Fills a form field as one operation (docs/adr/0049-forms-in-the-engine.md); a value the field has already, or one it
+     * refuses, is no step.
+     */
+    private fun fill(edit: DocumentEdit.FieldEdit, pageAt: (Int) -> PDFPage): EditResult {
+        val filling = FormFilling(pageAt, pageObjects::pageOf)
+        val changes = try {
+            filling.check(edit)
+        } catch (e: IllegalArgumentException) {
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+            throw DocumentDamagedException(edit.page, e)
+        }
+        if (!changes) return EditResult(emptyList(), state())
+        val step = operationOrNothing(operationName(edit), edit.page) { filling.fill(edit)?.let { Step(it, outline = false) } }
+        return EditResult(step?.changes.orEmpty(), state())
     }
 
     private fun flattenAll(pageCount: Int, pageAt: (Int) -> PDFPage): EditResult {
@@ -105,7 +125,10 @@ internal class DocumentJournal(
      * Runs [make] as one operation named [name], keeping the step it returns; a failure takes the operation back, and is
      * reported as damage to [page] (null for the document) unless it is a refusal ([IllegalArgumentException]).
      */
-    private fun operation(name: String, page: PageIndex?, make: () -> Step): Step {
+    private fun operation(name: String, page: PageIndex?, make: () -> Step): Step = checkNotNull(operationOrNothing(name, page, make))
+
+    /** Runs [make] as [operation] does; one that returns null is taken back, and is no step. */
+    private fun operationOrNothing(name: String, page: PageIndex?, make: () -> Step?): Step? {
         if (!journaling) {
             document.enableJournal()
             journaling = true
@@ -114,7 +137,7 @@ internal class DocumentJournal(
         document.beginOperation(name)
         val step = try {
             danglingReferences.reserve()
-            make().also { document.endOperation() }
+            make().also { if (it == null) abandon() else document.endOperation() } ?: return null
         } catch (e: IllegalArgumentException) {
             abandon()
             throw e
@@ -187,6 +210,7 @@ internal class DocumentJournal(
             is DocumentEdit.RestyleAnnotations -> changes.restyle(edit.ids, edit.color, edit.opacity)
             is DocumentEdit.EraseInk -> changes.erase(edit.path, edit.radius)
             is DocumentEdit.FlattenAnnotations -> flattening.flatten(edit.ids, areas)
+            is DocumentEdit.FieldEdit -> error("Form edits are filled by FormFilling")
         }
         return null
     }
@@ -222,6 +246,8 @@ internal class DocumentJournal(
             is DocumentEdit.FlattenAnnotations -> "Flatten annotations"
             is DocumentEdit.FlattenAllAnnotations -> "Flatten all annotations"
             is DocumentEdit.AddOutlineEntries -> "Add outline entries"
+            is DocumentEdit.FillField -> "Fill field"
+            is DocumentEdit.ToggleField -> "Toggle field"
         }
         const val ANNOTS = "Annots"
     }

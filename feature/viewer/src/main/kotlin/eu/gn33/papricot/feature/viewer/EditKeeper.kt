@@ -77,11 +77,23 @@ internal class EditKeeper(private val edits: UnsavedEdits, private val prompts: 
         write()
     }
 
+    /**
+     * Whether a password was typed into the document since it was last saved or its changes discarded: then its edits are
+     * not kept, as a password is never kept outside the document (docs/adr/0049-forms-in-the-engine.md).
+     */
+    private var holdsPassword = false
+
     /** Notes [step], which the engine made. */
     fun record(step: EditStep) {
         val document = uri
         val base = fingerprint
+        if (!holdsPassword && step is EditStep.Edit && (step.edit as? DocumentEdit.FillField)?.isPassword == true) {
+            holdsPassword = true
+            waiting?.clear()
+            forget()
+        }
         when {
+            holdsPassword -> Unit
             waiting != null -> waiting?.add(step)
             document == null || base == null -> Unit
             started -> edits.add(document, step)
@@ -123,12 +135,12 @@ internal class EditKeeper(private val edits: UnsavedEdits, private val prompts: 
 
     /** Every change reached the file at [uri], which holds what [fingerprint] says now; the next edit starts a new log. */
     fun saved(uri: String, fingerprint: FileFingerprint) {
-        forget()
+        cleared()
         file(uri, fingerprint)
     }
 
     /** The reader discarded the changes. */
-    fun discarded() = forget()
+    fun discarded() = cleared()
 
     /** Writes the steps that waited, and the next ones as they come. */
     private fun write() {
@@ -140,6 +152,12 @@ internal class EditKeeper(private val edits: UnsavedEdits, private val prompts: 
     private fun forget() {
         uri?.let(edits::forget)
         started = false
+    }
+
+    /** The document holds no edits of its own any more: the next ones are kept again. */
+    private fun cleared() {
+        forget()
+        holdsPassword = false
     }
 }
 
@@ -191,6 +209,8 @@ private fun DocumentEdit.withIds(ids: Map<AnnotationId, AnnotationId>): Document
         is DocumentEdit.MoveAnnotations -> copy(ids = this.ids.map { it.now() })
         is DocumentEdit.RestyleAnnotations -> copy(ids = this.ids.map { it.now() })
         is DocumentEdit.FlattenAnnotations -> copy(ids = this.ids.map { it.now() })
-        is DocumentEdit.EraseInk, is DocumentEdit.AddStamp, DocumentEdit.FlattenAllAnnotations, is DocumentEdit.AddOutlineEntries -> this
+        is DocumentEdit.EraseInk, is DocumentEdit.AddStamp, DocumentEdit.FlattenAllAnnotations, is DocumentEdit.AddOutlineEntries,
+        is DocumentEdit.FieldEdit,
+        -> this
     }
 }

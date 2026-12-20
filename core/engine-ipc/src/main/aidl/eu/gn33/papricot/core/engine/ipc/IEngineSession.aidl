@@ -10,6 +10,7 @@ import eu.gn33.papricot.core.engine.ipc.DocumentEditParcel;
 import eu.gn33.papricot.core.engine.ipc.StampParcel;
 import eu.gn33.papricot.core.engine.ipc.AnnotationsReply;
 import eu.gn33.papricot.core.engine.ipc.EditReply;
+import eu.gn33.papricot.core.engine.ipc.FormWidgetsReply;
 import eu.gn33.papricot.core.engine.ipc.LinksReply;
 import eu.gn33.papricot.core.engine.ipc.OutlineReply;
 import eu.gn33.papricot.core.engine.ipc.PageLabelsReply;
@@ -74,6 +75,12 @@ interface IEngineSession {
 
     /** An edit of the whole document: flattening every annotation, or adding outline entries. */
     EditReply editDocument(in DocumentEditParcel edit);
+
+    /** The page's form widgets from the one with index first on, as many as fit a reply. */
+    FormWidgetsReply formWidgets(int page, int first);
+
+    /** A form field filled with value (EngineProtocol's EDIT_FILL) or toggled (EDIT_TOGGLE, value null) through widget. */
+    EditReply fillField(int page, int action, int widget, in @nullable String value);
 
     EditReply undo();
 

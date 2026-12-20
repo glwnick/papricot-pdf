@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEditing
+import eu.gn33.papricot.core.engine.api.DocumentForms
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
@@ -30,9 +31,12 @@ import eu.gn33.papricot.core.model.DocumentPermission
 import eu.gn33.papricot.core.model.DocumentSecurity
 import eu.gn33.papricot.core.model.Encryption
 import eu.gn33.papricot.core.model.EncryptionMethod
+import eu.gn33.papricot.core.model.FieldKind
+import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.LinkTarget
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.WidgetId
 import eu.gn33.papricot.core.testing.engine.assertThrowsSuspending
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -277,6 +281,51 @@ class HostileEngineTest {
         )
         assertThat(session.annotations(PageIndex(0)).size).isEqualTo(DocumentEditing.MAX_ANNOTATIONS)
         assertThat(replies).isAtMost(DocumentEditing.MAX_ANNOTATIONS / DEEP + 1)
+    }
+
+    @Test
+    fun formWidgetsOfTheWrongShapeAreDamage() = runTest {
+        fun field() = FormParcels.encode(FormWidget(WidgetId(10), Rect(10f, 10f, 20f, 20f), FieldKind.Text, "name"))
+        val shapes = listOf(
+            field().apply { kind = FieldKind.entries.size },
+            field().apply { format = -1 },
+            field().apply { id = -4 },
+            field().apply { left = 30f },
+            field().apply { top = Float.NaN },
+            field().apply { onState = "Yes" },
+            field().apply { maxLength = -1 },
+            field().apply { value = "x".repeat(FormWidget.MAX_TEXT + 1) },
+            field().apply {
+                kind = FieldKind.ListBox.ordinal
+                optionValues = arrayOf("a", "b")
+                optionsShown = arrayOf("A")
+            },
+        )
+        for (shape in shapes) {
+            val session = session(
+                remote = object : IEngineSession.Default() {
+                    override fun formWidgets(page: Int, first: Int) = FormWidgetsReply().apply { widgets = arrayOf(shape) }
+                }
+            )
+            assertThrowsSuspending<DocumentDamagedException> { session.formWidgets(PageIndex(0)) }
+        }
+    }
+
+    @Test
+    fun formWidgetsWithoutEndAreCutOff() = runTest {
+        val field = FormParcels.encode(FormWidget(WidgetId(10), Rect(10f, 10f, 20f, 20f), FieldKind.Text, "name"))
+        var replies = 0
+        val session = session(
+            remote = object : IEngineSession.Default() {
+                override fun formWidgets(page: Int, first: Int) = FormWidgetsReply().apply {
+                    replies++
+                    more = true
+                    widgets = Array(DEEP) { field }
+                }
+            }
+        )
+        assertThat(session.formWidgets(PageIndex(0)).size).isEqualTo(DocumentForms.MAX_WIDGETS)
+        assertThat(replies).isAtMost(DocumentForms.MAX_WIDGETS / DEEP + 1)
     }
 
     @Test

@@ -25,9 +25,10 @@ import eu.gn33.papricot.core.model.TextLayout
  * - [DocumentDamagedException] when the content needed for the call is broken.
  * - [EngineDiedException] when the engine process stopped; the session is unusable and the document must be reopened.
  *
- * How a session reads annotations and edits the document is [DocumentEditing]; how it saves it, [DocumentSaving].
+ * How a session reads annotations and edits the document is [DocumentEditing]; how it reads its form, [DocumentForms];
+ * how it saves it, [DocumentSaving].
  */
-interface DocumentSession : DocumentEditing, DocumentSaving, AutoCloseable {
+interface DocumentSession : DocumentEditing, DocumentForms, DocumentSaving, AutoCloseable {
     /** Read when the document was opened; available without suspending. */
     val info: DocumentInfo
 

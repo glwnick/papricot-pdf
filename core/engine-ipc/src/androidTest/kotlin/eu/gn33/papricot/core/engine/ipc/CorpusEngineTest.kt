@@ -186,18 +186,26 @@ class CorpusEngineTest {
         "engine crash while reading the text of page 1"
     }
 
-    /** The annotations of the first [ANNOTATED_PAGES] pages, read as the annotation list does (ADR 0035); damage ends only a page. */
+    /**
+     * The annotations and form of the first [ANNOTATED_PAGES] pages, read as the annotation list and the form do
+     * (ADR 0035, docs/adr/0049-forms-in-the-engine.md); damage ends only a page.
+     */
     private suspend fun annotationsProblem(engine: RemoteDocumentEngine, session: DocumentSession): String? {
         for (index in 0 until min(session.info.pageCount, ANNOTATED_PAGES)) {
-            try {
-                if (withinBudget(engine) { session.annotations(PageIndex(index)) } == null) {
-                    return "engine hang while reading the annotations of page ${index + 1}"
-                }
+            val page = PageIndex(index)
+            val problem = try {
+                when {
+                    withinBudget(engine) { session.annotations(page) } == null -> "engine hang while reading the annotations of page"
+                    withinBudget(engine) { session.formWidgets(page) } == null -> "engine hang while reading the form of page"
+                    else -> null
+                }?.let { "$it ${page.number}" }
             } catch (expected: DocumentDamagedException) {
-                // A damaged page has no annotations to read.
+                // A damaged page has no annotations or form to read.
+                null
             } catch (expected: EngineDiedException) {
-                return "engine crash while reading the annotations of page ${index + 1}"
+                "engine crash while reading the annotations or form of page ${page.number}"
             }
+            if (problem != null) return problem
         }
         return null
     }

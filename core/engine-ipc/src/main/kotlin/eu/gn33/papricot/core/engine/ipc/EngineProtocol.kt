@@ -36,6 +36,8 @@ internal object EngineProtocol {
     const val EDIT_FLATTEN = 6
     const val EDIT_FLATTEN_ALL = 7
     const val EDIT_OUTLINE = 8
+    const val EDIT_FILL = 9
+    const val EDIT_TOGGLE = 10
 
     /** Page label styles in PageLabelsReply: the names the PDF format uses, as characters. */
     private val LABEL_STYLES = mapOf(

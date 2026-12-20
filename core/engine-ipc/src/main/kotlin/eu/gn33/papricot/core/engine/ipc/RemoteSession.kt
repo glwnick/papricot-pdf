@@ -10,6 +10,7 @@ import android.system.ErrnoException
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentEditing
+import eu.gn33.papricot.core.engine.api.DocumentForms
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
@@ -26,6 +27,7 @@ import eu.gn33.papricot.core.engine.api.SearchQuery
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.DocumentInfo
+import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.Link
 import eu.gn33.papricot.core.model.LinkTarget
 import eu.gn33.papricot.core.model.OutlineItem
@@ -218,6 +220,17 @@ internal class RemoteSession(
         return annotations.take(DocumentEditing.MAX_ANNOTATIONS)
     }
 
+    override suspend fun formWidgets(page: PageIndex): List<FormWidget> {
+        val widgets = mutableListOf<FormWidget>()
+        do {
+            val reply = call { remote.formWidgets(page.value, widgets.size).also { check(page, it.error) } }
+            val part = reply.widgets.orEmpty().filterNotNull()
+            // The engine is the untrusted side: a widget of the wrong shape counts as damage, and a list without end ends.
+            widgets += part.map { parcel -> decoded(page) { FormParcels.decode(parcel) } }
+        } while (reply.more && part.isNotEmpty() && widgets.size < DocumentForms.MAX_WIDGETS)
+        return widgets.take(DocumentForms.MAX_WIDGETS)
+    }
+
     override suspend fun edit(edit: DocumentEdit): EditResult {
         if (edit !is DocumentEdit.PageEdit) {
             if (edit is DocumentEdit.AddOutlineEntries) {
@@ -232,6 +245,8 @@ internal class RemoteSession(
                 is DocumentEdit.AddAnnotation -> remote.edit(page, EngineProtocol.EDIT_ADD, 0, AnnotationParcels.encode(edit.content))
                 is DocumentEdit.ChangeAnnotation ->
                     remote.edit(page, EngineProtocol.EDIT_CHANGE, edit.id.value, AnnotationParcels.encode(edit.content))
+                is DocumentEdit.FillField -> remote.fillField(page, EngineProtocol.EDIT_FILL, edit.widget.value, edit.value)
+                is DocumentEdit.ToggleField -> remote.fillField(page, EngineProtocol.EDIT_TOGGLE, edit.widget.value, null)
                 is DocumentEdit.AddStamp -> {
                     val (stamp, picture) = StampParcels.encode(edit)
                     picture.use { remote.addStamp(page, stamp, it) }

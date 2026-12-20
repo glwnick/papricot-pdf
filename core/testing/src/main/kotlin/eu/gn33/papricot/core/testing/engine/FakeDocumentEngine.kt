@@ -7,6 +7,7 @@ import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentEditing
 import eu.gn33.papricot.core.engine.api.DocumentEngine
+import eu.gn33.papricot.core.engine.api.DocumentForms
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSource
@@ -29,6 +30,7 @@ import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.DocumentInfo
+import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.Link
 import eu.gn33.papricot.core.model.LinkTarget
@@ -235,6 +237,9 @@ class FakeDocumentEngine : DocumentEngine {
         /** The annotations of each page as edits left them; guarded by [edits], as are the histories. */
         private val annotationsByPage: MutableList<List<Annotation>> = document.pages.mapTo(mutableListOf()) { it.annotations }
 
+        /** The form widgets of each page as edits left them; guarded by [edits]. */
+        private val widgetsByPage: MutableList<List<FormWidget>> = document.pages.mapTo(mutableListOf()) { it.widgets }
+
         /** What flattening drew on each page: the boxes of the annotations it flattened, painted after the page's own. */
         private val flattenedByPage: MutableList<List<FakeBox>> = document.pages.mapTo(mutableListOf()) { emptyList() }
 
@@ -262,9 +267,15 @@ class FakeDocumentEngine : DocumentEngine {
             else -> false
         }
 
+        override suspend fun formWidgets(page: PageIndex): List<FormWidget> {
+            contentOf(page)
+            return synchronized(edits) { widgetsByPage[page.value] }.take(DocumentForms.MAX_WIDGETS)
+        }
+
         override suspend fun edit(edit: DocumentEdit): EditResult {
             if (edit !is DocumentEdit.PageEdit) return editDocument(edit)
             contentOf(edit.page)
+            if (edit is DocumentEdit.FieldEdit) return editDocument(edit)
             val page = edit.page.value
             return synchronized(edits) {
                 val before = annotationsByPage[page]
@@ -315,6 +326,15 @@ class FakeDocumentEngine : DocumentEngine {
                     is DocumentEdit.AddOutlineEntries -> {
                         require(edit.entries.all { it.page.value < document.pages.size }) { "An outline entry goes outside the document" }
                         withEntries(edit)?.let { Step(emptyList(), Snapshot(outline = outline), Snapshot(outline = it)) }
+                    }
+                    // A form field is filled as the real engine fills it ([FakeForms]); one that changes nothing is no step.
+                    is DocumentEdit.FieldEdit -> FakeForms.fill(edit, widgetsByPage)?.let { (after, changes) ->
+                        val pages = changes.map { it.page.value }
+                        Step(
+                            changes,
+                            Snapshot(widgets = pages.associateWith { widgetsByPage[it] }),
+                            Snapshot(widgets = pages.associateWith { after[it] }),
+                        )
                     }
                     is DocumentEdit.PageEdit -> error("An edit of a page: $edit")
                 } ?: return@synchronized EditResult(emptyList(), state())
@@ -368,6 +388,7 @@ class FakeDocumentEngine : DocumentEngine {
         private fun apply(snapshot: Snapshot) {
             snapshot.annotations.forEach { (page, list) -> annotationsByPage[page] = list }
             snapshot.flattened.forEach { (page, boxes) -> flattenedByPage[page] = boxes }
+            snapshot.widgets.forEach { (page, list) -> widgetsByPage[page] = list }
             snapshot.outline?.let { outline = it }
         }
 
@@ -409,7 +430,7 @@ class FakeDocumentEngine : DocumentEngine {
                     bytesBeforeHeader = false,
                     outline = outline,
                     pages = document.pages.mapIndexed { i, page ->
-                        page.copy(annotations = annotationsByPage[i], boxes = page.boxes + flattenedByPage[i])
+                        page.copy(annotations = annotationsByPage[i], boxes = page.boxes + flattenedByPage[i], widgets = widgetsByPage[i])
                     },
                 )
             }
@@ -502,10 +523,11 @@ class FakeDocumentEngine : DocumentEngine {
     /** One edit: what it changed on screen, and how the document was before and after it. */
     private class Step(val changes: List<PageChange>, val before: Snapshot, val after: Snapshot)
 
-    /** What a step changes: the annotations and flattened boxes of some pages, and the outline if not null. */
+    /** What a step changes: the annotations, flattened boxes and form widgets of some pages, and the outline if not null. */
     private class Snapshot(
         val annotations: Map<Int, List<Annotation>> = emptyMap(),
         val flattened: Map<Int, List<FakeBox>> = emptyMap(),
+        val widgets: Map<Int, List<FormWidget>> = emptyMap(),
         val outline: List<OutlineItem>? = null,
     )
 

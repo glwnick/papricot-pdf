@@ -1,0 +1,174 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.mupdf
+
+import com.artifex.mupdf.fitz.PDFAnnotation
+import com.artifex.mupdf.fitz.PDFObject
+import com.artifex.mupdf.fitz.PDFPage
+import com.artifex.mupdf.fitz.PDFWidget
+import eu.gn33.papricot.core.model.ChoiceOption
+import eu.gn33.papricot.core.model.FieldFlags
+import eu.gn33.papricot.core.model.FieldKind
+import eu.gn33.papricot.core.model.FormWidget
+import eu.gn33.papricot.core.model.TextFormat
+import eu.gn33.papricot.core.model.WidgetId
+import com.artifex.mupdf.fitz.Rect as FitzRect
+
+/**
+ * Reads the form widgets of one PDF page (docs/adr/0049-forms-in-the-engine.md), in page coordinates as
+ * [PageAnnotations] gives them. A widget's id is the number of its object in the file; one without an object of its own
+ * cannot be named, so it is not reported, nor is a hidden one. Called under the document lock.
+ */
+internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.bounds) {
+    /** The reported widgets, in the page's order, at most [limit]; one too large to report is left out. */
+    fun read(limit: Int): List<FormWidget> = withWidgets { widgets ->
+        widgets.asSequence().mapNotNull(::widgetOf).take(limit).toList()
+    }
+
+    /** Runs [block] with the reported widget [id], or throws [IllegalArgumentException] if there is none. */
+    fun <T> withWidget(id: WidgetId, block: (PDFWidget) -> T): T = withWidgets { widgets ->
+        block(requireNotNull(widgets.firstOrNull { idOf(it) == id }) { "No widget $id on this page" })
+    }
+
+    /** The reported widget [id] as [FormWidget]; throws [IllegalArgumentException] if there is none. */
+    fun widget(id: WidgetId): FormWidget = withWidget(id) { requireNotNull(widgetOf(it)) { "Widget $id cannot be reported" } }
+
+    private fun <T> withWidgets(block: (List<PDFWidget>) -> T): T {
+        val widgets = page.widgets.orEmpty().toList()
+        try {
+            return block(widgets.filter { it.flags and (PDFAnnotation.IS_HIDDEN or PDFAnnotation.IS_NO_VIEW) == 0 })
+        } finally {
+            widgets.forEach { it.destroy() }
+        }
+    }
+
+    /** What [widget] shows and holds; null if it has no id, no usable rectangle, or is too large to report. */
+    private fun widgetOf(widget: PDFWidget): FormWidget? {
+        val id = idOf(widget) ?: return null
+        val bounds = widget.rect.toModelOrNull(origin) ?: return null
+        val kind = kindOf(widget.fieldType) ?: return null
+        val (value, onState) = when (kind) {
+            FieldKind.Checkbox, FieldKind.RadioButton -> FormValues.buttonValueOf(widget) to FormValues.onStateOf(widget)
+            FieldKind.PushButton, FieldKind.Signature -> "" to null
+            else -> widget.value.orEmpty() to null
+        }
+        val options = if (kind == FieldKind.ComboBox || kind == FieldKind.ListBox) FormValues.optionsOf(widget) else emptyList()
+        val name = widget.name.orEmpty()
+        val label = FormValues.labelOf(widget)
+        val tooLarge = options.size > FormWidget.MAX_OPTIONS ||
+            name.length + label.length + value.length + (onState?.length ?: 0) +
+            options.sumOf { it.value.length + it.shown.length } > FormWidget.MAX_TEXT
+        if (tooLarge) return null
+        return FormWidget(
+            id = id,
+            bounds = bounds,
+            kind = kind,
+            name = name,
+            label = label,
+            value = value,
+            onState = onState,
+            options = options,
+            flags = flagsOf(widget.fieldFlags, kind),
+            maxLength = if (kind == FieldKind.Text) widget.maxLen.coerceAtLeast(0) else 0,
+            format = if (kind == FieldKind.Text) formatOf(widget.textFormat) else TextFormat.None,
+        )
+    }
+
+    companion object {
+        /** The id of [widget]: the number of its object; null for one without an object of its own. */
+        fun idOf(widget: PDFWidget): WidgetId? = widget.getObject().using { dictionary ->
+            if (dictionary.isIndirect) dictionary.asIndirect().takeIf { it > 0 }?.let(::WidgetId) else null
+        }
+
+        fun kindOf(type: Int): FieldKind? = when (type) {
+            PDFWidget.TYPE_TEXT -> FieldKind.Text
+            PDFWidget.TYPE_CHECKBOX -> FieldKind.Checkbox
+            PDFWidget.TYPE_RADIOBUTTON -> FieldKind.RadioButton
+            PDFWidget.TYPE_BUTTON -> FieldKind.PushButton
+            PDFWidget.TYPE_COMBOBOX -> FieldKind.ComboBox
+            PDFWidget.TYPE_LISTBOX -> FieldKind.ListBox
+            PDFWidget.TYPE_SIGNATURE -> FieldKind.Signature
+            else -> null
+        }
+
+        private fun flagsOf(flags: Int, kind: FieldKind): FieldFlags {
+            fun has(flag: Int) = flags and flag != 0
+            val text = kind == FieldKind.Text
+            return FieldFlags(
+                readOnly = has(PDFWidget.FIELD_IS_READ_ONLY),
+                required = has(PDFWidget.FIELD_IS_REQUIRED),
+                multiline = text && has(PDFWidget.TX_FIELD_IS_MULTILINE),
+                password = text && has(PDFWidget.TX_FIELD_IS_PASSWORD),
+                comb = text && has(PDFWidget.TX_FIELD_IS_COMB),
+                multiSelect = kind == FieldKind.ListBox && has(PDFWidget.CH_FIELD_IS_MULTI_SELECT),
+                editable = kind == FieldKind.ComboBox && has(PDFWidget.CH_FIELD_IS_EDIT),
+                keepsOneOn = kind == FieldKind.RadioButton && has(PDFWidget.BTN_FIELD_IS_NO_TOGGLE_TO_OFF),
+            )
+        }
+
+        private fun formatOf(format: Int): TextFormat = when (format) {
+            PDFWidget.TX_FORMAT_NUMBER -> TextFormat.Number
+            PDFWidget.TX_FORMAT_SPECIAL -> TextFormat.Special
+            PDFWidget.TX_FORMAT_DATE -> TextFormat.Date
+            PDFWidget.TX_FORMAT_TIME -> TextFormat.Time
+            else -> TextFormat.None
+        }
+    }
+}
+
+/**
+ * Values of form fields that MuPDF's binding cannot pass to Java safely: names, which hold any bytes, are read from
+ * their printed form, as a name that is not modified UTF-8 aborts the process when the binding makes a string of it
+ * (docs/adr/0024-accessibility.md). Called under the document lock.
+ */
+internal object FormValues {
+    private const val OFF = "Off"
+
+    /** The state a checkbox or radio button field is in: the name of its value, inherited as fields inherit it. */
+    fun buttonValueOf(widget: PDFWidget): String = widget.getObject().using { dictionary ->
+        dictionary.getInheritable("V").using { nameOf(it) } ?: OFF
+    }
+
+    /** The state [widget] sets its field to when it is on: the first of its appearances that is not Off, as MuPDF reads it. */
+    fun onStateOf(widget: PDFWidget): String? = widget.getObject().using { dictionary ->
+        dictionary.get("AP").using { appearances ->
+            appearances.get("N").using { normal ->
+                if (!normal.isDictionary) return@using null
+                normal.iterator().asSequence().map { key -> key.using(::nameOf) }.firstOrNull { it != null && it != OFF }
+            }
+        }
+    }
+
+    /** The options of a combo or list box: what each sets the field to, and what it shows. */
+    fun optionsOf(widget: PDFWidget): List<ChoiceOption> = widget.getObject().using { dictionary ->
+        dictionary.getInheritable("Opt").using { options ->
+            if (!options.isArray) return@using emptyList()
+            (0 until minOf(options.size(), FormWidget.MAX_OPTIONS + 1)).mapNotNull { index ->
+                options.get(index).using { option ->
+                    when {
+                        option.isString -> option.asString().orEmpty().let { ChoiceOption(it, it) }
+                        option.isArray && option.size() == 2 -> ChoiceOption(
+                            option.get(0).using(::textOf),
+                            option.get(1).using(::textOf),
+                        )
+                        else -> null
+                    }
+                }
+            }
+        }
+    }
+
+    /** The label of [widget]'s field (its tooltip, `/TU`), empty for none; MuPDF's own falls back to the field's name. */
+    fun labelOf(widget: PDFWidget): String = widget.getObject().using { dictionary -> dictionary.getInheritable("TU").using(::textOf) }
+
+    private fun textOf(text: PDFObject): String = if (text.isString) text.asString().orEmpty() else ""
+
+    /** The name [name] is, its bytes read as UTF-8; null if it is no name. */
+    fun nameOf(name: PDFObject): String? {
+        if (!name.isName) return null
+        if (name.isIndirect) return name.resolve().using(::nameOf)
+        val printed = name.toString(true, true)
+        return String(StructureNames.decode(printed.removePrefix("/")), Charsets.UTF_8)
+    }
+}

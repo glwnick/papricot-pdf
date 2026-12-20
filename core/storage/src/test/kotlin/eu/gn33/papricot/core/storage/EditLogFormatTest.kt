@@ -18,6 +18,8 @@ import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.WidgetId
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -39,6 +41,12 @@ class EditLogFormatTest {
         val log = read(logOf(*EVERY_STEP.toTypedArray()))!!
         assertThat(log.header).isEqualTo(header)
         assertThat(log.steps).containsExactlyElementsIn(EVERY_STEP).inOrder()
+    }
+
+    @Test
+    fun aPasswordFieldsValueIsNeverWritten() {
+        val password = EditStep.Edit(DocumentEdit.FillField(PageIndex(0), WidgetId(15), "4711", isPassword = true))
+        assertThrows(IllegalArgumentException::class.java) { EditLogFormat.step(password) }
     }
 
     @Test
@@ -169,6 +177,8 @@ class EditLogFormatTest {
                     listOf(DocumentEdit.OutlineEntry("Intro", PageIndex(0)), DocumentEdit.OutlineEntry("第二章 😀", PageIndex(41))),
                 ),
             ),
+            EditStep.Edit(DocumentEdit.FillField(PageIndex(2), WidgetId(17), "Zoë 😀\nשלום")),
+            EditStep.Edit(DocumentEdit.ToggleField(PageIndex(0), WidgetId(24))),
             EditStep.Undo,
             EditStep.Redo,
             EditStep.SavedAside,

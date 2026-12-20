@@ -16,13 +16,13 @@ import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.WidgetId
 import eu.gn33.papricot.core.storage.EditStep
 import eu.gn33.papricot.core.storage.FileFingerprint
 import eu.gn33.papricot.core.storage.KeptEdits
 import eu.gn33.papricot.core.storage.UnsavedEdits
-import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
-import eu.gn33.papricot.core.testing.engine.FakePage
+import eu.gn33.papricot.core.testing.engine.FormsDocument
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -57,7 +57,7 @@ class UnsavedEditsTest {
      * reads it through [through] the session.
      */
     private fun open(learn: Boolean = true, through: (DocumentSession) -> DocumentSession = { it }): DocumentChanges = runBlocking {
-        val session = (engine.open(FakeDocument(listOf(FakePage(), FakePage())).asSource("report.pdf")) as OpenResult.Opened).session
+        val session = (engine.open(FormsDocument.fake.asSource("report.pdf")) as OpenResult.Opened).session
         val changes = DocumentChanges(through(session), {}, files, REPORT, Dispatchers.IO, kept)
         opened += changes to session
         if (learn) settle(changes)
@@ -76,6 +76,10 @@ class UnsavedEditsTest {
         val (_, session) = opened.removeAt(index)
         changes.close()
         session.close()
+    }
+
+    private fun DocumentChanges.widget(id: WidgetId) = runBlocking {
+        opened.first { it.first === this@widget }.second.formWidgets(PAGE).single { it.id == id }
     }
 
     private fun DocumentChanges.annotations(page: Int = 0) = runBlocking {
@@ -132,6 +136,46 @@ class UnsavedEditsTest {
         second.undo()
         assertThat(second.annotations()).containsExactly("A note", "A reply").inOrder()
         assertThat(kept.kept(REPORT)!!.steps.last()).isEqualTo(EditStep.Undo)
+    }
+
+    @Test
+    fun filledFieldsAreKeptAndRestored() = runBlocking<Unit> {
+        val first = open()
+        first.edit(DocumentEdit.FillField(PAGE, FormsDocument.EMAIL.id, "dana@example.org"))
+        first.edit(DocumentEdit.ToggleField(PAGE, FormsDocument.AGREE.id))
+        stop(first)
+
+        val second = open()
+        assertThat(second.prompt).isEqualTo(ChangesPrompt.Restore)
+        second.restore()
+        assertThat(second.widget(FormsDocument.EMAIL.id).value).isEqualTo("dana@example.org")
+        assertThat(second.widget(FormsDocument.AGREE.id).isOn).isTrue()
+    }
+
+    @Test
+    fun aPasswordTypedInKeepsNothingUntilTheDocumentIsSaved() = runBlocking<Unit> {
+        val changes = open()
+        changes.edit(DocumentEdit.AddAnnotation(PAGE, NOTE))
+        assertThat(kept.kept(REPORT)).isNotNull()
+
+        changes.edit(DocumentEdit.FillField(PAGE, FormsDocument.PIN.id, "4711", isPassword = true))
+        assertThat(kept.kept(REPORT)).isNull()
+        changes.edit(DocumentEdit.FillField(PAGE, FormsDocument.EMAIL.id, "dana@example.org"))
+        changes.undo()
+        assertThat(kept.kept(REPORT)).isNull()
+
+        assertThat(changes.save()).isTrue()
+        val after = DocumentEdit.AddAnnotation(PAGE, NOTE.copy(text = "After saving"))
+        val added = changes.edit(after).added
+        assertThat(kept.kept(REPORT)!!.steps).containsExactly(EditStep.Edit(after, added))
+    }
+
+    @Test
+    fun aPasswordTypedInBeforeTheHistoryKnowsTheDocumentIsNotKept() = runBlocking<Unit> {
+        val changes = open(learn = false)
+        changes.edit(DocumentEdit.FillField(PAGE, FormsDocument.PIN.id, "4711", isPassword = true))
+        settle(changes)
+        assertThat(kept.kept(REPORT)).isNull()
     }
 
     @Test

@@ -7,6 +7,7 @@ import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.DocumentSecurity
+import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.Link
 import eu.gn33.papricot.core.model.OutlineItem
 import eu.gn33.papricot.core.model.PageLabelRange
@@ -59,6 +60,8 @@ data class FakePage(
     val text: List<FakeTextRun> = emptyList(),
     val links: List<Link> = emptyList(),
     val annotations: List<Annotation> = emptyList(),
+    /** The widgets of form fields on the page; a field's widgets are those of its name, on any page. */
+    val widgets: List<FormWidget> = emptyList(),
     val damaged: Boolean = false,
     val unloadable: Boolean = false,
 ) {

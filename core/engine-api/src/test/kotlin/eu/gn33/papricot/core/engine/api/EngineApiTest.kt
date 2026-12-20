@@ -5,17 +5,46 @@ package eu.gn33.papricot.core.engine.api
 
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.FieldFlags
+import eu.gn33.papricot.core.model.FieldKind
+import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.WidgetId
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class EngineApiTest {
     private val a4 = PageSize(595f, 842f)
+
+    @Test
+    fun aPasswordIsNeverWrittenOut() {
+        val fill = DocumentEdit.FillField(PageIndex(0), WidgetId(15), "4711", isPassword = true)
+        assertThat(fill.toString()).doesNotContain("4711")
+        val pin =
+            FormWidget(WidgetId(15), Rect(0f, 0f, 10f, 10f), FieldKind.Text, "pin", value = "4711", flags = FieldFlags(password = true))
+        assertThat(pin.toString()).doesNotContain("4711")
+        assertThat(DocumentEdit.FillField(PageIndex(0), WidgetId(16), "visible").toString()).contains("visible")
+    }
+
+    @Test
+    fun aWidgetIsBoundedAndOnlyButtonsTurnOn() {
+        val text = FormWidget(WidgetId(1), Rect(0f, 0f, 10f, 10f), FieldKind.Text, "name")
+        assertThrows(IllegalArgumentException::class.java) { text.copy(onState = "Yes") }
+        assertThrows(IllegalArgumentException::class.java) { text.copy(value = "x".repeat(FormWidget.MAX_TEXT)) }
+        assertThrows(IllegalArgumentException::class.java) { text.copy(maxLength = -1) }
+        assertThrows(IllegalArgumentException::class.java) {
+            DocumentEdit.FillField(PageIndex(0), WidgetId(1), "x".repeat(FormWidget.MAX_TEXT + 1))
+        }
+        val box = FormWidget(WidgetId(2), Rect(0f, 0f, 10f, 10f), FieldKind.Checkbox, "agree", value = "Yes", onState = "Yes")
+        assertThat(box.isOn).isTrue()
+        assertThat(box.copy(flags = FieldFlags(readOnly = true)).isFillable).isFalse()
+        assertThat(box.copy(kind = FieldKind.Signature, onState = null).isFillable).isFalse()
+    }
 
     @Test
     fun passwordNeverAppearsInText() {

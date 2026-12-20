@@ -22,6 +22,7 @@ import eu.gn33.papricot.core.model.OutlineItem
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
+import eu.gn33.papricot.core.model.WidgetId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -61,6 +62,11 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
     private class PageLayout(val page: Int, val text: TextLayout)
 
     private class PageAnnotationParts(val page: Int, val annotations: List<AnnotationParcel>)
+
+    /** The form widgets of a page while the app reads them in parts; dropped by every edit. */
+    private var widgets: PageWidgetParts? = null
+
+    private class PageWidgetParts(val page: Int, val widgets: List<FormWidgetParcel>)
 
     private class PageMatches(val page: Int, val query: SearchQuery, val hits: List<SearchHitParcel>)
 
@@ -249,6 +255,31 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
         return reply
     }
 
+    override fun formWidgets(page: Int, first: Int): FormWidgetsReply {
+        val reply = FormWidgetsReply()
+        reply.error = call {
+            val known = widgets?.takeIf { first > 0 && it.page == page }
+            val all = known?.widgets ?: session.formWidgets(PageIndex(page)).map(FormParcels::encode)
+            require(first in 0..all.size) { "Widget $first of ${all.size}" }
+            // Each widget fits a reply on its own (FormWidget's limits).
+            val sent = fitting(all.subList(first, all.size), FormParcels::bytesOf)
+            reply.widgets = sent.toTypedArray()
+            reply.more = first + sent.size < all.size
+            widgets = if (reply.more) known ?: PageWidgetParts(page, all) else null
+        }
+        return reply
+    }
+
+    override fun fillField(page: Int, action: Int, widget: Int, value: String?): EditReply {
+        val index = PageIndex(page)
+        val edit = when (action) {
+            EngineProtocol.EDIT_FILL -> DocumentEdit.FillField(index, WidgetId(widget), requireNotNull(value) { "A fill without a value" })
+            EngineProtocol.EDIT_TOGGLE -> DocumentEdit.ToggleField(index, WidgetId(widget))
+            else -> throw IllegalArgumentException("Unknown edit: $action")
+        }
+        return editReply { session.edit(edit) }
+    }
+
     override fun edit(page: Int, action: Int, id: Int, content: AnnotationParcel?): EditReply {
         val index = PageIndex(page)
         val edit = when (action) {
@@ -300,6 +331,7 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
             val file = FileDescriptorFile("saved", target.fileDescriptor, target)
             reply.error = call {
                 annotations = null
+                widgets = null
                 val report = session.save(file)
                 saved = true
                 reply.incremental = report.incremental
@@ -317,6 +349,7 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
         val reply = EditReply()
         reply.error = call {
             annotations = null
+            widgets = null
             EditReplies.encode(block(), reply)
         }
         return reply
