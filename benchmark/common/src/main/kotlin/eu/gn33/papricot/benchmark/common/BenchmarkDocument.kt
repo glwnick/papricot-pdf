@@ -22,6 +22,9 @@ enum class BenchmarkDocument(val fileName: String) {
 
     /** A hundred text pages, the tenth with 10,000 annotations, as on a heavily reviewed page: many annotations at once. */
     Annotated("annotated-100.pdf"),
+
+    /** Ten pages of 60 labelled text fields, like a dense tax form: filling in a field among many. */
+    Form("form-10.pdf"),
     ;
 
     /**

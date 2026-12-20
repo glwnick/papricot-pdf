@@ -289,6 +289,21 @@
     <!-- Annotate mode (docs/adr/0038-annotate-mode.md). -->
     <string name="viewer_annotate">Annotate</string>
     <string name="viewer_annotate_done">Done</string>
+    <!-- Fill & Sign mode (docs/adr/0050-fill-mode.md). -->
+    <string name="viewer_fill">Fill &amp; Sign</string>
+    <string name="viewer_fill_done">Done</string>
+    <string name="viewer_fill_text_field">Text field</string>
+    <string name="viewer_fill_close">Close field</string>
+    <string name="viewer_fill_described">%1$s, %2$s</string>
+    <string name="viewer_fill_kind_text">text field</string>
+    <string name="viewer_fill_kind_checkbox">checkbox</string>
+    <string name="viewer_fill_kind_radio">option</string>
+    <string name="viewer_fill_kind_choice">list</string>
+    <string name="viewer_fill_empty">Empty</string>
+    <string name="viewer_fill_password_filled">Filled in, hidden</string>
+    <string name="viewer_fill_required">%1$s, required</string>
+    <string name="viewer_form_notice">This document has a form to fill in</string>
+    <string name="viewer_form_notice_action">Fill in</string>
     <string name="viewer_redo">Redo</string>
     <string name="viewer_tools">Tools</string>
     <string name="viewer_tool_pen">Pen</string>

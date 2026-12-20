@@ -4,8 +4,10 @@
 package eu.gn33.papricot.core.engine.ipc
 
 import eu.gn33.papricot.core.model.ChoiceOption
+import eu.gn33.papricot.core.model.FieldAlignment
 import eu.gn33.papricot.core.model.FieldFlags
 import eu.gn33.papricot.core.model.FieldKind
+import eu.gn33.papricot.core.model.FieldText
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextFormat
@@ -42,6 +44,10 @@ internal object FormParcels {
         flags = flagsOf(widget.flags)
         maxLength = widget.maxLength
         format = widget.format.ordinal
+        fontSize = widget.text.fontSize
+        textColor = widget.text.color
+        alignment = widget.text.alignment.ordinal
+        borderWidth = widget.text.borderWidth
     }
 
     /** How many bytes [parcel] takes in a reply, about. */
@@ -74,6 +80,12 @@ internal object FormParcels {
             flags = decodeFlags(parcel.flags),
             maxLength = parcel.maxLength,
             format = requireNotNull(TextFormat.entries.getOrNull(parcel.format)) { "Unknown text format ${parcel.format}" },
+            text = FieldText(
+                fontSize = parcel.fontSize,
+                color = parcel.textColor,
+                alignment = requireNotNull(FieldAlignment.entries.getOrNull(parcel.alignment)) { "Unknown alignment ${parcel.alignment}" },
+                borderWidth = parcel.borderWidth,
+            ),
         )
     }
 

@@ -264,6 +264,7 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
             signatureCount = signatureCount.coerceAtLeast(0),
             // From the engine's process: a repaired document is saved in full, whatever it says.
             savedInFull = savedInFull || repaired,
+            fillableWidgetCount = fillableWidgetCount.coerceAtLeast(0),
         )
     }
 }

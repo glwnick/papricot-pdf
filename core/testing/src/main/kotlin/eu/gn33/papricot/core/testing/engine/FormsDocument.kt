@@ -4,8 +4,10 @@
 package eu.gn33.papricot.core.testing.engine
 
 import eu.gn33.papricot.core.model.ChoiceOption
+import eu.gn33.papricot.core.model.FieldAlignment
 import eu.gn33.papricot.core.model.FieldFlags
 import eu.gn33.papricot.core.model.FieldKind
+import eu.gn33.papricot.core.model.FieldText
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextFormat
@@ -22,13 +24,21 @@ object FormsDocument {
     const val ASSET: String = "papricot-fixtures/forms.pdf"
 
     private const val PAGE_HEIGHT = 842f
+    private const val BLUE_TEXT = 0x0000FF
 
-    /** A widget whose rectangle the file writes as [file]: x0, y0, x1, y1, from the page's lower left. */
+    /** Half gray, `0.5 g`, rounded to the nearest channel value. */
+    private const val GRAY_TEXT = 0x808080
+
+    /**
+     * A widget whose rectangle the file writes as [file]: x0, y0, x1, y1, from the page's lower left. Text fields and
+     * combo boxes write their text as the form's `/DA` says (as large as fits, black), inside MuPDF's border of 1 point.
+     */
     private fun widget(id: Int, file: IntArray, kind: FieldKind, name: String) = FormWidget(
         id = WidgetId(id),
         bounds = Rect(file[0].toFloat(), PAGE_HEIGHT - file[3], file[2].toFloat(), PAGE_HEIGHT - file[1]),
         kind = kind,
         name = name,
+        text = if (kind == FieldKind.Text || kind == FieldKind.ComboBox) FieldText(borderWidth = 1f) else FieldText(),
     )
 
     val NAME: FormWidget = widget(11, intArrayOf(72, 760, 300, 780), FieldKind.Text, "name")
@@ -43,9 +53,9 @@ object FormsDocument {
     val ID: FormWidget = widget(16, intArrayOf(440, 760, 520, 780), FieldKind.Text, "id")
         .copy(value = "A-17", flags = FieldFlags(readOnly = true))
     val EMAIL: FormWidget = widget(17, intArrayOf(72, 640, 300, 660), FieldKind.Text, "email")
-        .copy(flags = FieldFlags(required = true))
+        .copy(flags = FieldFlags(required = true), text = FieldText(10f, BLUE_TEXT, FieldAlignment.Center, borderWidth = 2f))
     val AMOUNT: FormWidget = widget(18, intArrayOf(320, 640, 420, 660), FieldKind.Text, "amount")
-        .copy(format = TextFormat.Number)
+        .copy(format = TextFormat.Number, text = FieldText(9f, GRAY_TEXT, FieldAlignment.End, borderWidth = 1f))
     val BORN: FormWidget = widget(19, intArrayOf(440, 640, 520, 660), FieldKind.Text, "born")
         .copy(format = TextFormat.Date)
     val CITY: FormWidget = widget(20, intArrayOf(72, 600, 300, 620), FieldKind.Text, "city")
@@ -86,6 +96,9 @@ object FormsDocument {
 
     /** The document's one signature field. */
     const val SIGNATURE_FIELDS: Int = 1
+
+    /** The widgets a reader can fill in: all but the read-only, push button, signature and hidden ones. */
+    const val FILLABLE_WIDGETS: Int = 18
 
     val fake: FakeDocument = FakeDocument(
         pages = listOf(FakePage(widgets = PAGE_ONE), FakePage(widgets = PAGE_TWO)),

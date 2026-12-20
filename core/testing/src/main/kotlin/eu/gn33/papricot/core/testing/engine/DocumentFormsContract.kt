@@ -63,6 +63,7 @@ abstract class DocumentFormsContract {
             assertWidgetsNear(session.formWidgets(one), FormsDocument.PAGE_ONE)
             assertWidgetsNear(session.formWidgets(two), FormsDocument.PAGE_TWO)
             assertThat(session.info.signatureCount).isEqualTo(FormsDocument.SIGNATURE_FIELDS)
+            assertThat(session.info.fillableWidgetCount).isEqualTo(FormsDocument.FILLABLE_WIDGETS)
         }
     }
 
@@ -70,6 +71,7 @@ abstract class DocumentFormsContract {
     fun aDocumentWithoutAFormHasNoWidgets() = runTest {
         engine.openOrFail(smokeSource().also(sources::add)).use { session ->
             assertThat(session.formWidgets(one)).isEmpty()
+            assertThat(session.info.fillableWidgetCount).isEqualTo(0)
         }
     }
 

@@ -16,7 +16,7 @@ import kotlin.time.measureTime
 /**
  * A form whose fields each list their one child twice, as qpdf's `shared-unnamed-field.pdf` does: a tree with two to the
  * power of its depth paths to its one signature field. MuPDF's own count of signatures walks each path, and took half a
- * minute to open that file; [SignatureFields] visits each field once.
+ * minute to open that file; [FormFields] visits each field once.
  */
 @RunWith(AndroidJUnit4::class)
 class SharedFieldsTest {

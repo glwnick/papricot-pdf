@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Renders pages of a PDF with PDFium, as Chrome shows them, for the round-trip checks (tools/corpus/roundtrip.py).
 
-Usage: render-pdfium.py PDF PAGES DPI OUT_DIR gray|color annotations|plain
-Writes OUT_DIR/p-0001.pgm (or .ppm in color) for pages 1..PAGES, as far as the document has them; exits 1 if PDFium
+Usage: render-pdfium.py PDF PAGES DPI OUT_DIR gray|color annotations|plain|forms
+With forms, form fields are drawn as Chrome draws them in a form being filled in, through PDFium's form filling;
+otherwise from their appearance streams, with the other annotations. Writes OUT_DIR/p-0001.pgm (or .ppm in color) for pages 1..PAGES, as far as the document has them; exits 1 if PDFium
 cannot open it.
 """
 
@@ -27,12 +28,15 @@ def main(path, pages, dpi, out_dir, mode, annotations):
         print(f"PDFium cannot open {path}: {e}", file=sys.stderr)
         return 1
     gray = mode == "gray"
+    forms = annotations == "forms"
     try:
+        if forms:
+            document.init_forms()
         for index in range(min(int(pages), len(document))):
             page = document[index]
             # Forms are drawn as Chrome draws them, from their appearance streams.
-            bitmap = page.render(scale=float(dpi) / 72, grayscale=gray, draw_annots=annotations == "annotations",
-                                 may_draw_forms=False)
+            bitmap = page.render(scale=float(dpi) / 72, grayscale=gray, draw_annots=annotations != "plain",
+                                 may_draw_forms=forms)
             image = bitmap.to_pil().convert("L" if gray else "RGB")
             image.save(os.path.join(out_dir, f"p-{index + 1:04d}.{'pgm' if gray else 'ppm'}"))
             page.close()

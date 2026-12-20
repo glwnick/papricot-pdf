@@ -159,6 +159,7 @@ class FakeDocumentEngine : DocumentEngine {
                 document.security,
                 document.signatureCount,
                 savedInFull = document.repaired || document.bytesBeforeHeader,
+                fillableWidgetCount = document.pages.sumOf { page -> page.widgets.count { it.isFillable } },
             )
 
         /** Whether a save may append to the file, as MuPdfSession decides. */

@@ -26,7 +26,7 @@ This ADR records what was checked in the actual 1.28.6 source, not from memory.
 | AcroForm filling with JavaScript | `PDFWidget`, `PDFDocument.enableJs` | Available |
 | Digital signing | `PDFWidget.sign(PKCS7Signer, ...)`, `previewSignature` | Available; `PKCS7Signer` is implemented in Kotlin with BouncyCastle |
 | Signature validation | `PDFWidget.verify`, `checkCertificate`, `checkDigest`, `incrementalChangeSinceSigning`, `PKCS7Verifier` | Available |
-| Counting signature fields | `PDFDocument.countSignatures` | Not used: it walks every path through the field tree, two to the power of its depth when each field lists its child twice (half a minute for a 2 KB corpus file), so `SignatureFields` counts them visiting each field once |
+| Counting signature fields | `PDFDocument.countSignatures` | Not used: it walks every path through the field tree, two to the power of its depth when each field lists its child twice (half a minute for a 2 KB corpus file), so `FormFields` counts them visiting each field once |
 | Page insert, delete, reorder, merge | `PDFDocument.insertPage`, `deletePage`, `rearrangePages`, `graftPage`, `PDFGraftMap` | Available |
 | Page rotation and boxes (crop) | `PDFPage` box and rotation setters | Available |
 | Text boxes with rich text and callouts | `PDFAnnotation.setDefaultAppearance`, `setRichContents`, `setCalloutPoint`, `setCalloutStyle`, `Story` | Available; `setRichDefaults` has no native method (it is `setRichDefault` in `pdfannotation.c`), so `/DS` is written through the annotation's dictionary (ADR 0042) |

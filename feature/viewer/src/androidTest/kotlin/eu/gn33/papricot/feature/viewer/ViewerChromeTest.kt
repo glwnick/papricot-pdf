@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -202,7 +203,8 @@ class ViewerChromeTest {
 
         back.performClick()
         menu.performClick()
-        composeRule.onNodeWithText(context.getString(R.string.viewer_open_another)).performClick()
+        // The menu's last entry, below its visible part on a small screen.
+        composeRule.onNodeWithText(context.getString(R.string.viewer_open_another)).performScrollTo().performClick()
         composeRule.runOnIdle {
             assertThat(backs).isEqualTo(1)
             assertThat(opens).isEqualTo(1)

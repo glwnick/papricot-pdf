@@ -121,14 +121,17 @@ internal const val VIEWER_TOP_BAR_TAG: String = "viewer_top_bar"
 /** Test tag of the top bar's button into annotate mode. */
 internal const val ANNOTATE_BUTTON_TAG: String = "annotate_button"
 
+/** Test tag of the top bar's button into Fill & Sign mode, for documents with a form. */
+internal const val FILL_BUTTON_TAG: String = "fill_button"
+
 /** Test tag of the top bar's bookmark button. */
 internal const val BOOKMARK_BUTTON_TAG: String = "bookmark_button"
 
 /**
  * The viewer's top bar: back, the document's [name] and [page], annotating it ([onAnnotate], for documents that can
- * have annotations), searching it, bookmarking the page ([bookmarked] says whether it is), and the overflow menu with
- * everything else. It draws under the status bar, and its [height]
- * (with the status bar and the hairline below it) is what the canvas leaves free.
+ * have annotations), filling it in ([fill]: a button for a document with a form, else in the menu), searching it,
+ * bookmarking the page ([bookmarked] says whether it is), and the overflow menu with everything else. It draws under the
+ * status bar, and its [height] (with the status bar and the hairline below it) is what the canvas leaves free.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -148,6 +151,7 @@ internal fun ViewerTopBar(
     save: SaveMenu? = null,
     onAnnotate: (() -> Unit)? = null,
     onFlatten: (() -> Unit)? = null,
+    fill: FillAction? = null,
 ) {
     Column(modifier.testTag(VIEWER_TOP_BAR_TAG)) {
         TopAppBar(
@@ -176,6 +180,14 @@ internal fun ViewerTopBar(
                         Modifier.testTag(ANNOTATE_BUTTON_TAG)
                     )
                 }
+                if (fill != null && fill.hasForm) {
+                    BarButton(
+                        UiR.drawable.ic_signature_24,
+                        stringResource(R.string.viewer_fill),
+                        fill.onFill,
+                        Modifier.testTag(FILL_BUTTON_TAG)
+                    )
+                }
                 BarButton(R.drawable.ic_search_24, stringResource(R.string.viewer_search), onSearch)
                 BarButton(
                     if (bookmarked) R.drawable.ic_bookmark_filled_24 else R.drawable.ic_bookmark_24,
@@ -183,7 +195,7 @@ internal fun ViewerTopBar(
                     onBookmark,
                     modifier = Modifier.testTag(BOOKMARK_BUTTON_TAG),
                 )
-                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, onFlatten)
+                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, onFlatten, fill?.takeUnless { it.hasForm }?.onFill)
             },
             expandedHeight = height,
             windowInsets = ViewerBars.insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -202,6 +214,7 @@ private fun OverflowMenu(
     onPrint: (() -> Unit)?,
     save: SaveMenu?,
     onFlatten: (() -> Unit)?,
+    onFill: (() -> Unit)?,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -227,6 +240,7 @@ private fun OverflowMenu(
             for ((label, panel) in panels) {
                 DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = closing { onPanel(panel) })
             }
+            if (onFill != null) DropdownMenuItem(text = { Text(stringResource(R.string.viewer_fill)) }, onClick = closing(onFill))
             DropdownMenuItem(text = { Text(stringResource(R.string.viewer_zoom_in)) }, onClick = { onZoom(true) })
             DropdownMenuItem(text = { Text(stringResource(R.string.viewer_zoom_out)) }, onClick = { onZoom(false) })
             if (save?.onSave != null) {
@@ -271,11 +285,17 @@ internal class DocumentBarActions(
     val onSearch: () -> Unit,
     val onZoom: (zoomIn: Boolean) -> Unit,
     val onPrint: (() -> Unit)?,
-    val onAnnotate: (() -> Unit)?,
+    val entries: EditEntries,
 )
 
+/** The ways into the edit modes: annotating ([onAnnotate], for a PDF) and filling in ([fill], for a PDF). */
+internal class EditEntries(val onAnnotate: (() -> Unit)?, val fill: FillAction?)
+
+/** Into Fill & Sign mode ([onFill]); [hasForm] says the document has fields to fill in, so it has a button of its own. */
+internal class FillAction(val hasForm: Boolean, val onFill: () -> Unit)
+
 /**
- * The top bar's actions, zooming [canvas], printing [document] and annotating it ([onAnnotate]); remembered, so the bar
+ * The top bar's actions, zooming [canvas], printing [document], and starting its edit [modes]; remembered, so the bar
  * is not composed again for new ones that do the same.
  */
 @Composable
@@ -285,15 +305,20 @@ internal fun rememberDocumentBarActions(
     onSearch: () -> Unit,
     canvas: DocumentCanvasState,
     document: ShownDocument,
-    onAnnotate: () -> Unit,
+    modes: EditModes,
 ): DocumentBarActions {
     val scope = rememberCoroutineScope()
     val print = rememberPrint(document)
-    // Only a PDF has annotations.
-    val annotate = onAnnotate.takeIf { document.properties.info.version != null }
-    return remember(onBack, onOpenClick, onSearch, canvas, scope, print, annotate) {
+    val info = document.properties.info
+    return remember(onBack, onOpenClick, onSearch, canvas, scope, print, modes, info) {
         val zoom: (Boolean) -> Unit = { zoomIn -> canvas.zoomStep(scope, if (zoomIn) ZOOM_STEP else 1 / ZOOM_STEP) }
-        DocumentBarActions(onBack, onOpenClick, onSearch, zoom, print, annotate)
+        // Only a PDF has annotations and forms.
+        val entries = if (info.version == null) {
+            EditEntries(null, null)
+        } else {
+            EditEntries(modes.annotate::start, FillAction(info.fillableWidgetCount > 0, modes.fill::start))
+        }
+        DocumentBarActions(onBack, onOpenClick, onSearch, zoom, print, entries)
     }
 }
 
@@ -323,7 +348,8 @@ internal fun DocumentTopBar(
         onBookmark = { bookmarks.toggle(canvas.currentPage) },
         onZoom = actions.onZoom,
         onPrint = actions.onPrint,
-        onAnnotate = actions.onAnnotate,
+        onAnnotate = actions.entries.onAnnotate,
+        fill = actions.entries.fill,
         onFlatten = flatten?.takeIf { it.isOffered }?.let { it::ask },
         save = SaveMenu(
             onSave = changeActions.save.takeIf { changes.writable },

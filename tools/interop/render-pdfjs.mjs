@@ -3,7 +3,9 @@
 //
 // Renders pages of a PDF with pdf.js, as Firefox shows them, for the round-trip checks (tools/corpus/roundtrip.py).
 //
-// Usage: node render-pdfjs.mjs PDFJS_DIR PDF PAGES DPI OUT_DIR gray|color annotations|plain
+// Usage: node render-pdfjs.mjs PDFJS_DIR PDF PAGES DPI OUT_DIR gray|color annotations|plain|forms
+// With forms, form fields are drawn from their appearance streams too, as Firefox prints them; with annotations, as it
+// shows them, where it lays its own fields over text fields and leaves them off the canvas.
 // PDFJS_DIR is the Node project tools/interop/fetch.py installed pdf.js into. Writes OUT_DIR/p-0001.pgm (or .ppm in
 // color) for pages 1..PAGES, as far as the document has them; exits 1 if pdf.js cannot open it.
 
@@ -49,7 +51,10 @@ for (let number = 1; number <= count; number++) {
     canvasContext: context,
     viewport,
     // As Firefox shows the page: every annotation's appearance, forms included, or none.
-    annotationMode: annotations === "annotations" ? pdfjs.AnnotationMode.ENABLE_FORMS : pdfjs.AnnotationMode.DISABLE,
+    annotationMode: {
+      annotations: pdfjs.AnnotationMode.ENABLE_FORMS,
+      forms: pdfjs.AnnotationMode.ENABLE,
+    }[annotations] ?? pdfjs.AnnotationMode.DISABLE,
   }).promise;
   const rgba = context.getImageData(0, 0, width, height).data;
   const channels = gray ? 1 : 3;

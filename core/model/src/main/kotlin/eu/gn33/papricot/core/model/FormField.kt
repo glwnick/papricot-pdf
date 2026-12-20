@@ -67,10 +67,39 @@ data class FieldFlags(
     val keepsOneOn: Boolean = false,
 )
 
+/** Which side of its widget a field's text keeps, as the field's quadding (`/Q`) says. */
+enum class FieldAlignment { Start, Center, End }
+
+/**
+ * How a widget writes its field's text, as its default appearance (`/DA`) says: [fontSize] points high (0 for as large
+ * as fits), in [color], opaque RGB (`0xRRGGBB`), keeping [alignment], inside a border [borderWidth] points wide. The
+ * engine draws the text from twice the border's width in.
+ */
+data class FieldText(
+    val fontSize: Float = 0f,
+    val color: Int = 0,
+    val alignment: FieldAlignment = FieldAlignment.Start,
+    val borderWidth: Float = 0f,
+) {
+    init {
+        require(fontSize in 0f..MAX_FONT_SIZE) { "Not a font size: $fontSize" }
+        require(borderWidth in 0f..MAX_BORDER) { "Not a border width: $borderWidth" }
+        require(color in 0..OPAQUE_WHITE) { "Not an RGB color: $color" }
+    }
+
+    companion object {
+        /** Larger than any page shows text: what a file asks beyond these is taken to be these. */
+        const val MAX_FONT_SIZE: Float = 1000f
+        const val MAX_BORDER: Float = 100f
+        private const val OPAQUE_WHITE = 0xFFFFFF
+    }
+}
+
 /**
  * One widget of a form field on a page, with its field's current state: the field's [kind], fully qualified [name],
  * [label] (its tooltip, empty for none), [value], [flags], [maxLength] (0 for no limit) and [format]; for a checkbox or
- * radio button the [onState] its widget sets the field to; for a combo or list box its [options].
+ * radio button the [onState] its widget sets the field to; for a combo or list box its [options]; for a text field or
+ * combo box, how its widget writes the [text].
  *
  * A field shown in several places has one widget in each, and all of them show the same value. [bounds] are in page
  * coordinates. A widget holds at most [MAX_TEXT] characters in all and [MAX_OPTIONS] options.
@@ -87,6 +116,7 @@ data class FormWidget(
     val flags: FieldFlags = FieldFlags(),
     val maxLength: Int = 0,
     val format: TextFormat = TextFormat.None,
+    val text: FieldText = FieldText(),
 ) {
     init {
         require(maxLength >= 0) { "A maximum length is not negative: $maxLength" }
@@ -111,7 +141,7 @@ data class FormWidget(
         // A password field's value is never written out, not even to a log.
         "FormWidget(id=$id, bounds=$bounds, kind=$kind, name=$name, label=$label, " +
             "value=${if (flags.password) "(hidden)" else value}, onState=$onState, options=$options, flags=$flags, " +
-            "maxLength=$maxLength, format=$format)"
+            "maxLength=$maxLength, format=$format, text=$text)"
 
     companion object {
         /** Most characters of one widget's texts: far more than any form's field, and few enough for one binder reply. */

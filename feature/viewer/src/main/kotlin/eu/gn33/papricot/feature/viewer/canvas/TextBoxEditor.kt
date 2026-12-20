@@ -210,7 +210,7 @@ private fun Field(draft: TextBoxDraft, textStyle: TextStyle, cursor: Color, labe
  * and the tool bar on it do; a box grown too high for the room in between scrolls no further than its [top] at the top.
  */
 @Composable
-private fun KeepInSight(state: DocumentCanvasState, top: Float, bottom: Float) {
+internal fun KeepInSight(state: DocumentCanvasState, top: Float, bottom: Float) {
     val margin = with(LocalDensity.current) { SIGHT_MARGIN.toPx() }
     val viewport = state.viewport
     LaunchedEffect(viewport, bottom) {

@@ -8,8 +8,10 @@ package eu.gn33.papricot.core.model
  * [repaired] is true if the file is damaged and the engine had to repair it to open it (in memory; the file itself is
  * not changed), so content may be missing. [version] is the PDF version the file declares, if the engine knows it, and
  * [security] how it is encrypted and what it does not allow. [signatureCount] is the number of signature fields the
- * document has, signed or not. [savedInFull] is true if a save writes the document anew instead of appending to the
- * file, which breaks any signatures it has; the engine sets it, at least for a repaired document.
+ * document has, signed or not, and [fillableWidgetCount] the number of widgets of its form fields a reader can fill in
+ * (text fields, checkboxes, radio buttons and choices that are not read-only). [savedInFull] is true if a save writes
+ * the document anew instead of appending to the file, which breaks any signatures it has; the engine sets it, at least
+ * for a repaired document.
  */
 data class DocumentInfo(
     val pageCount: Int,
@@ -19,10 +21,12 @@ data class DocumentInfo(
     val security: DocumentSecurity = DocumentSecurity(),
     val signatureCount: Int = 0,
     val savedInFull: Boolean = repaired,
+    val fillableWidgetCount: Int = 0,
 ) {
     init {
         require(pageCount >= 1) { "A document has at least one page: $pageCount" }
         require(signatureCount >= 0) { "Signature count must not be negative: $signatureCount" }
+        require(fillableWidgetCount >= 0) { "Widget count must not be negative: $fillableWidgetCount" }
     }
 }
 

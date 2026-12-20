@@ -68,23 +68,25 @@ class MuPdfDocumentEngine(private val dispatcher: CoroutineDispatcher = Dispatch
         // Asked last: MuPDF repairs a file when it first meets the damage, which may be while counting pages.
         val repaired = (document as? PDFDocument)?.wasRepaired() == true
         val savedInFull = repaired || DocumentWriter.hasBytesBeforeHeader(source)
+        val fields = fieldCountsOf(document)
         val info = DocumentInfo(
             pageCount,
             metadata,
             repaired,
             versionOf(document),
             securityOf(document),
-            signatureCountOf(document),
-            savedInFull
+            fields.signatures,
+            savedInFull,
+            fields.fillable,
         )
         return OpenResult.Opened(MuPdfSession(document, info, dispatcher, password = password))
     }
 
-    /** Signature fields of the document; none where the form cannot be read, which then has no usable signatures either. */
-    private fun signatureCountOf(document: Document): Int = try {
-        (document as? PDFDocument)?.let(SignatureFields::count) ?: 0
+    /** The widgets of the document's form; none where the form cannot be read, which then has no usable fields either. */
+    private fun fieldCountsOf(document: Document): FieldCounts = try {
+        (document as? PDFDocument)?.let(FormFields::count) ?: FieldCounts()
     } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
-        0
+        FieldCounts()
     }
 
     private fun readMetadata(document: Document): DocumentMetadata {

@@ -5,7 +5,8 @@ package eu.gn33.papricot.core.engine.ipc;
 
 /**
  * A form widget as FormParcels encodes it: kind by the ordinal of FieldKind, format by that of TextFormat; flags as
- * FormParcels' FLAG_ bits; options as their values and the texts shown, two arrays of one size.
+ * FormParcels' FLAG_ bits; options as their values and the texts shown, two arrays of one size; the text's alignment by
+ * the ordinal of FieldAlignment.
  */
 parcelable FormWidgetParcel {
     int id;
@@ -23,4 +24,8 @@ parcelable FormWidgetParcel {
     int flags;
     int maxLength;
     int format;
+    float fontSize;
+    int textColor;
+    int alignment;
+    float borderWidth;
 }

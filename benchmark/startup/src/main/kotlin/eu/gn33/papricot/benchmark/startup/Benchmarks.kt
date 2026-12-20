@@ -98,7 +98,6 @@ internal val OPEN_STEPS: List<Metric> = listOf(
     TraceSectionMetric(section, TraceSectionMetric.Mode.First, label = section.removePrefix("Papricot."), targetPackageOnly = true)
 }
 
-/** What [selector] matches, once it is on screen. */
 /**
  * Draws a stroke with a finger in annotate mode, [fromTop] (a share of the screen's height) down: from a fifth of the
  * screen's width to four fifths, dipping a little in the middle.
@@ -114,6 +113,7 @@ private const val STROKE_MARGIN = 5
 private const val STROKE_DIP = 20
 private const val STROKE_STEPS = 30
 
+/** What [selector] matches, once it is on screen. */
 internal fun UiDevice.waitFor(selector: BySelector): UiObject2 =
     checkNotNull(wait(Until.findObject(selector), TIMEOUT_MS)) { "Nothing on screen matches $selector" }
 

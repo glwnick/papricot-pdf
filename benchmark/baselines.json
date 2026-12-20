@@ -20,6 +20,7 @@
     "engine EditBenchmark\\.saveLargeDocumentInFull\\[(local|remote)\\] timeNs": 25000000,
     "startup UndoBenchmark\\.undoAndRedo editRedrawnAverageMs": 16,
     "startup UndoBenchmark\\.undoAndRedo editRedrawnMaxMs": 16,
+    "startup FillBenchmark\\.typeIntoField frameOverrunMs P99": 0,
     "engine EditBenchmark\\.(firstEditOf|editLargeDocument|undoIn|redoIn|undoAndPatchIn).*\\[(local|remote)\\] timeNs": 16000000
   },
   "realDeviceTargets": {
@@ -27,7 +28,8 @@
     "startup ThumbnailsBenchmark\\.flingThroughThumbnails frameOverrunMs P99": 0,
     "startup InkBenchmark\\.drawStrokes frameOverrunMs P99": 0,
     "startup UndoBenchmark\\.undoAndRedo frameOverrunMs P99": 0,
-    "startup AnnotatedScrollBenchmark\\.flingPastTenThousandAnnotations frameOverrunMs P99": 0
+    "startup AnnotatedScrollBenchmark\\.flingPastTenThousandAnnotations frameOverrunMs P99": 0,
+    "startup FillBenchmark\\.typeIntoField frameOverrunMs P99": 0
   },
   "devices": {
     "ol_lowend_api28(AVD) - 9": {
@@ -73,6 +75,8 @@
       "engine EngineBenchmark.zoomedTileVector[remote] timeNs": 33686202.5,
       "startup AnnotatedScrollBenchmark.flingPastTenThousandAnnotations frameDurationCpuMs P50": 5.2,
       "startup AnnotatedScrollBenchmark.flingPastTenThousandAnnotations frameDurationCpuMs P90": 6.8,
+      "startup FillBenchmark.typeIntoField frameDurationCpuMs P50": 5.4,
+      "startup FillBenchmark.typeIntoField frameDurationCpuMs P90": 6.4,
       "startup GoToPageBenchmark.goToPage900 goToPageFirstMs": 64.0,
       "startup InkBenchmark.drawStrokes frameDurationCpuMs P50": 5.3,
       "startup InkBenchmark.drawStrokes frameDurationCpuMs P90": 5.8,
@@ -142,6 +146,8 @@
       "engine EngineBenchmark.zoomedTileVector[remote] timeNs": 26178402.5,
       "startup AnnotatedScrollBenchmark.flingPastTenThousandAnnotations frameDurationCpuMs P50": 2.1,
       "startup AnnotatedScrollBenchmark.flingPastTenThousandAnnotations frameDurationCpuMs P90": 3.0,
+      "startup FillBenchmark.typeIntoField frameDurationCpuMs P50": 2.0,
+      "startup FillBenchmark.typeIntoField frameDurationCpuMs P90": 2.3,
       "startup GoToPageBenchmark.goToPage900 goToPageFirstMs": 34.3,
       "startup InkBenchmark.drawStrokes frameDurationCpuMs P50": 2.6,
       "startup InkBenchmark.drawStrokes frameDurationCpuMs P90": 4.4,

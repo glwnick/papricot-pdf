@@ -8,11 +8,14 @@ import com.artifex.mupdf.fitz.PDFObject
 import com.artifex.mupdf.fitz.PDFPage
 import com.artifex.mupdf.fitz.PDFWidget
 import eu.gn33.papricot.core.model.ChoiceOption
+import eu.gn33.papricot.core.model.FieldAlignment
 import eu.gn33.papricot.core.model.FieldFlags
 import eu.gn33.papricot.core.model.FieldKind
+import eu.gn33.papricot.core.model.FieldText
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.TextFormat
 import eu.gn33.papricot.core.model.WidgetId
+import kotlin.math.roundToInt
 import com.artifex.mupdf.fitz.Rect as FitzRect
 
 /**
@@ -48,11 +51,7 @@ internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.b
         val id = idOf(widget) ?: return null
         val bounds = widget.rect.toModelOrNull(origin) ?: return null
         val kind = kindOf(widget.fieldType) ?: return null
-        val (value, onState) = when (kind) {
-            FieldKind.Checkbox, FieldKind.RadioButton -> FormValues.buttonValueOf(widget) to FormValues.onStateOf(widget)
-            FieldKind.PushButton, FieldKind.Signature -> "" to null
-            else -> widget.value.orEmpty() to null
-        }
+        val (value, onState) = valueOf(widget, kind)
         val options = if (kind == FieldKind.ComboBox || kind == FieldKind.ListBox) FormValues.optionsOf(widget) else emptyList()
         val name = widget.name.orEmpty()
         val label = FormValues.labelOf(widget)
@@ -72,10 +71,60 @@ internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.b
             flags = flagsOf(widget.fieldFlags, kind),
             maxLength = if (kind == FieldKind.Text) widget.maxLen.coerceAtLeast(0) else 0,
             format = if (kind == FieldKind.Text) formatOf(widget.textFormat) else TextFormat.None,
+            text = if (kind == FieldKind.Text || kind == FieldKind.ComboBox) textOf(widget) else FieldText(),
+        )
+    }
+
+    /** What [widget], of [kind], holds, and the state a button is on in. */
+    private fun valueOf(widget: PDFWidget, kind: FieldKind): Pair<String, String?> = when (kind) {
+        FieldKind.Checkbox, FieldKind.RadioButton -> FormValues.buttonValueOf(widget) to FormValues.onStateOf(widget)
+        FieldKind.PushButton, FieldKind.Signature -> "" to null
+        else -> widget.value.orEmpty() to null
+    }
+
+    /** How [widget] writes its text, as MuPDF reads it to draw it: `/DA`, inherited, `/Q` and the border's width. */
+    private fun textOf(widget: PDFWidget): FieldText {
+        val appearance = widget.defaultAppearance
+        val size = appearance?.size?.takeIf { it.isFinite() && it > 0f } ?: 0f
+        val border = widget.borderWidth.takeIf { it.isFinite() && it > 0f } ?: 0f
+        return FieldText(
+            fontSize = size.coerceAtMost(FieldText.MAX_FONT_SIZE),
+            color = rgbOf(appearance?.color),
+            alignment = when (widget.quadding) {
+                CENTERED -> FieldAlignment.Center
+                END -> FieldAlignment.End
+                else -> FieldAlignment.Start
+            },
+            borderWidth = border.coerceAtMost(FieldText.MAX_BORDER),
         )
     }
 
     companion object {
+        private const val CENTERED = 1
+        private const val END = 2
+        private const val GRAY = 1
+        private const val RGB = 3
+        private const val CMYK = 4
+
+        /** Where black is in a CMYK color, which darkens the other three. */
+        private const val BLACK = 3
+        private const val CHANNEL = 255f
+        private const val RED_SHIFT = 16
+        private const val GREEN_SHIFT = 8
+
+        /** [components] of a gray, RGB or CMYK color as opaque RGB; black for anything else. */
+        fun rgbOf(components: FloatArray?): Int {
+            val c = components?.map { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f } ?: return 0
+            val (red, green, blue) = when (c.size) {
+                GRAY -> Triple(c[0], c[0], c[0])
+                RGB -> Triple(c[0], c[1], c[2])
+                CMYK -> (1 - c[BLACK]).let { k -> Triple((1 - c[0]) * k, (1 - c[1]) * k, (1 - c[2]) * k) }
+                else -> Triple(0f, 0f, 0f)
+            }
+            fun channel(value: Float) = (value * CHANNEL).roundToInt()
+            return (channel(red) shl RED_SHIFT) or (channel(green) shl GREEN_SHIFT) or channel(blue)
+        }
+
         /** The id of [widget]: the number of its object; null for one without an object of its own. */
         fun idOf(widget: PDFWidget): WidgetId? = widget.getObject().using { dictionary ->
             if (dictionary.isIndirect) dictionary.asIndirect().takeIf { it > 0 }?.let(::WidgetId) else null

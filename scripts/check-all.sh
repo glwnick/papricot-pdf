@@ -107,6 +107,10 @@ if $run_device_tests; then
   echo "==> Saved corpus files on all connected devices (docs/adr/0036-saving.md)"
   python3 -I tools/corpus/check-saved.py
 
+  # FillFormEndToEndTest filled in a real form through the app and saved it; other readers must read and draw its values.
+  echo "==> Filled forms on all connected devices (docs/adr/0050-fill-mode.md)"
+  python3 -I tools/corpus/check-filled.py
+
   # CorpusTextMarkupTest saved files with text marked in each way; Poppler and Ghostscript must draw the marks alike.
   echo "==> Marked corpus files on all connected devices (docs/adr/0039-text-markup.md)"
   python3 -I tools/corpus/check-marked.py

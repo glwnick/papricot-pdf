@@ -10,6 +10,8 @@ Each document stands for a kind of file people open, and stresses a different pa
 - vector-3.pdf: three dense vector drawings (a map or technical drawing): the rasterizer.
 - annotated-100.pdf: a hundred text pages, the tenth with 10,000 annotations (a heavily reviewed page): reading,
   drawing and scrolling past many annotations.
+- form-10.pdf: ten pages of 60 labelled text fields each (a dense tax or benefits form): filling in a field among
+  many.
 
 The output is deterministic: the same script writes the same bytes, so benchmark results stay comparable.
 Needs Pillow for the JPEG pages.
@@ -169,6 +171,45 @@ def annotated_document(path, pages=100, annotated_page=9, count=10_000):
     writer.write(path, pages_number, catalog)
 
 
+def form_document(path, pages=10, rows=30, columns=2):
+    """
+    [pages] pages of [rows] by [columns] one-line text fields, each under a small printed label and named after it
+    ("Line 1" to "Line 600", /TU as forms label them), empty, as a form looks before it is filled in.
+    """
+    writer = PdfWriter()
+    font = writer.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    pages_number = writer.reserve()
+    kids, fields = [], []
+    left, gap, top, row = 56, 23, 790, 24
+    width = (A4[0] - 2 * left - (columns - 1) * gap) / columns
+    for page in range(pages):
+        kid = writer.reserve()
+        kids.append(kid)
+        labels, widgets = [], []
+        for index in range(rows * columns):
+            number = page * rows * columns + index + 1
+            x, y = left + index % columns * (width + gap), top - (index // columns + 1) * row
+            labels.append(f"BT /F1 6 Tf {x:.2f} {y + 15:.2f} Td (Line {number}) Tj ET")
+            labels.append(f"{x:.2f} {y:.2f} {width:.2f} 14 re S")
+            widgets.append(writer.add(
+                f"<< /Type /Annot /Subtype /Widget /FT /Tx /T (f{number}) /TU (Line {number}) /DA (/Helv 9 Tf 0 g) "
+                f"/Rect [{x:.2f} {y:.2f} {x + width:.2f} {y + 14:.2f}] /F 4 /P {kid} 0 R >>"
+            ))
+        fields += widgets
+        content = writer.stream(("0.5 w 0.4 G\n" + "\n".join(labels)).encode("latin-1"))
+        writer.set(kid, (
+            f"<< /Type /Page /Parent {pages_number} 0 R /MediaBox [0 0 {A4[0]} {A4[1]}] "
+            f"/Resources << /Font << /F1 {font} 0 R >> >> /Contents {content} 0 R "
+            f"/Annots [{' '.join(f'{w} 0 R' for w in widgets)}] >>"
+        ))
+    writer.set(pages_number, f"<< /Type /Pages /Count {pages} /Kids [{' '.join(f'{k} 0 R' for k in kids)}] >>")
+    catalog = writer.add(
+        f"<< /Type /Catalog /Pages {pages_number} 0 R /AcroForm << /Fields [{' '.join(f'{f} 0 R' for f in fields)}] "
+        f"/DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv {font} 0 R >> >> >> >>"
+    )
+    writer.write(path, pages_number, catalog)
+
+
 def scanned_page(rng, number, size=(1654, 2339)):
     """A 200 dpi color scan: off-white paper, a little shading, and lines of dark marks for text."""
     image = Image.new("RGB", size, (246, 243, 236))
@@ -239,6 +280,7 @@ def main():
     scan_document(out / "scan-10.pdf")
     vector_document(out / "vector-3.pdf")
     annotated_document(out / "annotated-100.pdf")
+    form_document(out / "form-10.pdf")
 
 
 if __name__ == "__main__":

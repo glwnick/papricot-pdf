@@ -56,8 +56,8 @@ FIELDS = {
     14: ("/FT /Tx /T (code) /Ff %d /MaxLen 5 /V (12) /Rect [320 760 420 780]" % COMB, 1),
     15: ("/FT /Tx /T (pin) /Ff %d /Rect [320 720 420 740]" % PASSWORD, 1),
     16: ("/FT /Tx /T (id) /Ff %d /V (A-17) /Rect [440 760 520 780]" % READ_ONLY, 1),
-    17: ("/FT /Tx /T (email) /Ff %d /Rect [72 640 300 660]" % REQUIRED, 1),
-    18: ("/FT /Tx /T (amount) /Rect [320 640 420 660] /AA << /F << /S /JavaScript "
+    17: ("/FT /Tx /T (email) /Ff %d /DA (/Helv 10 Tf 0 0 1 rg) /Q 1 /BS << /W 2 >> /Rect [72 640 300 660]" % REQUIRED, 1),
+    18: ("/FT /Tx /T (amount) /Q 2 /DA (/Helv 9 Tf 0.5 g) /Rect [320 640 420 660] /AA << /F << /S /JavaScript "
          "/JS (AFNumber_Format\\(2, 0, 0, 0, \"\", true\\);) >> >>", 1),
     19: ("/FT /Tx /T (born) /Rect [440 640 520 660] /AA << /F << /S /JavaScript "
          "/JS (AFDate_FormatEx\\(\"dd/mm/yyyy\"\\);) >> >>", 1),

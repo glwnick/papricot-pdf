@@ -26,6 +26,7 @@ import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
+import eu.gn33.papricot.feature.viewer.canvas.DocumentFields
 import eu.gn33.papricot.feature.viewer.canvas.DocumentNotes
 import eu.gn33.papricot.feature.viewer.canvas.ImageFactory
 import eu.gn33.papricot.feature.viewer.canvas.PageLinksSource
@@ -129,6 +130,10 @@ class ShownDocument internal constructor(
     /** Whether the reader still has to be told that the file is damaged and was repaired to open it ([RepairNotice]). */
     var repairUntold: Boolean by mutableStateOf(false)
         internal set
+
+    /** Whether the reader still has to be told that the document has a form to fill in ([FormNotice]). */
+    var formUntold: Boolean by mutableStateOf(false)
+        internal set
 }
 
 /** What is read of a document only when the reader asks for it: its table of contents, a search, its annotation list. */
@@ -154,6 +159,7 @@ internal class DocumentContents(
     val texts: PageTextSource = SessionTexts(session, scope, work)
     val pictures: PagePicturesSource = SessionPictures(session, scope)
     val notes: DocumentNotes = DocumentNotes(session)
+    val fields: DocumentFields = DocumentFields(session)
 }
 
 /**
@@ -376,6 +382,7 @@ class ViewerViewModel internal constructor(
             val contents = DocumentContents(session, viewModelScope, workDispatcher, asked, print)
             val document = ShownDocument(file, renderer, previews, sizes.estimated(), contents, ready.place)
             document.repairUntold = session.info.repaired
+            document.formUntold = session.info.fillableWidgetCount > 0
             document.readSizes = sizes.known()
             places.has(ready.place)
             mutableState.value = ViewerUiState.Showing(document, bookmarks)

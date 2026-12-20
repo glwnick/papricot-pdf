@@ -58,10 +58,10 @@ endobj
 << /Type /Annot /Subtype /Widget /FT /Tx /T (id) /Ff 1 /V (A-17) /Rect [440 760 520 780] /F 4 /P 3 0 R >>
 endobj
 17 0 obj
-<< /Type /Annot /Subtype /Widget /FT /Tx /T (email) /Ff 2 /Rect [72 640 300 660] /F 4 /P 3 0 R >>
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (email) /Ff 2 /DA (/Helv 10 Tf 0 0 1 rg) /Q 1 /BS << /W 2 >> /Rect [72 640 300 660] /F 4 /P 3 0 R >>
 endobj
 18 0 obj
-<< /Type /Annot /Subtype /Widget /FT /Tx /T (amount) /Rect [320 640 420 660] /AA << /F << /S /JavaScript /JS (AFNumber_Format\(2, 0, 0, 0, "", true\);) >> >> /F 4 /P 3 0 R >>
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (amount) /Q 2 /DA (/Helv 9 Tf 0.5 g) /Rect [320 640 420 660] /AA << /F << /S /JavaScript /JS (AFNumber_Format\(2, 0, 0, 0, "", true\);) >> >> /F 4 /P 3 0 R >>
 endobj
 19 0 obj
 << /Type /Annot /Subtype /Widget /FT /Tx /T (born) /Rect [440 640 520 660] /AA << /F << /S /JavaScript /JS (AFDate_FormatEx\("dd/mm/yyyy"\);) >> >> /F 4 /P 3 0 R >>
@@ -131,25 +131,25 @@ xref
 0000001804 00000 n 
 0000001920 00000 n 
 0000002042 00000 n 
-0000002156 00000 n 
-0000002347 00000 n 
-0000002528 00000 n 
-0000002673 00000 n 
-0000002857 00000 n 
-0000003042 00000 n 
-0000003133 00000 n 
-0000003286 00000 n 
-0000003445 00000 n 
-0000003601 00000 n 
-0000003786 00000 n 
-0000003938 00000 n 
-0000004080 00000 n 
-0000004193 00000 n 
-0000004315 00000 n 
-0000004396 00000 n 
-0000004551 00000 n 
+0000002203 00000 n 
+0000002422 00000 n 
+0000002603 00000 n 
+0000002748 00000 n 
+0000002932 00000 n 
+0000003117 00000 n 
+0000003208 00000 n 
+0000003361 00000 n 
+0000003520 00000 n 
+0000003676 00000 n 
+0000003861 00000 n 
+0000004013 00000 n 
+0000004155 00000 n 
+0000004268 00000 n 
+0000004390 00000 n 
+0000004471 00000 n 
+0000004626 00000 n 
 trailer
 << /Size 35 /Root 1 0 R >>
 startxref
-4706
+4781
 %%EOF

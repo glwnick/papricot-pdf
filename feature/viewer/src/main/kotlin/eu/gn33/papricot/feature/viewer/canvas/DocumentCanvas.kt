@@ -92,7 +92,8 @@ const val DOCUMENT_CANVAS_TAG: String = "document_canvas"
  * keyboard's focus, which it also takes when it appears. In a reading mode, pages are drawn in its [colors], with the
  * [pictures] on them in their own colors (ADR 0025). With [drawing], the pointers it takes draw strokes on the pages
  * instead (docs/adr/0038-annotate-mode.md). The [notes] on the pages open with a tap, a key or TalkBack
- * (docs/adr/0043-notes.md).
+ * (docs/adr/0043-notes.md), and so do the form [fields] while the form is shown, whose text fields [filling] fills in
+ * (docs/adr/0050-fill-mode.md).
  */
 @Composable
 fun DocumentCanvas(
@@ -117,6 +118,8 @@ fun DocumentCanvas(
     pictures: PagePicturesSource? = null,
     drawing: CanvasDrawing? = null,
     notes: CanvasNotes? = null,
+    fields: CanvasFields? = null,
+    filling: CanvasFilling? = null,
 ) {
     // The size is known while composing, so the first frame already lays out the pages and asks for their images.
     BoxWithConstraints(modifier) {
@@ -126,7 +129,7 @@ fun DocumentCanvas(
             Viewport(size.width, size.height, topInset.roundToPx(), bottomInset.roundToPx(), bottomCover.roundToPx())
         }
         LayOutPages(pageSizes, mode, viewport, state)
-        val over = PageContents(links, marks, selection, texts, PageLook(colors, pictures), notes)
+        val over = PageContents(links, marks, selection, texts, PageLook(colors, pictures), Tappable(notes, fields))
         CompositionLocalProvider(LocalPageColors provides colors) {
             // Annotate mode's own, which what covers the document knows; a layer of its own otherwise.
             val own = remember { InkLayer() }
@@ -143,6 +146,7 @@ fun DocumentCanvas(
                     placeholder = stringResource(R.string.viewer_text_box_placeholder),
                 )
             }
+            filling?.let { FieldEditors(state, it, colors) }
             drawing?.selecting?.let { SelectionMenuPlace(state, it) }
             if (selection != null) SelectionHandles(selection, state)
         }
@@ -161,6 +165,9 @@ class CanvasTap(val label: String, val before: Links = Links.None, val action: (
 /** The colors of a reading mode the pages are drawn in, and the pictures on them, drawn in their own. */
 private class PageLook(val colors: PageColors?, val pictures: PagePicturesSource?)
 
+/** What opens with a tap on the pages: their notes, and their form's fields while it is filled in. */
+private class Tappable(val notes: CanvasNotes?, val fields: CanvasFields?)
+
 /** What is over the pages, besides their images, and how those look. */
 private class PageContents(
     val links: CanvasLinks?,
@@ -168,8 +175,10 @@ private class PageContents(
     val selection: TextSelection?,
     val texts: PageTextSource?,
     val look: PageLook,
-    val notes: CanvasNotes?,
+    val tappable: Tappable,
 ) {
+    val notes: CanvasNotes? get() = tappable.notes
+    val fields: CanvasFields? get() = tappable.fields
     val colors: PageColors? get() = look.colors
     val pictures: PagePicturesSource? get() = look.pictures
 }
@@ -200,6 +209,7 @@ private fun Pages(
     val passages = rememberPassages(over.texts, renderer, visible, rememberIsAccessibilityOn())
     val paint = rememberPagePaint(over.colors, over.pictures, visible)
     ReadPageNotes(over.notes, renderer, visible)
+    ReadPageFields(over.fields, renderer, visible)
     val currentTap by rememberUpdatedState(tap)
     val currentOnMove by rememberUpdatedState(onMove)
     // Where the reader is, for TalkBack while the bars with the page number are hidden.
@@ -214,6 +224,7 @@ private fun Pages(
                         PagePassages(page, passages, over.selection, geometry)
                         PageLinks(page, pageLinks, pageLabels, geometry) { passages.traversalIndexOf(page, it) }
                         over.notes?.let { notes -> PageNotes(page, notes, touches, geometry) { passages.traversalIndexOf(page, it) } }
+                        over.fields?.let { fields -> PageFields(page, fields, touches, geometry) { passages.traversalIndexOf(page, it) } }
                     }
                 }
             }

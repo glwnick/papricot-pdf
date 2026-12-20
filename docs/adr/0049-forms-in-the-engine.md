@@ -39,6 +39,9 @@ Text strings reach it as UTF-8 that MuPDF made itself, which Android takes, char
   The fake (`FakeForms`) treats the widgets of one name as one field and runs no scripts.
   `HostileEngineTest` checks widgets of the wrong shape and lists without end, and `CorpusEngineTest` reads the form of the first ten pages of every corpus file.
 
+- **A widget says how its text is drawn** (`FormWidget.text`: font size, color, alignment, border width), from its default appearance, `/Q` and border, so the viewer can show text being typed as the engine will draw it (ADR 0050).
+  `DocumentInfo.fillableWidgetCount` counts the widgets a reader can fill, read with the signature fields in one visit of each field (`FormFields`), so a document can say at once that it has a form.
+
 ## Consequences
 
 - Form scripts (calculations, formats, validation) are switched on in task 6; fields they calculate on other pages will be reported as changed then.

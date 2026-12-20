@@ -12,10 +12,16 @@ PDFium and pdf.js come from tools/interop/fetch.py.
 With --annotated, the written file is the original with one annotation added on page 1, as the app's save round trip
 makes it (tools/corpus/check-saved.py): page 1 has one annotation more and every other checked page as many as before,
 and pages are compared without their annotations.
+With --filled, the written file is the original with text fields filled in (tools/corpus/check-filled.py): it holds the
+values given, every other text field keeps its own, PDFium (Chrome) and pdf.js (Firefox) read the same values, and every
+renderer draws the checked pages as before outside the filled widgets and, inside them, something new that PDFium draws
+too (Poppler and Ghostscript have no way to read fields here, so they are checked by what they draw).
 
 Usage:
   roundtrip.py ORIGINAL WRITTEN               validate one pair; exit 1 on failure
   roundtrip.py --annotated ORIGINAL WRITTEN   validate a pair whose page 1 gained one annotation
+  roundtrip.py --filled ORIGINAL WRITTEN VALUES.json
+                                              validate a pair whose text fields VALUES names (full name to value) were filled
   roundtrip.py --self-test                    rewrite sample corpus files with qpdf (must pass) and damage them (must fail),
                                               in every renderer on its own too
 """
@@ -29,7 +35,7 @@ import subprocess
 import sys
 import tempfile
 
-from PIL import Image, ImageChops, ImageStat
+from PIL import Image, ImageChops, ImageFilter, ImageStat
 
 # Importing a sibling script must not leave a bytecode cache in the source tree.
 sys.dont_write_bytecode = True
@@ -47,6 +53,14 @@ MAX_PAGES = 20
 Image.MAX_IMAGE_PIXELS = (201 * DPI) ** 2
 # Mean absolute difference per pixel, in 8-bit gray levels, that still counts as the same rendering.
 TOLERANCE = 2.0
+# Filled forms are drawn finer, for their small text; a filled widget's drawing may reach this many pixels past its
+# rectangle (its border's anti-aliasing), and each renderer's drawing in it must lie within REACH pixels of PDFium's for
+# MIN_SHARED of it, where a pixel is drawn this far from white (as tools/interop/check-interop.py compares drawings).
+FILLED_DPI = 100
+FILLED_MARGIN = 2
+REACH = 2
+MIN_SHARED = 0.95
+DRAWN = 48
 TIMEOUT_SECONDS = 120
 # Address space a validator may use.
 MEMORY_LIMIT_BYTES = 2 << 30
@@ -254,21 +268,24 @@ def changed_annotations(original, written, pages):
     return None
 
 
-def render(renderer, path, pages, out_dir, annotations=True, color=False, dpi=DPI):
+def render(renderer, path, pages, out_dir, annotations=True, color=False, dpi=DPI, forms=False):
     """
-    Renders pages 1..pages to grayscale images (or in [color]), with or without their annotations; returns their paths
-    in page order, those rendered before the renderer gave up or ran out of time.
+    Renders pages 1..pages to grayscale images (or in [color]), with or without their annotations, and with [forms], their
+    form fields as a form being filled in (PDFium through its form filling, as Chrome; pdf.js from their appearance
+    streams, as Firefox prints them); returns their paths in page order, those rendered before the renderer gave up or
+    ran out of time.
     """
     os.makedirs(out_dir, exist_ok=True)
     try:
-        render_with(renderer, path, pages, out_dir, annotations, color, dpi)
+        render_with(renderer, path, pages, out_dir, "forms" if forms else annotations, color, dpi)
     except subprocess.TimeoutExpired:
         pass
     return sorted(os.path.join(out_dir, name) for name in os.listdir(out_dir))
 
 
 def render_with(renderer, path, pages, out_dir, annotations, color, dpi):
-    mode, shown = "color" if color else "gray", "annotations" if annotations else "plain"
+    mode = "color" if color else "gray"
+    shown = annotations if annotations == "forms" else "annotations" if annotations else "plain"
     if renderer == "poppler":
         hide = [] if annotations else ["-hide-annotations"]
         gray = [] if color else ["-gray"]
@@ -292,8 +309,11 @@ def difference(image_a, image_b):
         return ImageStat.Stat(ImageChops.difference(a.convert("L"), b.convert("L"))).mean[0]
 
 
-def validate(original, written, annotated=False, renderers=RENDERERS):
-    """Returns a list of problems; empty when the written file passes (with [annotated], see --annotated)."""
+def no_worse(original, written, annotated=False):
+    """
+    Problems of [written] against [original] in qpdf: none when it is no worse and has as many pages; with the pages of
+    the original, None where qpdf cannot count them.
+    """
     # The written file may not be worse than the original: a clean original must stay clean, and qpdf warnings already
     # in the original may remain, but errors may never appear.
     # With --annotated, errors the original has may stay, as they do when a change is appended to its bytes, but no other.
@@ -303,11 +323,19 @@ def validate(original, written, annotated=False, renderers=RENDERERS):
     kept_errors = annotated and check_original == 2 and check_written == 2 and \
         messages(result_written, written) <= messages(result_original, original)
     if (check_written not in (0, 3) and not kept_errors) or (check_original == 0 and check_written != 0):
-        return [f"qpdf --check reports problems in the written file (exit {check_written}, original {check_original})"]
+        return [f"qpdf --check reports problems in the written file (exit {check_written}, original {check_original})"], None
     pages_original, pages_written = page_count(original), page_count(written)
     # With --annotated, where qpdf cannot count the original's pages, there is nothing to compare them with.
     if pages_written != pages_original and not (annotated and pages_original is None):
-        return [f"page count {pages_written}, original has {pages_original}"]
+        return [f"page count {pages_written}, original has {pages_original}"], None
+    return [], pages_original
+
+
+def validate(original, written, annotated=False, renderers=RENDERERS):
+    """Returns a list of problems; empty when the written file passes (with [annotated], see --annotated)."""
+    problems, pages_original = no_worse(original, written, annotated)
+    if problems:
+        return problems
     pages = min(pages_original or 0, MAX_PAGES)
     if annotated:
         # Page 1 at least, even where qpdf cannot count the pages.
@@ -345,6 +373,167 @@ def validate(original, written, annotated=False, renderers=RENDERERS):
     finally:
         shutil.rmtree(work)
     return problems
+
+
+def text_values(path):
+    """The values of the text fields of [path] as the file holds them, by full name; None if qpdf cannot list them."""
+    form = qpdf_json(path, "acroform")
+    if form is None:
+        return None
+    return {field["fullname"]: text_of(field.get("value")) for field in form.get("fields", []) if field.get("fieldtype") == "/Tx"}
+
+
+def text_of(value):
+    """A string as qpdf's JSON gives it ("u:" text, "b:" hexadecimal bytes) as text; empty for none."""
+    if not isinstance(value, str):
+        return ""
+    if value.startswith("b:"):
+        data = bytes.fromhex(value[2:])
+        return data[2:].decode("utf-16-be", "replace") if data[:2] == b"\xfe\xff" else data.decode("latin-1")
+    return value[2:] if value.startswith("u:") else value
+
+
+def read_fields(reader, path):
+    """
+    What [reader] ("pdfium" or "pdfjs") reads of the text fields of [path]: {"values": {name: value}}, and from PDFium,
+    "widgets" too, as tools/interop/fields-pdfium.py gives them at FILLED_DPI; None if it cannot read the file.
+    """
+    if reader == "pdfium":
+        result = run(sys.executable, "-I", os.path.join(INTEROP, "fields-pdfium.py"), path, str(FILLED_DPI))
+    else:
+        result = run("node", f"--max-old-space-size={NODE_HEAP_MB}", os.path.join(INTEROP, "fields-pdfjs.mjs"), pdfjs_project(),
+                     path, limit=limit_node)
+    try:
+        read = json.loads(result.stdout)
+    except ValueError:
+        return None
+    return read if "values" in read else {"values": read}
+
+
+def drawn_mask(image):
+    """The pixels of a gray [image] that are not paper."""
+    return image.point(lambda value: 255 if value < 255 - DRAWN else 0)
+
+
+def shared_share(mask, other):
+    """The share of [mask] that lies within REACH pixels of [other]; 1 when [mask] is empty."""
+    near = other.filter(ImageFilter.MaxFilter(2 * REACH + 1))
+    total = mask.histogram()[255]
+    return ImageChops.multiply(mask, near).histogram()[255] / total if total else 1.0
+
+
+def filled_drawing(renderer, original, written, reference):
+    """
+    Problems in how [renderer] draws one filled widget: [original] and [written] are its images of the widget before and
+    after, [reference] PDFium's after. It must draw something new there, and what PDFium draws, within REACH pixels.
+    """
+    after, expected = drawn_mask(written), drawn_mask(reference)
+    if not after.histogram()[255]:
+        return "draws nothing"
+    if not ImageChops.difference(drawn_mask(original), after).getbbox():
+        return "draws what it drew before"
+    covered, extra = shared_share(expected, after), shared_share(after, expected)
+    if covered < MIN_SHARED or extra < MIN_SHARED:
+        return f"draws {covered:.0%} of what PDFium draws, and {extra:.0%} of its drawing is where PDFium draws"
+    return None
+
+
+def validate_filled(original, written, expected, renderers=RENDERERS):
+    """Returns a list of problems; empty when [written] is [original] with the text fields [expected] filled in."""
+    problems, pages_original = no_worse(original, written)
+    if problems:
+        return problems
+    before, after = text_values(original), text_values(written)
+    if before is None or after is None:
+        return ["qpdf cannot list the text fields"]
+    unknown = sorted(set(expected) - set(before))
+    if unknown:
+        return [f"the original has no text field {name}" for name in unknown]
+    wanted = {**before, **expected}
+    problems = [f"the file holds {name} = {after.get(name)!r}, not {value!r}" for name, value in wanted.items()
+                if after.get(name) != value]
+    problems += [f"the file has a text field {name} the original has not" for name in sorted(set(after) - set(wanted))]
+    readers = {reader: read_fields(reader, written) for reader in ("pdfium", "pdfjs")}
+    for reader, read in readers.items():
+        if read is None:
+            problems.append(f"{reader} cannot read the fields")
+            continue
+        problems += [f"{reader} reads {name} = {read['values'].get(name)!r}, not {value!r}" for name, value in expected.items()
+                     if read["values"].get(name) != value]
+    places = [(page, tuple(rect)) for name, page, *rect in (readers["pdfium"] or {}).get("widgets", []) if name in expected]
+    if not places:
+        return problems + ["PDFium finds no widget of the filled fields"]
+    pages = min(pages_original, max(MAX_PAGES, max(page for page, _ in places)))
+    return problems + drawing_problems(original, written, places, pages, renderers)
+
+
+def drawing_problems(original, written, places, pages, renderers):
+    """
+    Problems in how [renderers] draw the first [pages] pages of [written], filled in at [places] (page, pixel rectangle
+    at FILLED_DPI): as [original] outside them, and inside each as PDFium draws it, something new.
+    """
+    problems = []
+    work = tempfile.mkdtemp(prefix="roundtrip-filled-")
+    try:
+        images = {(renderer, which): render(renderer, path, pages, os.path.join(work, renderer, which), dpi=FILLED_DPI, forms=True)
+                  for renderer in dict.fromkeys(("pdfium", *renderers)) for which, path in (("original", original), ("written", written))}
+        for renderer in renderers:
+            originals, writtens = images[(renderer, "original")], images[(renderer, "written")]
+            if len(writtens) < len(originals) or len(originals) < pages:
+                problems.append(f"{renderer}: rendered {len(writtens)} of {len(originals)} pages")
+                continue
+            for number, (a, b) in enumerate(zip(originals, writtens), 1):
+                with Image.open(a) as image_a, Image.open(b) as image_b:
+                    image_a, image_b = image_a.convert("L"), image_b.convert("L")
+                    if image_a.size != image_b.size:
+                        problems.append(f"{renderer}: page {number} has a different size")
+                        continue
+                    outside_a, outside_b = image_a.copy(), image_b.copy()
+                    for page, (left, top, right, bottom) in places:
+                        if page != number:
+                            continue
+                        box = (left - FILLED_MARGIN, top - FILLED_MARGIN, right + FILLED_MARGIN, bottom + FILLED_MARGIN)
+                        outside_a.paste(255, box)
+                        outside_b.paste(255, box)
+                        with Image.open(images[("pdfium", "written")][number - 1]) as reference:
+                            problem = filled_drawing(renderer, image_a.crop(box), image_b.crop(box), reference.convert("L").crop(box))
+                        if problem:
+                            problems.append(f"{renderer}: page {number}, the field at {box} {problem}")
+                    diff = ImageStat.Stat(ImageChops.difference(outside_a, outside_b)).mean[0]
+                    if diff > TOLERANCE:
+                        problems.append(f"{renderer}: page {number} differs outside the filled fields (mean {diff:.1f} gray levels)")
+    finally:
+        shutil.rmtree(work)
+    return problems
+
+
+def fill_with_qpdf(source, target, values, appearances=True):
+    """
+    [source] with its text fields [values] (full name to value) filled in by qpdf, which draws their appearances unless
+    not [appearances], as [target]: a form filled in without the app, for the self-test.
+    """
+    listed = qpdf_json(source, "acroform")["fields"]
+    widgets = objects_of(source, [field["object"] for field in listed if field["fullname"] in values])
+    # qpdf lists widgets; a widget without a name of its own is a kid of the field.
+    fields = {field["fullname"]: field["object"] if "/T" in widgets[field["object"]]["value"] else field["parent"]
+              for field in listed if field["fullname"] in values}
+    header, trailer = qpdf_json(source, "qpdf", "trailer")
+    root = trailer["trailer"]["value"]["/Root"]
+    found = objects_of(source, [root, *fields.values()])
+    changed = {root: found[root]["value"]}
+    form = changed[root]["/AcroForm"]
+    if isinstance(form, str):
+        changed[form] = objects_of(source, [form])[form]["value"]
+        form = changed[form]
+    form["/NeedAppearances"] = appearances
+    for name, value in values.items():
+        changed.setdefault(fields[name], found[fields[name]]["value"])["/V"] = "u:" + value
+    update = os.path.join(os.path.dirname(target), "update.json")
+    with open(update, "w", encoding="utf-8") as out:
+        json.dump({"qpdf": [header, {f"obj:{key}": {"value": value} for key, value in changed.items()}]}, out)
+    run("qpdf", source, f"--update-from-json={update}", *(["--generate-appearances"] if appearances else []), target)
+    os.remove(update)
+    return target
 
 
 def self_test():
@@ -418,6 +607,7 @@ def self_test():
                 if not validate(sample, path, annotated=True):
                     failures += 1
                     print(f"FAIL  {name}: {damage} was accepted as one note added")
+        failures += filled_self_test(root, work, checked_damages)
         # An original's own errors may stay in a copy with one note added, but no new one may appear.
         error = "WARNING: x.pdf (object 3 0, offset 12): stream filter type is not name or array"
 
@@ -431,7 +621,8 @@ def self_test():
             failures += 1
             print("FAIL  a new error was taken for one the original has")
         expected_damages = {"truncated", "rotated page 1", "last page dropped", "no note added", "note added and page 1 rotated",
-                            "two notes added", "existing note changed"} | {f"drawing over page 1 in {renderer}" for renderer in RENDERERS}
+                            "two notes added", "existing note changed"} | {f"drawing over page 1 in {renderer}" for renderer in RENDERERS} \
+            | {f"filled form: {damage}" for damage in FILLED_DAMAGES}
         if checked_damages != expected_damages:
             print(f"FAIL  self-test exercised only {sorted(checked_damages)}")
             return 1
@@ -440,10 +631,42 @@ def self_test():
         print(f"OK    self-test: {len(samples)} faithful rewrites pass, with and without a note added; "
               "truncated, rotated and shortened copies fail, and so do copies with no note or two, "
               "or with one more note and the existing one changed; "
-              f"a drawing over page 1 fails in each of {', '.join(RENDERERS)}")
+              f"a drawing over page 1 fails in each of {', '.join(RENDERERS)}; "
+              "a filled form passes, and fails with another value, without appearances, unchanged or drawn over")
         return 0
     finally:
         shutil.rmtree(work)
+
+
+FILLED_FORM = os.path.join("forms", "irs-w9-2024.pdf")
+FILLED_DAMAGES = ("another value", "no appearances", "unchanged", "drawn over")
+
+
+def filled_self_test(root, work, checked):
+    """
+    A real form filled in by qpdf must pass --filled; one checked against another value, filled in without appearances,
+    left unchanged or drawn over must fail. Returns the number of failures, and adds what it exercised to [checked].
+    """
+    original = os.path.join(root, FILLED_FORM)
+    values = {"topmostSubform[0].Page1[0].f1_01[0]": "Dana Levi"}
+    filled = fill_with_qpdf(original, os.path.join(work, "filled.pdf"), values)
+    problems = validate_filled(original, filled, values)
+    if problems:
+        print(f"FAIL  {FILLED_FORM}: a form filled in by qpdf was rejected: {problems}")
+        return 1
+    damaged = {
+        "another value": (filled, {name: "Ana" for name in values}),
+        "no appearances": (fill_with_qpdf(original, os.path.join(work, "no-appearances.pdf"), values, appearances=False), values),
+        "unchanged": (original, values),
+        "drawn over": (qpdf_copy(filled, os.path.join(work, "filled-overlaid.pdf"), "--overlay", OVERLAY, "--to=1", "--from=1", "--"), values),
+    }
+    failures = 0
+    for damage, (path, expected) in damaged.items():
+        checked.add(f"filled form: {damage}")
+        if not validate_filled(original, path, expected):
+            failures += 1
+            print(f"FAIL  {FILLED_FORM}: a filled form with {damage} was accepted")
+    return failures
 
 
 def truncate(source, target):
@@ -502,6 +725,14 @@ def qpdf_copy(source, target, *options):
 def main(args):
     if args == ["--self-test"]:
         return self_test()
+    if args[:1] == ["--filled"] and len(args) == 4:
+        with open(args[3], encoding="utf-8") as values:
+            problems = validate_filled(args[1], args[2], json.load(values))
+        for problem in problems:
+            print(f"FAIL  {problem}")
+        if not problems:
+            print(f"OK    {args[2]} is {args[1]} filled in")
+        return 1 if problems else 0
     annotated = args[:1] == ["--annotated"]
     if annotated:
         args = args[1:]
