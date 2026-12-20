@@ -30,7 +30,7 @@ androidxHilt = "1.4.0"
 
 # Dependency injection and storage formats
 hilt = "2.61"
-protobuf = "4.37.0"
+protobuf = "4.37.1"
 protobufPlugin = "0.10.1"
 
 # Kotlin libraries
