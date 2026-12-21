@@ -12,6 +12,8 @@ import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.storage.DocumentFiles
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 
 /**
@@ -52,6 +54,12 @@ class ShownFile internal constructor(
      * the viewer says so too.
      */
     suspend fun edit(edit: DocumentEdit): EditResult = change { changes.edit(edit) }
+
+    /**
+     * Starts making [edit], as [edit] does, in the document's own scope, so it is made even if the screen that asked
+     * goes away at once (a field closed as the activity is recreated); the result holds what [edit] returns or throws.
+     */
+    fun startEdit(edit: DocumentEdit): Deferred<EditResult> = scope.async { this@ShownFile.edit(edit) }
 
     /** Takes back the last edit, as [edit] makes one; throws [IllegalStateException] if there is none. */
     suspend fun undo(): EditResult = change { checkNotNull(changes.undo()) }

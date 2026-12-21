@@ -32,6 +32,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -42,10 +43,12 @@ import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.OpenResult
+import eu.gn33.papricot.core.model.FieldFlags
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.WidgetId
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.testing.engine.FakeDocument
@@ -90,6 +93,9 @@ class FillModeTest {
     /** The screen's layout direction, which a test may turn. */
     private var direction by mutableStateOf(LayoutDirection.Ltr)
 
+    /** Whether the screen is shown: a test takes it away, as recreating the activity or leaving the viewer does. */
+    private var shown by mutableStateOf(true)
+
     @Before
     fun open() {
         viewModel = ViewerViewModel(
@@ -105,7 +111,7 @@ class FillModeTest {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 PapricotTheme {
                     val state by viewModel.state.collectAsState()
-                    ViewerScreen(state = state, onOpenClick = {}, onPasswordSubmit = {}, onPasswordCancel = {}, onRetry = {})
+                    if (shown) ViewerScreen(state = state, onOpenClick = {}, onPasswordSubmit = {}, onPasswordCancel = {}, onRetry = {})
                 }
             }
         }
@@ -137,6 +143,15 @@ class FillModeTest {
     }
 
     @Test
+    fun theNoticeGoesWhenAnnotatingStartsSoItsActionCannotStartASecondMode() {
+        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_form_notice)), TIMEOUT_MS)
+        composeRule.onNodeWithTag(ANNOTATE_BUTTON_TAG).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(ANNOTATE_TOP_BAR_TAG), TIMEOUT_MS)
+        composeRule.waitUntil(TIMEOUT_MS) { !exists(hasText(string(R.string.viewer_form_notice))) }
+        assertThat(exists(hasTestTag(FILL_TOP_BAR_TAG))).isFalse()
+    }
+
+    @Test
     fun fillableFieldsAreMarkedAndReadOnlyOnesAreNot() {
         start()
         for (widget in FormsDocument.PAGE_ONE.filter { it.isFillable }) {
@@ -162,6 +177,39 @@ class FillModeTest {
         // The field's other widget, on page 2, holds it too, and opening the field moved nothing.
         assertThat(valueOf(1, FormsDocument.NAME_ON_PAGE_TWO)).isEqualTo("Dana Levi Cohen")
         assertThat(field.fetchSemanticsNode().boundsInRoot).isEqualTo(before)
+    }
+
+    @Test
+    fun whatIsTypedIsWrittenWhenTheScreenGoesWithTheFieldOpen() {
+        start()
+        open(FormsDocument.NAME)
+        editor.performTextReplacement("Ana")
+        composeRule.runOnIdle { shown = false }
+        awaitValue(0, FormsDocument.NAME, "Ana")
+        // Shown again (as a new screen: what it kept goes with it here, unlike a recreated activity), the field holds it.
+        composeRule.runOnIdle { shown = true }
+        start()
+        open(FormsDocument.NAME)
+        assertThat(editorText()).isEqualTo("Ana")
+    }
+
+    @Test
+    fun aFieldWhoseTextIsTurnedIsFilledInAlongIt() {
+        start()
+        val up = FormsDocument.UP
+        composeRule.waitUntil(TIMEOUT_MS) {
+            exists(hasTestTag(formFieldTag(up.id))).also { found ->
+                if (!found) composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).performTouchInput { swipeUp() }
+            }
+        }
+        val field = open(up).fetchSemanticsNode().boundsInRoot
+        // The text runs up the tall, narrow field, as the engine writes it, not across it in a tiny size.
+        val editing = editor.fetchSemanticsNode().boundsInRoot
+        assertThat(editing.height).isGreaterThan(editing.width * 4)
+        assertThat(editing.height).isGreaterThan(field.height / 2)
+        editor.performTextReplacement("Up we go")
+        editor.performImeAction()
+        awaitValue(1, up, "Up we go")
     }
 
     @Test
@@ -214,6 +262,30 @@ class FillModeTest {
         editor.performTextInput("\uD83D\uDE00")
         editor.performImeAction()
         awaitValue(0, FormsDocument.CODE, "12345")
+    }
+
+    @Test
+    fun aPasteBeyondTheMaximumLengthIsCutToFit() {
+        start()
+        open(FormsDocument.CODE)
+        editor.performTextReplacement("1234567")
+        editor.performImeAction()
+        awaitValue(0, FormsDocument.CODE, "12345")
+    }
+
+    @Test
+    fun aValueLongerThanTheMaximumCanBeShortenedButNotLengthened() {
+        start()
+        open(LONG)
+        editor.performTextInput("8")
+        assertThat(editorText()).isEqualTo("1234567")
+        // Shortened a character at a time, past the length it may not be written with, down to one it may.
+        for (shorter in listOf("123456", "12345", "1234")) {
+            editor.performTextReplacement(shorter)
+            assertThat(editorText()).isEqualTo(shorter)
+        }
+        editor.performImeAction()
+        awaitValue(0, LONG, "1234")
     }
 
     @Test
@@ -300,6 +372,8 @@ class FillModeTest {
         }
     }
 
+    private fun editorText(): String? = editor.fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text
+
     private fun canUndo(): Boolean = composeRule.onNode(hasContentDescription(string(R.string.viewer_undo)))
         .fetchSemanticsNode().config.getOrNull(SemanticsProperties.Disabled) == null
 
@@ -322,6 +396,10 @@ class FillModeTest {
         /** The luminance under which a pixel counts as the text's ink. */
         const val INK = 0.5f
 
+        /** A field holding more than its maximum length, as some files do. */
+        val LONG: FormWidget = FormsDocument.CODE.copy(id = WidgetId(LONG_ID), name = "long", value = "1234567", flags = FieldFlags())
+        const val LONG_ID = 90
+
         const val COLUMN_WIDTH = 150f
         const val MARGIN = 10f
         const val GAP = 14f
@@ -332,7 +410,7 @@ class FillModeTest {
          * real form.
          */
         val COLUMN: FakeDocument = FakeDocument(
-            pages = listOf(FormsDocument.PAGE_ONE, FormsDocument.PAGE_TWO).map { widgets ->
+            pages = listOf(listOf(LONG) + FormsDocument.PAGE_ONE, FormsDocument.PAGE_TWO).map { widgets ->
                 var top = MARGIN
                 val placed = widgets.map { widget ->
                     val width = minOf(widget.bounds.width, COLUMN_WIDTH - 2 * MARGIN)

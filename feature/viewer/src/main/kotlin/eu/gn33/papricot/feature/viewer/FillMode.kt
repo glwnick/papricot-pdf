@@ -9,6 +9,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -101,19 +102,23 @@ internal class FillMode(
     /** Whether [widget] is filled in by opening it: a text field that is not read-only. */
     private fun opens(widget: FormWidget): Boolean = widget.kind == FieldKind.Text && widget.isFillable
 
-    /** Closes the field being filled in, its value made the field's if the reader changed it. */
+    /**
+     * Closes the field being filled in, its value made the field's if the reader changed it: at once, in the document's
+     * scope, so the value is written even when the screen goes away right after (as it closes the field then).
+     */
     fun close() {
         val draft = open ?: return
         open = null
         if (!draft.changed) return
         pending.add(draft)
         val edit = DocumentEdit.FillField(PageIndex(draft.page), draft.widget.id, draft.value, isPassword = draft.widget.flags.password)
+        val written = document.file.startEdit(edit)
         scope.launch {
             try {
-                document.file.edit(edit)
+                written.await()
                 document.renderer.awaitView()
                 // Read again now, so the field opens with its new value at once.
-                document.contents.fields.load(listOf(draft.page)) { document.changes.pageVersions.of(it) }
+                document.contents.fields.reload(draft.page, document.changes.pageVersions.of(draft.page))
             } catch (expected: EngineException) {
                 // The viewer says so: the engine stopped, and the value goes with the document, or the page is damaged.
             } catch (expected: IllegalArgumentException) {
@@ -195,13 +200,18 @@ internal class FillMode(
     }
 }
 
-/** Fill & Sign mode for [document], on again after the activity is recreated if it was on; [onStart] runs as it starts. */
+/**
+ * Fill & Sign mode for [document], on again after the activity is recreated if it was on; [onStart] runs as it starts.
+ * The field being filled in is written as the screen goes away (the activity recreated, the viewer left).
+ */
 @Composable
 internal fun rememberFillMode(document: ShownDocument, onStart: () -> Unit = {}): FillMode {
     val scope = rememberCoroutineScope()
     val on = rememberSaveable(document) { mutableStateOf(false) }
     val starting by rememberUpdatedState(onStart)
-    return remember(document, scope) { FillMode(document, scope, on) { starting() } }
+    val mode = remember(document, scope) { FillMode(document, scope, on) { starting() } }
+    DisposableEffect(mode) { onDispose(mode::close) }
+    return mode
 }
 
 /** While Fill & Sign mode is on, Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. */
@@ -229,28 +239,29 @@ internal fun FillMode.canvasFields(): CanvasFields? = fields(LocalResources.curr
 
 /**
  * Tells the reader once that [document] has a form to fill in, with one action into Fill & Sign [mode]: after the
- * document shows, and gone by itself. Not again when the screen is recreated, nor while the mode is on already.
+ * document shows, and gone by itself. Not again when the screen is recreated, nor while the screen is [busy] (an edit
+ * mode on, or searching), which takes the notice away as it starts.
  */
 @Composable
-internal fun FormNotice(document: ShownDocument, mode: FillMode, messages: SnackbarHostState) {
+internal fun FormNotice(document: ShownDocument, mode: FillMode, messages: SnackbarHostState, busy: () -> Boolean) {
     if (!document.formUntold) return
     val message = stringResource(R.string.viewer_form_notice)
     val action = stringResource(R.string.viewer_form_notice_action)
     LaunchedEffect(document) {
         snapshotFlow { document.renderer.isViewComplete }.first { it }
-        // Told only once it went: the notice leaves with the composition once told. It goes once the mode is on.
-        val result = if (mode.isOn) {
+        // Told only once it went: the notice leaves with the composition once told. It goes once the screen is busy.
+        val result = if (busy()) {
             null
         } else {
             coroutineScope {
-                val modeOn = launch {
-                    snapshotFlow { mode.isOn }.first { it }
+                val busied = launch {
+                    snapshotFlow { busy() }.first { it }
                     messages.currentSnackbarData?.dismiss()
                 }
-                messages.showSnackbar(message, action, withDismissAction = true, SnackbarDuration.Long).also { modeOn.cancel() }
+                messages.showSnackbar(message, action, withDismissAction = true, SnackbarDuration.Long).also { busied.cancel() }
             }
         }
         document.formUntold = false
-        if (result == SnackbarResult.ActionPerformed) mode.start()
+        if (result == SnackbarResult.ActionPerformed && !busy()) mode.start()
     }
 }

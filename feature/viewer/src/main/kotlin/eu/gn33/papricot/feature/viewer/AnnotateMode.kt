@@ -283,11 +283,15 @@ internal class AnnotateMode(
         addAnnotation(DocumentEdit.AddAnnotation(PageIndex(marked.page), content)) { pendingMarks.remove(marked) }
     }
 
-    /** Makes [edit], which adds an annotation, and once the pages show it, or it is gone with the document, runs [then]. */
+    /**
+     * Makes [edit], which adds an annotation, in the document's scope, so it is made even if the screen goes away at
+     * once; once the pages show it, or it is gone with the document, runs [then].
+     */
     private fun addAnnotation(edit: DocumentEdit, then: () -> Unit = {}) {
+        val made = document.file.startEdit(edit)
         scope.launch {
             try {
-                document.file.edit(edit)
+                made.await()
                 document.renderer.awaitView()
             } catch (expected: EngineException) {
                 // The viewer says so: the engine stopped, and the annotation goes with the document, or the page is damaged.

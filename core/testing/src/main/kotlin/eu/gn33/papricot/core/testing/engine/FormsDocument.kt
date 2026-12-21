@@ -18,7 +18,8 @@ import eu.gn33.papricot.core.model.WidgetId
  * engine reads and fills forms, and the [FakeDocument] twin the fake engine opens.
  *
  * Page 1 (A4) holds one field of each kind, [PAGE_ONE], and a hidden field that is not reported; page 2 holds a second
- * widget of the "name" field, [PAGE_TWO]. Text and choice fields have no appearance streams; buttons have theirs.
+ * widget of the "name" field and a field whose text is turned a quarter turn, [PAGE_TWO]. Text and choice fields have
+ * no appearance streams; buttons have theirs.
  */
 object FormsDocument {
     const val ASSET: String = "papricot-fixtures/forms.pdf"
@@ -44,6 +45,10 @@ object FormsDocument {
     val NAME: FormWidget = widget(11, intArrayOf(72, 760, 300, 780), FieldKind.Text, "name")
         .copy(label = "Your name", value = "Dana Levi")
     val NAME_ON_PAGE_TWO: FormWidget = NAME.copy(id = WidgetId(12))
+
+    /** Text written upwards (`/MK /R 90`), in a box 20 points wide and 220 high. */
+    val UP: FormWidget = widget(35, intArrayOf(540, 560, 560, 780), FieldKind.Text, "up")
+        .copy(value = "Upwards", text = FieldText(borderWidth = 1f, rotation = 90))
     val NOTES: FormWidget = widget(13, intArrayOf(72, 680, 300, 740), FieldKind.Text, "notes")
         .copy(value = "First line\nSecond line", flags = FieldFlags(multiline = true))
     val CODE: FormWidget = widget(14, intArrayOf(320, 760, 420, 780), FieldKind.Text, "code")
@@ -92,13 +97,13 @@ object FormsDocument {
         NAME, NOTES, CODE, PIN, ID, EMAIL, AMOUNT, BORN, CITY, AGREE, NEWS, RED, GREEN, BLUE, COUNTRY, SIZE, RESET, SIGNATURE, BASIC, PRO,
     )
 
-    val PAGE_TWO: List<FormWidget> = listOf(NAME_ON_PAGE_TWO)
+    val PAGE_TWO: List<FormWidget> = listOf(NAME_ON_PAGE_TWO, UP)
 
     /** The document's one signature field. */
     const val SIGNATURE_FIELDS: Int = 1
 
     /** The widgets a reader can fill in: all but the read-only, push button, signature and hidden ones. */
-    const val FILLABLE_WIDGETS: Int = 18
+    const val FILLABLE_WIDGETS: Int = 19
 
     val fake: FakeDocument = FakeDocument(
         pages = listOf(FakePage(widgets = PAGE_ONE), FakePage(widgets = PAGE_TWO)),

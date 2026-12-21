@@ -74,6 +74,16 @@ class DocumentFields internal constructor(private val read: suspend (page: Int) 
     /** The widget [id] on [page] as last read; null while the page was not read, or once it has no such widget. */
     fun widget(page: Int, id: WidgetId): FormWidget? = widgets[page]?.firstOrNull { it.id == id }
 
+    /** Reads [page]'s widgets again, from its [version], if they are kept; the other pages' stay as they are. */
+    suspend fun reload(page: Int, version: Int) {
+        if (page !in widgets || readFrom[page] == version) return
+        val read = read(page)
+        // Let go of meanwhile, as the page left the screen.
+        if (page !in widgets) return
+        widgets[page] = read
+        readFrom[page] = version
+    }
+
     /** Reads the widgets of [pages] not read yet, or read from an older version than [versionOf] says, and lets go of the others'. */
     suspend fun load(pages: List<Int>, versionOf: (Int) -> Int) {
         val kept = pages.toSet()

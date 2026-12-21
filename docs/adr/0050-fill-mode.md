@@ -13,6 +13,7 @@ The filled file must open with the same values in every other reader, which neit
 
 - **Fill & Sign is a mode, as annotating is (ADR 0038)**: `FillMode` drives it and `EditModes` holds both, so only one is on at a time.
   It starts from the top bar (a button when the document has fillable fields, else an entry in the overflow menu) or from a notice the document shows once when it opens with fillable fields (`FormNotice`, from `DocumentInfo.fillableWidgetCount`).
+  The notice goes as soon as an edit mode starts or the reader searches, so its action never starts a second mode.
   Starting goes through `SignatureConsent.startEditing` like every way into editing.
   While it is on, links and text selection are off, the page scroller is hidden, the top bar has Done, undo and redo, and back closes the open field, then leaves the mode.
 - **Fillable fields are marked on the pages** (`PageFields`): a soft fill in `onPaperColor()` at 12 % over each fillable widget, none over read-only ones, push buttons or signatures (task 8).
@@ -23,10 +24,14 @@ The filled file must open with the same values in every other reader, which neit
 - **A tapped text field opens in place** (`FieldEditors`): a Compose text field over the widget, its old text covered with the paper inside the border, an outline just outside the widget, and its text placed as MuPDF will write it (`pdf-appearance.c`): padding twice the border, the default appearance's size, or for size 0 the largest that fits one line or 12 pt for several, the first baseline 0.8 of the size below the top of a centered line (one line) or 1.116 of it below the inner top (several), and a comb field's characters centered in their boxes (a monospaced style with letter spacing and indent).
   Fields lie on the page, which has no layout direction: they are laid out left to right whatever the screen's direction, their text takes its own (`TextDirection.Content`), and alignments are the page's, absolute.
   A single-line field in a right-to-left layout once scrolled from the right, past room kept there for the cursor, and stood 9 px off the page's own drawing (`FillModeTest`).
+  A field whose appearance turns its text (`/MK /R`, less the page's `/Rotate`: `FieldText.rotation`) is edited in a box as long as its lines, turned the same quarter turn over the widget, so text written up a tall field is typed up it.
+  The box measures itself without the screen's bounds, as a field zoomed in, or turned, can be wider than the screen.
 - **The keyboard follows the field** (`keyboardOf`): digits for number formats, a phone pad for special formats (postal codes, phone and social security numbers), a password keyboard that learns nothing (`PrivateKeyboard`) for password fields, Done for one line.
-  One line turns line breaks into spaces; a field takes at most its maximum length in code points, as the engine counts them, and a change beyond it is not made (`FieldInput`).
-- **A value is written when its field closes**, as one `FillField` step: Done, a tap elsewhere, another field, back or Done in the bar.
+  One line turns line breaks into spaces; a field takes at most its maximum length in code points, as the engine counts them, and what goes beyond is cut from the end of what was typed or pasted (`FieldInput`).
+  A value from the file longer than that can be shortened, a character at a time, but grows no longer; the engine writes it only once it fits.
+- **A value is written when its field closes**, as one `FillField` step: Done, a tap elsewhere, another field, back or Done in the bar, and the screen going away (the activity recreated, the viewer left), so nothing typed is lost.
   Unchanged, it writes nothing.
+  The edit runs in the document's scope (`ShownFile.startEdit`), not the screen's, so a screen that goes away at once does not cancel it; annotations added in annotate mode go the same way.
   Until the pages show the written value, the field is drawn over them as typed (`CanvasFilling.pending`), so it never flickers back to the old value.
   While a field is open, undo and redo act on its text; otherwise on the document's steps.
 - **TalkBack names a field by its label, kind and value** ("Your name, text field", with "required" and "Filled in, hidden" for a password, whose value is never said).

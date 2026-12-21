@@ -28,4 +28,5 @@ parcelable FormWidgetParcel {
     int textColor;
     int alignment;
     float borderWidth;
+    int rotation;
 }

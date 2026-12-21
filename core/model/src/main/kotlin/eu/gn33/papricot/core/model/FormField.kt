@@ -73,21 +73,27 @@ enum class FieldAlignment { Start, Center, End }
 /**
  * How a widget writes its field's text, as its default appearance (`/DA`) says: [fontSize] points high (0 for as large
  * as fits), in [color], opaque RGB (`0xRRGGBB`), keeping [alignment], inside a border [borderWidth] points wide. The
- * engine draws the text from twice the border's width in.
+ * engine draws the text from twice the border's width in, its lines turned [rotation] degrees counterclockwise on the
+ * page as it is shown (the widget's `/MK /R` less the page's `/Rotate`): 0, 90, 180 or 270.
  */
 data class FieldText(
     val fontSize: Float = 0f,
     val color: Int = 0,
     val alignment: FieldAlignment = FieldAlignment.Start,
     val borderWidth: Float = 0f,
+    val rotation: Int = 0,
 ) {
     init {
         require(fontSize in 0f..MAX_FONT_SIZE) { "Not a font size: $fontSize" }
         require(borderWidth in 0f..MAX_BORDER) { "Not a border width: $borderWidth" }
         require(color in 0..OPAQUE_WHITE) { "Not an RGB color: $color" }
+        require(rotation in ROTATIONS) { "Not a quarter turn: $rotation" }
     }
 
     companion object {
+        /** The turns a field's text may have. */
+        val ROTATIONS: List<Int> = listOf(0, 90, 180, 270)
+
         /** Larger than any page shows text: what a file asks beyond these is taken to be these. */
         const val MAX_FONT_SIZE: Float = 1000f
         const val MAX_BORDER: Float = 100f

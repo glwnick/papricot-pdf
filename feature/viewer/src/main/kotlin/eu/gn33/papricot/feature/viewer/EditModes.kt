@@ -21,7 +21,7 @@ internal class EditModes(val annotate: AnnotateMode, val fill: FillMode) {
 
 /**
  * The edit modes of [document], annotating as [annotating] says; starting one gives up the [selection]. A document with
- * a form says so through [messages] as it opens.
+ * a form says so through [messages] as it opens, unless an edit mode is on or the reader is [searching].
  */
 @Composable
 internal fun rememberEditModes(
@@ -29,10 +29,11 @@ internal fun rememberEditModes(
     annotating: AnnotatingSettings,
     selection: SelectionMode,
     messages: SnackbarHostState,
+    searching: () -> Boolean,
 ): EditModes {
     val annotate = rememberAnnotateMode(document, annotating.value, annotating.change, onStart = selection::clear)
     val fill = rememberFillMode(document, onStart = selection::clear)
-    FormNotice(document, fill, messages)
+    FormNotice(document, fill, messages) { annotate.isOn || fill.isOn || searching() }
     return EditModes(annotate, fill)
 }
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -38,6 +39,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -128,16 +130,23 @@ private fun FieldText(
     val place = FieldPlace(draft.widget, state.pointScale(draft.page))
     val paper = Color(OPAQUE or (colors?.paper ?: WHITE))
     val ink = Color(OPAQUE or (colors?.shown(draft.widget.text.color) ?: draft.widget.text.color))
-    val left = origin.x + draft.widget.bounds.left * place.scale
-    val top = origin.y + draft.widget.bounds.top * place.scale
+    val bounds = draft.widget.bounds
+    val top = origin.y + bounds.top * place.scale
+    val bottom = origin.y + bounds.bottom * place.scale
+    // The box of the text's lines, unturned, in the middle of the widget, then turned as the engine turns its text.
+    val left = origin.x + bounds.left * place.scale + (bounds.width * place.scale - place.width) / 2
+    val lineTop = top + (bounds.height * place.scale - place.height) / 2
     val style = place.textStyle(draft.value, measurer, density, ink)
     // The text's first baseline where the engine writes it.
     val textTop = place.firstBaseline(style, density) - measurer.measure(PROBE, style).firstBaseline
     fun dp(pixels: Float) = with(density) { pixels.toDp() }
     Box(
         Modifier
-            .absoluteOffset { IntOffset(left.roundToInt(), top.roundToInt()) }
+            .absoluteOffset { IntOffset(left.roundToInt(), lineTop.roundToInt()) }
+            // As large as the field, even wider than the screen (zoomed in, or turned), from where it is placed.
+            .wrapContentSize(AbsoluteAlignment.TopLeft, unbounded = true)
             .size(dp(place.width), dp(place.height))
+            .graphicsLayer { rotationZ = -draft.widget.text.rotation.toFloat() }
             .then(if (editing) Modifier.outlined(onPaperColor()) else Modifier),
     ) {
         // The old text the page image shows is covered inside the border, as the engine writes the new one there.
@@ -151,7 +160,7 @@ private fun FieldText(
             BasicText(shownText(draft), text, style = style, maxLines = if (place.multiline) Int.MAX_VALUE else 1)
         }
     }
-    if (editing) KeepInSight(state, top, top + place.height)
+    if (editing) KeepInSight(state, top, bottom)
 }
 
 /** An outline in [color] just outside the element, so it covers none of the field's text. */
@@ -233,7 +242,8 @@ internal fun keyboardOf(widget: FormWidget): KeyboardOptions = KeyboardOptions(
 
 /**
  * What a field takes as it is typed in: one line, unless it has several, and at most its maximum length in characters
- * (code points, as the engine counts them); a change beyond that is not made.
+ * (code points, as the engine counts them). What goes beyond is cut from the end of what was typed or pasted; a value
+ * longer than that already, from the file, can be shortened, but grows no longer.
  */
 internal class FieldInput(private val widget: FormWidget) : InputTransformation {
     override fun TextFieldBuffer.transformInput() {
@@ -244,20 +254,39 @@ internal class FieldInput(private val widget: FormWidget) : InputTransformation 
                 index = indexOfLineBreak(asCharSequence())
             }
         }
-        val text = asCharSequence()
-        if (widget.maxLength > 0 && Character.codePointCount(text, 0, text.length) > widget.maxLength) revertAllChanges()
+        if (widget.maxLength > 0) keepWithin(maxOf(widget.maxLength, codePoints(originalText)))
     }
+
+    /** Cuts what goes beyond [limit] characters from the end of the last change, or takes back every change if that is not enough. */
+    private fun TextFieldBuffer.keepWithin(limit: Int) {
+        var over = codePoints(asCharSequence()) - limit
+        if (over <= 0) return
+        val last = changes.changeCount - 1
+        if (last < 0) return revertAllChanges()
+        val added = changes.getRange(last)
+        val text = asCharSequence()
+        var start = added.max
+        while (over > 0 && start > added.min) {
+            start = Character.offsetByCodePoints(text, start, -1)
+            over--
+        }
+        if (over > 0) revertAllChanges() else replace(start, added.max, "")
+    }
+
+    private fun codePoints(text: CharSequence): Int = Character.codePointCount(text, 0, text.length)
 
     private fun indexOfLineBreak(text: CharSequence): Int = text.indexOfFirst { it == '\n' || it == '\r' }
 }
 
 /**
  * Where [widget]'s text goes on screen, [scale] pixels a point: inside its border, from twice its width in, as MuPDF
- * writes a field's appearance.
+ * writes a field's appearance, in a box as wide as its lines run ([width], [height]: across the widget, or along it when
+ * its text is turned a quarter turn).
  */
 private class FieldPlace(private val widget: FormWidget, val scale: Float) {
-    val width = widget.bounds.width * scale
-    val height = widget.bounds.height * scale
+    private val sideways = widget.text.rotation % HALF_TURN != 0
+    val width = (if (sideways) widget.bounds.height else widget.bounds.width) * scale
+    val height = (if (sideways) widget.bounds.width else widget.bounds.height) * scale
     val multiline = widget.flags.multiline
 
     /** A comb's characters go one in each box across the whole widget, without padding. */
@@ -331,6 +360,7 @@ private fun alignOf(alignment: FieldAlignment): TextAlign = when (alignment) {
 }
 
 private const val OPAQUE = -0x1000000
+private const val HALF_TURN = 180
 private const val WHITE = 0xFFFFFF
 private const val PASSWORD_DOT = '\u2022'
 

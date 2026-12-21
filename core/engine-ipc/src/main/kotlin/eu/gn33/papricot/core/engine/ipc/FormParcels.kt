@@ -48,6 +48,7 @@ internal object FormParcels {
         textColor = widget.text.color
         alignment = widget.text.alignment.ordinal
         borderWidth = widget.text.borderWidth
+        rotation = widget.text.rotation
     }
 
     /** How many bytes [parcel] takes in a reply, about. */
@@ -85,6 +86,7 @@ internal object FormParcels {
                 color = parcel.textColor,
                 alignment = requireNotNull(FieldAlignment.entries.getOrNull(parcel.alignment)) { "Unknown alignment ${parcel.alignment}" },
                 borderWidth = parcel.borderWidth,
+                rotation = parcel.rotation,
             ),
         )
     }

@@ -9,7 +9,8 @@ comb, password, read-only, required, with a number format, with a date format an
 one on; two radio groups, one that must keep a button on and one that may have none; an editable combo box whose
 choices show other text than they set; a list box; a push button; a signature field; and a hidden field, which is not
 seen and so not reported.
-The "name" field has a widget on each page, so filling it changes both.
+The "name" field has a widget on each page, so filling it changes both; page 2 also holds a text field whose
+appearance turns its text a quarter turn (`/MK /R 90`), written upwards in a tall, narrow box.
 Text and choice fields have no appearance streams, as many forms written by simple tools have none; buttons have
 theirs, which name their on states, as every form tool writes them.
 
@@ -77,8 +78,9 @@ FIELDS = {
     32: ("/FT /Btn /T (plan) /Ff %d /V /Off /Kids [33 0 R 34 0 R]" % RADIO, None),
     33: ("/Parent 32 0 R /AS /Off /Rect [72 340 88 356] " + appearances("Basic"), 1),
     34: ("/Parent 32 0 R /AS /Off /Rect [100 340 116 356] " + appearances("Pro"), 1),
+    35: ("/FT /Tx /T (up) /V (Upwards) /MK << /R 90 >> /Rect [540 560 560 780]", 2),
 }
-TOP_LEVEL = [10, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 27, 28, 29, 30, 31, 32]
+TOP_LEVEL = [10, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 27, 28, 29, 30, 31, 32, 35]
 
 
 def build():

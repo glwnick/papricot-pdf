@@ -24,6 +24,11 @@ import com.artifex.mupdf.fitz.Rect as FitzRect
  * cannot be named, so it is not reported, nor is a hidden one. Called under the document lock.
  */
 internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.bounds) {
+    /** How far the page is turned clockwise when shown (`/Rotate`, inherited). */
+    private val pageRotation: Int by lazy {
+        page.getObject().using { it.getInheritable(ROTATE).using { rotate -> if (rotate.isNumber) rotate.asInteger() else 0 } }
+    }
+
     /** The reported widgets, in the page's order, at most [limit]; one too large to report is left out. */
     fun read(limit: Int): List<FormWidget> = withWidgets { widgets ->
         widgets.asSequence().mapNotNull(::widgetOf).take(limit).toList()
@@ -96,10 +101,23 @@ internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.b
                 else -> FieldAlignment.Start
             },
             borderWidth = border.coerceAtMost(FieldText.MAX_BORDER),
+            rotation = quarterTurn(widgetRotationOf(widget) - pageRotation),
         )
     }
 
     companion object {
+        private const val ROTATE = "Rotate"
+        private const val QUARTER = 90
+        private const val WHOLE = 360
+
+        /** [degrees], counterclockwise, as the nearest quarter turn from 0 to 270. */
+        fun quarterTurn(degrees: Int): Int = Math.floorMod(Math.round(degrees / QUARTER.toFloat()) * QUARTER, WHOLE)
+
+        /** How far [widget]'s appearance turns its text counterclockwise (`/MK /R`), as MuPDF writes it. */
+        private fun widgetRotationOf(widget: PDFWidget): Int = widget.getObject().using { dictionary ->
+            dictionary.get("MK").using { mk -> mk.get("R").using { r -> if (r.isNumber) r.asInteger() else 0 } }
+        }
+
         private const val CENTERED = 1
         private const val END = 2
         private const val GRAY = 1

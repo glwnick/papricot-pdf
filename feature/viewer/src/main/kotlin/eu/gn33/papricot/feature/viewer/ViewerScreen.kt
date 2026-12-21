@@ -297,7 +297,7 @@ private fun DocumentView(
     val search = rememberSearchMode(document, canvas, links.wayBack, goTo)
     val selection = rememberSelectionMode(document, messages)
     val bookmarks = rememberBookmarkCommands(document, bookmarkList, messages)
-    val modes = rememberEditModes(document, annotating, selection, messages)
+    val modes = rememberEditModes(document, annotating, selection, messages) { search.isOpen }
     val annotate = modes.annotate
     val notes = rememberNoteCommands(document, messages, annotating.value)
     val flatten = rememberFlattenCommands(document, messages)

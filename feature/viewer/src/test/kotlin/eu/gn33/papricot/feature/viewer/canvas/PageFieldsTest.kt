@@ -87,6 +87,24 @@ class PageFieldsTest {
     }
 
     @Test
+    fun aPageReadAgainAfterAFillLeavesTheOtherPagesAsTheyAre() = runTest {
+        val reads = mutableListOf<Int>()
+        val fields = DocumentFields { page ->
+            reads += page
+            listOf(widget(page))
+        }
+        fields.load(listOf(0, 1)) { 1 }
+        fields.reload(1, version = 2)
+        fields.reload(1, version = 2)
+        assertThat(fields.ofPages.keys).containsExactly(0, 1)
+        assertThat(reads).containsExactly(0, 1, 1).inOrder()
+        // A page no longer kept is not read for a fill.
+        fields.load(listOf(0)) { 1 }
+        fields.reload(1, version = 3)
+        assertThat(fields.ofPages.keys).containsExactly(0)
+    }
+
+    @Test
     fun eachFieldGetsTheKeyboardForWhatItHolds() {
         val text = widget(0)
         assertThat(keyboardOf(text).keyboardType).isEqualTo(KeyboardType.Text)
