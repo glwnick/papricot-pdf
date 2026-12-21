@@ -34,6 +34,7 @@ private const val EDIT_OUTLINE = 9
 private const val EDIT_STAMP = 10
 private const val EDIT_FILL = 11
 private const val EDIT_TOGGLE = 12
+private const val EDIT_CHOOSE = 13
 private const val STAMP_WORDS = 1
 private const val STAMP_PICTURE = 2
 
@@ -109,10 +110,20 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
     private fun field(edit: DocumentEdit.FieldEdit) {
         // What a password field holds is never kept outside the document (docs/adr/0049-forms-in-the-engine.md).
         require((edit as? DocumentEdit.FillField)?.isPassword != true) { "A password field's value is never written" }
-        writeByte(if (edit is DocumentEdit.FillField) EDIT_FILL else EDIT_TOGGLE)
+        writeByte(
+            when (edit) {
+                is DocumentEdit.FillField -> EDIT_FILL
+                is DocumentEdit.ChooseOptions -> EDIT_CHOOSE
+                is DocumentEdit.ToggleField -> EDIT_TOGGLE
+            }
+        )
         writeInt(edit.page.value)
         writeInt(edit.widget.value)
-        if (edit is DocumentEdit.FillField) text(edit.value)
+        when (edit) {
+            is DocumentEdit.FillField -> text(edit.value)
+            is DocumentEdit.ChooseOptions -> list(edit.values) { text(it) }
+            is DocumentEdit.ToggleField -> Unit
+        }
     }
 
     private fun stamp(stamp: Stamp) {
@@ -219,14 +230,18 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
         EDIT_FLATTEN -> DocumentEdit.FlattenAnnotations(PageIndex(readInt()), ids())
         EDIT_FLATTEN_ALL -> DocumentEdit.FlattenAllAnnotations
         EDIT_OUTLINE -> DocumentEdit.AddOutlineEntries(text(), list { DocumentEdit.OutlineEntry(text(), PageIndex(readInt())) })
-        EDIT_FILL, EDIT_TOGGLE -> field(kind)
+        EDIT_FILL, EDIT_TOGGLE, EDIT_CHOOSE -> field(kind)
         else -> throw IOException("Unknown edit $kind")
     }
 
     private fun field(kind: Int): DocumentEdit.FieldEdit {
         val page = PageIndex(readInt())
         val widget = WidgetId(readInt())
-        return if (kind == EDIT_FILL) DocumentEdit.FillField(page, widget, text()) else DocumentEdit.ToggleField(page, widget)
+        return when (kind) {
+            EDIT_FILL -> DocumentEdit.FillField(page, widget, text())
+            EDIT_CHOOSE -> DocumentEdit.ChooseOptions(page, widget, list { text() })
+            else -> DocumentEdit.ToggleField(page, widget)
+        }
     }
 
     private fun content(): AnnotationContent = AnnotationContent(

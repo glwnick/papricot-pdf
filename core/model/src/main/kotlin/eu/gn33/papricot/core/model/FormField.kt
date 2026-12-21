@@ -104,8 +104,10 @@ data class FieldText(
 /**
  * One widget of a form field on a page, with its field's current state: the field's [kind], fully qualified [name],
  * [label] (its tooltip, empty for none), [value], [flags], [maxLength] (0 for no limit) and [format]; for a checkbox or
- * radio button the [onState] its widget sets the field to; for a combo or list box its [options]; for a text field or
- * combo box, how its widget writes the [text].
+ * radio button the [onState] its widget sets the field to; for a combo or list box its [options], and for a list box the
+ * values [chosen], in the order of its options ([value] is the first, or empty); for a text field or combo box, how its
+ * widget writes the [text]; for a date field, the [datePattern] its script writes dates in, as Acrobat's `util.printd`
+ * reads one ("mm/dd/yyyy"), empty when none is known.
  *
  * A field shown in several places has one widget in each, and all of them show the same value. [bounds] are in page
  * coordinates. A widget holds at most [MAX_TEXT] characters in all and [MAX_OPTIONS] options.
@@ -123,6 +125,8 @@ data class FormWidget(
     val maxLength: Int = 0,
     val format: TextFormat = TextFormat.None,
     val text: FieldText = FieldText(),
+    val chosen: List<String> = emptyList(),
+    val datePattern: String = "",
 ) {
     init {
         require(maxLength >= 0) { "A maximum length is not negative: $maxLength" }
@@ -131,6 +135,8 @@ data class FormWidget(
         require(
             onState == null || kind == FieldKind.Checkbox || kind == FieldKind.RadioButton
         ) { "Only buttons that turn on have an on state" }
+        require(chosen.isEmpty() || kind == FieldKind.ListBox) { "Only list boxes have values chosen" }
+        require(datePattern.isEmpty() || format == TextFormat.Date) { "Only date fields have a date pattern" }
     }
 
     /** Whether a checkbox or radio button is on. */
@@ -141,13 +147,13 @@ data class FormWidget(
 
     /** The characters of its texts together, which [MAX_TEXT] bounds. */
     val textLength: Int get() = name.length + label.length + value.length + (onState?.length ?: 0) +
-        options.sumOf { it.value.length + it.shown.length }
+        options.sumOf { it.value.length + it.shown.length } + chosen.sumOf { it.length } + datePattern.length
 
     override fun toString(): String =
         // A password field's value is never written out, not even to a log.
         "FormWidget(id=$id, bounds=$bounds, kind=$kind, name=$name, label=$label, " +
             "value=${if (flags.password) "(hidden)" else value}, onState=$onState, options=$options, flags=$flags, " +
-            "maxLength=$maxLength, format=$format, text=$text)"
+            "maxLength=$maxLength, format=$format, text=$text, chosen=$chosen, datePattern=$datePattern)"
 
     companion object {
         /** Most characters of one widget's texts: far more than any form's field, and few enough for one binder reply. */

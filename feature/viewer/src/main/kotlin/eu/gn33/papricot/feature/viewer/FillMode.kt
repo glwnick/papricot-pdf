@@ -49,7 +49,8 @@ import kotlinx.coroutines.launch
 /**
  * How the reader fills in the form of [document] (docs/adr/0050-fill-mode.md): whether Fill & Sign mode [isOn], and the
  * text field [open], whose value becomes the field's when it closes, as one step undo takes back. A field filled in is
- * drawn as it was written until the page images show the engine's appearance of it.
+ * drawn as it was written until the page images show the engine's appearance of it. A tap turns a checkbox or radio
+ * button, and a choice or date field is [choosing] its value (docs/adr/0051-choices-and-dates.md), each choice a step.
  *
  * Only used on the main thread; its state is Compose state the screen reads.
  */
@@ -65,6 +66,10 @@ internal class FillMode(
 
     /** The text field being filled in. */
     var open: FieldDraft? by mutableStateOf(null)
+        private set
+
+    /** The combo box, list box or date field whose value is being chosen. */
+    var choosing: FieldChoice? by mutableStateOf(null)
         private set
 
     /** Fields filled in that the page images do not show yet. */
@@ -84,23 +89,46 @@ internal class FillMode(
     /** Back to reading, with the field being filled in closed. */
     fun done() {
         close()
+        choosing = null
         isOn = false
     }
 
     /**
-     * Opens [widget] on [page] to be filled in, closing the one open, as a tap on any other field does; only text fields
-     * open here. It starts from what it was filled in with last, while the page was not read again since.
+     * Fills in [widget] on [page] as a tap on it does, closing the field open: a text field opens, starting from what it was
+     * filled in with last while the page was not read again since; a checkbox or radio button turns; a choice or date
+     * field is chosen in. A field that is not fillable does nothing.
      */
     fun open(page: Int, widget: FormWidget) {
         if (!isOn || open?.widget?.id == widget.id) return
         close()
-        if (!opens(widget)) return
-        val written = pending.lastOrNull { it.widget.name == widget.name }?.value
-        open = FieldDraft(page, if (written == null) widget else widget.copy(value = written))
+        if (!widget.isFillable) return
+        when {
+            widget.kind == FieldKind.Checkbox || widget.kind == FieldKind.RadioButton ->
+                write(page, DocumentEdit.ToggleField(PageIndex(page), widget.id))
+            widget.kind == FieldKind.ComboBox || widget.kind == FieldKind.ListBox || widget.isDate -> choosing = FieldChoice(page, widget)
+            widget.kind == FieldKind.Text -> {
+                val written = pending.lastOrNull { it.widget.name == widget.name }?.value
+                open = FieldDraft(page, if (written == null) widget else widget.copy(value = written))
+            }
+        }
     }
 
-    /** Whether [widget] is filled in by opening it: a text field that is not read-only. */
-    private fun opens(widget: FormWidget): Boolean = widget.kind == FieldKind.Text && widget.isFillable
+    /** Makes [value] the value of the field being chosen in, a combo box or date field. */
+    fun choose(value: String) {
+        val choice = choosing ?: return
+        if (value != choice.widget.value) write(choice.page, DocumentEdit.FillField(PageIndex(choice.page), choice.widget.id, value))
+    }
+
+    /** Makes [values] the ones chosen in the list box being chosen in. */
+    fun chooseOptions(values: List<String>) {
+        val choice = choosing ?: return
+        write(choice.page, DocumentEdit.ChooseOptions(PageIndex(choice.page), choice.widget.id, values))
+    }
+
+    /** Stops choosing, leaving the field as it is. */
+    fun stopChoosing() {
+        choosing = null
+    }
 
     /**
      * Closes the field being filled in, its value made the field's if the reader changed it: at once, in the document's
@@ -112,19 +140,27 @@ internal class FillMode(
         if (!draft.changed) return
         pending.add(draft)
         val edit = DocumentEdit.FillField(PageIndex(draft.page), draft.widget.id, draft.value, isPassword = draft.widget.flags.password)
+        write(draft.page, edit) { pending.remove(draft) }
+    }
+
+    /**
+     * Makes [edit] of a field on [page] at once, in the document's scope, then reads the page's fields again so they show
+     * and say their new values; [after] runs once it is written or failed.
+     */
+    private fun write(page: Int, edit: DocumentEdit.FieldEdit, after: () -> Unit = {}) {
         val written = document.file.startEdit(edit)
         scope.launch {
             try {
                 written.await()
                 document.renderer.awaitView()
                 // Read again now, so the field opens with its new value at once.
-                document.contents.fields.reload(draft.page, document.changes.pageVersions.of(draft.page))
+                document.contents.fields.reload(page, document.changes.pageVersions.of(page))
             } catch (expected: EngineException) {
                 // The viewer says so: the engine stopped, and the value goes with the document, or the page is damaged.
             } catch (expected: IllegalArgumentException) {
                 // The engine refused it: the field keeps its value.
             } finally {
-                pending.remove(draft)
+                after()
             }
         }
     }
@@ -171,20 +207,24 @@ internal class FillMode(
         return CanvasFields(
             fields = document.contents.fields,
             version = document.changes.pageVersions::of,
-            describe = { describe(it, resources) },
-            stateOf = { stateOf(it, resources) },
+            describe = { FieldSpeech.describe(it, resources) },
+            stateOf = { FieldSpeech.stateOf(it, resources) },
             open = open?.widget?.id,
             onField = ::open,
         )
     }
+}
 
-    private fun describe(widget: FormWidget, resources: Resources): String {
+/** How TalkBack names a field and says what it holds. */
+internal object FieldSpeech {
+    fun describe(widget: FormWidget, resources: Resources): String {
         val name = widget.label.ifBlank { widget.name }
         val kind = resources.getString(
-            when (widget.kind) {
-                FieldKind.Checkbox -> R.string.viewer_fill_kind_checkbox
-                FieldKind.RadioButton -> R.string.viewer_fill_kind_radio
-                FieldKind.ComboBox, FieldKind.ListBox -> R.string.viewer_fill_kind_choice
+            when {
+                widget.kind == FieldKind.Checkbox -> R.string.viewer_fill_kind_checkbox
+                widget.kind == FieldKind.RadioButton -> R.string.viewer_fill_kind_radio
+                widget.kind == FieldKind.ComboBox || widget.kind == FieldKind.ListBox -> R.string.viewer_fill_kind_choice
+                widget.isDate -> R.string.viewer_fill_kind_date
                 else -> R.string.viewer_fill_kind_text
             },
         )
@@ -192,13 +232,30 @@ internal class FillMode(
         return if (widget.flags.required) resources.getString(R.string.viewer_fill_required, described) else described
     }
 
-    /** What TalkBack says a field holds: its value, but never a password's. */
-    private fun stateOf(widget: FormWidget, resources: Resources): String = when {
-        widget.value.isEmpty() || (widget.kind == FieldKind.Checkbox && !widget.isOn) -> resources.getString(R.string.viewer_fill_empty)
-        widget.flags.password -> resources.getString(R.string.viewer_fill_password_filled)
-        else -> widget.value
+    /**
+     * What TalkBack says a field holds: its value, as a choice's options show it, but never a password's; nothing for a
+     * button, which says whether it is on.
+     */
+    fun stateOf(widget: FormWidget, resources: Resources): String? {
+        val empty = resources.getString(R.string.viewer_fill_empty)
+        return when {
+            widget.kind == FieldKind.Checkbox || widget.kind == FieldKind.RadioButton -> null
+            widget.kind == FieldKind.ListBox -> widget.chosen.joinToString(", ") { widget.shownOf(it) }.ifEmpty { empty }
+            widget.value.isEmpty() -> empty
+            widget.flags.password -> resources.getString(R.string.viewer_fill_password_filled)
+            else -> widget.shownOf(widget.value)
+        }
     }
 }
+
+/** The field on [page] whose value is being chosen: [widget], a combo box, a list box or a date field. */
+internal data class FieldChoice(val page: Int, val widget: FormWidget)
+
+/** Whether the widget is a date field: a text field whose scripts write dates, in its [FormWidget.datePattern]. */
+internal val FormWidget.isDate: Boolean get() = kind == FieldKind.Text && datePattern.isNotEmpty()
+
+/** What the option [value] of a choice shows: its option's text, or the value itself, typed in or not among them. */
+internal fun FormWidget.shownOf(value: String): String = options.firstOrNull { it.value == value }?.shown ?: value
 
 /**
  * Fill & Sign mode for [document], on again after the activity is recreated if it was on; [onStart] runs as it starts.

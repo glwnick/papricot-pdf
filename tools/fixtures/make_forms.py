@@ -7,10 +7,12 @@
 Page 1 (A4) holds one field of each kind with the options that change how it is filled: text fields plain, multiline,
 comb, password, read-only, required, with a number format, with a date format and with a Hebrew value; two checkboxes,
 one on; two radio groups, one that must keep a button on and one that may have none; an editable combo box whose
-choices show other text than they set; a list box; a push button; a signature field; and a hidden field, which is not
+choices show other text than they set; a list box; a list box taking several values, two of them chosen, one below the
+rows it shows; a push button; a signature field; and a hidden field, which is not
 seen and so not reported.
 The "name" field has a widget on each page, so filling it changes both; page 2 also holds a text field whose
-appearance turns its text a quarter turn (`/MK /R 90`), written upwards in a tall, narrow box.
+appearance turns its text a quarter turn (`/MK /R 90`), written upwards in a tall, narrow box, and two more date fields:
+one by a numbered date format (`AFDate_Format(2)`), one whose script is a stream of its parent field.
 Text and choice fields have no appearance streams, as many forms written by simple tools have none; buttons have
 theirs, which name their on states, as every form tool writes them.
 
@@ -37,9 +39,13 @@ RADIO = 1 << 15
 PUSH_BUTTON = 1 << 16
 COMBO = 1 << 17
 EDIT = 1 << 18
+MULTI_SELECT = 1 << 21
 COMB = 1 << 24
 
 ON, OFF = 8, 9
+
+# A date field's format script, kept as a stream, as form tools write longer scripts.
+RENEWAL_SCRIPT = 40
 
 
 def appearances(*states):
@@ -79,8 +85,13 @@ FIELDS = {
     33: ("/Parent 32 0 R /AS /Off /Rect [72 340 88 356] " + appearances("Basic"), 1),
     34: ("/Parent 32 0 R /AS /Off /Rect [100 340 116 356] " + appearances("Pro"), 1),
     35: ("/FT /Tx /T (up) /V (Upwards) /MK << /R 90 >> /Rect [540 560 560 780]", 2),
+    36: ("/FT /Ch /T (toppings) /Ff %d /Opt [(Cheese) (Olives) (Basil) (Mushrooms) (Onions)] /V [(Olives) (Onions)] "
+         "/Rect [440 380 540 420]" % MULTI_SELECT, 1),
+    37: ("/FT /Tx /T (since) /Rect [72 700 200 720] /AA << /F << /S /JavaScript /JS (AFDate_Format\\(2\\);) >> >>", 2),
+    38: ("/FT /Tx /T (renewal) /AA << /F << /S /JavaScript /JS %d 0 R >> >> /Kids [39 0 R]" % RENEWAL_SCRIPT, None),
+    39: ("/Parent 38 0 R /Rect [72 660 200 680]", 2),
 }
-TOP_LEVEL = [10, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 27, 28, 29, 30, 31, 32, 35]
+TOP_LEVEL = [10, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 27, 28, 29, 30, 31, 32, 35, 36, 37, 38]
 
 
 def build():
@@ -102,6 +113,8 @@ def build():
     objects[ON] = "<< /Type /XObject /Subtype /Form /BBox [0 0 16 16] /Resources << /Font << /ZaDb 7 0 R >> >> " \
                   "/Length %d >>\nstream\n%s\nendstream" % (len(on), on.decode())
     objects[OFF] = "<< /Type /XObject /Subtype /Form /BBox [0 0 16 16] /Length 0 >>\nstream\n\nendstream"
+    script = b'AFDate_FormatEx("yyyy-mm-dd");'
+    objects[RENEWAL_SCRIPT] = "<< /Length %d >>\nstream\n%s\nendstream" % (len(script), script.decode())
     for number, (entries, page) in FIELDS.items():
         if page is None:
             objects[number] = "<< %s >>" % entries

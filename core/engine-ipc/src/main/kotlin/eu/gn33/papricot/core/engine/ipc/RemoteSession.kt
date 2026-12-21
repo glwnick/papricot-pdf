@@ -245,8 +245,10 @@ internal class RemoteSession(
                 is DocumentEdit.AddAnnotation -> remote.edit(page, EngineProtocol.EDIT_ADD, 0, AnnotationParcels.encode(edit.content))
                 is DocumentEdit.ChangeAnnotation ->
                     remote.edit(page, EngineProtocol.EDIT_CHANGE, edit.id.value, AnnotationParcels.encode(edit.content))
-                is DocumentEdit.FillField -> remote.fillField(page, EngineProtocol.EDIT_FILL, edit.widget.value, edit.value)
-                is DocumentEdit.ToggleField -> remote.fillField(page, EngineProtocol.EDIT_TOGGLE, edit.widget.value, null)
+                is DocumentEdit.FillField -> remote.fillField(page, EngineProtocol.EDIT_FILL, edit.widget.value, edit.value, null)
+                is DocumentEdit.ChooseOptions ->
+                    remote.fillField(page, EngineProtocol.EDIT_CHOOSE, edit.widget.value, null, edit.values.toTypedArray())
+                is DocumentEdit.ToggleField -> remote.fillField(page, EngineProtocol.EDIT_TOGGLE, edit.widget.value, null, null)
                 is DocumentEdit.AddStamp -> {
                     val (stamp, picture) = StampParcels.encode(edit)
                     picture.use { remote.addStamp(page, stamp, it) }

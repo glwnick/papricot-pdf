@@ -299,6 +299,10 @@
     <string name="viewer_fill_kind_checkbox">checkbox</string>
     <string name="viewer_fill_kind_radio">option</string>
     <string name="viewer_fill_kind_choice">list</string>
+    <string name="viewer_fill_kind_date">date field</string>
+    <string name="viewer_fill_other_value">Other value</string>
+    <string name="viewer_fill_use_value">Use this value</string>
+    <string name="viewer_fill_clear">Clear</string>
     <string name="viewer_fill_empty">Empty</string>
     <string name="viewer_fill_password_filled">Filled in, hidden</string>
     <string name="viewer_fill_required">%1$s, required</string>

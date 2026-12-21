@@ -165,16 +165,59 @@ abstract class DocumentFormsContract {
     }
 
     @Test
-    fun choiceFieldsTakeTheirChoices() = runTest {
+    fun comboBoxesTakeTheirChoicesAndEditableOnesText() = runTest {
         withForm { session ->
-            session.edit(DocumentEdit.FillField(one, FormsDocument.SIZE.id, "Large"))
-            assertThat(valueOf(session, one, FormsDocument.SIZE.id)).isEqualTo("Large")
-            assertRefused(session, steps = 1) { session.edit(DocumentEdit.FillField(one, FormsDocument.SIZE.id, "Huge")) }
             session.edit(DocumentEdit.FillField(one, FormsDocument.COUNTRY.id, "il"))
             assertThat(valueOf(session, one, FormsDocument.COUNTRY.id)).isEqualTo("il")
             // An editable combo box also takes text typed in.
             session.edit(DocumentEdit.FillField(one, FormsDocument.COUNTRY.id, "Portugal"))
             assertThat(valueOf(session, one, FormsDocument.COUNTRY.id)).isEqualTo("Portugal")
+            session.undo()
+            assertThat(valueOf(session, one, FormsDocument.COUNTRY.id)).isEqualTo("il")
+        }
+    }
+
+    @Test
+    fun aListBoxTakesOneOfItsChoices() = runTest {
+        withForm { session ->
+            val result = session.edit(DocumentEdit.ChooseOptions(one, FormsDocument.SIZE.id, listOf("Large")))
+            assertThat(widget(session, one, FormsDocument.SIZE.id).chosen).containsExactly("Large")
+            assertThat(valueOf(session, one, FormsDocument.SIZE.id)).isEqualTo("Large")
+            assertCovers(result, one, FormsDocument.SIZE.bounds)
+            assertRefused(session, steps = 1) { session.edit(DocumentEdit.ChooseOptions(one, FormsDocument.SIZE.id, listOf("Huge"))) }
+            assertRefused(session, steps = 1) {
+                session.edit(DocumentEdit.ChooseOptions(one, FormsDocument.SIZE.id, listOf("Small", "Large")))
+            }
+            // A list box is chosen in, not filled.
+            assertRefused(session, steps = 1) { session.edit(DocumentEdit.FillField(one, FormsDocument.SIZE.id, "Small")) }
+            assertRefused(session, steps = 1) { session.edit(DocumentEdit.ChooseOptions(one, FormsDocument.COUNTRY.id, listOf("il"))) }
+            session.undo()
+            assertThat(widget(session, one, FormsDocument.SIZE.id).chosen).containsExactly("Medium")
+        }
+    }
+
+    @Test
+    fun aListBoxTakingSeveralValuesKeepsThemInTheOrderOfItsOptions() = runTest {
+        withForm { session ->
+            session.edit(DocumentEdit.ChooseOptions(one, FormsDocument.TOPPINGS.id, listOf("Mushrooms", "Cheese", "Onions")))
+            val chosen = widget(session, one, FormsDocument.TOPPINGS.id)
+            assertThat(chosen.chosen).containsExactly("Cheese", "Mushrooms", "Onions").inOrder()
+            assertThat(chosen.value).isEqualTo("Cheese")
+            session.edit(DocumentEdit.ChooseOptions(one, FormsDocument.TOPPINGS.id, emptyList()))
+            assertThat(widget(session, one, FormsDocument.TOPPINGS.id).chosen).isEmpty()
+            assertThat(valueOf(session, one, FormsDocument.TOPPINGS.id)).isEmpty()
+            session.undo()
+            session.undo()
+            assertThat(widget(session, one, FormsDocument.TOPPINGS.id).chosen).containsExactly("Olives", "Onions").inOrder()
+        }
+    }
+
+    @Test
+    fun theValuesAListHasChosenAreNoStep() = runTest {
+        withForm { session ->
+            val result = session.edit(DocumentEdit.ChooseOptions(one, FormsDocument.TOPPINGS.id, listOf("Onions", "Olives")))
+            assertThat(result.changedAnything).isFalse()
+            assertThat(session.editState()).isEqualTo(EditState.Unchanged)
         }
     }
 

@@ -39,6 +39,23 @@ internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.b
         block(requireNotNull(widgets.firstOrNull { idOf(it) == id }) { "No widget $id on this page" })
     }
 
+    /** The rows of the list box [id] as MuPDF draws them; null for a widget without a usable rectangle. */
+    fun rowsOf(id: WidgetId): ListRows? = withWidget(id, ::rowsOf)
+
+    /** The rows of the list box [widget] as MuPDF draws them, in its appearance's space; null without a usable rectangle. */
+    fun rowsOf(widget: PDFWidget): ListRows? = widget.getObject().using { dictionary ->
+        val rect = PdfBox.of(dictionary.get("Rect").using { it.numbers() }) ?: return@using null
+        val sideways = Math.floorMod(widgetRotationOf(widget), HALF_TURN) == QUARTER
+        val top = dictionary.getInheritable("TI").using { if (it.isNumber) it.asInteger().coerceAtLeast(0) else 0 }
+        ListRows(
+            width = if (sideways) rect.height else rect.width,
+            height = if (sideways) rect.width else rect.height,
+            border = widget.borderWidth.takeIf { it.isFinite() && it > 0f } ?: 0f,
+            fontSize = widget.defaultAppearance?.size?.takeIf { it.isFinite() && it > 0f } ?: 0f,
+            topIndex = top,
+        )
+    }
+
     /** The reported widget [id] as [FormWidget]; throws [IllegalArgumentException] if there is none. */
     fun widget(id: WidgetId): FormWidget = withWidget(id) { requireNotNull(widgetOf(it)) { "Widget $id cannot be reported" } }
 
@@ -56,28 +73,51 @@ internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.b
         val id = idOf(widget) ?: return null
         val bounds = widget.rect.toModelOrNull(origin) ?: return null
         val kind = kindOf(widget.fieldType) ?: return null
-        val (value, onState) = valueOf(widget, kind)
-        val options = if (kind == FieldKind.ComboBox || kind == FieldKind.ListBox) FormValues.optionsOf(widget) else emptyList()
+        val held = heldBy(widget, kind)
         val name = widget.name.orEmpty()
         val label = FormValues.labelOf(widget)
-        val tooLarge = options.size > FormWidget.MAX_OPTIONS ||
-            name.length + label.length + value.length + (onState?.length ?: 0) +
-            options.sumOf { it.value.length + it.shown.length } > FormWidget.MAX_TEXT
-        if (tooLarge) return null
+        if (held.options.size > FormWidget.MAX_OPTIONS || name.length + label.length + held.length > FormWidget.MAX_TEXT) return null
         return FormWidget(
             id = id,
             bounds = bounds,
             kind = kind,
             name = name,
             label = label,
-            value = value,
-            onState = onState,
-            options = options,
+            value = held.value,
+            onState = held.onState,
+            options = held.options,
             flags = flagsOf(widget.fieldFlags, kind),
             maxLength = if (kind == FieldKind.Text) widget.maxLen.coerceAtLeast(0) else 0,
-            format = if (kind == FieldKind.Text) formatOf(widget.textFormat) else TextFormat.None,
+            format = if (held.datePattern.isNotEmpty()) TextFormat.Date else formatOf(widget, kind),
             text = if (kind == FieldKind.Text || kind == FieldKind.ComboBox) textOf(widget) else FieldText(),
+            chosen = held.chosen,
+            datePattern = held.datePattern,
         )
+    }
+
+    /** What [widget], of [kind], holds and offers. */
+    private fun heldBy(widget: PDFWidget, kind: FieldKind): Held {
+        val options = if (kind == FieldKind.ComboBox || kind == FieldKind.ListBox) FormValues.optionsOf(widget) else emptyList()
+        if (kind == FieldKind.ListBox) {
+            val chosen = FormValues.chosenOf(widget, options)
+            return Held(chosen.firstOrNull().orEmpty(), null, options, chosen)
+        }
+        val (value, onState) = valueOf(widget, kind)
+        val datePattern = if (kind == FieldKind.Text) FieldScripts.datePatternOf(widget) else ""
+        return Held(value, onState, options, datePattern = datePattern)
+    }
+
+    /** A field's [value], the [onState] of a button, the [options] of a choice, those [chosen] and a [datePattern]. */
+    private class Held(
+        val value: String,
+        val onState: String?,
+        val options: List<ChoiceOption>,
+        val chosen: List<String> = emptyList(),
+        val datePattern: String = "",
+    ) {
+        /** Their characters together, which [FormWidget.MAX_TEXT] bounds with the name and label. */
+        val length: Int = value.length + (onState?.length ?: 0) + options.sumOf { it.value.length + it.shown.length } +
+            chosen.sumOf { it.length } + datePattern.length
     }
 
     /** What [widget], of [kind], holds, and the state a button is on in. */
@@ -109,6 +149,7 @@ internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.b
         private const val ROTATE = "Rotate"
         private const val QUARTER = 90
         private const val WHOLE = 360
+        private const val HALF_TURN = 180
 
         /** [degrees], counterclockwise, as the nearest quarter turn from 0 to 270. */
         fun quarterTurn(degrees: Int): Int = Math.floorMod(Math.round(degrees / QUARTER.toFloat()) * QUARTER, WHOLE)
@@ -174,6 +215,9 @@ internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.b
             )
         }
 
+        private fun formatOf(widget: PDFWidget, kind: FieldKind): TextFormat =
+            if (kind == FieldKind.Text) formatOf(widget.textFormat) else TextFormat.None
+
         private fun formatOf(format: Int): TextFormat = when (format) {
             PDFWidget.TX_FORMAT_NUMBER -> TextFormat.Number
             PDFWidget.TX_FORMAT_SPECIAL -> TextFormat.Special
@@ -205,6 +249,21 @@ internal object FormValues {
                 normal.iterator().asSequence().map { key -> key.using(::nameOf) }.firstOrNull { it != null && it != OFF }
             }
         }
+    }
+
+    /**
+     * The values chosen in a list box, in the order of its [options]: its value (`/V`, inherited), one text or an array of
+     * them; values it has no option for are left out.
+     */
+    fun chosenOf(widget: PDFWidget, options: List<ChoiceOption>): List<String> = widget.getObject().using { dictionary ->
+        val values = dictionary.getInheritable("V").using { value ->
+            when {
+                value.isString -> setOf(value.asString().orEmpty())
+                value.isArray -> (0 until minOf(value.size(), FormWidget.MAX_OPTIONS)).mapTo(HashSet()) { value.get(it).using(::textOf) }
+                else -> emptySet()
+            }
+        }
+        options.map { it.value }.filter { it in values }.distinct()
     }
 
     /** The options of a combo or list box: what each sets the field to, and what it shows. */

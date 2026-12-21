@@ -9,7 +9,7 @@ import eu.gn33.papricot.core.model.PageIndex
 /**
  * How a [DocumentSession] reads the form of a document (docs/adr/0049-forms-in-the-engine.md), with the errors and
  * threading of [DocumentSession]. Fields are filled through [DocumentEditing.edit] ([DocumentEdit.FillField],
- * [DocumentEdit.ToggleField]), as one step each. Documents other than PDF have no forms.
+ * [DocumentEdit.ChooseOptions], [DocumentEdit.ToggleField]), as one step each. Documents other than PDF have no forms.
  */
 interface DocumentForms {
     /**

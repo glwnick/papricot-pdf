@@ -21,7 +21,7 @@ Text strings reach it as UTF-8 that MuPDF made itself, which Android takes, char
   `DocumentSession` is a `DocumentForms`: `formWidgets(page)` lists the widgets a reader sees on a page as `FormWidget`s, each with its field's state: kind, fully qualified name, label, value, the state a checkbox or radio button turns on to, choices (the value each sets and the text it shows), flags (read-only, required, multiline, password, comb, multiple choices, editable, keeps one on), maximum length and text format.
   A field shown in several places has a widget in each, and all show the same value.
 - **A widget's id is the number of its object in the file**, as an annotation's is (ADR 0035); widgets without an object of their own, and hidden ones, are not listed.
-- **Fields are filled through `DocumentEditing.edit`, as one step each**: `FillField` gives a text, combo or list box a value, `ToggleField` turns a checkbox or radio button.
+- **Fields are filled through `DocumentEditing.edit`, as one step each**: `FillField` gives a text field or combo box a value, `ChooseOptions` chooses the values of a list box (ADR 0051), `ToggleField` turns a checkbox or radio button.
   So undo, redo, `DocumentChanges`, the signature questions, saving and the kept edits treat fills as they treat annotations, with nothing of their own.
   The journal names them "Fill field" and "Toggle field".
 - **An edit the field cannot take is refused before the operation begins** (`FormFilling.check`), as `IllegalArgumentException`: a read-only field, a push button or a signature field, a line break in a field of one line, more characters than its maximum length, a choice a list does not have (an editable combo box takes any text), a toggle of anything but a checkbox or radio button.
@@ -45,6 +45,6 @@ Text strings reach it as UTF-8 that MuPDF made itself, which Android takes, char
 ## Consequences
 
 - Form scripts (calculations, formats, validation) are switched on in task 6; fields they calculate on other pages will be reported as changed then.
-- A list box that allows several choices is filled with one choice for now, as MuPDF's `setChoiceValue` takes one.
+- A list box takes several values through `ChooseOptions`, which writes `/V` and `/I` itself, as MuPDF's `setChoiceValue` takes one (ADR 0051).
 - Text typed into a field beyond the Basic Multilingual Plane is kept and read back as typed, but drawn with the field's font, which rarely has such characters.
 - A document whose password fields were filled is not protected against a crash until it is saved.

@@ -79,8 +79,11 @@ interface IEngineSession {
     /** The page's form widgets from the one with index first on, as many as fit a reply. */
     FormWidgetsReply formWidgets(int page, int first);
 
-    /** A form field filled with value (EngineProtocol's EDIT_FILL) or toggled (EDIT_TOGGLE, value null) through widget. */
-    EditReply fillField(int page, int action, int widget, in @nullable String value);
+    /**
+     * A form field filled with value (EngineProtocol's EDIT_FILL), its values chosen (EDIT_CHOOSE) or toggled
+     * (EDIT_TOGGLE, both null) through widget.
+     */
+    EditReply fillField(int page, int action, int widget, in @nullable String value, in @nullable String[] values);
 
     EditReply undo();
 

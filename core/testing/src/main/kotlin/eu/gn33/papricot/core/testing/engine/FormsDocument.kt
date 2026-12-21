@@ -18,7 +18,7 @@ import eu.gn33.papricot.core.model.WidgetId
  * engine reads and fills forms, and the [FakeDocument] twin the fake engine opens.
  *
  * Page 1 (A4) holds one field of each kind, [PAGE_ONE], and a hidden field that is not reported; page 2 holds a second
- * widget of the "name" field and a field whose text is turned a quarter turn, [PAGE_TWO]. Text and choice fields have
+ * widget of the "name" field, a field whose text is turned a quarter turn and two more date fields, [PAGE_TWO]. Text and choice fields have
  * no appearance streams; buttons have theirs.
  */
 object FormsDocument {
@@ -62,7 +62,7 @@ object FormsDocument {
     val AMOUNT: FormWidget = widget(18, intArrayOf(320, 640, 420, 660), FieldKind.Text, "amount")
         .copy(format = TextFormat.Number, text = FieldText(9f, GRAY_TEXT, FieldAlignment.End, borderWidth = 1f))
     val BORN: FormWidget = widget(19, intArrayOf(440, 640, 520, 660), FieldKind.Text, "born")
-        .copy(format = TextFormat.Date)
+        .copy(format = TextFormat.Date, datePattern = "dd/mm/yyyy")
     val CITY: FormWidget = widget(20, intArrayOf(72, 600, 300, 620), FieldKind.Text, "city")
         .copy(value = "תל אביב")
     val AGREE: FormWidget = widget(21, intArrayOf(72, 560, 88, 576), FieldKind.Checkbox, "agree")
@@ -84,6 +84,15 @@ object FormsDocument {
     val SIZE: FormWidget = widget(28, intArrayOf(320, 420, 420, 490), FieldKind.ListBox, "size").copy(
         value = "Medium",
         options = listOf("Small", "Medium", "Large").map { ChoiceOption(it, it) },
+        chosen = listOf("Medium"),
+    )
+
+    /** A list taking several values, two chosen; it shows about three rows, so "Onions" is below them. */
+    val TOPPINGS: FormWidget = widget(36, intArrayOf(440, 380, 540, 420), FieldKind.ListBox, "toppings").copy(
+        value = "Olives",
+        options = listOf("Cheese", "Olives", "Basil", "Mushrooms", "Onions").map { ChoiceOption(it, it) },
+        flags = FieldFlags(multiSelect = true),
+        chosen = listOf("Olives", "Onions"),
     )
     val RESET: FormWidget = widget(29, intArrayOf(440, 470, 520, 490), FieldKind.PushButton, "reset")
     val SIGNATURE: FormWidget = widget(30, intArrayOf(72, 380, 300, 420), FieldKind.Signature, "Signature")
@@ -92,18 +101,27 @@ object FormsDocument {
     val PRO: FormWidget = widget(34, intArrayOf(100, 340, 116, 356), FieldKind.RadioButton, "plan")
         .copy(value = "Off", onState = "Pro")
 
+    /** A date field by a numbered format, `AFDate_Format(2)`. */
+    val SINCE: FormWidget = widget(37, intArrayOf(72, 700, 200, 720), FieldKind.Text, "since")
+        .copy(format = TextFormat.Date, datePattern = "mm/dd/yy")
+
+    /** A date field whose format script is a stream of its parent field. */
+    val RENEWAL: FormWidget = widget(39, intArrayOf(72, 660, 200, 680), FieldKind.Text, "renewal")
+        .copy(format = TextFormat.Date, datePattern = "yyyy-mm-dd")
+
     /** Page 1's widgets in the page's order; the hidden "secret" field is not among them. */
     val PAGE_ONE: List<FormWidget> = listOf(
         NAME, NOTES, CODE, PIN, ID, EMAIL, AMOUNT, BORN, CITY, AGREE, NEWS, RED, GREEN, BLUE, COUNTRY, SIZE, RESET, SIGNATURE, BASIC, PRO,
+        TOPPINGS,
     )
 
-    val PAGE_TWO: List<FormWidget> = listOf(NAME_ON_PAGE_TWO, UP)
+    val PAGE_TWO: List<FormWidget> = listOf(NAME_ON_PAGE_TWO, UP, SINCE, RENEWAL)
 
     /** The document's one signature field. */
     const val SIGNATURE_FIELDS: Int = 1
 
     /** The widgets a reader can fill in: all but the read-only, push button, signature and hidden ones. */
-    const val FILLABLE_WIDGETS: Int = 19
+    const val FILLABLE_WIDGETS: Int = 22
 
     val fake: FakeDocument = FakeDocument(
         pages = listOf(FakePage(widgets = PAGE_ONE), FakePage(widgets = PAGE_TWO)),

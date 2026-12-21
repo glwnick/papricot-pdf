@@ -150,8 +150,9 @@ sealed interface DocumentEdit {
     }
 
     /**
-     * Fills the field of [widget] on [page] with [value] (docs/adr/0049-forms-in-the-engine.md): a text, combo or list box
-     * that [eu.gn33.papricot.core.model.FormWidget.isFillable], or [IllegalArgumentException]. Every widget of the field
+     * Fills the field of [widget] on [page] with [value] (docs/adr/0049-forms-in-the-engine.md): a text field or combo box
+     * that [eu.gn33.papricot.core.model.FormWidget.isFillable], or [IllegalArgumentException]; a combo box takes one of its
+     * choices' values, and an editable one also any text. A list box is chosen in with [ChooseOptions]. Every widget of the field
      * shows the new value. The value the field already has, or one the field's own checks refuse, changes nothing and is
      * no step to undo (an [EditResult] without changes). [isPassword] says the field hides what is typed: such a value is
      * never written anywhere outside the document, nor in [toString].
@@ -167,6 +168,19 @@ sealed interface DocumentEdit {
         }
 
         override fun toString(): String = "FillField(page=$page, widget=$widget, value=${if (isPassword) "(hidden)" else value})"
+    }
+
+    /**
+     * Chooses [values] in the list box [widget] on [page], and no other (docs/adr/0049-forms-in-the-engine.md): values of
+     * its options, each once, at most one unless it takes several, or [IllegalArgumentException]; none clears it. The
+     * values it has chosen already change nothing and are no step to undo.
+     */
+    data class ChooseOptions(override val page: PageIndex, override val widget: WidgetId, val values: List<String>) : FieldEdit {
+        init {
+            require(values.size <= FormWidget.MAX_OPTIONS) { "At most ${FormWidget.MAX_OPTIONS} values" }
+            require(values.sumOf { it.length } <= FormWidget.MAX_TEXT) { "Values of at most ${FormWidget.MAX_TEXT} characters" }
+            require(values.toSet().size == values.size) { "Each value once" }
+        }
     }
 
     /**

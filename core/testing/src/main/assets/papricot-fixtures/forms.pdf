@@ -1,16 +1,16 @@
 %PDF-1.7
 %‚„œ”
 1 0 obj
-<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R 20 0 R 21 0 R 22 0 R 23 0 R 27 0 R 28 0 R 29 0 R 30 0 R 31 0 R 32 0 R 35 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 6 0 R /ZaDb 7 0 R >> >> >> >>
+<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [10 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R 20 0 R 21 0 R 22 0 R 23 0 R 27 0 R 28 0 R 29 0 R 30 0 R 31 0 R 32 0 R 35 0 R 36 0 R 37 0 R 38 0 R] /DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv 6 0 R /ZaDb 7 0 R >> >> >> >>
 endobj
 2 0 obj
 << /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>
 endobj
 3 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 5 0 R /Annots [11 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R 20 0 R 21 0 R 22 0 R 24 0 R 25 0 R 26 0 R 27 0 R 28 0 R 29 0 R 30 0 R 31 0 R 33 0 R 34 0 R] >>
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 5 0 R /Annots [11 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 0 R 18 0 R 19 0 R 20 0 R 21 0 R 22 0 R 24 0 R 25 0 R 26 0 R 27 0 R 28 0 R 29 0 R 30 0 R 31 0 R 33 0 R 34 0 R 36 0 R] >>
 endobj
 4 0 obj
-<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 5 0 R /Annots [12 0 R 35 0 R] >>
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 5 0 R /Annots [12 0 R 35 0 R 37 0 R 39 0 R] >>
 endobj
 5 0 obj
 << /Length 0 >>
@@ -114,46 +114,69 @@ endobj
 35 0 obj
 << /Type /Annot /Subtype /Widget /FT /Tx /T (up) /V (Upwards) /MK << /R 90 >> /Rect [540 560 560 780] /F 4 /P 4 0 R >>
 endobj
+36 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Ch /T (toppings) /Ff 2097152 /Opt [(Cheese) (Olives) (Basil) (Mushrooms) (Onions)] /V [(Olives) (Onions)] /Rect [440 380 540 420] /F 4 /P 3 0 R >>
+endobj
+37 0 obj
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (since) /Rect [72 700 200 720] /AA << /F << /S /JavaScript /JS (AFDate_Format\(2\);) >> >> /F 4 /P 4 0 R >>
+endobj
+38 0 obj
+<< /FT /Tx /T (renewal) /AA << /F << /S /JavaScript /JS 40 0 R >> >> /Kids [39 0 R] >>
+endobj
+39 0 obj
+<< /Type /Annot /Subtype /Widget /Parent 38 0 R /Rect [72 660 200 680] /F 4 /P 4 0 R >>
+endobj
+40 0 obj
+<< /Length 30 >>
+stream
+AFDate_FormatEx("yyyy-mm-dd");
+endstream
+endobj
 xref
-0 36
+0 41
 0000000000 65535 f 
 0000000015 00000 n 
-0000000290 00000 n 
-0000000353 00000 n 
-0000000614 00000 n 
-0000000742 00000 n 
-0000000791 00000 n 
-0000000888 00000 n 
-0000000961 00000 n 
-0000001135 00000 n 
-0000001232 00000 n 
-0000001325 00000 n 
-0000001429 00000 n 
-0000001533 00000 n 
-0000001679 00000 n 
-0000001818 00000 n 
-0000001934 00000 n 
-0000002056 00000 n 
-0000002217 00000 n 
-0000002436 00000 n 
-0000002617 00000 n 
-0000002762 00000 n 
-0000002946 00000 n 
-0000003131 00000 n 
-0000003222 00000 n 
-0000003375 00000 n 
-0000003534 00000 n 
-0000003690 00000 n 
-0000003875 00000 n 
-0000004027 00000 n 
-0000004169 00000 n 
-0000004282 00000 n 
-0000004404 00000 n 
-0000004485 00000 n 
-0000004640 00000 n 
-0000004795 00000 n 
+0000000311 00000 n 
+0000000374 00000 n 
+0000000642 00000 n 
+0000000784 00000 n 
+0000000833 00000 n 
+0000000930 00000 n 
+0000001003 00000 n 
+0000001177 00000 n 
+0000001274 00000 n 
+0000001367 00000 n 
+0000001471 00000 n 
+0000001575 00000 n 
+0000001721 00000 n 
+0000001860 00000 n 
+0000001976 00000 n 
+0000002098 00000 n 
+0000002259 00000 n 
+0000002478 00000 n 
+0000002659 00000 n 
+0000002804 00000 n 
+0000002988 00000 n 
+0000003173 00000 n 
+0000003264 00000 n 
+0000003417 00000 n 
+0000003576 00000 n 
+0000003732 00000 n 
+0000003917 00000 n 
+0000004069 00000 n 
+0000004211 00000 n 
+0000004324 00000 n 
+0000004446 00000 n 
+0000004527 00000 n 
+0000004682 00000 n 
+0000004837 00000 n 
+0000004972 00000 n 
+0000005173 00000 n 
+0000005341 00000 n 
+0000005444 00000 n 
+0000005548 00000 n 
 trailer
-<< /Size 36 /Root 1 0 R >>
+<< /Size 41 /Root 1 0 R >>
 startxref
-4930
+5629
 %%EOF

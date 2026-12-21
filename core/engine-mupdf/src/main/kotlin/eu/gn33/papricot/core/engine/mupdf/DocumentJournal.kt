@@ -76,7 +76,7 @@ internal class DocumentJournal(
      * refuses, is no step.
      */
     private fun fill(edit: DocumentEdit.FieldEdit, pageAt: (Int) -> PDFPage): EditResult {
-        val filling = FormFilling(pageAt, pageObjects::pageOf)
+        val filling = FormFilling(document, pageAt, pageObjects::pageOf)
         val changes = try {
             filling.check(edit)
         } catch (e: IllegalArgumentException) {
@@ -246,8 +246,13 @@ internal class DocumentJournal(
             is DocumentEdit.FlattenAnnotations -> "Flatten annotations"
             is DocumentEdit.FlattenAllAnnotations -> "Flatten all annotations"
             is DocumentEdit.AddOutlineEntries -> "Add outline entries"
+            is DocumentEdit.FieldEdit -> fieldOperationName(edit)
+        }
+
+        fun fieldOperationName(edit: DocumentEdit.FieldEdit): String = when (edit) {
             is DocumentEdit.FillField -> "Fill field"
             is DocumentEdit.ToggleField -> "Toggle field"
+            is DocumentEdit.ChooseOptions -> "Choose options"
         }
         const val ANNOTS = "Annots"
     }

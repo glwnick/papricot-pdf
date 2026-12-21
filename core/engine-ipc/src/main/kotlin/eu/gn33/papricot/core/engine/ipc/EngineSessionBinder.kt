@@ -270,10 +270,15 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
         return reply
     }
 
-    override fun fillField(page: Int, action: Int, widget: Int, value: String?): EditReply {
+    override fun fillField(page: Int, action: Int, widget: Int, value: String?, values: Array<String?>?): EditReply {
         val index = PageIndex(page)
         val edit = when (action) {
             EngineProtocol.EDIT_FILL -> DocumentEdit.FillField(index, WidgetId(widget), requireNotNull(value) { "A fill without a value" })
+            EngineProtocol.EDIT_CHOOSE -> DocumentEdit.ChooseOptions(
+                index,
+                WidgetId(widget),
+                requireNotNull(values) { "A choice without values" }.map { requireNotNull(it) { "A choice of no value" } },
+            )
             EngineProtocol.EDIT_TOGGLE -> DocumentEdit.ToggleField(index, WidgetId(widget))
             else -> throw IllegalArgumentException("Unknown edit: $action")
         }

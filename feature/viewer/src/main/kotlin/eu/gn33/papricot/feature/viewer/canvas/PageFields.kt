@@ -31,9 +31,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
@@ -117,13 +120,14 @@ class DocumentFields internal constructor(private val read: suspend (page: Int) 
 /**
  * The form fields on the pages of the canvas while the form is shown: [fields], read again when the [version] of their
  * page changes; what a tap on a fillable one does ([onField]), and how TalkBack names one ([describe]) and says what it
- * holds ([stateOf]). The widget [open] is being filled in, so it is not marked.
+ * holds ([stateOf], null for a button, which says whether it is on). The widget [open] is being filled in, so it is not
+ * marked.
  */
 class CanvasFields(
     val fields: DocumentFields,
     val version: (page: Int) -> Int,
     val describe: (FormWidget) -> String,
-    val stateOf: (FormWidget) -> String,
+    val stateOf: (FormWidget) -> String?,
     val open: WidgetId?,
     val onField: (page: Int, widget: FormWidget) -> Unit,
 )
@@ -204,7 +208,12 @@ private fun FieldArea(
             .testTag(formFieldTag(widget.id))
             .semantics {
                 contentDescription = description
-                stateDescription = state
+                if (state != null) stateDescription = state
+                when (widget.kind) {
+                    FieldKind.Checkbox -> toggleableState = ToggleableState(widget.isOn)
+                    FieldKind.RadioButton -> selected = widget.isOn
+                    else -> Unit
+                }
                 traversalIndex = traversal
             }
             .onFocusChanged { focused = it.isFocused }
@@ -267,12 +276,12 @@ private fun split(one: IntRect, other: IntRect, a: IntRect, b: IntRect): Pair<In
     }
 }
 
-/** The role TalkBack gives a field of [kind]: text fields and lists are edited, buttons pressed. */
+/** The role TalkBack gives a field of [kind]: text fields are edited, choices open their options, buttons are pressed. */
 private fun roleOf(kind: FieldKind): Role? = when (kind) {
     FieldKind.Checkbox -> Role.Checkbox
     FieldKind.RadioButton -> Role.RadioButton
-    FieldKind.ComboBox -> Role.DropdownList
-    FieldKind.Text, FieldKind.ListBox -> null
+    FieldKind.ComboBox, FieldKind.ListBox -> Role.DropdownList
+    FieldKind.Text -> null
     FieldKind.PushButton, FieldKind.Signature -> Role.Button
 }
 

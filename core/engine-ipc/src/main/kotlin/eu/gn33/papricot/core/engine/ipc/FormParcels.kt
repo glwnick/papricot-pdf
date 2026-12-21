@@ -49,12 +49,14 @@ internal object FormParcels {
         alignment = widget.text.alignment.ordinal
         borderWidth = widget.text.borderWidth
         rotation = widget.text.rotation
+        chosen = widget.chosen.toTypedArray()
+        datePattern = widget.datePattern
     }
 
     /** How many bytes [parcel] takes in a reply, about. */
     fun bytesOf(parcel: FormWidgetParcel): Long {
-        val texts = listOf(parcel.name, parcel.label, parcel.value, parcel.onState) +
-            parcel.optionValues.orEmpty() + parcel.optionsShown.orEmpty()
+        val texts = listOf(parcel.name, parcel.label, parcel.value, parcel.onState, parcel.datePattern) +
+            parcel.optionValues.orEmpty() + parcel.optionsShown.orEmpty() + parcel.chosen.orEmpty()
         return PARCEL_BYTES + texts.sumOf { (it?.length ?: 0).toLong() * Char.SIZE_BYTES + STRING_BYTES }
     }
 
@@ -88,6 +90,8 @@ internal object FormParcels {
                 borderWidth = parcel.borderWidth,
                 rotation = parcel.rotation,
             ),
+            chosen = parcel.chosen.orEmpty().map { it.orEmpty() },
+            datePattern = parcel.datePattern.orEmpty(),
         )
     }
 

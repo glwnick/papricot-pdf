@@ -179,6 +179,8 @@ class EditLogFormatTest {
             ),
             EditStep.Edit(DocumentEdit.FillField(PageIndex(2), WidgetId(17), "Zoë 😀\nשלום")),
             EditStep.Edit(DocumentEdit.ToggleField(PageIndex(0), WidgetId(24))),
+            EditStep.Edit(DocumentEdit.ChooseOptions(PageIndex(1), WidgetId(36), listOf("Olives", "Zoë 😀"))),
+            EditStep.Edit(DocumentEdit.ChooseOptions(PageIndex(1), WidgetId(36), emptyList())),
             EditStep.Undo,
             EditStep.Redo,
             EditStep.SavedAside,

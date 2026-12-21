@@ -26,12 +26,15 @@ internal object FakeForms {
             "No widget ${edit.widget} on page ${edit.page.number}"
         }
         require(widget.isFillable) { "Field ${widget.name} cannot be filled" }
-        val newValue = when (edit) {
-            is DocumentEdit.FillField -> filled(widget, edit.value)
-            is DocumentEdit.ToggleField -> toggled(widget) ?: return null
+        val (newValue, newChosen) = when (edit) {
+            is DocumentEdit.FillField -> filled(widget, edit.value) to widget.chosen
+            is DocumentEdit.ChooseOptions -> chosen(widget, edit.values).let { it.firstOrNull().orEmpty() to it }
+            is DocumentEdit.ToggleField -> (toggled(widget) ?: return null) to widget.chosen
         }
-        if (newValue == widget.value) return null
-        val after = widgets.map { page -> page.map { if (it.name == widget.name) it.copy(value = newValue) else it } }
+        if (newValue == widget.value && newChosen == widget.chosen) return null
+        val after = widgets.map { page ->
+            page.map { if (it.name == widget.name) it.copy(value = newValue, chosen = newChosen) else it }
+        }
         val changes = widgets.mapIndexedNotNull { page, list ->
             val field = list.filter { it.name == widget.name }
             if (field.isEmpty()) null else PageChange(PageIndex(page), field.map { it.bounds })
@@ -40,9 +43,7 @@ internal object FakeForms {
     }
 
     private fun filled(widget: FormWidget, value: String): String {
-        require(widget.kind == FieldKind.Text || widget.kind == FieldKind.ComboBox || widget.kind == FieldKind.ListBox) {
-            "A ${widget.kind} is not filled with a value"
-        }
+        require(widget.kind == FieldKind.Text || widget.kind == FieldKind.ComboBox) { "A ${widget.kind} is not filled with a value" }
         if (widget.kind == FieldKind.Text) {
             require(widget.flags.multiline || '\n' !in value && '\r' !in value) { "Field ${widget.name} takes one line" }
             require(widget.maxLength == 0 || value.codePointCount(0, value.length) <= widget.maxLength) {
@@ -53,6 +54,15 @@ internal object FakeForms {
             require(widget.flags.editable || chosen) { "Field ${widget.name} has no choice $value" }
         }
         return value
+    }
+
+    /** The values [values] choose in the list box [widget], in the order of its options. */
+    private fun chosen(widget: FormWidget, values: List<String>): List<String> {
+        require(widget.kind == FieldKind.ListBox) { "A ${widget.kind} has no values to choose" }
+        require(values.size <= 1 || widget.flags.multiSelect) { "Field ${widget.name} takes one value" }
+        val options = widget.options.map { it.value }
+        require(values.all { it in options }) { "Field ${widget.name} has no choice ${values - options.toSet()}" }
+        return options.filter { it in values }.distinct()
     }
 
     /** The value a checkbox or radio button turned gives its field; null if it stays as it is. */

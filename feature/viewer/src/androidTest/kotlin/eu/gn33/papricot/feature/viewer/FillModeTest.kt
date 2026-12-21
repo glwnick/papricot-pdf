@@ -46,14 +46,11 @@ import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.model.FieldFlags
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.PageIndex
-import eu.gn33.papricot.core.model.PageSize
-import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.WidgetId
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
-import eu.gn33.papricot.core.testing.engine.FakePage
 import eu.gn33.papricot.core.testing.engine.FormsDocument
 import eu.gn33.papricot.core.ui.theme.PapricotTheme
 import eu.gn33.papricot.feature.viewer.canvas.DOCUMENT_CANVAS_TAG
@@ -400,27 +397,10 @@ class FillModeTest {
         val LONG: FormWidget = FormsDocument.CODE.copy(id = WidgetId(LONG_ID), name = "long", value = "1234567", flags = FieldFlags())
         const val LONG_ID = 90
 
-        const val COLUMN_WIDTH = 150f
-        const val MARGIN = 10f
-        const val GAP = 14f
-
-        /**
-         * The fixture's widgets, page by page, in one column of a page narrow enough that at its width each field has
-         * room for touch areas of 48 dp, as a person zooming in on a form has; the fixture itself is as dense as a
-         * real form.
-         */
-        val COLUMN: FakeDocument = FakeDocument(
-            pages = listOf(listOf(LONG) + FormsDocument.PAGE_ONE, FormsDocument.PAGE_TWO).map { widgets ->
-                var top = MARGIN
-                val placed = widgets.map { widget ->
-                    val width = minOf(widget.bounds.width, COLUMN_WIDTH - 2 * MARGIN)
-                    widget.copy(bounds = Rect(MARGIN, top, MARGIN + width, top + widget.bounds.height)).also {
-                        top += widget.bounds.height + GAP
-                    }
-                }
-                FakePage(size = PageSize(COLUMN_WIDTH, top + MARGIN), widgets = placed)
-            },
-            signatureCount = FormsDocument.SIGNATURE_FIELDS,
+        /** The fixture's widgets, page by page, each page's in one column. */
+        val COLUMN: FakeDocument = FormColumns.of(
+            listOf(listOf(LONG) + FormsDocument.PAGE_ONE, FormsDocument.PAGE_TWO),
+            FormsDocument.SIGNATURE_FIELDS,
         )
         const val TIMEOUT_MS = 10_000L
         const val BUDGET_BYTES = 128L * 1024 * 1024

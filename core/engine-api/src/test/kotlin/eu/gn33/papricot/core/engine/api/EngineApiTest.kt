@@ -14,6 +14,7 @@ import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.TextFormat
 import eu.gn33.papricot.core.model.WidgetId
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -44,6 +45,20 @@ class EngineApiTest {
         assertThat(box.isOn).isTrue()
         assertThat(box.copy(flags = FieldFlags(readOnly = true)).isFillable).isFalse()
         assertThat(box.copy(kind = FieldKind.Signature, onState = null).isFillable).isFalse()
+    }
+
+    @Test
+    fun onlyListsHaveValuesChosenAndOnlyDateFieldsAPattern() {
+        val text = FormWidget(WidgetId(1), Rect(0f, 0f, 10f, 10f), FieldKind.Text, "since")
+        assertThrows(IllegalArgumentException::class.java) { text.copy(chosen = listOf("a")) }
+        assertThrows(IllegalArgumentException::class.java) { text.copy(datePattern = "dd/mm/yyyy") }
+        assertThat(text.copy(format = TextFormat.Date, datePattern = "dd/mm/yyyy").datePattern).isEqualTo("dd/mm/yyyy")
+        val list = FormWidget(WidgetId(2), Rect(0f, 0f, 10f, 10f), FieldKind.ListBox, "size", chosen = listOf("M"))
+        assertThrows(IllegalArgumentException::class.java) { list.copy(chosen = listOf("x".repeat(FormWidget.MAX_TEXT))) }
+        assertThrows(IllegalArgumentException::class.java) { DocumentEdit.ChooseOptions(PageIndex(0), WidgetId(2), listOf("M", "M")) }
+        assertThrows(IllegalArgumentException::class.java) {
+            DocumentEdit.ChooseOptions(PageIndex(0), WidgetId(2), List(FormWidget.MAX_OPTIONS + 1) { "$it" })
+        }
     }
 
     @Test

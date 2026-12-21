@@ -42,6 +42,7 @@ internal fun rememberEditModes(
 internal fun EditControls(modes: EditModes) {
     AnnotateControls(modes.annotate)
     FillBackHandler(modes.fill)
+    FieldChoices(modes.fill)
 }
 
 /** The top bar of the mode on: annotate mode's, Fill & Sign mode's, search's, or else the reading one, [reading]. */
