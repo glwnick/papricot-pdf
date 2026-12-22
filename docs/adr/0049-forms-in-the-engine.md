@@ -20,6 +20,7 @@ Text strings reach it as UTF-8 that MuPDF made itself, which Android takes, char
 - **The API is in `:core:engine-api` and `:core:model`, in plain types** (`Forms.kt`, `FormField.kt`).
   `DocumentSession` is a `DocumentForms`: `formWidgets(page)` lists the widgets a reader sees on a page as `FormWidget`s, each with its field's state: kind, fully qualified name, label, value, the state a checkbox or radio button turns on to, choices (the value each sets and the text it shows), flags (read-only, required, multiline, password, comb, multiple choices, editable, keeps one on), maximum length and text format.
   A field shown in several places has a widget in each, and all show the same value.
+  The widgets come in the page's tab order (ADR 0052).
 - **A widget's id is the number of its object in the file**, as an annotation's is (ADR 0035); widgets without an object of their own, and hidden ones, are not listed.
 - **Fields are filled through `DocumentEditing.edit`, as one step each**: `FillField` gives a text field or combo box a value, `ChooseOptions` chooses the values of a list box (ADR 0051), `ToggleField` turns a checkbox or radio button.
   So undo, redo, `DocumentChanges`, the signature questions, saving and the kept edits treat fills as they treat annotations, with nothing of their own.

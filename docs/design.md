@@ -113,6 +113,9 @@ Always use `MaterialTheme.colorScheme` roles; never hard-code a color in a scree
 - The bookmarks panel shows rows at least 56 dp high, by page: the name (or the page as the top bar names it) in `bodyLarge` on up to three lines, a named one's page label at the end in `onSurfaceVariant`, and a 48 dp menu button; the bookmark on a page on screen is marked like the current section of the table of contents.
   A bookmark removed in the panel leaves a row with "Undo" in its place until the panel closes.
 - While searching, the bar with the search field takes the place of the top bar, and a pill at the bottom holds the list, the count and the buttons for the previous and the next match; it stays above the keyboard, and none of the bars hide (ADR 0022).
+- While filling in a form, the same pill holds the list of fields, the name of the field the reader is at (`labelLarge`, one line) and the buttons for the previous and the next field; at an end it says "No more fields" and that button is off (ADR 0052).
+- The field the reader is at has a 2 dp ring in `onPaperColor()` just outside it, never inside, where it would fill a small checkbox.
+- The list of a form's fields shows each field's name in `bodyLarge`, what it holds in `bodyMedium`, and its page at the end in `onSurfaceVariant`; "Required, still empty" is in `primary`, and a filter chip shows only those.
 - Matches are marked as with a marker on paper, the same in both themes: yellow, and orange with a 1.5 dp frame for the one the reader is at, which therefore does not depend on color alone.
 - Selected text has the light theme's `primary` at 30% over it, in both themes, as paper is white in both; black text on it stays easy to read.
   On dark reading paper it takes the lighter of `primary` and `inversePrimary` instead, and so do its handles.

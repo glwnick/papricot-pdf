@@ -26,10 +26,10 @@ The filled file must open with the same values in every other reader, which neit
   A single-line field in a right-to-left layout once scrolled from the right, past room kept there for the cursor, and stood 9 px off the page's own drawing (`FillModeTest`).
   A field whose appearance turns its text (`/MK /R`, less the page's `/Rotate`: `FieldText.rotation`) is edited in a box as long as its lines, turned the same quarter turn over the widget, so text written up a tall field is typed up it.
   The box measures itself without the screen's bounds, as a field zoomed in, or turned, can be wider than the screen.
-- **The keyboard follows the field** (`keyboardOf`): digits for number formats, a phone pad for special formats (postal codes, phone and social security numbers), a password keyboard that learns nothing (`PrivateKeyboard`) for password fields, Done for one line.
+- **The keyboard follows the field** (`keyboardOf`): digits for number formats, a phone pad for special formats (postal codes, phone and social security numbers), a password keyboard that learns nothing (`PrivateKeyboard`) for password fields, Next for one line (ADR 0052).
   One line turns line breaks into spaces; a field takes at most its maximum length in code points, as the engine counts them, and what goes beyond is cut from the end of what was typed or pasted (`FieldInput`).
   A value from the file longer than that can be shortened, a character at a time, but grows no longer; the engine writes it only once it fits.
-- **A value is written when its field closes**, as one `FillField` step: Done, a tap elsewhere, another field, back or Done in the bar, and the screen going away (the activity recreated, the viewer left), so nothing typed is lost.
+- **A value is written when its field closes**, as one `FillField` step: Next, a tap elsewhere, another field, back or Done in the bar, and the screen going away (the activity recreated, the viewer left), so nothing typed is lost.
   Unchanged, it writes nothing.
   The edit runs in the document's scope (`ShownFile.startEdit`), not the screen's, so a screen that goes away at once does not cancel it; annotations added in annotate mode go the same way.
   Until the pages show the written value, the field is drawn over them as typed (`CanvasFilling.pending`), so it never flickers back to the old value.
@@ -43,7 +43,7 @@ The filled file must open with the same values in every other reader, which neit
 
 ## Consequences
 
-- Checkboxes, radio buttons and choices are marked but not yet filled; task 4 adds them.
+- Checkboxes, radio buttons and choices are filled as ADR 0051 describes, and ADR 0052 goes from field to field.
 - A static XFA form, such as the W-9, keeps its XFA data with the old values; Acrobat may show those instead of the filled fields until task 7 decides how XFA forms are treated.
 - Fields on dense pages may have small touch areas at the zoom that fits the page.
 - `check-filled.py` adds about a minute to the device gate.

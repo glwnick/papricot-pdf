@@ -40,6 +40,8 @@ import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.feature.viewer.canvas.CanvasFields
 import eu.gn33.papricot.feature.viewer.canvas.CanvasFilling
 import eu.gn33.papricot.feature.viewer.canvas.FieldDraft
+import eu.gn33.papricot.feature.viewer.canvas.FieldInUse
+import eu.gn33.papricot.feature.viewer.canvas.FieldNames
 import eu.gn33.papricot.feature.viewer.canvas.awaitView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
@@ -72,6 +74,13 @@ internal class FillMode(
     var choosing: FieldChoice? by mutableStateOf(null)
         private set
 
+    /** The field the reader is at, open or not: the last one they filled in, or went to (docs/adr/0052-field-navigation.md). */
+    var at: FieldAt? by mutableStateOf(null)
+        private set
+
+    /** Whether the keyboard's focus is on the pages, a field on them included, where Tab goes from field to field. */
+    var isOnPages: Boolean by mutableStateOf(false)
+
     /** Fields filled in that the page images do not show yet. */
     private val pending = mutableStateListOf<FieldDraft>()
 
@@ -90,6 +99,7 @@ internal class FillMode(
     fun done() {
         close()
         choosing = null
+        at = null
         isOn = false
     }
 
@@ -100,17 +110,26 @@ internal class FillMode(
      */
     fun open(page: Int, widget: FormWidget) {
         if (!isOn || open?.widget?.id == widget.id) return
-        close()
-        if (!widget.isFillable) return
+        if (!widget.isFillable) return close()
+        goTo(FieldAt(page, widget))
         when {
             widget.kind == FieldKind.Checkbox || widget.kind == FieldKind.RadioButton ->
                 write(page, DocumentEdit.ToggleField(PageIndex(page), widget.id))
             widget.kind == FieldKind.ComboBox || widget.kind == FieldKind.ListBox || widget.isDate -> choosing = FieldChoice(page, widget)
-            widget.kind == FieldKind.Text -> {
-                val written = pending.lastOrNull { it.widget.name == widget.name }?.value
-                open = FieldDraft(page, if (written == null) widget else widget.copy(value = written))
-            }
         }
+    }
+
+    /**
+     * Goes to [field], closing the one open: a text field opens, which filling it in takes; any other is only where the
+     * reader is, and turns or is chosen in once they [open] it.
+     */
+    fun goTo(field: FieldAt) {
+        close()
+        at = field
+        val widget = field.widget
+        if (widget.kind != FieldKind.Text || widget.isDate) return
+        val written = pending.lastOrNull { it.widget.name == widget.name }?.value
+        open = FieldDraft(field.page, if (written == null) widget else widget.copy(value = written))
     }
 
     /** Makes [value] the value of the field being chosen in, a combo box or date field. */
@@ -154,7 +173,9 @@ internal class FillMode(
                 written.await()
                 document.renderer.awaitView()
                 // Read again now, so the field opens with its new value at once.
-                document.contents.fields.reload(page, document.changes.pageVersions.of(page))
+                val fields = document.contents.fields
+                fields.reload(page, document.changes.pageVersions.of(page))
+                at = at?.let { field -> fields.widget(field.page, field.widget.id)?.let { FieldAt(field.page, it) } ?: field }
             } catch (expected: EngineException) {
                 // The viewer says so: the engine stopped, and the value goes with the document, or the page is damaged.
             } catch (expected: IllegalArgumentException) {
@@ -198,8 +219,11 @@ internal class FillMode(
         }
     }
 
-    /** What the canvas fills fields in with while the mode is on, [label] naming a field without a name of its own. */
-    fun filling(label: String): CanvasFilling? = if (isOn) CanvasFilling(open, pending, label, ::close) else null
+    /**
+     * What the canvas fills fields in with while the mode is on, [label] naming a field without a name of its own; the
+     * keyboard's Next runs [onNext].
+     */
+    fun filling(label: String, onNext: () -> Unit): CanvasFilling? = if (isOn) CanvasFilling(open, pending, label, onNext) else null
 
     /** The fields over the pages while the mode is on, named for TalkBack as [resources] say. */
     fun fields(resources: Resources): CanvasFields? {
@@ -207,10 +231,10 @@ internal class FillMode(
         return CanvasFields(
             fields = document.contents.fields,
             version = document.changes.pageVersions::of,
-            describe = { FieldSpeech.describe(it, resources) },
-            stateOf = { FieldSpeech.stateOf(it, resources) },
-            open = open?.widget?.id,
+            speech = FieldNames({ FieldSpeech.describe(it, resources) }, { FieldSpeech.stateOf(it, resources) }),
+            place = FieldInUse(open?.widget?.id, at?.widget?.id) { isOnPages },
             onField = ::open,
+            onFocus = { page, widget -> if (open == null && at?.widget?.id != widget.id) at = FieldAt(page, widget) },
         )
     }
 }
@@ -218,7 +242,7 @@ internal class FillMode(
 /** How TalkBack names a field and says what it holds. */
 internal object FieldSpeech {
     fun describe(widget: FormWidget, resources: Resources): String {
-        val name = widget.label.ifBlank { widget.name }
+        val name = nameOf(widget, resources)
         val kind = resources.getString(
             when {
                 widget.kind == FieldKind.Checkbox -> R.string.viewer_fill_kind_checkbox
@@ -231,6 +255,24 @@ internal object FieldSpeech {
         val described = resources.getString(R.string.viewer_fill_described, name, kind)
         return if (widget.flags.required) resources.getString(R.string.viewer_fill_required, described) else described
     }
+
+    /** What a field is called: its label, or the last part of its name in the file, which names what it is in, too. */
+    fun nameOf(widget: FormWidget, resources: Resources): String = nameOf(widget.label, widget.name, resources)
+
+    fun nameOf(field: ListedField, resources: Resources): String = nameOf(field.label, field.name, resources)
+
+    private fun nameOf(label: String, name: String, resources: Resources): String =
+        label.trim().ifEmpty { shortName(name) }.ifEmpty { resources.getString(R.string.viewer_fields_unnamed) }
+
+    /** "f1_01" for "topmostSubform[0].Page1[0].f1_01[0]", but "child.2" for "form.child.2", which "2" would not tell. */
+    fun shortName(name: String): String {
+        val parts = name.split('.').map { it.replace(INDEX, "").trim() }.filter { it.isNotEmpty() }
+        val last = parts.lastOrNull() ?: return name.trim()
+        return if (last.all(Char::isDigit)) parts.takeLast(2).joinToString(".") else last
+    }
+
+    /** The index form tools write after a name that others share. */
+    private val INDEX = Regex("\\[\\d+]$")
 
     /**
      * What TalkBack says a field holds: its value, as a choice's options show it, but never a password's; nothing for a

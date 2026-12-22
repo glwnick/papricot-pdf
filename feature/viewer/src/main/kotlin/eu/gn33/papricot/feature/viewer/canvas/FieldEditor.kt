@@ -90,11 +90,11 @@ class FieldDraft(val page: Int, val widget: FormWidget) {
 
 /**
  * Filling in text fields on the pages: the [open] one takes the keyboard, and those [pending], filled in but not yet in
- * the page images, are drawn as they were written until they are. [onDone] closes the open one, as the keyboard's Done
- * does; [label] names a field for TalkBack while it has no label of its own.
+ * the page images, are drawn as they were written until they are. [onNext] goes on to the next field, as the keyboard's
+ * Next does; [label] names a field for TalkBack while it has no label of its own.
  */
 @Stable
-class CanvasFilling(val open: FieldDraft?, val pending: List<FieldDraft>, val label: String, val onDone: () -> Unit)
+class CanvasFilling(val open: FieldDraft?, val pending: List<FieldDraft>, val label: String, val onNext: () -> Unit)
 
 /**
  * The fields [filling] fills in, over the pages of [state]: each where its widget is, its old text covered with the
@@ -197,7 +197,7 @@ private fun Editor(draft: FieldDraft, style: TextStyle, cursor: Color, filling: 
         }
     val input = remember(widget) { FieldInput(widget) }
     val keyboard = keyboardOf(widget)
-    val done = KeyboardActionHandler { filling.onDone() }
+    val next = KeyboardActionHandler { filling.onNext() }
     val brush = SolidColor(cursor)
     if (widget.flags.password) {
         PrivateKeyboard {
@@ -207,7 +207,7 @@ private fun Editor(draft: FieldDraft, style: TextStyle, cursor: Color, filling: 
                 inputTransformation = input,
                 textStyle = style,
                 keyboardOptions = keyboard,
-                onKeyboardAction = done,
+                onKeyboardAction = next,
                 cursorBrush = brush,
                 textObfuscationMode = TextObfuscationMode.Hidden,
                 textObfuscationCharacter = PASSWORD_DOT,
@@ -220,14 +220,14 @@ private fun Editor(draft: FieldDraft, style: TextStyle, cursor: Color, filling: 
             inputTransformation = input,
             textStyle = style,
             keyboardOptions = keyboard,
-            onKeyboardAction = done,
+            onKeyboardAction = next,
             lineLimits = if (place.multiline) TextFieldLineLimits.MultiLine() else TextFieldLineLimits.SingleLine,
             cursorBrush = brush,
         )
     }
 }
 
-/** The keyboard for what [widget] holds: numbers, a phone number, a password, or text; Done ends one line. */
+/** The keyboard for what [widget] holds: numbers, a phone number, a password, or text; Next ends one line and goes on to the next field. */
 internal fun keyboardOf(widget: FormWidget): KeyboardOptions = KeyboardOptions(
     keyboardType = when {
         widget.flags.password -> KeyboardType.Password
@@ -237,7 +237,7 @@ internal fun keyboardOf(widget: FormWidget): KeyboardOptions = KeyboardOptions(
         else -> KeyboardType.Text
     },
     autoCorrectEnabled = !widget.flags.password && widget.format == TextFormat.None,
-    imeAction = if (widget.flags.multiline) ImeAction.Default else ImeAction.Done,
+    imeAction = if (widget.flags.multiline) ImeAction.Default else ImeAction.Next,
 )
 
 /**

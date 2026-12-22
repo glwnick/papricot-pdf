@@ -14,6 +14,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -27,15 +28,20 @@ internal const val FILL_TOP_BAR_TAG: String = "fill_top_bar"
 
 /**
  * Fill & Sign mode's top bar, in the place of the reading one and as high, as annotate mode's is: done, the document's
- * name and the page [canvas] shows, undo and redo (docs/adr/0050-fill-mode.md).
+ * name and the page [canvas] shows, undo and redo (docs/adr/0050-fill-mode.md). Tab past the ends of the form, as [tour]
+ * goes through it, gets here.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun FillTopBar(mode: FillMode, document: ShownDocument, canvas: DocumentCanvasState, height: Dp) {
+internal fun FillTopBar(tour: FieldTour, document: ShownDocument, canvas: DocumentCanvasState, height: Dp) {
+    val mode = tour.mode
     Column(Modifier.testTag(FILL_TOP_BAR_TAG)) {
         TopAppBar(
             title = { AnnotateTitle(document.name, hint = null, pageCaptions(canvas.currentPage, document.pageLabels)) },
-            navigationIcon = { BarButton(UiR.drawable.ic_check_24, stringResource(R.string.viewer_fill_done), mode::done) },
+            navigationIcon = {
+                val done = stringResource(R.string.viewer_fill_done)
+                BarButton(UiR.drawable.ic_check_24, done, mode::done, Modifier.focusRequester(tour.barFocus))
+            },
             actions = {
                 IncognitoIndicator()
                 BarButton(UiR.drawable.ic_undo_24, stringResource(R.string.viewer_undo), mode::undo, enabled = mode.canUndo)

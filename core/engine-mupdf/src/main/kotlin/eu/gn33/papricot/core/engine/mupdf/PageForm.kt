@@ -29,9 +29,13 @@ internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.b
         page.getObject().using { it.getInheritable(ROTATE).using { rotate -> if (rotate.isNumber) rotate.asInteger() else 0 } }
     }
 
-    /** The reported widgets, in the page's order, at most [limit]; one too large to report is left out. */
+    /**
+     * The reported widgets, the page's first [limit], in the order a reader goes through them ([TabOrder]); one too large
+     * to report is left out.
+     */
     fun read(limit: Int): List<FormWidget> = withWidgets { widgets ->
-        widgets.asSequence().mapNotNull(::widgetOf).take(limit).toList()
+        val read = widgets.asSequence().mapNotNull { widget -> widgetOf(widget)?.let { widget to it } }.take(limit).toList()
+        TabOrder(page).of(read.map { it.first }, read.map { it.second.bounds }).map { read[it].second }
     }
 
     /** Runs [block] with the reported widget [id], or throws [IllegalArgumentException] if there is none. */

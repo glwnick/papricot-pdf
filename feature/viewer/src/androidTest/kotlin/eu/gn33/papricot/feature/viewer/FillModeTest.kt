@@ -8,27 +8,25 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -168,7 +166,7 @@ class FillModeTest {
         editor.performTextInput(" Cohen")
         // Typed, not yet written: the page waits for the field to close.
         assertThat(valueOf(0, FormsDocument.NAME)).isEqualTo("Dana Levi")
-        editor.performImeAction()
+        close()
         composeRule.waitUntil(TIMEOUT_MS) { !exists(hasTestTag(FORM_FIELD_EDITOR_TAG)) }
         awaitValue(0, FormsDocument.NAME, "Dana Levi Cohen")
         // The field's other widget, on page 2, holds it too, and opening the field moved nothing.
@@ -205,7 +203,7 @@ class FillModeTest {
         assertThat(editing.height).isGreaterThan(editing.width * 4)
         assertThat(editing.height).isGreaterThan(field.height / 2)
         editor.performTextReplacement("Up we go")
-        editor.performImeAction()
+        close()
         awaitValue(1, up, "Up we go")
     }
 
@@ -214,7 +212,7 @@ class FillModeTest {
         start()
         open(FormsDocument.NAME)
         val leftToRight = firstInkColumn()
-        editor.performImeAction()
+        close()
         composeRule.waitUntil(TIMEOUT_MS) { !exists(hasTestTag(FORM_FIELD_EDITOR_TAG)) }
         composeRule.runOnIdle { direction = LayoutDirection.Rtl }
         open(FormsDocument.NAME)
@@ -226,12 +224,12 @@ class FillModeTest {
     fun aFieldClosedUnchangedWritesNothingAndUndoTakesBackAFilledValue() {
         start()
         open(FormsDocument.NAME)
-        editor.performImeAction()
+        close()
         composeRule.waitForIdle()
         assertThat(canUndo()).isFalse()
         open(FormsDocument.NAME)
         editor.performTextReplacement("Ana")
-        editor.performImeAction()
+        close()
         awaitValue(0, FormsDocument.NAME, "Ana")
         composeRule.onNode(hasContentDescription(string(R.string.viewer_undo))).performClick()
         awaitValue(0, FormsDocument.NAME, "Dana Levi")
@@ -242,7 +240,7 @@ class FillModeTest {
         start()
         open(FormsDocument.NAME)
         editor.performTextReplacement("Dana\nLevi")
-        editor.performImeAction()
+        close()
         awaitValue(0, FormsDocument.NAME, "Dana Levi")
         open(FormsDocument.NOTES)
         editor.performTextReplacement("One\nTwo\nThree")
@@ -257,7 +255,7 @@ class FillModeTest {
         editor.performTextInput("345")
         editor.performTextInput("6")
         editor.performTextInput("\uD83D\uDE00")
-        editor.performImeAction()
+        close()
         awaitValue(0, FormsDocument.CODE, "12345")
     }
 
@@ -266,7 +264,7 @@ class FillModeTest {
         start()
         open(FormsDocument.CODE)
         editor.performTextReplacement("1234567")
-        editor.performImeAction()
+        close()
         awaitValue(0, FormsDocument.CODE, "12345")
     }
 
@@ -281,7 +279,7 @@ class FillModeTest {
             editor.performTextReplacement(shorter)
             assertThat(editorText()).isEqualTo(shorter)
         }
-        editor.performImeAction()
+        close()
         awaitValue(0, LONG, "1234")
     }
 
@@ -292,7 +290,7 @@ class FillModeTest {
         val node = editor.fetchSemanticsNode()
         assertThat(node.config.contains(SemanticsProperties.Password)).isTrue()
         editor.performTextInput(SECRET)
-        editor.performImeAction()
+        close()
         awaitValue(0, FormsDocument.PIN, SECRET)
         val pin = composeRule.onNodeWithTag(formFieldTag(FormsDocument.PIN.id)).fetchSemanticsNode()
         assertThat(pin.config.getOrNull(SemanticsProperties.StateDescription)).isEqualTo(string(R.string.viewer_fill_password_filled))
@@ -352,12 +350,9 @@ class FillModeTest {
         return field
     }
 
-    /** Closes the open field with a tap on the page beside it, where no field is: in the margin right of the field. */
+    /** Closes the open field as a tap on the page beside it does. */
     private fun close() {
-        val page = composeRule.onNodeWithContentDescription(string(R.string.viewer_page_of, 1, PAGES)).fetchSemanticsNode().boundsInRoot
-        val field = editor.fetchSemanticsNode().boundsInRoot
-        val origin = composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).fetchSemanticsNode().boundsInRoot.topLeft
-        composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).performTouchInput { click(Offset(page.right - 2f, field.center.y) - origin) }
+        composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(TIMEOUT_MS) { !exists(hasTestTag(FORM_FIELD_EDITOR_TAG)) }
     }
 

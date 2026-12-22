@@ -136,8 +136,16 @@ class ShownDocument internal constructor(
         internal set
 }
 
-/** What is read of a document only when the reader asks for it: its table of contents, a search, its annotation list. */
-internal class AskedContents(val outline: DocumentOutline, val search: DocumentSearch, val annotations: DocumentAnnotationList)
+/**
+ * What is read of a document only when the reader asks for it: its table of contents, a search, the lists of its
+ * annotations and of its form's fields.
+ */
+internal class AskedContents(
+    val outline: DocumentOutline,
+    val search: DocumentSearch,
+    val annotations: DocumentAnnotationList,
+    val fieldList: DocumentFieldList,
+)
 
 /**
  * What the viewer reads of a document besides its pages' images, each when it is first needed, from [session] in
@@ -149,10 +157,12 @@ internal class DocumentContents(
     work: CoroutineDispatcher,
     asked: AskedContents,
     val print: DocumentPrint,
+    versions: PageVersions,
 ) {
     val outline: DocumentOutline = asked.outline
     val search: DocumentSearch = asked.search
     val annotations: DocumentAnnotationList = asked.annotations
+    val fieldList: DocumentFieldList = asked.fieldList
 
     val textBlocks: TextBlocksSource = TextBlocks(session, scope)
     val links: PageLinksSource = SessionLinks(session)
@@ -160,6 +170,10 @@ internal class DocumentContents(
     val pictures: PagePicturesSource = SessionPictures(session, scope)
     val notes: DocumentNotes = DocumentNotes(session)
     val fields: DocumentFields = DocumentFields(session)
+
+    /** The form's fields in the order a reader goes through them, as the [versions] of their pages are. */
+    val formPages: FormPages =
+        FormPages(session.info.pageCount, session.info.fillableWidgetCount) { page -> fields.on(page, versions.of(page)) }
 }
 
 /**
@@ -378,8 +392,9 @@ class ViewerViewModel internal constructor(
             this.file = file
             val print = printOf(ready.name, session, resources, changes)
             val annotations = DocumentAnnotationList(session, viewModelScope, renderer::awaitView, changes.pageVersions, onDiedReading)
-            val asked = AskedContents(outline, search, annotations)
-            val contents = DocumentContents(session, viewModelScope, workDispatcher, asked, print)
+            val fieldList = DocumentFieldList(session, viewModelScope, renderer::awaitView, changes.pageVersions, onDiedReading)
+            val asked = AskedContents(outline, search, annotations, fieldList)
+            val contents = DocumentContents(session, viewModelScope, workDispatcher, asked, print, changes.pageVersions)
             val document = ShownDocument(file, renderer, previews, sizes.estimated(), contents, ready.place)
             document.repairUntold = session.info.repaired
             document.formUntold = session.info.fillableWidgetCount > 0

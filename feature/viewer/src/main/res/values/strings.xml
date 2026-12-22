@@ -306,6 +306,23 @@
     <string name="viewer_fill_empty">Empty</string>
     <string name="viewer_fill_password_filled">Filled in, hidden</string>
     <string name="viewer_fill_required">%1$s, required</string>
+
+    <!-- Going through a form's fields, and the list of them (docs/adr/0052-field-navigation.md). -->
+    <string name="viewer_fields">Form fields</string>
+    <string name="viewer_fields_previous">Previous field</string>
+    <string name="viewer_fields_next">Next field</string>
+    <string name="viewer_fields_choose">Tap a field</string>
+    <string name="viewer_fields_no_more">No more fields</string>
+    <string name="viewer_fields_unnamed">Unnamed field</string>
+    <string name="viewer_fields_looking">Looking for fields…</string>
+    <string name="viewer_fields_none">This form has no fields to fill in.</string>
+    <string name="viewer_fields_missing">Required and empty (%1$d)</string>
+    <string name="viewer_fields_none_missing">Every required field is filled in.</string>
+    <string name="viewer_fields_required_empty">Required, still empty</string>
+    <string name="viewer_fields_on">Checked</string>
+    <string name="viewer_fields_off">Not checked</string>
+    <string name="viewer_fields_chosen">Chosen</string>
+    <string name="viewer_fields_not_chosen">Nothing chosen</string>
     <string name="viewer_form_notice">This document has a form to fill in</string>
     <string name="viewer_form_notice_action">Fill in</string>
     <string name="viewer_redo">Redo</string>

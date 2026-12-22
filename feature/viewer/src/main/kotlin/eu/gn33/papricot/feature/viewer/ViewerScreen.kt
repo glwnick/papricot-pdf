@@ -297,7 +297,7 @@ private fun DocumentView(
     val search = rememberSearchMode(document, canvas, links.wayBack, goTo)
     val selection = rememberSelectionMode(document, messages)
     val bookmarks = rememberBookmarkCommands(document, bookmarkList, messages)
-    val modes = rememberEditModes(document, annotating, selection, messages) { search.isOpen }
+    val modes = rememberEditModes(document, annotating, selection, canvas, search.canvasFocus, messages) { search.isOpen }
     val annotate = modes.annotate
     val notes = rememberNoteCommands(document, messages, annotating.value)
     val flatten = rememberFlattenCommands(document, messages)
@@ -308,12 +308,14 @@ private fun DocumentView(
     }
     val controlsShown = barsShown || search.isOpen || modes.isOn
     SystemBars(controlsShown)
-    val side = rememberSidePanel(sidePanel, document, canvas, links, search, bookmarks, goToPage, goingTo(document, goTo))
+    val side = rememberSidePanel(sidePanel, document, canvas, links, search, modes.tour, bookmarks, goToPage, goingTo(document, goTo))
+    LaunchedEffect(modes.fill.isOn) { if (!modes.fill.isOn && sidePanel == Panel.FormFields) sidePanel = Panel.None }
     val togglePanel = { chosen: Panel -> sidePanel = if (sidePanel == chosen) Panel.None else chosen }
     // Keys go to the field being typed in first: search's, or a form's.
     val typing = { search.isTyping || modes.fill.open != null }
     val keys = Modifier.selectionKeys(selection, canvas, typing).searchKeys(search, closeSearch).annotateKeys(annotate)
-        .fillKeys(modes.fill).bookmarkKey(bookmarks) { canvas.currentPage }.documentKeys(canvas, scope, typing) { barsShown = false }
+        .fillKeys(modes.fill).fieldKeys(modes.tour).bookmarkKey(bookmarks) { canvas.currentPage }
+        .documentKeys(canvas, scope, typing) { barsShown = false }
     // The thumbnails beside the document and the page scroller's previews show pages in the reading colors too.
     CompositionLocalProvider(LocalPageColors provides PageColors.of(reading.colors), LocalInkLayer provides annotate.ink) {
         WithSidePanel(side, onClose = { sidePanel = Panel.None }, keys) {
@@ -331,7 +333,7 @@ private fun DocumentView(
             SearchResultsBar(search, document.pageLabels) { togglePanel(Panel.SearchResults) }
             SearchBackHandler(search, closeSearch)
             SelectionBackHandler(selection)
-            EditControls(modes)
+            EditControls(modes) { togglePanel(Panel.FormFields) }
         }
     }
     // Over the document and a panel beside it alike, as the navigation bar is.
@@ -371,7 +373,8 @@ private fun Document(
         state = canvas,
         modifier = Modifier
             .fillMaxSize()
-            .then(horizontalInsets),
+            .then(horizontalInsets)
+            .tellsFocus(fill),
         pageLabels = document.pageLabels,
         layoutMode = layout,
         textBlocks = document.contents.textBlocks,
@@ -387,11 +390,7 @@ private fun Document(
         },
         selection = selection.selection.takeUnless { editing },
         texts = document.contents.texts,
-        bottomCover = when {
-            search.isOpen -> room.underSearch()
-            fill.isOn -> room.keyboard()
-            else -> toolBarCover
-        },
+        bottomCover = if (search.isOpen || fill.isOn) room.underPill() else toolBarCover,
         focus = search.canvasFocus,
         colors = PageColors.of(reading),
         pictures = document.contents.pictures,
@@ -402,7 +401,7 @@ private fun Document(
         },
         notes = rememberCanvasNotes(notes),
         fields = fill.canvasFields(),
-        filling = fill.filling(stringResource(R.string.viewer_fill_text_field)),
+        filling = fill.filling(stringResource(R.string.viewer_fill_text_field)) { modes.tour.go(forward = true) },
     )
     SelectionMenu(selection, rememberTextMarker(document, annotate.annotating), canvas, horizontalInsets)
     PageScroller(
@@ -452,11 +451,11 @@ private fun TellPlace(document: ShownDocument, place: () -> ReadingPlace) {
  */
 private class BarRoom(val top: Dp, val bottom: Dp, val rowHeight: Dp) {
     /**
-     * What else covers the document at the bottom while the reader searches: the keyboard, once it is all there, and the bar
-     * with what was found.
+     * What else covers the document at the bottom while the reader searches or fills in a form: the keyboard, once it is all
+     * there, and the bar to go through what was found, or the fields.
      */
     @Composable
-    fun underSearch(): Dp = keyboard() + SearchResultsBar.HEIGHT + SearchResultsBar.MARGIN * 2
+    fun underPill(): Dp = keyboard() + SearchResultsBar.HEIGHT + SearchResultsBar.MARGIN * 2
 
     /**
      * What covers the document at the bottom while [annotate] mode is on: the tool bar along the bottom, which the end of

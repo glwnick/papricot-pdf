@@ -13,9 +13,9 @@ import eu.gn33.papricot.core.model.PageIndex
  */
 interface DocumentForms {
     /**
-     * The widgets of form fields on [page] that a reader sees, in the order the page lists them, each with its field's
-     * current state; the first [MAX_WIDGETS] if there are more. Hidden widgets, and those of a size that cannot be
-     * touched, are left out.
+     * The widgets of form fields on [page] that a reader sees, each with its field's current state, in the order a reader
+     * goes through them with Tab (docs/adr/0052-field-navigation.md): the one the page asks for, else by rows. At most
+     * [MAX_WIDGETS], the first the page lists. Hidden widgets, and those of a size that cannot be touched, are left out.
      */
     suspend fun formWidgets(page: PageIndex): List<FormWidget>
 

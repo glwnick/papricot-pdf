@@ -109,7 +109,7 @@ class PageFieldsTest {
         val text = widget(0)
         assertThat(keyboardOf(text).keyboardType).isEqualTo(KeyboardType.Text)
         assertThat(keyboardOf(text).autoCorrectEnabled).isTrue()
-        assertThat(keyboardOf(text).imeAction).isEqualTo(ImeAction.Done)
+        assertThat(keyboardOf(text).imeAction).isEqualTo(ImeAction.Next)
         assertThat(keyboardOf(text.copy(format = TextFormat.Number)).keyboardType).isEqualTo(KeyboardType.Decimal)
         assertThat(keyboardOf(text.copy(format = TextFormat.Special)).keyboardType).isEqualTo(KeyboardType.Phone)
         // Dates and times are typed as their format says, letters and all.

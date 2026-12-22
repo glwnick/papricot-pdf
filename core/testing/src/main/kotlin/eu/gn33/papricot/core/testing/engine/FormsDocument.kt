@@ -109,10 +109,13 @@ object FormsDocument {
     val RENEWAL: FormWidget = widget(39, intArrayOf(72, 660, 200, 680), FieldKind.Text, "renewal")
         .copy(format = TextFormat.Date, datePattern = "yyyy-mm-dd")
 
-    /** Page 1's widgets in the page's order; the hidden "secret" field is not among them. */
+    /**
+     * Page 1's widgets in the order a reader goes through them, which is by rows, as the page asks for no other, and not
+     * the file's; the hidden "secret" field is not among them.
+     */
     val PAGE_ONE: List<FormWidget> = listOf(
-        NAME, NOTES, CODE, PIN, ID, EMAIL, AMOUNT, BORN, CITY, AGREE, NEWS, RED, GREEN, BLUE, COUNTRY, SIZE, RESET, SIGNATURE, BASIC, PRO,
-        TOPPINGS,
+        NAME, CODE, ID, NOTES, PIN, EMAIL, AMOUNT, BORN, CITY, AGREE, NEWS, RED, GREEN, BLUE, COUNTRY, SIZE, RESET, SIGNATURE, TOPPINGS,
+        BASIC, PRO,
     )
 
     val PAGE_TWO: List<FormWidget> = listOf(NAME_ON_PAGE_TWO, UP, SINCE, RENEWAL)

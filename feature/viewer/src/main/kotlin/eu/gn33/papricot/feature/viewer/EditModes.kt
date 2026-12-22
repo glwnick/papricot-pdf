@@ -3,44 +3,58 @@
 
 package eu.gn33.papricot.feature.viewer
 
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.Dp
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 
 /**
  * The modes a document is changed in, one at a time: annotating it (docs/adr/0038-annotate-mode.md) and filling in its
- * form (docs/adr/0050-fill-mode.md).
+ * form (docs/adr/0050-fill-mode.md), going through its fields with a [tour] of them.
  */
 @Stable
-internal class EditModes(val annotate: AnnotateMode, val fill: FillMode) {
+internal class EditModes(val annotate: AnnotateMode, val tour: FieldTour) {
+    val fill: FillMode get() = tour.mode
+
     /** Whether one of them is on, which keeps the bars and turns links and text selection off. */
     val isOn: Boolean get() = annotate.isOn || fill.isOn
 }
 
 /**
- * The edit modes of [document], annotating as [annotating] says; starting one gives up the [selection]. A document with
- * a form says so through [messages] as it opens, unless an edit mode is on or the reader is [searching].
+ * The edit modes of [document] on its [canvas], which [canvasFocus] focuses, annotating as [annotating] says; starting one
+ * gives up the [selection]. A document with a form says so through [messages] as it opens, unless an edit mode is on or
+ * the reader is [searching].
  */
 @Composable
 internal fun rememberEditModes(
     document: ShownDocument,
     annotating: AnnotatingSettings,
     selection: SelectionMode,
+    canvas: DocumentCanvasState,
+    canvasFocus: FocusRequester,
     messages: SnackbarHostState,
     searching: () -> Boolean,
 ): EditModes {
     val annotate = rememberAnnotateMode(document, annotating.value, annotating.change, onStart = selection::clear)
     val fill = rememberFillMode(document, onStart = selection::clear)
     FormNotice(document, fill, messages) { annotate.isOn || fill.isOn || searching() }
-    return EditModes(annotate, fill)
+    return EditModes(annotate, rememberFieldTour(document, fill, canvas, canvasFocus))
 }
 
-/** What the edit modes show and take besides their top bars: annotate mode's tools, and back in either. */
+/**
+ * What the edit modes show and take besides their top bars: annotate mode's tools, going through a form's fields and the
+ * list of them ([onFieldList]), and back in either.
+ */
 @Composable
-internal fun EditControls(modes: EditModes) {
+internal fun BoxScope.EditControls(modes: EditModes, onFieldList: () -> Unit) {
     AnnotateControls(modes.annotate)
+    FieldsBar(modes.tour) {
+        modes.fill.close()
+        onFieldList()
+    }
     FillBackHandler(modes.fill)
     FieldChoices(modes.fill)
 }
@@ -58,7 +72,7 @@ internal fun ModeTopBar(
 ) {
     when {
         modes.annotate.isOn -> AnnotateTopBar(modes.annotate, document, canvas, height)
-        modes.fill.isOn -> FillTopBar(modes.fill, document, canvas, height)
+        modes.fill.isOn -> FillTopBar(modes.tour, document, canvas, height)
         search.isOpen -> SearchBar(search, height, closeSearch)
         else -> reading()
     }

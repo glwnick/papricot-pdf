@@ -15,19 +15,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -74,6 +81,9 @@ class DocumentFields internal constructor(private val read: suspend (page: Int) 
     /** The widgets of each page read, by page, in the page's order. */
     val ofPages: Map<Int, List<FormWidget>> get() = widgets
 
+    /** The widgets of [page] as they are in its [version]: the ones kept, or else read now. */
+    suspend fun on(page: Int, version: Int): List<FormWidget> = widgets[page]?.takeIf { readFrom[page] == version } ?: read(page)
+
     /** The widget [id] on [page] as last read; null while the page was not read, or once it has no such widget. */
     fun widget(page: Int, id: WidgetId): FormWidget? = widgets[page]?.firstOrNull { it.id == id }
 
@@ -119,18 +129,29 @@ class DocumentFields internal constructor(private val read: suspend (page: Int) 
 
 /**
  * The form fields on the pages of the canvas while the form is shown: [fields], read again when the [version] of their
- * page changes; what a tap on a fillable one does ([onField]), and how TalkBack names one ([describe]) and says what it
- * holds ([stateOf], null for a button, which says whether it is on). The widget [open] is being filled in, so it is not
- * marked.
+ * page changes; what a tap on a fillable one does ([onField]), what TalkBack says of one ([speech]), and which the reader
+ * is at ([place]). [onFocus] runs when a field gets the keyboard's focus.
  */
 class CanvasFields(
     val fields: DocumentFields,
     val version: (page: Int) -> Int,
-    val describe: (FormWidget) -> String,
-    val stateOf: (FormWidget) -> String?,
-    val open: WidgetId?,
+    val speech: FieldNames,
+    val place: FieldInUse,
     val onField: (page: Int, widget: FormWidget) -> Unit,
+    val onFocus: (page: Int, widget: FormWidget) -> Unit,
 )
+
+/**
+ * How TalkBack names a field ([describe]) and says what it holds ([stateOf], null for a button, which says whether it is
+ * on).
+ */
+class FieldNames(val describe: (FormWidget) -> String, val stateOf: (FormWidget) -> String?)
+
+/**
+ * The widget [open] is being filled in, so it is not marked; the one the reader is [at] is ringed, and takes the
+ * keyboard's focus while a keyboard is in use, if the focus is on the pages ([isOnPages]) rather than on a bar.
+ */
+class FieldInUse(val open: WidgetId?, val at: WidgetId?, val isOnPages: () -> Boolean)
 
 /** Reads the fields of the visible pages once the view is drawn and stays the same for a moment, as notes are read. */
 @Composable
@@ -187,7 +208,7 @@ internal fun PageFields(page: Int, fields: CanvasFields, touches: TouchRecord, g
 
 /**
  * One field to tap: its touch area, marked where the [widget] itself is ([areas]: the widget's and the touch area's, in
- * the page's child) unless it is open, and ringed while it has the keyboard's focus.
+ * the page's child) unless it is open, and ringed while the reader is at it or it has the keyboard's focus.
  */
 @Composable
 private fun FieldArea(
@@ -198,11 +219,13 @@ private fun FieldArea(
     traversal: Float,
     areas: () -> Pair<IntRect, IntRect>?,
 ) {
-    val description = fields.describe(widget)
-    val state = fields.stateOf(widget)
+    val description = fields.speech.describe(widget)
+    val state = fields.speech.stateOf(widget)
     val mark = onPaperColor()
-    val open = fields.open == widget.id
+    val open = fields.place.open == widget.id
+    val isAt = fields.place.at == widget.id && !open
     var focused by remember { mutableStateOf(false) }
+    val focus = rememberFocusOf(isAt, fields.place)
     Box(
         Modifier
             .testTag(formFieldTag(widget.id))
@@ -216,25 +239,43 @@ private fun FieldArea(
                 }
                 traversalIndex = traversal
             }
-            .onFocusChanged { focused = it.isFocused }
+            .onFocusChanged {
+                focused = it.isFocused
+                if (focused) fields.onFocus(page, widget)
+            }
+            .focusRequester(focus)
             .drawWithContent {
-                val (area, touch) = areas() ?: return@drawWithContent
-                val topLeft = Offset((area.left - touch.left).toFloat(), (area.top - touch.top).toFloat())
-                val size = Size(area.width.toFloat(), area.height.toFloat())
-                if (!open) drawRect(mark.copy(alpha = FIELD_FILL_ALPHA), topLeft, size)
-                if (focused) {
-                    val width = FOCUS_RING.toPx()
-                    drawRect(
-                        mark,
-                        topLeft + Offset(width / 2, width / 2),
-                        Size(size.width - width, size.height - width),
-                        style = Stroke(width)
-                    )
-                }
+                areas()?.let { (area, touch) -> drawField(area.translate(-touch.left, -touch.top), mark, filled = !open, focused || isAt) }
             }
             .pointerHoverIcon(if (widget.kind == FieldKind.Text) PointerIcon.Text else PointerIcon.Hand)
             .clickable(role = roleOf(widget.kind)) { if (!touches.isTouching || !touches.stoppedMotion) fields.onField(page, widget) },
     )
+}
+
+/** Gives a field the keyboard's focus once the reader [isAt] it, as [place] says: with a keyboard in use, and on the pages. */
+@Composable
+private fun rememberFocusOf(isAt: Boolean, place: FieldInUse): FocusRequester {
+    val focus = remember { FocusRequester() }
+    val inputMode = LocalInputModeManager.current
+    val currentPlace by rememberUpdatedState(place)
+    LaunchedEffect(isAt) {
+        // Without a keyboard in use, only text fields take the focus.
+        if (isAt && inputMode.inputMode == InputMode.Keyboard && currentPlace.isOnPages()) focus.requestFocus()
+    }
+    return focus
+}
+
+/**
+ * Marks a field's [area] in the color [mark]: [filled] softly, and [ringed] just outside its edge, as inside one it would
+ * fill a small checkbox, which then looks checked.
+ */
+private fun DrawScope.drawField(area: IntRect, mark: Color, filled: Boolean, ringed: Boolean) {
+    val topLeft = Offset(area.left.toFloat(), area.top.toFloat())
+    val size = Size(area.width.toFloat(), area.height.toFloat())
+    if (filled) drawRect(mark.copy(alpha = FIELD_FILL_ALPHA), topLeft, size)
+    if (!ringed) return
+    val width = FOCUS_RING.toPx()
+    drawRect(mark, topLeft - Offset(width / 2, width / 2), Size(size.width + width, size.height + width), style = Stroke(width))
 }
 
 /**
