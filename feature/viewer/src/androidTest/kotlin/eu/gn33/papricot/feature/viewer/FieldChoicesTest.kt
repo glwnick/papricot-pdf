@@ -84,7 +84,7 @@ class FieldChoicesTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { CHOICES.asSource(NAME) } }
         composeRule.setContent {

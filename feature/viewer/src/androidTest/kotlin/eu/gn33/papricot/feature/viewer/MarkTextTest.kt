@@ -96,7 +96,7 @@ class MarkTextTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { opened.asSource("words.pdf") } }
         composeRule.setContent {

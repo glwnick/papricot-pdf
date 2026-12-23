@@ -79,7 +79,7 @@ class ThumbnailsPanelTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { FakeDocument(pages).asSource("thumbnails.pdf") } }
         composeRule.setContent {

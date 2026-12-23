@@ -81,9 +81,11 @@ interface IEngineSession {
 
     /**
      * A form field filled with value (EngineProtocol's EDIT_FILL), its values chosen (EDIT_CHOOSE) or toggled
-     * (EDIT_TOGGLE, both null) through widget.
+     * (EDIT_TOGGLE, both null) through widget. The form's scripts run with answers to what they ask, as ordinals of
+     * ScriptButton; null runs none (docs/adr/0053-form-scripts.md).
      */
-    EditReply fillField(int page, int action, int widget, in @nullable String value, in @nullable String[] values);
+    EditReply fillField(
+        int page, int action, int widget, in @nullable String value, in @nullable String[] values, in @nullable int[] answers);
 
     EditReply undo();
 

@@ -8,6 +8,7 @@ import com.artifex.mupdf.fitz.PDFDocument
 import com.artifex.mupdf.fitz.PDFObject
 import com.artifex.mupdf.fitz.PDFPage
 import com.artifex.mupdf.fitz.PDFWidget
+import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.PageChange
 import eu.gn33.papricot.core.model.FieldKind
@@ -27,11 +28,20 @@ internal class FormFilling(
     /** The index of the page whose object has the number given; null for none. */
     private val pageOfObject: (Int) -> Int?,
 ) {
+    /** Whether [edit] changes its field, as [check] says; throws [DocumentDamagedException] if the form cannot be read. */
+    fun changes(edit: DocumentEdit.FieldEdit): Boolean = try {
+        check(edit)
+    } catch (e: IllegalArgumentException) {
+        throw e
+    } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+        throw DocumentDamagedException(edit.page, e)
+    }
+
     /**
      * Throws [IllegalArgumentException] for an edit that cannot be made; returns false for one that would change nothing:
      * a value the field has already, or a radio button that is on and cannot turn off.
      */
-    fun check(edit: DocumentEdit.FieldEdit): Boolean {
+    private fun check(edit: DocumentEdit.FieldEdit): Boolean {
         val form = PageForm(pageAt(edit.page.value))
         return when (edit) {
             is DocumentEdit.FillField -> {
@@ -56,29 +66,24 @@ internal class FormFilling(
     }
 
     /**
-     * Makes [edit], checked by [check], and returns the areas it changed, page by page; null if the field refused the
-     * value, which leaves the document as it was for the caller to abandon the operation.
+     * Makes [edit], checked by [check], and returns the areas it changed, page by page: those of its field, and of the
+     * fields the scripts of [run] changed (docs/adr/0053-form-scripts.md), if they run. Null if the field refused the
+     * value, or a script asks what the reader has not answered, for the caller to abandon the operation.
      */
-    fun fill(edit: DocumentEdit.FieldEdit): List<PageChange>? {
-        val form = PageForm(pageAt(edit.page.value))
-        val read = form.widget(edit.widget)
-        val choice = choiceOf(edit, read)
-        val (accepted, shown) = form.withWidget(edit.widget) { widget ->
+    fun fill(edit: DocumentEdit.FieldEdit, run: ScriptRunner.Run?): List<PageChange>? {
+        val choice = choiceOf(edit, form(edit).widget(edit.widget))
+        val (accepted, field) = form(edit).withWidget(edit.widget) { widget ->
             choice?.topIndex?.let { top -> headOf(widget).using { it.put(TOP_INDEX, top) } }
-            val accepted = when (edit) {
-                is DocumentEdit.FillField -> if (widget.isText) {
-                    widget.setTextValue(
-                        edit.value
-                    )
-                } else {
-                    widget.setChoiceValue(choice?.drawn ?: edit.value)
-                }
-                is DocumentEdit.ChooseOptions -> widget.setChoiceValue(checkNotNull(choice).drawn)
-                is DocumentEdit.ToggleField -> widget.toggle()
-            }
-            accepted to widgetsOfField(widget, edit.page.value)
+            accepted(widget, edit, choice, run) to widgetsOfField(widget, edit.page.value)
         }
-        if (!accepted) return null
+        if (!accepted || run?.question != null) {
+            run?.settle()
+            return null
+        }
+        val scripted = run?.let { calculated(edit, choice, it) }
+        if (run?.question != null) return null
+        val shown = if (scripted == null) field else merged(field, scripted.widgets)
+        val texts = scripted?.let { ScriptedFields(document, pageAt).shownTexts(it, except = field) }.orEmpty()
         val changes = shown.map { (index, ids) ->
             val shownOn = pageAt(index)
             // MuPDF draws the new appearances when it brings the page up to date, which inside the operation makes them part
@@ -86,13 +91,50 @@ internal class FormFilling(
             val _ = shownOn.update()
             PageChange(PageIndex(index), coversOf(shownOn, ids))
         }
+        texts.forEach { it.restore() }
         // What MuPDF drew from the text it was given, the field's own value now replaces, without asking for new drawings.
         if (choice != null) {
-            form.withWidget(edit.widget) { widget -> headOf(widget).using { choice.write(it, document) } }
-            if (choice.marked.isNotEmpty()) for ((index, ids) in shown) mark(pageAt(index), ids, choice.marked)
+            writeInto(edit) { choice.write(it, document) }
+            if (choice.marked.isNotEmpty()) for ((index, ids) in field) mark(pageAt(index), ids, choice.marked)
         }
         return changes
     }
+
+    /** Gives [widget]'s field what [edit] says, as its scripts allow; returns whether it took it. */
+    private fun accepted(widget: PDFWidget, edit: DocumentEdit.FieldEdit, choice: Choice?, run: ScriptRunner.Run?): Boolean {
+        val value = when (edit) {
+            is DocumentEdit.ToggleField -> return widget.toggle()
+            is DocumentEdit.FillField -> choice?.drawn ?: edit.value
+            is DocumentEdit.ChooseOptions -> checkNotNull(choice).drawn
+        }
+        if (run == null || value.isNotEmpty()) return if (widget.isText) widget.setTextValue(value) else widget.setChoiceValue(value)
+        // The checks MuPDF has for Acrobat's functions refuse an empty value, so a number or date once written could not be
+        // cleared: it is written past them, and written again as scripts do so that the fields calculated from it follow.
+        return run.quietly {
+            widget.isEditing = true
+            try {
+                widget.setTextValue(value)
+            } finally {
+                widget.isEditing = false
+            }.also { val _ = widget.setValue(value) }
+        }
+    }
+
+    /** Runs the calculations [edit] calls for, on the value its field holds rather than the text MuPDF draws for a [choice]. */
+    private fun calculated(edit: DocumentEdit.FieldEdit, choice: Choice?, run: ScriptRunner.Run): ScriptRunner.Changes {
+        if (choice != null) writeInto(edit) { choice.write(it, document) }
+        val changes = run.calculate()
+        if (choice != null) writeInto(edit) { head -> document.newString(choice.drawn).using { head.put(VALUE, it) } }
+        ScriptedFields(document, pageAt).nameButtonStates(changes)
+        return changes
+    }
+
+    /** Runs [write] on the dictionary that holds the value of [edit]'s field. */
+    private fun writeInto(edit: DocumentEdit.FieldEdit, write: (PDFObject) -> Unit) =
+        form(edit).withWidget(edit.widget) { widget -> headOf(widget).using(write) }
+
+    private fun merged(one: Map<Int, Set<Int>>, other: Map<Int, Set<Int>>): Map<Int, Set<Int>> =
+        (one.keys + other.keys).associateWith { one[it].orEmpty() + other[it].orEmpty() }
 
     /**
      * How [edit] of [widget] chooses: the text MuPDF draws, the values and marked rows written after it; null for an edit
@@ -226,25 +268,6 @@ internal class FormFilling(
         const val INDICES = "I"
         const val TOP_INDEX = "TI"
 
-        /** The field [widget] shows, where MuPDF keeps its value: the widget or the first of its parents with a name. */
-        fun headOf(widget: PDFWidget): PDFObject {
-            var field = widget.getObject()
-            repeat(MAX_PARENTS) {
-                if (field.get("T").using { !it.isNull }) return field
-                val parent = field.get("Parent")
-                if (!parent.isDictionary) {
-                    parent.destroy()
-                    return field
-                }
-                field.destroy()
-                field = parent
-            }
-            return field
-        }
-
-        /** More parents than any field has; a field tree with a loop stops here. */
-        const val MAX_PARENTS = 32
-
         /** The [values] a list box [widget] takes, in the order of its options, or [IllegalArgumentException]. */
         fun chosenIn(widget: FormWidget, values: List<String>): List<String> {
             require(widget.kind == FieldKind.ListBox) { "A ${widget.kind} has no values to choose" }
@@ -276,6 +299,25 @@ internal class FormFilling(
         }
     }
 }
+
+/** The field [widget] shows, where MuPDF keeps its value: the widget or the first of its parents with a name. */
+internal fun headOf(widget: PDFWidget): PDFObject {
+    var field = widget.getObject()
+    repeat(MAX_PARENTS) {
+        if (field.get("T").using { !it.isNull }) return field
+        val parent = field.get("Parent")
+        if (!parent.isDictionary) {
+            parent.destroy()
+            return field
+        }
+        field.destroy()
+        field = parent
+    }
+    return field
+}
+
+/** More parents than any field has; a field tree with a loop stops here. */
+private const val MAX_PARENTS = 32
 
 /** Which page each page object is, read once, as no edit adds or moves pages. Used under the document lock. */
 internal class PageObjects(private val document: PDFDocument) {

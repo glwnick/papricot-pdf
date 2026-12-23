@@ -17,6 +17,7 @@ import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
+import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
@@ -231,7 +232,7 @@ internal class RemoteSession(
         return widgets.take(DocumentForms.MAX_WIDGETS)
     }
 
-    override suspend fun edit(edit: DocumentEdit): EditResult {
+    override suspend fun edit(edit: DocumentEdit, scripts: FormScripts): EditResult {
         if (edit !is DocumentEdit.PageEdit) {
             if (edit is DocumentEdit.AddOutlineEntries) {
                 require(edit.entries.all { it.page.value < info.pageCount }) { "An outline entry goes outside the document" }
@@ -245,10 +246,7 @@ internal class RemoteSession(
                 is DocumentEdit.AddAnnotation -> remote.edit(page, EngineProtocol.EDIT_ADD, 0, AnnotationParcels.encode(edit.content))
                 is DocumentEdit.ChangeAnnotation ->
                     remote.edit(page, EngineProtocol.EDIT_CHANGE, edit.id.value, AnnotationParcels.encode(edit.content))
-                is DocumentEdit.FillField -> remote.fillField(page, EngineProtocol.EDIT_FILL, edit.widget.value, edit.value, null)
-                is DocumentEdit.ChooseOptions ->
-                    remote.fillField(page, EngineProtocol.EDIT_CHOOSE, edit.widget.value, null, edit.values.toTypedArray())
-                is DocumentEdit.ToggleField -> remote.fillField(page, EngineProtocol.EDIT_TOGGLE, edit.widget.value, null, null)
+                is DocumentEdit.FieldEdit -> fill(edit, scripts)
                 is DocumentEdit.AddStamp -> {
                     val (stamp, picture) = StampParcels.encode(edit)
                     picture.use { remote.addStamp(page, stamp, it) }
@@ -256,6 +254,16 @@ internal class RemoteSession(
                 else -> remote.editAnnotations(page, checkNotNull(AnnotationsEdits.encode(edit)))
             }
         }
+    }
+
+    private fun fill(edit: DocumentEdit.FieldEdit, scripts: FormScripts): EditReply {
+        val answers = (scripts as? FormScripts.On)?.answers?.map { it.ordinal }?.toIntArray()
+        val (action, value, values) = when (edit) {
+            is DocumentEdit.FillField -> Triple(EngineProtocol.EDIT_FILL, edit.value, null)
+            is DocumentEdit.ChooseOptions -> Triple(EngineProtocol.EDIT_CHOOSE, null, edit.values.toTypedArray())
+            is DocumentEdit.ToggleField -> Triple(EngineProtocol.EDIT_TOGGLE, null, null)
+        }
+        return remote.fillField(edit.page.value, action, edit.widget.value, value, values, answers)
     }
 
     override suspend fun undo(): EditResult = editResult(null) { remote.undo() }

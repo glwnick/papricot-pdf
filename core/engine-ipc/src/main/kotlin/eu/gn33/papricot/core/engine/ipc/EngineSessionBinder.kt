@@ -10,9 +10,11 @@ import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
+import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.PixelRegion
 import eu.gn33.papricot.core.engine.api.RenderRequest
+import eu.gn33.papricot.core.engine.api.ScriptButton
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
 import eu.gn33.papricot.core.engine.mupdf.MuPdfSession
@@ -270,7 +272,8 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
         return reply
     }
 
-    override fun fillField(page: Int, action: Int, widget: Int, value: String?, values: Array<String?>?): EditReply {
+    override fun fillField(page: Int, action: Int, widget: Int, value: String?, values: Array<String?>?, answers: IntArray?): EditReply {
+        val scripts = if (answers == null) FormScripts.Off else FormScripts.On(answers.map(::buttonOf))
         val index = PageIndex(page)
         val edit = when (action) {
             EngineProtocol.EDIT_FILL -> DocumentEdit.FillField(index, WidgetId(widget), requireNotNull(value) { "A fill without a value" })
@@ -282,8 +285,11 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
             EngineProtocol.EDIT_TOGGLE -> DocumentEdit.ToggleField(index, WidgetId(widget))
             else -> throw IllegalArgumentException("Unknown edit: $action")
         }
-        return editReply { session.edit(edit) }
+        return editReply { if (scripts == FormScripts.Off) session.edit(edit) else ScriptWatchdog.watched { session.edit(edit, scripts) } }
     }
+
+    private fun buttonOf(answer: Int): ScriptButton =
+        requireNotNull(ScriptButton.entries.getOrNull(answer)) { "Unknown answer: $answer" }
 
     override fun edit(page: Int, action: Int, id: Int, content: AnnotationParcel?): EditReply {
         val index = PageIndex(page)

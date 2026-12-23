@@ -89,6 +89,17 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun formScriptsRunUnlessTurnedOff() = runTest {
+        val repository = repository()
+        assertThat(repository.formScripts.first()).isTrue()
+        repository.setFormScripts(false)
+        assertThat(repository.formScripts.first()).isFalse()
+        assertThat(repository.settings.first()).isEqualTo(Settings(formScripts = false))
+        repository.setFormScripts(true)
+        assertThat(repository.settings.first()).isEqualTo(Settings())
+    }
+
+    @Test
     fun annotatingIsAStoreOfItsOwn() = runTest {
         val repository = repository()
         assertThat(repository.annotating.annotating.first()).isEqualTo(Annotating())

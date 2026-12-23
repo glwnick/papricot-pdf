@@ -31,7 +31,7 @@ import eu.gn33.papricot.core.storage.RecentDocuments
 import eu.gn33.papricot.core.storage.ThumbnailStore
 import eu.gn33.papricot.core.storage.UnsavedEditStore
 import eu.gn33.papricot.feature.viewer.BitmapPageImageFactory
-import eu.gn33.papricot.feature.viewer.ImageBudgetBytes
+import eu.gn33.papricot.feature.viewer.ViewerSettings
 import eu.gn33.papricot.feature.viewer.canvas.ImageFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,10 +76,9 @@ abstract class AppModule {
 
         /** Rendered pages may take 40% of the memory Android gives the app (`PLAN.md` section 7). */
         @Provides
-        @ImageBudgetBytes
-        fun imageBudgetBytes(@ApplicationContext context: Context): Long {
+        fun viewerSettings(@ApplicationContext context: Context, settings: SettingsRepository): ViewerSettings {
             val memoryClassMb = context.getSystemService(ActivityManager::class.java).memoryClass
-            return memoryClassMb * BYTES_PER_MB * IMAGE_BUDGET_PERCENT / PERCENT
+            return ViewerSettings(memoryClassMb * BYTES_PER_MB * IMAGE_BUDGET_PERCENT / PERCENT, settings.formScripts)
         }
 
         @Provides

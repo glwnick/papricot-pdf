@@ -83,7 +83,7 @@ class EditRedrawTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { document.asSource("boxes.pdf") } }
         composeRule.setContent {

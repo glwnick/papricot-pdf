@@ -92,7 +92,7 @@ class DocumentCanvasTest {
                 ReadOnlyFiles,
                 DocumentHistory.None,
                 BitmapPageImageFactory,
-                budgetBytes
+                ViewerSettings(budgetBytes),
             )
         viewModel = model
         composeRule.runOnIdle { model.open { document.asSource("long.pdf") } }

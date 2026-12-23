@@ -28,9 +28,10 @@ interface DocumentEditing {
     /**
      * Makes [edit] as one step that [undo] takes back. A page outside the document, an annotation id that is not on the
      * edit's page, or a change of an annotation's kind, throws [IllegalArgumentException]. Cancelling the call does not
-     * stop an edit once it has begun: it is made, or not at all.
+     * stop an edit once it has begun: it is made, or not at all. [scripts] says whether the scripts of a form run while a
+     * [DocumentEdit.FieldEdit] fills a field of it; other edits run none.
      */
-    suspend fun edit(edit: DocumentEdit): EditResult
+    suspend fun edit(edit: DocumentEdit, scripts: FormScripts = FormScripts.Off): EditResult
 
     /** Takes back the last edit not yet taken back; throws [IllegalStateException] if there is none. */
     suspend fun undo(): EditResult
@@ -154,8 +155,9 @@ sealed interface DocumentEdit {
      * that [eu.gn33.papricot.core.model.FormWidget.isFillable], or [IllegalArgumentException]; a combo box takes one of its
      * choices' values, and an editable one also any text. A list box is chosen in with [ChooseOptions]. Every widget of the field
      * shows the new value. The value the field already has, or one the field's own checks refuse, changes nothing and is
-     * no step to undo (an [EditResult] without changes). [isPassword] says the field hides what is typed: such a value is
-     * never written anywhere outside the document, nor in [toString].
+     * no step to undo (an [EditResult] without changes, whose [ScriptOutcome.refused] tells the two apart). Any field can
+     * be cleared, whatever its checks say. [isPassword] says the field hides what is typed: such a value is never written
+     * anywhere outside the document, nor in [toString].
      */
     data class FillField(
         override val page: PageIndex,
@@ -300,12 +302,14 @@ data class EditState(
  * The outcome of [DocumentSession.edit], [DocumentSession.undo] or [DocumentSession.redo]: what changed on screen
  * ([changes]), whether the outline changed ([outlineChanged]), the [state] afterwards, and for an added annotation the id
  * it got ([added]). An edit that changed nothing has no [changes] and did not change the outline: it is no step.
+ * [scripts] is what the form's scripts said and decided, if they ran.
  */
 data class EditResult(
     val changes: List<PageChange>,
     val state: EditState,
     val added: AnnotationId? = null,
     val outlineChanged: Boolean = false,
+    val scripts: ScriptOutcome = ScriptOutcome.Nothing,
 ) {
     /** Whether the edit, undo or redo changed anything. */
     val changedAnything: Boolean get() = changes.isNotEmpty() || outlineChanged

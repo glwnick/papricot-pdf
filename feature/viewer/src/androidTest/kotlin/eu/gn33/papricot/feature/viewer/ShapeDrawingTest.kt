@@ -85,7 +85,7 @@ class ShapeDrawingTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { FakeDocument(List(PAGES) { FakePage() }).asSource(NAME) } }
         composeRule.setContent {

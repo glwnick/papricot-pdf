@@ -4,12 +4,16 @@
 package eu.gn33.papricot.core.storage
 
 import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.ScriptButton
 import eu.gn33.papricot.core.model.AnnotationId
 
 /** One step of the edits made to a document since it was opened or saved (docs/adr/0037-unsaved-edits.md). */
 sealed interface EditStep {
-    /** The engine made [edit]; [added] is the id it gave an annotation the edit added. */
-    data class Edit(val edit: DocumentEdit, val added: AnnotationId? = null) : EditStep
+    /**
+     * The engine made [edit]; [added] is the id it gave an annotation the edit added, [answers] what the reader answered the
+     * form's scripts (docs/adr/0053-form-scripts.md).
+     */
+    data class Edit(val edit: DocumentEdit, val added: AnnotationId? = null, val answers: List<ScriptButton> = emptyList()) : EditStep
 
     /** The engine took back the last edit in effect. */
     data object Undo : EditStep

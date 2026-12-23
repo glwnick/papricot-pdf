@@ -185,7 +185,7 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
         writeFloat(point.y)
     }
 
-    private fun <T> list(items: List<T>, write: (T) -> Unit) {
+    fun <T> list(items: List<T>, write: (T) -> Unit) {
         writeInt(items.size)
         for (item in items) write(item)
     }
@@ -284,7 +284,7 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
 
     private fun point(): Point = Point(readFloat(), readFloat())
 
-    private fun <T> list(read: () -> T): List<T> {
+    fun <T> list(read: () -> T): List<T> {
         val count = readInt()
         if (count !in 0..AnnotationContent.MAX_POINTS) throw IOException("A list of $count items")
         return List(count) { read() }

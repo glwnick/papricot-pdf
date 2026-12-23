@@ -42,6 +42,8 @@ data class Settings(
     val appearance: Appearance = Appearance(),
     /** A stylus only or fingers too, the author name and how the tools draw, in annotate mode. */
     val annotating: Annotating = Annotating(),
+    /** The scripts of forms run while they are filled in, for their checks and calculations (docs/adr/0053-form-scripts.md). */
+    val formScripts: Boolean = true,
 )
 
 /**
@@ -110,6 +112,11 @@ class SettingsRepository(private val store: DataStore<StoredSettings>) {
         }
     }
 
+    /** Whether the scripts of forms run, for the viewer. */
+    val formScripts: Flow<Boolean> = settings.map { it.formScripts }.distinctUntilChanged()
+
+    suspend fun setFormScripts(on: Boolean) = edit { setFormScriptsOff(!on) }
+
     /** Every setting back to what the app ships with, as on a fresh install. */
     suspend fun reset() {
         val _ = store.updateData { StoredSettings.getDefaultInstance() }
@@ -143,6 +150,7 @@ private fun StoredSettings.toSettings() = Settings(
     readingOptions = ReadingOptions(volumeKeysTurnPages, keepScreenOn, orientationLock.toLock()),
     appearance = Appearance(theme.toTheme(), !wallpaperColorsOff),
     annotating = toAnnotating(),
+    formScripts = !formScriptsOff,
 )
 
 private fun StoredSettingsOrBuilder.toAnnotating() = Annotating(

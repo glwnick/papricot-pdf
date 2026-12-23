@@ -52,7 +52,7 @@ class OpenHistoryDeviceTest {
             DocumentSources {
                 document.asSource(NAME)
             },
-            ReadOnlyFiles, history, BitmapPageImageFactory, BUDGET_BYTES
+            ReadOnlyFiles, history, BitmapPageImageFactory, ViewerSettings(BUDGET_BYTES)
         )
         composeRule.setContent {
             PapricotTheme {

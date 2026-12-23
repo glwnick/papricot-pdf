@@ -119,6 +119,10 @@ if $run_device_tests; then
   echo "==> Annotations in other readers on all connected devices (docs/adr/0047-interoperability.md)"
   python3 -I tools/interop/check-interop.py
 
+  # CorpusFormScriptsTest filled in the corpus forms that calculate; pdf.js must calculate the same from the same values.
+  echo "==> Calculated forms on all connected devices (docs/adr/0053-form-scripts.md)"
+  python3 -I tools/interop/check-scripts.py
+
   # Benchmarks run the release code (the app's benchmark build and release-built engine tests), so they also
   # prove that R8 keeps everything the release build needs. Stale results must never be compared.
   echo "==> Benchmarks on all connected devices (docs/adr/0007-benchmarks.md)"

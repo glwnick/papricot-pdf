@@ -51,8 +51,8 @@ import eu.gn33.papricot.core.ui.DialogButtons
 import eu.gn33.papricot.core.ui.PlainButton
 
 /**
- * The settings (docs/adr/0030-settings-about-licenses.md): appearance, reading, annotating (docs/adr/0038-annotate-mode.md),
- * privacy, crash reports and About.
+ * The settings (docs/adr/0030-settings-about-licenses.md): appearance, reading, forms (docs/adr/0053-form-scripts.md),
+ * annotating (docs/adr/0038-annotate-mode.md), privacy, crash reports and About.
  */
 @Composable
 fun SettingsRoute(viewModel: SettingsViewModel, navigation: SettingsNavigation, modifier: Modifier = Modifier) {
@@ -74,8 +74,8 @@ fun SettingsRoute(viewModel: SettingsViewModel, navigation: SettingsNavigation, 
 internal class SettingsActions(
     val setTheme: (Theme) -> Unit = {},
     val setWallpaperColors: (Boolean) -> Unit = {},
-    val setVolumeKeys: (Boolean) -> Unit = {},
-    val setKeepScreenOn: (Boolean) -> Unit = {},
+    val reading: ReadingActions = ReadingActions(),
+    val setFormScripts: (Boolean) -> Unit = {},
     val annotating: AnnotatingActions = AnnotatingActions(),
     val privacy: PrivacyActions = PrivacyActions(),
 ) {
@@ -83,8 +83,8 @@ internal class SettingsActions(
         fun of(viewModel: SettingsViewModel) = SettingsActions(
             setTheme = viewModel::setTheme,
             setWallpaperColors = viewModel::setWallpaperColors,
-            setVolumeKeys = viewModel::setVolumeKeysTurnPages,
-            setKeepScreenOn = viewModel::setKeepScreenOn,
+            reading = ReadingActions(viewModel::setVolumeKeysTurnPages, viewModel::setKeepScreenOn),
+            setFormScripts = viewModel::setFormScripts,
             annotating = AnnotatingActions(setStylusOnly = viewModel::setStylusOnly, setAuthor = viewModel::setAuthor),
             privacy = PrivacyActions(
                 setHistoryOff = viewModel::setHistoryOff,
@@ -96,6 +96,9 @@ internal class SettingsActions(
         )
     }
 }
+
+/** What the user can change in the reading section. */
+internal class ReadingActions(val setVolumeKeys: (Boolean) -> Unit = {}, val setKeepScreenOn: (Boolean) -> Unit = {})
 
 /** What the user can change in the privacy section. */
 internal class PrivacyActions(
@@ -128,6 +131,7 @@ internal fun SettingsScreen(
         if (state == null) return@SettingsScaffold
         appearance(state, actions, chooseTheme = { choosingTheme = true })
         reading(state, actions)
+        forms(state, actions)
         annotating(state, actions, nameAuthor = { namingAuthor = true })
         privacy(state, actions, navigation, confirm = { confirming = it })
         item(key = "about-space") { Spacer(Modifier.height(24.dp)) }
@@ -183,10 +187,22 @@ private fun LazyListScope.appearance(state: SettingsUiState, actions: SettingsAc
 private fun LazyListScope.reading(state: SettingsUiState, actions: SettingsActions) {
     sectionHeading(R.string.settings_reading)
     item(key = "volume") {
-        SwitchRow(stringResource(R.string.settings_volume_keys), null, state.reading.volumeKeysTurnPages, actions.setVolumeKeys)
+        SwitchRow(stringResource(R.string.settings_volume_keys), null, state.reading.volumeKeysTurnPages, actions.reading.setVolumeKeys)
     }
     item(key = "screen") {
-        SwitchRow(stringResource(R.string.settings_screen_on), null, state.reading.keepScreenOn, actions.setKeepScreenOn)
+        SwitchRow(stringResource(R.string.settings_screen_on), null, state.reading.keepScreenOn, actions.reading.setKeepScreenOn)
+    }
+}
+
+private fun LazyListScope.forms(state: SettingsUiState, actions: SettingsActions) {
+    sectionHeading(R.string.settings_forms)
+    item(key = "form-scripts") {
+        SwitchRow(
+            stringResource(R.string.settings_form_scripts),
+            stringResource(if (state.formScripts) R.string.settings_form_scripts_on else R.string.settings_form_scripts_off),
+            state.formScripts,
+            actions.setFormScripts,
+        )
     }
 }
 

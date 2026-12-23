@@ -91,7 +91,7 @@ class SelectTextTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { document.asSource("words.pdf") } }
         restoration.setContent {

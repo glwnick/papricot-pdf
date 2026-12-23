@@ -48,13 +48,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
-import javax.inject.Qualifier
 
 /** What the viewer shows. */
 sealed interface ViewerUiState {
@@ -224,8 +225,8 @@ class ViewerViewModel internal constructor(
         files: DocumentFiles,
         history: DocumentHistory,
         images: ImageFactory<ImageBitmap>,
-        @ImageBudgetBytes imageBudgetBytes: Long,
-    ) : this(engine, sources, files, history, images, ViewerRuntime.app(imageBudgetBytes))
+        settings: ViewerSettings,
+    ) : this(engine, sources, files, history, images, ViewerRuntime.app(settings))
 
     private val imageDispatcher = runtime.imageDispatcher
     private val workDispatcher = runtime.workDispatcher
@@ -237,6 +238,8 @@ class ViewerViewModel internal constructor(
     private val opener = DocumentOpener(engine, trace)
     private val places = PlaceMemory(history)
     private val openHistory = OpenHistory(history, runtime.thumbnails, workDispatcher, imageDispatcher)
+
+    private val editTerms = EditTerms(history.unsavedEdits, runtime.settings.formScripts)
 
     /** Whether the open document needed a password: its content then stays out of the history (no thumbnail). */
     private var passwordGiven = false
@@ -371,7 +374,7 @@ class ViewerViewModel internal constructor(
         val session = ready.session
         try {
             val onEngineDied = { fail(ViewerUiState.Failed.Reason.EngineStopped) }
-            val renderer = PageRenderer(session, images, viewModelScope, runtime.imageBudgetBytes, imageDispatcher, onEngineDied)
+            val renderer = PageRenderer(session, images, viewModelScope, runtime.settings.imageBudgetBytes, imageDispatcher, onEngineDied)
             this.renderer = renderer
             val previews = PagePreviews(session, images, viewModelScope, imageDispatcher).also { this.previews = it }
             val sizes = PageSizeReader(session, renderer, ready.firstSizes)
@@ -380,7 +383,7 @@ class ViewerViewModel internal constructor(
             val search = DocumentSearch(session, viewModelScope, renderer::awaitView, onDiedReading).also { this.search = it }
             val bookmarks = DocumentBookmarks(lastRequest?.uri, history, viewModelScope, workDispatcher).also { this.bookmarks = it }
             val redraw = { result: EditResult -> renderer.redrawTraced(result, viewModelScope) }
-            val changes = DocumentChanges(session, redraw, files, lastRequest?.uri, workDispatcher, history.unsavedEdits)
+            val changes = DocumentChanges(session, redraw, files, lastRequest?.uri, workDispatcher, editTerms)
             val outline = DocumentOutline(session, workDispatcher, { changes.outlineVersion }, onDiedReading)
             val properties = DocumentProperties(ready.name, ready.fileSize, session.info)
             val file = ShownFile(properties, changes, viewModelScope, files, onEngineDied) { copy, name ->
@@ -482,20 +485,18 @@ private suspend fun DocumentSession.pageLabelsOrNumbers(): PageLabels = try {
 
 /**
  * How the viewer runs: [imageDispatcher] turns rendered pixels into images, [workDispatcher] opens documents, [trace]
- * names the steps in system traces, [thumbnails] encodes the recent documents' thumbnails, and [imageBudgetBytes]
- * bounds the rendered images it keeps (`PLAN.md` section 7: about 40% of the app's memory class). JVM tests run
- * everything on their test dispatcher, trace nothing and encode without Android.
+ * names the steps in system traces, [thumbnails] encodes the recent documents' thumbnails, and [settings] is what the
+ * app gives it. JVM tests run everything on their test dispatcher, trace nothing and encode without Android.
  */
 internal class ViewerRuntime(
     val imageDispatcher: CoroutineDispatcher,
     val workDispatcher: CoroutineDispatcher,
     val trace: TraceSections,
     val thumbnails: ThumbnailEncoder,
-    val imageBudgetBytes: Long,
+    val settings: ViewerSettings,
 ) {
     companion object {
-        fun app(imageBudgetBytes: Long) =
-            ViewerRuntime(Dispatchers.Default, Dispatchers.IO, OpenTrace, ThumbnailEncoder.Jpeg, imageBudgetBytes)
+        fun app(settings: ViewerSettings) = ViewerRuntime(Dispatchers.Default, Dispatchers.IO, OpenTrace, ThumbnailEncoder.Jpeg, settings)
     }
 }
 
@@ -506,10 +507,11 @@ private class UriRequest(private val document: Uri, private val sources: Documen
     override suspend fun open(): DocumentSource = sources.open(document)
 }
 
-/** The memory the viewer may use for rendered pages, in bytes; the app provides it (`PLAN.md` section 7). */
-@Qualifier
-@Retention(AnnotationRetention.BINARY)
-annotation class ImageBudgetBytes
+/**
+ * What the app gives the viewer: [imageBudgetBytes] bounds the rendered images it keeps (`PLAN.md` section 7: about 40% of
+ * the app's memory class), and [formScripts] is whether the scripts of forms run (docs/adr/0053-form-scripts.md).
+ */
+class ViewerSettings(val imageBudgetBytes: Long, val formScripts: Flow<Boolean> = flowOf(true))
 
 /**
  * Prints the document [name] open in [session]: its original file, read through [opened], if it can go as it is, else

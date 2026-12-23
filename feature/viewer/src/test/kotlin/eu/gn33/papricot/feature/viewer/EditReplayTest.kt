@@ -24,7 +24,8 @@ class EditReplayTest {
         val made = mutableListOf<DocumentEdit>()
         var savesAside = 0
 
-        suspend fun edit(edit: DocumentEdit): EditResult {
+        suspend fun edit(step: EditStep.Edit): EditResult {
+            val edit = step.edit
             refuse(edit)?.let { throw it }
             made += edit
             val added = if (edit is DocumentEdit.AddAnnotation) AnnotationId(nextId++) else null

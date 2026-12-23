@@ -108,7 +108,7 @@ internal class EditKeeper(private val edits: UnsavedEdits, private val prompts: 
      * Makes the edits offered again through [edit], and saves into private storage with [saveAside] where they were,
      * then keeps them as made now. Throws as [edit] does if the engine stopped, which leaves the kept edits as they were.
      */
-    suspend fun restore(edit: suspend (DocumentEdit) -> EditResult, saveAside: suspend () -> Boolean) {
+    suspend fun restore(edit: suspend (EditStep.Edit) -> EditResult, saveAside: suspend () -> Boolean) {
         val found = offered ?: return
         offered = null
         prompts.dismiss()
@@ -166,7 +166,11 @@ internal class EditKeeper(private val edits: UnsavedEdits, private val prompts: 
  * earlier edits added as the engine gives them now, and each save into private storage through [saveAside]. Returns
  * whether every step was made; it stops at the first that is not. Throws as [edit] does if the engine stopped.
  */
-internal suspend fun replay(steps: List<EditStep>, edit: suspend (DocumentEdit) -> EditResult, saveAside: suspend () -> Boolean): Boolean {
+internal suspend fun replay(
+    steps: List<EditStep>,
+    edit: suspend (EditStep.Edit) -> EditResult,
+    saveAside: suspend () -> Boolean,
+): Boolean {
     val ids = HashMap<AnnotationId, AnnotationId>()
     return try {
         for (step in steps) makeAgain(step, ids, edit, saveAside)
@@ -184,12 +188,12 @@ internal suspend fun replay(steps: List<EditStep>, edit: suspend (DocumentEdit) 
 private suspend fun makeAgain(
     step: EditStep,
     ids: MutableMap<AnnotationId, AnnotationId>,
-    edit: suspend (DocumentEdit) -> EditResult,
+    edit: suspend (EditStep.Edit) -> EditResult,
     saveAside: suspend () -> Boolean,
 ) {
     when (step) {
         is EditStep.Edit -> {
-            val now = edit(step.edit.withIds(ids)).added
+            val now = edit(step.copy(edit = step.edit.withIds(ids))).added
             val before = step.added
             if (before != null && now != null) ids[before] = now
         }

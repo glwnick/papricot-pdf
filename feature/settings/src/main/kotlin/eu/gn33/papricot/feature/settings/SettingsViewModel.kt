@@ -46,6 +46,7 @@ data class SettingsUiState(
     /** Crash reports kept on the device. */
     val crashReports: Int,
     val annotating: Annotating = Annotating(),
+    val formScripts: Boolean = true,
 )
 
 /** The settings screen's changes go straight to the settings; one that could not be stored is said with [notSaved]. */
@@ -107,6 +108,7 @@ class SettingsViewModel internal constructor(
             any,
             count,
             current.annotating,
+            current.formScripts,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), null)
 
@@ -136,6 +138,8 @@ class SettingsViewModel internal constructor(
 
     /** The author name of new annotations, without the spaces around it, cut at its longest. */
     fun setAuthor(name: String) = change { settings.annotating.change { it.copy(author = Annotating.cut(name.trim())) } }
+
+    fun setFormScripts(on: Boolean) = change { settings.setFormScripts(on) }
 
     /** Turning history off deletes the list first, so nothing is kept from the moment the user asked. */
     fun setHistoryOff(off: Boolean) = change {

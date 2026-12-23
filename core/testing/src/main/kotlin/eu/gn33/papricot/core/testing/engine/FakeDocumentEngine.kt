@@ -14,6 +14,7 @@ import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.PageAreaKind
@@ -21,6 +22,8 @@ import eu.gn33.papricot.core.engine.api.PageChange
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.engine.api.SaveReport
+import eu.gn33.papricot.core.engine.api.ScriptButton
+import eu.gn33.papricot.core.engine.api.ScriptOutcome
 import eu.gn33.papricot.core.engine.api.SearchExcerpt
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
@@ -67,6 +70,7 @@ import java.time.temporal.ChronoUnit
  * annotation made from points gets the bounds of its points, widened by half its border. Flattened annotations are
  * painted as part of their page; outline entries are added as the real engine adds them, each going to the top of its
  * page.
+ * - [formScripts] says what the scripts of a form do while a field is filled, as the real engine tells it; none by default.
  * - [assertNoLeaks] fails if a session or rendered pixels were not closed.
  */
 class FakeDocumentEngine : DocumentEngine {
@@ -76,6 +80,10 @@ class FakeDocumentEngine : DocumentEngine {
     private val openPixels = mutableListOf<FakeRenderedPixels>()
     private val requests = mutableListOf<RenderRequest>()
     private val savedDocuments = FakeSavedDocuments()
+
+    /** What the form's scripts do while a field is filled, given the reader's answers to their questions. */
+    @Volatile
+    var formScripts: (edit: DocumentEdit.FieldEdit, answers: List<ScriptButton>) -> ScriptOutcome = { _, _ -> ScriptOutcome.Nothing }
 
     /** Runs inside every render, after argument checks and before pixels are produced. */
     @Volatile
@@ -145,6 +153,9 @@ class FakeDocumentEngine : DocumentEngine {
             throw AssertionError("Leaked $sessions open session(s) and $pixels unclosed RenderedPixels")
         }
     }
+
+    private fun outcomeOf(edit: DocumentEdit.FieldEdit, scripts: FormScripts): ScriptOutcome =
+        (scripts as? FormScripts.On)?.let { formScripts(edit, it.answers) } ?: ScriptOutcome.Nothing
 
     private inner class FakeSession(private val document: FakeDocument, private val generation: Int) : DocumentSession {
         @Volatile
@@ -273,10 +284,10 @@ class FakeDocumentEngine : DocumentEngine {
             return synchronized(edits) { widgetsByPage[page.value] }.take(DocumentForms.MAX_WIDGETS)
         }
 
-        override suspend fun edit(edit: DocumentEdit): EditResult {
+        override suspend fun edit(edit: DocumentEdit, scripts: FormScripts): EditResult {
             if (edit !is DocumentEdit.PageEdit) return editDocument(edit)
             contentOf(edit.page)
-            if (edit is DocumentEdit.FieldEdit) return editDocument(edit)
+            if (edit is DocumentEdit.FieldEdit) return editDocument(edit, outcomeOf(edit, scripts))
             val page = edit.page.value
             return synchronized(edits) {
                 val before = annotationsByPage[page]
@@ -318,9 +329,11 @@ class FakeDocumentEngine : DocumentEngine {
             }
         }
 
-        private suspend fun editDocument(edit: DocumentEdit): EditResult {
+        /** Makes [edit], unless the form's scripts refuse it or ask something first, as their [outcome] says. */
+        private suspend fun editDocument(edit: DocumentEdit, outcome: ScriptOutcome = ScriptOutcome.Nothing): EditResult {
             currentCoroutineContext().ensureActive()
             checkUsable()
+            if (outcome.refused || outcome.question != null) return EditResult(emptyList(), editState(), scripts = outcome)
             return synchronized(edits) {
                 val step = when (edit) {
                     DocumentEdit.FlattenAllAnnotations -> flattenAll()
@@ -340,7 +353,7 @@ class FakeDocumentEngine : DocumentEngine {
                     is DocumentEdit.PageEdit -> error("An edit of a page: $edit")
                 } ?: return@synchronized EditResult(emptyList(), state())
                 take(step)
-                EditResult(step.changes, state(), outlineChanged = step.after.outline != null)
+                EditResult(step.changes, state(), outlineChanged = step.after.outline != null, scripts = outcome)
             }
         }
 

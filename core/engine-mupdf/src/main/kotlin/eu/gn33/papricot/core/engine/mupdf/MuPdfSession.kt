@@ -23,6 +23,7 @@ import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
+import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
@@ -369,7 +370,7 @@ class MuPdfSession internal constructor(
      * Not cancellable once it holds the document: an edit is made whole or not at all. Its page is kept loaded, as
      * [onPage] keeps pages.
      */
-    override suspend fun edit(edit: DocumentEdit): EditResult {
+    override suspend fun edit(edit: DocumentEdit, scripts: FormScripts): EditResult {
         when (edit) {
             is DocumentEdit.PageEdit ->
                 require(edit.page.value < info.pageCount) { "${edit.page} is outside the document (${info.pageCount} pages)" }
@@ -388,7 +389,7 @@ class MuPdfSession internal constructor(
                 }
                 checkNotNull(loaded as? PDFPage) { NOT_EDITABLE }
             }
-            journal.edit(edit, info.pageCount, pageAt).also { result ->
+            journal.edit(edit, scripts, info.pageCount, pageAt).also { result ->
                 result.changes.forEach { displayLists.retire(it.page.value) }
                 saves.edited(result)
             }
@@ -432,7 +433,7 @@ class MuPdfSession internal constructor(
         document = saved
         targets = LinkTargets(saved, info.pageCount)
         // MuPDF wrote it from its header on, or appended to a file it could append to.
-        journal = DocumentJournal(saved, appendable = true)
+        journal = DocumentJournal(saved, appendable = true, scriptsGivenUp = editableJournal.scriptsGivenUp)
         saves.destroyReplaced(displayLists.inUse, ::closeQuietly)
         report
     }

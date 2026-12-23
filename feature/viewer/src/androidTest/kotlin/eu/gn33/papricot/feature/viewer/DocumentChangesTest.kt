@@ -10,6 +10,7 @@ import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.SaveReport
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
@@ -294,9 +295,9 @@ class DocumentChangesTest {
     fun takingBackTheLastChangeLeavesAnEditMadeSinceAsItIs() = runBlocking {
         var held: CompletableDeferred<Unit>? = null
         val slow = object : DocumentSession by session {
-            override suspend fun edit(edit: DocumentEdit): EditResult {
+            override suspend fun edit(edit: DocumentEdit, scripts: FormScripts): EditResult {
                 held?.await()
-                return session.edit(edit)
+                return session.edit(edit, scripts)
             }
         }
         val slowChanges = DocumentChanges(slow, {}, files, REPORT, Dispatchers.IO)

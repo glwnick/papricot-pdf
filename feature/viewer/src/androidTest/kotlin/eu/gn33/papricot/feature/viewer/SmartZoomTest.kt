@@ -72,7 +72,7 @@ class SmartZoomTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { TwoColumnsDocument.fake.asSource("columns.pdf") } }
         composeRule.setContent {

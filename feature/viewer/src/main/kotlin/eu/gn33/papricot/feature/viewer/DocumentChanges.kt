@@ -21,6 +21,8 @@ import eu.gn33.papricot.core.storage.FileFingerprint
 import eu.gn33.papricot.core.storage.OriginalChangedException
 import eu.gn33.papricot.core.storage.UnsavedEdits
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
@@ -121,8 +123,8 @@ internal class RefusedChanges {
  * The changes made to the open document and how they are saved (docs/adr/0036-saving.md): edits, undo and redo
  * through the [session], whose changed areas the [renderer] draws again, and saves into the reader's file at [uri]
  * (null for a document that has none) or into a copy, through [files], working on [work]. Edits and saves that break
- * the document's signatures wait for the reader's [consent]. Until they are saved, the [keeper] keeps them in [edits]
- * (docs/adr/0037-unsaved-edits.md).
+ * the document's signatures wait for the reader's [consent]. Until they are saved, the [keeper] keeps them
+ * (docs/adr/0037-unsaved-edits.md), as the [terms] say.
  *
  * Edits, undos, redos, saves and restores each wait for the one before ([turns]), so the engine, the kept edits and the
  * reader's file see them in one order: an edit made while a save is on its way is made after it, and kept.
@@ -136,13 +138,16 @@ internal class DocumentChanges(
     private val files: DocumentFiles,
     uri: String?,
     private val work: CoroutineDispatcher,
-    edits: UnsavedEdits = UnsavedEdits.None,
+    terms: EditTerms = EditTerms(),
 ) {
     val consent = SignatureConsent(session)
 
     val prompts = ChangesPrompts()
 
-    val keeper = EditKeeper(edits, prompts, keeps = uri != null)
+    val keeper = EditKeeper(terms.edits, prompts, keeps = uri != null)
+
+    /** What the scripts of the document's form ask and say while its fields are filled. */
+    val scripts = FormScriptTalk(session, terms.formScripts)
 
     /** The reader's file the document saves into; a copy saved becomes it. */
     var uri: String? = uri
@@ -215,13 +220,15 @@ internal class DocumentChanges(
      * [SignatureConsent.startEditing]. Throws as the [session] does; one the document cannot take, being damaged, is
      * also [refused].
      */
-    suspend fun edit(edit: DocumentEdit): EditResult = turns.withLock { refused.told { editNow(edit) } }
+    suspend fun edit(edit: DocumentEdit): EditResult = turns.withLock {
+        refused.told { editNow(edit) { scripts.make(edit) } }.also { scripts.tell(edit, it.scripts) }
+    }
 
-    private suspend fun editNow(edit: DocumentEdit): EditResult {
+    private suspend fun editNow(edit: DocumentEdit, make: suspend () -> FormScriptTalk.Made): EditResult {
         check(consent.editingAllowed) { "Edits would break the signatures, which the reader has not accepted" }
-        val result = session.edit(edit)
-        // An edit that changed nothing (an eraser that reached no ink, bookmarks all in the outline) is no step.
-        return if (!result.changedAnything) result else changed(result) { EditStep.Edit(edit, it.added) }
+        val made = make()
+        // An edit that changed nothing (an eraser that reached no ink, a value the form refused) is no step.
+        return if (!made.result.changedAnything) made.result else changed(made.result) { EditStep.Edit(edit, it.added, made.answers) }
     }
 
     /**
@@ -242,7 +249,8 @@ internal class DocumentChanges(
      */
     suspend fun restore() = turns.withLock {
         if (!consent.editingAllowed) consent.allow()
-        keeper.restore(::editNow) { savedDocument() != null }
+        val again: suspend (EditStep.Edit) -> EditResult = { step -> editNow(step.edit) { scripts.makeAgain(step) } }
+        keeper.restore(again) { savedDocument() != null }
     }
 
     private fun changed(result: EditResult, step: (EditResult) -> EditStep): EditResult {
@@ -360,8 +368,17 @@ internal class DocumentChanges(
      * The document closes: a saved document that never reached the reader's file is no longer needed, as the kept edits
      * make it again.
      */
-    fun close() = pending.drop()
+    fun close() {
+        scripts.close()
+        pending.drop()
+    }
 }
+
+/**
+ * What edits are made on: [edits] keeps those not saved, and [formScripts] is whether the scripts of a form run while it is
+ * filled in (docs/adr/0053-form-scripts.md).
+ */
+internal class EditTerms(val edits: UnsavedEdits = UnsavedEdits.None, val formScripts: Flow<Boolean> = flowOf(true))
 
 private suspend fun DocumentFiles.fingerprintOrNull(document: String): FileFingerprint? = try {
     fingerprint(document)

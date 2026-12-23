@@ -110,7 +110,7 @@ class SearchInDocumentTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { document.asSource("leaves.pdf") } }
         restoration.setContent {

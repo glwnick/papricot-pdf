@@ -50,7 +50,7 @@ class RepairNoticeTest {
         ReadOnlyFiles,
         DocumentHistory.None,
         BitmapPageImageFactory,
-        BUDGET_BYTES,
+        ViewerSettings(BUDGET_BYTES),
     )
     private var screenShown by mutableStateOf(true)
 

@@ -50,7 +50,13 @@ class RememberedPlaceTest {
         ReadOnlyFiles,
         history,
         ImageFactory { pixels -> FakeImage(pixels.width, pixels.height) },
-        ViewerRuntime(dispatcher, dispatcher, TraceSections.None, thumbnails = { byteArrayOf(1) }, imageBudgetBytes = 64L * 1024 * 1024),
+        ViewerRuntime(
+            dispatcher,
+            dispatcher,
+            TraceSections.None,
+            thumbnails = { byteArrayOf(1) },
+            settings = ViewerSettings(64L * 1024 * 1024)
+        ),
     )
 
     /** Where the reader moves the screen to. */

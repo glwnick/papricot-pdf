@@ -339,7 +339,7 @@ private fun DocumentView(
     // Over the document and a panel beside it alike, as the navigation bar is.
     CompositionLocalProvider(LocalInkLayer provides annotate.ink) { NavigationBarBackdrop(controlsShown) }
     OpenPanel(panel, document, { canvas.currentPage }, layout, { chosenLayout = it }, reading, goToPage) { panel = Panel.None }
-    DocumentDialogs(document, bookmarks, links, messages, notes, annotate, flatten)
+    DocumentDialogs(document, bookmarks, links, messages, notes, annotate, flatten, modes.fill)
 }
 
 /**

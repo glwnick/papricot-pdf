@@ -20,4 +20,13 @@ parcelable EditReply {
     int added;
     /** Whether the document's outline changed. */
     boolean outlineChanged;
+    /** What a form's scripts say to the reader, at most ScriptMessage.MAX_MESSAGES. */
+    @nullable String[] messages;
+    /** What a script asks, with its buttons as the ordinal of ScriptButtons; the edit was not made. Null for nothing. */
+    @nullable String question;
+    int questionButtons;
+    /** Whether the field refused the value, so nothing changed. */
+    boolean refused;
+    /** Whether the document's scripts ran for too long and no longer run. */
+    boolean scriptsStopped;
 }

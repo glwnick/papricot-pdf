@@ -5,6 +5,7 @@ package eu.gn33.papricot.core.storage
 
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.ScriptButton
 import eu.gn33.papricot.core.engine.api.Stamp
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
@@ -47,6 +48,12 @@ class EditLogFormatTest {
     fun aPasswordFieldsValueIsNeverWritten() {
         val password = EditStep.Edit(DocumentEdit.FillField(PageIndex(0), WidgetId(15), "4711", isPassword = true))
         assertThrows(IllegalArgumentException::class.java) { EditLogFormat.step(password) }
+    }
+
+    @Test
+    fun whatTheReaderAnsweredAFormsScriptsIsKept() {
+        val step = EditStep.Edit(DocumentEdit.FillField(PageIndex(0), WidgetId(21), "Noa"), answers = ScriptButton.entries)
+        assertThat(read(logOf(step))!!.steps).containsExactly(step)
     }
 
     @Test

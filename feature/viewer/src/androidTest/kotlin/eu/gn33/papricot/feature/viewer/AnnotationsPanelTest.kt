@@ -75,7 +75,7 @@ class AnnotationsPanelTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { document.asSource("annotations.pdf") } }
         composeRule.setContent {

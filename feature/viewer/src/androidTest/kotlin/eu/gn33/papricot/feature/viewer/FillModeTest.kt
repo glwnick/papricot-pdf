@@ -99,7 +99,7 @@ class FillModeTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { COLUMN.asSource(NAME) } }
         composeRule.setContent {

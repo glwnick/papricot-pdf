@@ -89,7 +89,7 @@ class ReadingModesTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         reading = ReadingColorsViewModel(store)
         composeRule.runOnIdle { viewModel.open { document.asSource("pictures.pdf") } }

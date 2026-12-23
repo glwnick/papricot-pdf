@@ -58,7 +58,7 @@ class UnsavedEditsTest {
      */
     private fun open(learn: Boolean = true, through: (DocumentSession) -> DocumentSession = { it }): DocumentChanges = runBlocking {
         val session = (engine.open(FormsDocument.fake.asSource("report.pdf")) as OpenResult.Opened).session
-        val changes = DocumentChanges(through(session), {}, files, REPORT, Dispatchers.IO, kept)
+        val changes = DocumentChanges(through(session), {}, files, REPORT, Dispatchers.IO, EditTerms(kept))
         opened += changes to session
         if (learn) settle(changes)
         changes

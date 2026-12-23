@@ -96,6 +96,16 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun formScriptsCanBeTurnedOff() = runTest(dispatcher) {
+        val settings = settings()
+        val viewModel = viewModel(settings, FakeRecents(any = false))
+        assertThat(viewModel.state.first { it != null }!!.formScripts).isTrue()
+        viewModel.setFormScripts(false)
+        settings.settings.first { !it.formScripts }
+        viewModel.state.first { it?.formScripts == false }
+    }
+
+    @Test
     fun theAnnotatingSettingsGoStraightToTheSettingsWithTheNameTrimmedAndCut() = runTest(dispatcher) {
         val settings = settings()
         val viewModel = viewModel(settings, FakeRecents(any = false))

@@ -87,7 +87,7 @@ class ReadingOptionsTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         options = ReadingOptionsViewModel(if (savesSlowly) SlowStore(store) else store)
         composeRule.runOnIdle { viewModel.open { document.asSource() } }

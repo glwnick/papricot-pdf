@@ -82,7 +82,7 @@ class PageTextAccessibilityTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { DOCUMENT.asSource(NAME) } }
         composeRule.setContent {

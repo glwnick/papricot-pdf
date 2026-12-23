@@ -77,7 +77,7 @@ class FieldTourTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { FormColumns.of(PAGES).asSource("tour.pdf") } }
         composeRule.setContent {

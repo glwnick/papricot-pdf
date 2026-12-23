@@ -55,6 +55,8 @@ message StoredSettings {
   string stamp = 19;
   // The stamp tool adds the day's date to its stamps.
   bool stamp_date = 20;
+  // The scripts of forms do not run while they are filled in (Phase 3 task 6, ADR 0053).
+  bool form_scripts_off = 21;
 }
 
 // How a tool draws. Zero values are the tool's shipped ones, field by field.

@@ -87,7 +87,7 @@ class StampTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         val document = FakeDocument(listOf(FakePage()))
         composeRule.runOnIdle { viewModel.open { document.asSource(NAME) } }

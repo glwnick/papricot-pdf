@@ -88,7 +88,7 @@ class NoteTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         // The annotations of annotations.pdf, without its signature field, which would ask before the first edit.
         val document = FakeDocument(listOf(FakePage(annotations = AnnotationsDocument.PAGE_ONE), FakePage()))

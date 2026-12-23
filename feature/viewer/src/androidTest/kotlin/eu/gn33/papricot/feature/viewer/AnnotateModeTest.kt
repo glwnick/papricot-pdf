@@ -56,6 +56,7 @@ import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EditResult
+import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationKind
@@ -109,8 +110,8 @@ class AnnotateModeTest {
             if (result !is OpenResult.Opened) return result
             sessions += result.session
             val failing = object : DocumentSession by result.session {
-                override suspend fun edit(edit: DocumentEdit): EditResult =
-                    if (editsFail) throw DocumentDamagedException(PageIndex(0)) else result.session.edit(edit)
+                override suspend fun edit(edit: DocumentEdit, scripts: FormScripts): EditResult =
+                    if (editsFail) throw DocumentDamagedException(PageIndex(0)) else result.session.edit(edit, scripts)
             }
             return OpenResult.Opened(failing)
         }
@@ -129,7 +130,7 @@ class AnnotateModeTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { FakeDocument(List(PAGES) { FakePage() }).asSource(NAME) } }
         composeRule.setContent {

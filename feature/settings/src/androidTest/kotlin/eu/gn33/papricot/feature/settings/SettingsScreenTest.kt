@@ -64,8 +64,8 @@ class SettingsScreenTest {
             state = state?.copy(appearance = state!!.appearance.copy(theme = it))
         },
         setWallpaperColors = { calls += "wallpaper $it" },
-        setVolumeKeys = { calls += "volume $it" },
-        setKeepScreenOn = { calls += "screen $it" },
+        reading = ReadingActions(setVolumeKeys = { calls += "volume $it" }, setKeepScreenOn = { calls += "screen $it" }),
+        setFormScripts = { calls += "scripts $it" },
         annotating = AnnotatingActions(
             setStylusOnly = { calls += "stylus $it" },
             setAuthor = {
@@ -105,13 +105,20 @@ class SettingsScreenTest {
         show(STATE.copy(reading = ReadingOptions(volumeKeysTurnPages = true), crashReports = 2))
 
         val headings =
-            listOf(R.string.settings_appearance, R.string.settings_reading, R.string.settings_annotating, R.string.settings_privacy)
+            listOf(
+                R.string.settings_appearance,
+                R.string.settings_reading,
+                R.string.settings_forms,
+                R.string.settings_annotating,
+                R.string.settings_privacy,
+            )
         for (heading in headings) {
             scrolledTo(hasText(text(heading)) and isHeading()).assertIsDisplayed()
         }
         composeRule.onNodeWithText(text(R.string.settings_theme_system)).assertIsDisplayed()
         row(R.string.settings_volume_keys).assertIsOn()
         row(R.string.settings_screen_on).assertIsOff()
+        row(R.string.settings_form_scripts).assertIsOn()
         row(R.string.settings_stylus_only).assertIsOff()
         scrolledTo(hasText(text(R.string.settings_author_none))).assertIsDisplayed()
         row(R.string.settings_keep_recents).assertIsOn()
@@ -132,8 +139,9 @@ class SettingsScreenTest {
 
         row(R.string.settings_volume_keys).performClick()
         row(R.string.settings_screen_on).performClick()
+        row(R.string.settings_form_scripts).performClick()
         row(R.string.settings_stylus_only).performClick()
-        val expected = mutableListOf("volume true", "screen true", "stylus true")
+        val expected = mutableListOf("volume true", "screen true", "scripts false", "stylus true")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             row(R.string.settings_wallpaper_colors).assertIsOn().performClick()
             expected.add(0, "wallpaper false")

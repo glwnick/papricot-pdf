@@ -45,7 +45,7 @@ Text strings reach it as UTF-8 that MuPDF made itself, which Android takes, char
 
 ## Consequences
 
-- Form scripts (calculations, formats, validation) are switched on in task 6; fields they calculate on other pages will be reported as changed then.
+- Form scripts (calculations, formats, validation) run as ADR 0053 describes, and the fields they change on other pages are reported as changed.
 - A list box takes several values through `ChooseOptions`, which writes `/V` and `/I` itself, as MuPDF's `setChoiceValue` takes one (ADR 0051).
 - Text typed into a field beyond the Basic Multilingual Plane is kept and read back as typed, but drawn with the field's font, which rarely has such characters.
 - A document whose password fields were filled is not protected against a crash until it is saved.

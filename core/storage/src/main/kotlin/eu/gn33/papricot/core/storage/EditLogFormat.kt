@@ -3,6 +3,7 @@
 
 package eu.gn33.papricot.core.storage
 
+import eu.gn33.papricot.core.engine.api.ScriptButton
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import java.io.ByteArrayInputStream
@@ -33,9 +34,9 @@ object EditLogFormat {
      * Raised whenever the format changes; a log of another version is not read. 2: the outlines of ink (2026-12-14).
      * 3: line endings and cloudy borders (2026-12-15). 4: text boxes' font size and callout (2026-12-16). 5: notes' icon
      * and status (2026-12-16). 6: deleting several, moving, restyling and erasing (2026-12-17). 7: flattening, outline
-     * entries and stamps (2026-12-17).
+     * entries and stamps (2026-12-17). 8: answers to forms' scripts (2026-12-23).
      */
-    private const val VERSION = 7
+    private const val VERSION = 8
 
     /** Far beyond the largest step ([AnnotationContent.MAX_TEXT] characters and [AnnotationContent.MAX_POINTS] points). */
     internal const val MAX_RECORD_BYTES = 8 * 1024 * 1024
@@ -61,6 +62,7 @@ object EditLogFormat {
                 writeByte(STEP_EDIT)
                 edit(step.edit)
                 writeInt(step.added?.value ?: 0)
+                list(step.answers) { text(it.name) }
             }
             EditStep.Undo -> writeByte(STEP_UNDO)
             EditStep.Redo -> writeByte(STEP_REDO)
@@ -123,7 +125,11 @@ object EditLogFormat {
     }
 
     private fun EditReader.readStep(): EditStep = when (val kind = readByte().toInt()) {
-        STEP_EDIT -> EditStep.Edit(edit(), readInt().takeIf { it != 0 }?.let(::AnnotationId))
+        STEP_EDIT -> EditStep.Edit(
+            edit = edit(),
+            added = readInt().takeIf { it != 0 }?.let(::AnnotationId),
+            answers = list { ScriptButton.valueOf(text()) },
+        )
         STEP_UNDO -> EditStep.Undo
         STEP_REDO -> EditStep.Redo
         STEP_SAVED_ASIDE -> EditStep.SavedAside

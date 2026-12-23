@@ -6,6 +6,9 @@ package eu.gn33.papricot.core.engine.ipc
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.PageChange
+import eu.gn33.papricot.core.engine.api.ScriptButtons
+import eu.gn33.papricot.core.engine.api.ScriptMessage
+import eu.gn33.papricot.core.engine.api.ScriptOutcome
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.PageIndex
 
@@ -24,6 +27,13 @@ internal object EditReplies {
         reply.areas = result.changes.flatMap { it.areas }.flatMap { listOf(it.left, it.top, it.right, it.bottom) }.toFloatArray()
         reply.added = result.added?.value ?: NO_ID
         reply.outlineChanged = result.outlineChanged
+        with(result.scripts) {
+            reply.messages = messages.map { it.text }.toTypedArray()
+            reply.question = question?.text
+            reply.questionButtons = question?.buttons?.ordinal ?: 0
+            reply.refused = refused
+            reply.scriptsStopped = stopped
+        }
         encode(result.state, reply)
     }
 
@@ -51,8 +61,21 @@ internal object EditReplies {
             }
             PageChange(PageIndex(pages[index]), boxes)
         }
-        return EditResult(changes, decodeState(reply), reply.added.takeIf { it != NO_ID }?.let(::AnnotationId), reply.outlineChanged)
+        val added = reply.added.takeIf { it != NO_ID }?.let(::AnnotationId)
+        return EditResult(changes, decodeState(reply), added, reply.outlineChanged, decodeScripts(reply))
     }
+
+    private fun decodeScripts(reply: EditReply) = ScriptOutcome(
+        messages = reply.messages.orEmpty().map { ScriptMessage(requireNotNull(it) { "A message without text" }) },
+        question = reply.question?.let { text ->
+            val buttons = ScriptButtons.entries.getOrNull(reply.questionButtons)
+            requireNotNull(buttons) { "Unknown buttons: ${reply.questionButtons}" }
+            require(buttons != ScriptButtons.Ok) { "A question without a choice" }
+            ScriptMessage(text, buttons)
+        },
+        refused = reply.refused,
+        stopped = reply.scriptsStopped,
+    )
 
     fun decodeState(reply: EditReply) = EditState(reply.canUndo, reply.canRedo, reply.hasUnsavedChanges, reply.savesInFull)
 }

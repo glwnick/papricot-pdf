@@ -33,7 +33,11 @@ class FreshInstallRule : ExternalResource() {
         resolver.persistedUriPermissions.forEach {
             val modes = (if (it.isReadPermission) Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or
                 (if (it.isWritePermission) Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0)
-            resolver.releasePersistableUriPermission(it.uri, modes)
+            try {
+                resolver.releasePersistableUriPermission(it.uri, modes)
+            } catch (expected: SecurityException) {
+                // The file's deletion by the test before took the grant away since it was listed.
+            }
         }
         File(context.cacheDir, "thumbnails").deleteRecursively()
         File(context.noBackupFilesDir, UnsavedEditStore.FOLDER).deleteRecursively()

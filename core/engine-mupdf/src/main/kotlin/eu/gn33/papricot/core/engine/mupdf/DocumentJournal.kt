@@ -9,7 +9,9 @@ import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
+import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.PageChange
+import eu.gn33.papricot.core.engine.api.ScriptOutcome
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
@@ -24,12 +26,18 @@ internal class DocumentJournal(
     private val document: PDFDocument,
     /** Whether a save may append to the file the document is read from (ADR 0036). */
     val appendable: Boolean,
+    /** Whether the form's scripts were given up already, before a save (docs/adr/0053-form-scripts.md). */
+    scriptsGivenUp: Boolean = false,
 ) {
     /** What each step of the journal changed: step `n` (from 1) at `n - 1`; null for a step MuPDF made itself. */
     private val steps = mutableListOf<Step?>()
     private var journaling = false
     private val danglingReferences = DanglingReferences(document)
     private val pageObjects = PageObjects(document)
+    private val scriptRunner = ScriptRunner(document, scriptsGivenUp)
+
+    /** Whether the scripts of this document's form no longer run. */
+    val scriptsGivenUp: Boolean get() = scriptRunner.givenUp
 
     /** What one step changed: areas of pages, and whether the outline. */
     private class Step(val changes: List<PageChange>, val outline: Boolean)
@@ -62,10 +70,10 @@ internal class DocumentJournal(
 
     /**
      * Makes [edit], of the whole document of [pageCount] pages, which [pageAt] loads, as one operation; one that fails is
-     * taken back whole.
+     * taken back whole. The form's scripts run while a field is filled as [scripts] say.
      */
-    fun edit(edit: DocumentEdit, pageCount: Int, pageAt: (Int) -> PDFPage): EditResult = when (edit) {
-        is DocumentEdit.FieldEdit -> fill(edit, pageAt)
+    fun edit(edit: DocumentEdit, scripts: FormScripts, pageCount: Int, pageAt: (Int) -> PDFPage): EditResult = when (edit) {
+        is DocumentEdit.FieldEdit -> fill(edit, scripts, pageAt)
         is DocumentEdit.PageEdit -> edit(pageAt(edit.page.value), edit)
         is DocumentEdit.FlattenAllAnnotations -> flattenAll(pageCount, pageAt)
         is DocumentEdit.AddOutlineEntries -> addToOutline(edit)
@@ -73,20 +81,26 @@ internal class DocumentJournal(
 
     /**
      * Fills a form field as one operation (docs/adr/0049-forms-in-the-engine.md); a value the field has already, or one it
-     * refuses, is no step.
+     * refuses, is no step. Its scripts run inside the operation, so undo takes back what they did too; if they fail, the
+     * field is filled without them.
      */
-    private fun fill(edit: DocumentEdit.FieldEdit, pageAt: (Int) -> PDFPage): EditResult {
+    private fun fill(edit: DocumentEdit.FieldEdit, scripts: FormScripts, pageAt: (Int) -> PDFPage): EditResult {
         val filling = FormFilling(document, pageAt, pageObjects::pageOf)
-        val changes = try {
-            filling.check(edit)
-        } catch (e: IllegalArgumentException) {
-            throw e
-        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
-            throw DocumentDamagedException(edit.page, e)
+        if (!filling.changes(edit)) return EditResult(emptyList(), state())
+        var run: ScriptRunner.Run? = null
+        val step = try {
+            operationOrNothing(operationName(edit), edit.page) {
+                run = scriptRunner.start(scripts)
+                filling.fill(edit, run)?.let { Step(it, outline = false) }
+            }
+        } catch (e: DocumentDamagedException) {
+            if (scriptsGivenUp || scripts == FormScripts.Off) throw e
+            scriptRunner.giveUp()
+            return fill(edit, FormScripts.Off, pageAt)
         }
-        if (!changes) return EditResult(emptyList(), state())
-        val step = operationOrNothing(operationName(edit), edit.page) { filling.fill(edit)?.let { Step(it, outline = false) } }
-        return EditResult(step?.changes.orEmpty(), state())
+        val stopped = run?.let(scriptRunner::finish) == true
+        val outcome = run?.outcome(refused = step == null, stopped) ?: ScriptOutcome(refused = step == null)
+        return EditResult(step?.changes.orEmpty(), state(), scripts = outcome)
     }
 
     private fun flattenAll(pageCount: Int, pageAt: (Int) -> PDFPage): EditResult {

@@ -115,7 +115,7 @@ class BookmarksTest {
             ReadOnlyFiles,
             history,
             BitmapPageImageFactory,
-            BUDGET_BYTES
+            ViewerSettings(BUDGET_BYTES)
         )
         composeRule.runOnIdle { opening.open(request) }
         return opening

@@ -63,7 +63,7 @@ class ViewerViewModelTest {
             dispatcher,
             TraceSections.None,
             thumbnails = { pixels -> byteArrayOf(pixels.width.toByte()) },
-            imageBudgetBytes = 64L * 1024 * 1024
+            settings = ViewerSettings(64L * 1024 * 1024)
         ),
     )
 

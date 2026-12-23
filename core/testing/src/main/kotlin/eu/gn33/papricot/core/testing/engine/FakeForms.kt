@@ -11,8 +11,8 @@ import eu.gn33.papricot.core.model.PageIndex
 
 /**
  * How [FakeDocumentEngine] fills form fields, as the real engine does (docs/adr/0049-forms-in-the-engine.md): the widgets
- * of one field are those of its name, on any page; a field takes what the real one takes. The fake runs no scripts, so
- * no value is refused by one.
+ * of one field are those of its name, on any page; a field takes what the real one takes. A form's scripts
+ * are the engine's ([FakeDocumentEngine.formScripts]).
  */
 internal object FakeForms {
     private const val OFF = "Off"

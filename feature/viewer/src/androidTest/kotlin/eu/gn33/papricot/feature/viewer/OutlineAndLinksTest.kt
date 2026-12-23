@@ -107,7 +107,7 @@ class OutlineAndLinksTest {
             ReadOnlyFiles,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            BUDGET_BYTES,
+            ViewerSettings(BUDGET_BYTES),
         )
         composeRule.runOnIdle { viewModel.open { document.asSource("contents.pdf") } }
         composeRule.setContent {

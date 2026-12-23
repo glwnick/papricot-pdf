@@ -21,6 +21,7 @@ import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.PixelRegion
 import eu.gn33.papricot.core.engine.api.RenderRequest
+import eu.gn33.papricot.core.engine.api.ScriptMessage
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
 import eu.gn33.papricot.core.model.AnnotationContent
@@ -354,6 +355,24 @@ class HostileEngineTest {
             }
         )
         assertThrowsSuspending<IllegalStateException> { session.undo() }
+    }
+
+    @Test
+    fun whatScriptsSayInTheWrongShapeIsDamage() = runTest {
+        val outcomes = listOf(
+            EditReply().apply { messages = Array(ScriptMessage.MAX_MESSAGES + 1) { "Again" } },
+            EditReply().apply { messages = arrayOf("x".repeat(ScriptMessage.MAX_TEXT + 1)) },
+            EditReply().apply { messages = arrayOfNulls(1) },
+            EditReply().apply { question = "Sure?" },
+            EditReply().apply {
+                question = "Sure?"
+                questionButtons = 99
+            },
+        )
+        for (outcome in outcomes) {
+            val session = session(remote = object : IEngineSession.Default() { override fun undo() = outcome })
+            assertThrowsSuspending<DocumentDamagedException> { session.undo() }
+        }
     }
 
     @Test
