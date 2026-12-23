@@ -36,10 +36,13 @@ The filled file must open with the same values in every other reader, which neit
   While a field is open, undo and redo act on its text; otherwise on the document's steps.
 - **TalkBack names a field by its label, kind and value** ("Your name, text field", with "required" and "Filled in, hidden" for a password, whose value is never said).
 - **Typing must show each character within a frame**: `FillBenchmark.typeIntoField` types a line key by key into a field of `form-10.pdf` (ten pages of 60 fields), gated as the flings are, with a frame overrun target of 0 at P99 on the phone emulator and on real devices.
-- **Filled files are checked in other readers**: `FillFormEndToEndTest` (`:e2e`) fills three fields of the corpus's W-9 (one line, an address, a comb field) as a reader does, saves, reopens and checks the values, and leaves the file and its values for `tools/corpus/check-filled.py`, which runs `roundtrip.py --filled`.
+- **Filled files are checked in other readers**: `FillFormEndToEndTest` (`:e2e`) fills three fields of the corpus's W-9 (one line, an address, a comb field) as a reader does, saves, reopens and checks the values, fills the whole of VA form 21-0966 (ADR 0052), and leaves the files and their values for `tools/corpus/check-filled.py`, which runs `roundtrip.py --filled`.
   It requires the file no worse in qpdf, the values in the file (and every other text field unchanged), the same values read by PDFium and pdf.js, and each page drawn by Poppler, Ghostscript, PDFium and pdf.js as before outside the filled widgets and, inside them, something new that lies where PDFium draws it.
+  In a field that was empty, only what the fill added is compared with PDFium's, clear of the form's own lines; those (a frame, the lines of a comb) must still be there as the same reader drew them before.
+  Readers draw thin lines in widths of their own, and a light line between two pixels is spread over both, so comparing whole drawings rejected VA form 21-0966 although every reader showed its values.
+  A field that had a value is still compared whole, so an old value left behind is found.
   PDFium renders through its form filling, as Chrome shows a form, and pdf.js prints the widgets' appearances, as Firefox prints them: on screen Firefox lays its own fields over text fields, so its canvas holds none.
-  The self-test fills the W-9 with qpdf and requires failures for another value, no appearances, no change and a drawing over the page.
+  The self-test fills the W-9 with qpdf and requires failures for another value, no appearances, no change and a drawing over the page; on drawings of one field it requires failures for lines gone, text elsewhere, other, missing or added to, and an old value left.
 
 ## Consequences
 

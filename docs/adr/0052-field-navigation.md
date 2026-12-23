@@ -35,5 +35,5 @@ A form says itself in which order its fields are meant to be filled: each page's
 ## Consequences
 
 - `TabOrderTest` covers each value of `/Tabs`, right to left and broken structure; `FieldTourTest` the pill, the keyboard's Next, Tab and Shift+Tab with real key events, and the list, with the accessibility checks on.
-- `FillFormEndToEndTest` fills VA form 21-0966 (two pages, 56 stops, whose structure goes up and down the page) with nothing but Next and typing, saves it, and finds every value again.
+- `FillFormEndToEndTest` fills VA form 21-0966 (two pages, 56 stops, whose structure goes up and down the page) with nothing but Next and typing, saves it, and finds every value again; `check-filled.py` finds them in the other readers.
 - A form whose author gave it a poor order is gone through in that order, as in other readers; the list of fields and a tap still lead anywhere.

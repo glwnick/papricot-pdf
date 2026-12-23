@@ -35,7 +35,7 @@ import subprocess
 import sys
 import tempfile
 
-from PIL import Image, ImageChops, ImageFilter, ImageStat
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageStat
 
 # Importing a sibling script must not leave a bytecode cache in the source tree.
 sys.dont_write_bytecode = True
@@ -61,6 +61,9 @@ FILLED_MARGIN = 2
 REACH = 2
 MIN_SHARED = 0.95
 DRAWN = 48
+# A light gray line that falls between two pixels is spread over both, each half as far from white: where a form's own
+# lines are looked for again, this much counts.
+FAINT = DRAWN // 2
 TIMEOUT_SECONDS = 120
 # Address space a validator may use.
 MEMORY_LIMIT_BYTES = 2 << 30
@@ -410,29 +413,52 @@ def read_fields(reader, path):
     return read if "values" in read else {"values": read}
 
 
-def drawn_mask(image):
-    """The pixels of a gray [image] that are not paper."""
-    return image.point(lambda value: 255 if value < 255 - DRAWN else 0)
+def drawn_mask(image, distance=DRAWN):
+    """The pixels of a gray [image] that are not paper: more than [distance] from white."""
+    return image.point(lambda value: 255 if value < 255 - distance else 0)
+
+
+def near_mask(mask):
+    """The pixels within REACH of [mask]."""
+    return mask.filter(ImageFilter.MaxFilter(2 * REACH + 1))
 
 
 def shared_share(mask, other):
     """The share of [mask] that lies within REACH pixels of [other]; 1 when [mask] is empty."""
-    near = other.filter(ImageFilter.MaxFilter(2 * REACH + 1))
     total = mask.histogram()[255]
-    return ImageChops.multiply(mask, near).histogram()[255] / total if total else 1.0
+    return ImageChops.multiply(mask, near_mask(other)).histogram()[255] / total if total else 1.0
 
 
-def filled_drawing(renderer, original, written, reference):
+def added_mask(before, after):
+    """The pixels drawn in the gray image [after] more than REACH pixels from anything [before] has, even faintly."""
+    return ImageChops.multiply(drawn_mask(after), ImageChops.invert(near_mask(drawn_mask(before, FAINT))))
+
+
+def filled_drawing(own, reference, was_empty):
     """
-    Problems in how [renderer] draws one filled widget: [original] and [written] are its images of the widget before and
-    after, [reference] PDFium's after. It must draw something new there, and what PDFium draws, within REACH pixels.
+    The problem in how a renderer draws one filled widget, or None: [own] and [reference] are its and PDFium's gray images
+    of the widget, each a pair, before and after. It must draw something new there, and that where PDFium does, within
+    REACH pixels. A widget that [was_empty] must also keep what the form drew in it, such as its frame and the lines
+    between its characters. Those are compared with the same renderer's before, not with PDFium's: each draws thin lines
+    in a width of its own. One that had a value loses it, so its whole drawing is compared with PDFium's instead.
     """
-    after, expected = drawn_mask(written), drawn_mask(reference)
-    if not after.histogram()[255]:
+    (before, after), (reference_before, reference_after) = own, reference
+    drawn = drawn_mask(after)
+    if not drawn.histogram()[255]:
         return "draws nothing"
-    if not ImageChops.difference(drawn_mask(original), after).getbbox():
+    if not ImageChops.difference(drawn_mask(before), drawn).getbbox():
         return "draws what it drew before"
-    covered, extra = shared_share(expected, after), shared_share(after, expected)
+    if was_empty:
+        kept = shared_share(drawn_mask(before), drawn_mask(after, FAINT))
+        if kept < MIN_SHARED:
+            return f"keeps {kept:.0%} of what the empty field had"
+        added, expected = added_mask(before, after), added_mask(reference_before, reference_after)
+        if not added.histogram()[255] or not expected.histogram()[255]:
+            return "draws nothing new, or PDFium does not"
+    else:
+        added, expected = drawn, drawn_mask(reference_after)
+    # What is added beside a line in one renderer may be clear of it in the other: each is looked for in all the other drew.
+    covered, extra = shared_share(expected, drawn), shared_share(added, drawn_mask(reference_after))
     if covered < MIN_SHARED or extra < MIN_SHARED:
         return f"draws {covered:.0%} of what PDFium draws, and {extra:.0%} of its drawing is where PDFium draws"
     return None
@@ -460,17 +486,17 @@ def validate_filled(original, written, expected, renderers=RENDERERS):
             continue
         problems += [f"{reader} reads {name} = {read['values'].get(name)!r}, not {value!r}" for name, value in expected.items()
                      if read["values"].get(name) != value]
-    places = [(page, tuple(rect)) for name, page, *rect in (readers["pdfium"] or {}).get("widgets", []) if name in expected]
+    places = [(page, tuple(rect), not before[name]) for name, page, *rect in (readers["pdfium"] or {}).get("widgets", []) if name in expected]
     if not places:
         return problems + ["PDFium finds no widget of the filled fields"]
-    pages = min(pages_original, max(MAX_PAGES, max(page for page, _ in places)))
+    pages = min(pages_original, max(MAX_PAGES, max(page for page, _, _ in places)))
     return problems + drawing_problems(original, written, places, pages, renderers)
 
 
 def drawing_problems(original, written, places, pages, renderers):
     """
     Problems in how [renderers] draw the first [pages] pages of [written], filled in at [places] (page, pixel rectangle
-    at FILLED_DPI): as [original] outside them, and inside each as PDFium draws it, something new.
+    at FILLED_DPI, whether it was empty): as [original] outside them, and inside each as PDFium draws it, something new.
     """
     problems = []
     work = tempfile.mkdtemp(prefix="roundtrip-filled-")
@@ -489,14 +515,17 @@ def drawing_problems(original, written, places, pages, renderers):
                         problems.append(f"{renderer}: page {number} has a different size")
                         continue
                     outside_a, outside_b = image_a.copy(), image_b.copy()
-                    for page, (left, top, right, bottom) in places:
+                    for page, (left, top, right, bottom), was_empty in places:
                         if page != number:
                             continue
                         box = (left - FILLED_MARGIN, top - FILLED_MARGIN, right + FILLED_MARGIN, bottom + FILLED_MARGIN)
                         outside_a.paste(255, box)
                         outside_b.paste(255, box)
-                        with Image.open(images[("pdfium", "written")][number - 1]) as reference:
-                            problem = filled_drawing(renderer, image_a.crop(box), image_b.crop(box), reference.convert("L").crop(box))
+                        reference = []
+                        for which in ("original", "written"):
+                            with Image.open(images[("pdfium", which)][number - 1]) as image:
+                                reference.append(image.convert("L").crop(box))
+                        problem = filled_drawing((image_a.crop(box), image_b.crop(box)), reference, was_empty)
                         if problem:
                             problems.append(f"{renderer}: page {number}, the field at {box} {problem}")
                     diff = ImageStat.Stat(ImageChops.difference(outside_a, outside_b)).mean[0]
@@ -607,7 +636,7 @@ def self_test():
                 if not validate(sample, path, annotated=True):
                     failures += 1
                     print(f"FAIL  {name}: {damage} was accepted as one note added")
-        failures += filled_self_test(root, work, checked_damages)
+        failures += filled_self_test(root, work, checked_damages) + drawing_self_test(checked_damages)
         # An original's own errors may stay in a copy with one note added, but no new one may appear.
         error = "WARNING: x.pdf (object 3 0, offset 12): stream filter type is not name or array"
 
@@ -622,7 +651,7 @@ def self_test():
             print("FAIL  a new error was taken for one the original has")
         expected_damages = {"truncated", "rotated page 1", "last page dropped", "no note added", "note added and page 1 rotated",
                             "two notes added", "existing note changed"} | {f"drawing over page 1 in {renderer}" for renderer in RENDERERS} \
-            | {f"filled form: {damage}" for damage in FILLED_DAMAGES}
+            | {f"filled form: {damage}" for damage in FILLED_DAMAGES} | {f"filled field: {damage}" for damage in DRAWING_DAMAGES}
         if checked_damages != expected_damages:
             print(f"FAIL  self-test exercised only {sorted(checked_damages)}")
             return 1
@@ -632,7 +661,9 @@ def self_test():
               "truncated, rotated and shortened copies fail, and so do copies with no note or two, "
               "or with one more note and the existing one changed; "
               f"a drawing over page 1 fails in each of {', '.join(RENDERERS)}; "
-              "a filled form passes, and fails with another value, without appearances, unchanged or drawn over")
+              "a filled form passes, and fails with another value, without appearances, unchanged or drawn over; "
+              "a filled field passes with lines of another width or spread over two pixels, and fails with its lines gone, its text elsewhere, other, "
+              "missing or added to, or an old value left")
         return 0
     finally:
         shutil.rmtree(work)
@@ -666,6 +697,59 @@ def filled_self_test(root, work, checked):
         if not validate_filled(original, path, expected):
             failures += 1
             print(f"FAIL  {FILLED_FORM}: a filled form with {damage} was accepted")
+    return failures
+
+
+DRAWING_DAMAGES = ("lines gone", "text elsewhere", "other text", "part of the text", "more text", "no text", "old value left")
+
+
+def field_image(text="", line=1, left=8, frame=True, gray=180):
+    """A gray image of a comb field of eight boxes with [gray] lines [line] pixels wide, holding [text] from [left] on."""
+    image = Image.new("L", (170, 28), 255)
+    draw = ImageDraw.Draw(image)
+    if frame:
+        for x in range(2, 170, 20):
+            draw.rectangle((x, 2, x + line - 1, 25), fill=gray)
+        for y in (2, 25 - line):
+            draw.rectangle((2, y, 162 + line - 1, y + line - 1), fill=gray)
+    for index, bars in enumerate(text):
+        # Each character is a few strokes of its own: no font is needed.
+        for stroke in range(4):
+            if int(bars, 16) >> stroke & 1:
+                draw.rectangle((left + index * 20 + stroke * 3, 8, left + index * 20 + stroke * 3, 18), fill=0)
+    return image
+
+
+def drawing_self_test(checked):
+    """How one filled field is compared, on drawings of one: returns the failures, and adds what it exercised to [checked]."""
+    reference = (field_image(), field_image("5a93"))
+    failures = 0
+    faithful = {
+        "wider than PDFium's": ((field_image(line=4), field_image("5a93", line=4)), reference),
+        "thinner than PDFium's": (reference, (field_image(line=4), field_image("5a93", line=4))),
+        "spread over two pixels once filled": ((field_image(), field_image("5a93", line=2, gray=218)), reference),
+        "spread over two pixels before": ((field_image(line=2, gray=218), field_image("5a93")), reference),
+    }
+    for lines, (own, others) in faithful.items():
+        problem = filled_drawing(own, others, was_empty=True)
+        if problem:
+            failures += 1
+            print(f"FAIL  a filled field with lines {lines} was rejected: {problem}")
+    damaged = {
+        "lines gone": (field_image("5a93", frame=False), True),
+        "text elsewhere": (field_image("5a93", left=28), True),
+        "other text": (field_image("a56c"), True),
+        "part of the text": (field_image("5a9"), True),
+        "more text": (field_image("5a93f"), True),
+        "no text": (field_image(), True),
+        "old value left": (field_image("5a93ff"), False),
+    }
+    for damage, (after, was_empty) in damaged.items():
+        checked.add(f"filled field: {damage}")
+        before = field_image() if was_empty else field_image("ffffff")
+        if not filled_drawing((before, after), reference, was_empty):
+            failures += 1
+            print(f"FAIL  a filled field with {damage} was accepted")
     return failures
 
 

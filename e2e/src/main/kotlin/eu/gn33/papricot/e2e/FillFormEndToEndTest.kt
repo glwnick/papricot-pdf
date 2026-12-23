@@ -21,7 +21,7 @@ import java.io.File
 /**
  * Real forms of the test corpus (tools/corpus/forms.py), filled in as a reader does it in Fill & Sign mode
  * (docs/adr/0050-fill-mode.md): from the notice the form brings when it opens, a tap on each field or the button to the
- * next one, typing, Save. The files open again with the values, and the W-9 goes to the host, where
+ * next one, typing, Save. The files open again with the values, and go to the host, where
  * tools/corpus/check-filled.py checks with `roundtrip.py --filled` that Poppler, Ghostscript, PDFium and pdf.js find the
  * values and draw them.
  */
@@ -79,6 +79,7 @@ class FillFormEndToEndTest {
             type(name, form.values.getValue(name))
         }
         save()
+        handToTheHost(form.file, downloaded.bytes(), form.values)
 
         leave()
         open(form, downloaded)
@@ -106,6 +107,8 @@ class FillFormEndToEndTest {
     private fun download(form: Form): DownloadsTestFile {
         val original = File(CORPUS, form.file)
         check(original.canRead()) { "The test corpus is not on the device: run tools/corpus/push.sh" }
+        // What a run before left must not pass for this one's.
+        shell("rm -f $FOR_HOST/forms/${form.file} $FOR_HOST/forms/${valuesFile(form.file)}")
         return DownloadsTestFile(instrumentation, original).also { file = it }
     }
 
@@ -249,14 +252,16 @@ private fun handToTheHost(name: String, bytes: ByteArray, values: Map<String, St
     folder.deleteRecursively()
     check(folder.mkdirs()) { "No folder for the filled form" }
     val form = File(folder, name)
-    val expected = File(folder, name.removeSuffix(".pdf") + ".json")
+    val expected = File(folder, valuesFile(name))
     form.writeBytes(bytes)
     expected.writeText(JSONObject(values).toString())
-    shell("rm -rf $FOR_HOST")
     shell("mkdir -p $FOR_HOST/forms")
     shell("cp ${form.absolutePath} ${expected.absolutePath} $FOR_HOST/forms")
     folder.deleteRecursively()
 }
+
+/** The values the form [name] must hold, beside it on the host. */
+private fun valuesFile(name: String) = name.removeSuffix(".pdf") + ".json"
 
 private fun shell(command: String) {
     val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
