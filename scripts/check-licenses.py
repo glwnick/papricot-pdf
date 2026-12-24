@@ -7,8 +7,8 @@ The build checks the list's Maven libraries itself (ThirdPartyLicensesTask); thi
 (docs/adr/0030-settings-about-licenses.md):
 
 - native: every compile unit linked into MuPDF's native library in the release build, read from its debug information
-  (the unstripped library Gradle merges before packaging), comes from a folder some entry names, and every folder an
-  entry names is linked in;
+  (the unstripped library Gradle merges before packaging), comes from a folder some entry names, or is a file outside
+  MuPDF whose copyright header names the project alone, and every folder an entry names is linked in;
 - prebuilt: every other native library in the release build, which comes built inside a Maven library, is named by an
   entry, and every one named is there;
 - files: every file in a main source set whose SPDX header names another copyright holder than the project's lies
@@ -41,12 +41,28 @@ def load():
         return tomllib.load(f)["component"]
 
 
+def is_own(unit):
+    """Whether [unit], a path relative to the repository, is a source file whose copyright header names the project alone."""
+    try:
+        with open(os.path.join(ROOT, unit), encoding="utf-8") as f:
+            return is_own_header(f.read(2048))
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
+def is_own_header(head):
+    holders = re.findall(r"SPDX-FileCopyrightText:\s*(.+)", head)
+    return bool(holders) and all(PROJECT_HOLDER in holder for holder in holders)
+
+
 def native_problems(components, units):
     """Problems with the list's native entries for the linked compile units (paths relative to the repository)."""
     keys = [(c["name"], key) for c in components for key in c.get("native", [])]
     problems = []
     for unit in units:
         if not unit.startswith(MUPDF):
+            if is_own(unit):
+                continue
             problems.append(f"Linked code from outside MuPDF that no entry names: {unit}")
             continue
         relative = unit[len(MUPDF):]
@@ -138,6 +154,11 @@ def self_test():
     assert native_problems(components, units) == []
     assert len(native_problems(components, units + [MUPDF + "thirdparty/new/c.c"])) == 1, "unnamed linked code"
     assert len(native_problems(components, units + ["elsewhere/d.c"])) == 1, "code from outside MuPDF"
+    assert is_own_header(f"// SPDX-FileCopyrightText: 2026 {PROJECT_HOLDER}\n")
+    assert not is_own_header("int x;\n"), "a file without a copyright header"
+    assert not is_own_header("// SPDX-FileCopyrightText: 2020 Someone\n"), "a file of someone else's"
+    both = f"// SPDX-FileCopyrightText: 2026 {PROJECT_HOLDER}\n// SPDX-FileCopyrightText: 2020 Someone\n"
+    assert not is_own_header(both), "a file that is partly someone else's"
     assert len(native_problems(components, units[:1])) == 1, "an entry for code that is not linked"
     components.append({"name": "Graphics", "prebuilt": ["libgraphics.so"]})
     assert prebuilt_problems(components, {"libgraphics.so"}) == []

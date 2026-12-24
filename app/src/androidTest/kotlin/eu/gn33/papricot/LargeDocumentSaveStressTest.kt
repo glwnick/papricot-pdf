@@ -5,8 +5,6 @@ package eu.gn33.papricot
 
 import android.graphics.Bitmap
 import android.graphics.Color
-import android.os.Bundle
-import android.util.Log
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
@@ -69,6 +67,7 @@ class LargeDocumentSaveStressTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val device = UiDevice.getInstance(instrumentation)
+    private val probe = StressProbe(instrumentation)
 
     /** Where the document is written first: the shell reads it there to copy it on Android 9. */
     private val written = File(checkNotNull(context.externalCacheDir), "stress-save.pdf")
@@ -104,24 +103,24 @@ class LargeDocumentSaveStressTest {
         val originalHead = downloaded.head(HEAD_BYTES)
 
         openFromPicker(downloaded, pages)
-        val engine = enginePid()
+        val engine = probe.enginePid()
         assertWithMessage("engine process").that(engine).isNotEmpty()
-        val heapBefore = usedHeap()
+        val heapBefore = probe.usedHeap()
         runBlocking(Dispatchers.Main) { shownFile().edit(DocumentEdit.AddAnnotation(PageIndex(0), SQUARE)) }
 
         menu(ViewerR.string.viewer_save)
         composeRule.waitUntilExactlyOneExists(hasText(context.getString(ViewerR.string.viewer_saved)), timeoutMillis = SAVE_TIMEOUT_MS)
 
-        assertWithMessage("engine process, unchanged").that(enginePid()).isEqualTo(engine)
-        val heapGrowth = usedHeap() - heapBefore
-        report("$saving: heap growth kB", heapGrowth / KB)
-        report("$saving: app PSS kB", pss(android.os.Process.myPid().toString()))
-        report("$saving: engine PSS kB", pss(engine))
+        assertWithMessage("engine process, unchanged").that(probe.enginePid()).isEqualTo(engine)
+        val heapGrowth = probe.usedHeap() - heapBefore
+        probe.report("$saving: heap growth kB", heapGrowth / KB)
+        probe.report("$saving: app PSS kB", probe.pss(android.os.Process.myPid().toString()))
+        probe.report("$saving: engine PSS kB", probe.pss(engine))
         assertWithMessage("Java heap growth while saving, bytes").that(heapGrowth).isAtMost(MAX_HEAP_GROWTH)
 
         val savedSize = downloaded.size()
-        report("$saving: original bytes", originalSize)
-        report("$saving: saved bytes", savedSize)
+        probe.report("$saving: original bytes", originalSize)
+        probe.report("$saving: saved bytes", savedSize)
         val head = downloaded.head(HEAD_BYTES)
         when (saving) {
             // The original's bytes, then the change, which is small.
@@ -184,34 +183,7 @@ class LargeDocumentSaveStressTest {
         }
     }
 
-    private fun usedHeap(): Long {
-        val runtime = Runtime.getRuntime()
-        repeat(2) {
-            runtime.gc()
-            System.runFinalization()
-        }
-        return runtime.totalMemory() - runtime.freeMemory()
-    }
-
-    /** The engine's process, named after its service as an isolated process is; empty if there is none. */
-    private fun enginePid(): String = device.executeShellCommand("ps -A -o PID,NAME").lines()
-        .map { it.trim().split(Regex("\\s+"), limit = 2) }
-        .filter { it.size == 2 && it[1].startsWith("${context.packageName}:engine") }
-        .joinToString(" ") { it[0] }
-
-    private fun pss(pid: String): Long {
-        val meminfo = device.executeShellCommand("dumpsys meminfo $pid")
-        val total = Regex("""TOTAL(?: PSS:)?\s+(\d+)""").find(meminfo)
-        return checkNotNull(total) { "No total in: $meminfo" }.groupValues[1].toLong()
-    }
-
-    private fun report(name: String, value: Long) {
-        Log.i(TAG, "$name: $value")
-        instrumentation.sendStatus(0, Bundle().apply { putString("stress", "$name: $value") })
-    }
-
     private companion object {
-        const val TAG = "PapricotStress"
         const val TEXT_PAGES = 1_000
         const val GIGABYTE = 1L shl 30
         const val SEED = 48

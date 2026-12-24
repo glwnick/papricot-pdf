@@ -65,7 +65,7 @@ internal class FormReset(
             for ((number, field) in byPage[index].orEmpty()) {
                 document.newIndirect(number, 0).using { writeDefault(it, isButton(field.kind)) }
                 // Which options were chosen (`/I`): choose writes it again for a list box, and a combo box needs none.
-                for (id in field.widgets.values.flatten() + number) document.newIndirect(id, 0).using { it.delete(INDICES) }
+                for (id in field.widgets.values.flatten() + number) document.newIndirect(id, 0).using { it.forget(INDICES) }
             }
             val ids = widgets.getValue(index)
             draw(pageAt(index), ids)
@@ -81,7 +81,7 @@ internal class FormReset(
                 return
             }
         }
-        field.delete(VALUE)
+        field.forget(VALUE)
         if (field.getInheritable(VALUE).using { it.isNull }) return
         (if (isButton) document.newName(OFF) else document.newString("")).using { field.put(VALUE, it) }
     }
@@ -107,7 +107,7 @@ internal class FormReset(
         val top = PageForm(page).rowsOf(widget)?.topShowing(chosen.firstOrNull() ?: 0, options.size)
         headOf(widget).using { head ->
             if (chosen.isEmpty()) {
-                head.delete(INDICES)
+                head.forget(INDICES)
             } else {
                 document.newArray().using { array ->
                     chosen.forEach { index -> document.newInteger(index).using(array::append) }

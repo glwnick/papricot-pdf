@@ -110,8 +110,8 @@ internal class FormFilling(
      * and pdf.js would show the old option instead.
      */
     private fun forgetIndices(edit: DocumentEdit.FillField, widgets: Map<Int, Set<Int>>) {
-        writeInto(edit) { it.delete(INDICES) }
-        for (id in widgets.values.flatten()) document.newIndirect(id, 0).using { it.delete(INDICES) }
+        writeInto(edit) { it.forget(INDICES) }
+        for (id in widgets.values.flatten()) document.newIndirect(id, 0).using { it.forget(INDICES) }
     }
 
     /** Gives [widget]'s field what [edit] says, as its scripts allow; returns whether it took it. */
@@ -194,7 +194,7 @@ internal class FormFilling(
         /** Writes [values] into the field [head], as one text, several, or none, and for a list box which options they are. */
         fun write(head: PDFObject, document: PDFDocument) {
             when (values.size) {
-                0 -> head.delete(VALUE)
+                0 -> head.forget(VALUE)
                 1 -> document.newString(values.single()).using { head.put(VALUE, it) }
                 else -> document.newArray().using { array ->
                     values.forEach { value -> document.newString(value).using(array::append) }
@@ -202,7 +202,7 @@ internal class FormFilling(
                 }
             }
             if (indices.isEmpty()) {
-                head.delete(INDICES)
+                head.forget(INDICES)
             } else {
                 document.newArray().using { array ->
                     indices.forEach { index -> document.newInteger(index).using(array::append) }

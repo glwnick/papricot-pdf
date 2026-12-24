@@ -30,6 +30,7 @@ git add --force --all third_party/mupdf
 ## How it is built
 
 `third_party/mupdf-android/` is the Gradle module (`:third_party:mupdf-android`) that compiles MuPDF's own `platform/java/Android.mk` with ndk-build and packages the official Java bindings (`com.artifex.mupdf.fitz`).
+It adds one source file of its own to the library through that makefile's own variables, `src/main/c/growing_realloc.c`, which lets large blocks grow with room to spare (`docs/adr/0056-form-performance.md`).
 Only `:core:engine-mupdf` may depend on it.
 Our strict lint rules do not apply to vendored code; they apply to everything we write.
 

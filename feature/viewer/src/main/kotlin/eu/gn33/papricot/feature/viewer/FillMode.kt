@@ -168,11 +168,16 @@ internal class FillMode(
      * and say their new values; [after] runs once it is written or failed.
      */
     private fun write(page: Int, edit: DocumentEdit.FieldEdit, after: () -> Unit = {}) {
+        val cookie = OpenTrace.begin(TRACE_FIELD_FILLED)
         val written = document.file.startEdit(edit)
         scope.launch {
             try {
-                written.await()
-                document.renderer.awaitView()
+                try {
+                    written.await()
+                    document.renderer.awaitView()
+                } finally {
+                    OpenTrace.end(TRACE_FIELD_FILLED, cookie)
+                }
                 // Read again now, so the field opens with its new value at once.
                 val fields = document.contents.fields
                 fields.reload(page, document.changes.pageVersions.of(page))
@@ -373,3 +378,6 @@ internal fun FormNotice(document: ShownDocument, mode: FillMode, messages: Snack
         if (result == SnackbarResult.ActionPerformed && !busy()) mode.start()
     }
 }
+
+/** Trace section from leaving a field to the page drawn with its new value (docs/adr/0056-form-performance.md). */
+internal const val TRACE_FIELD_FILLED = "Papricot.fieldFilled"

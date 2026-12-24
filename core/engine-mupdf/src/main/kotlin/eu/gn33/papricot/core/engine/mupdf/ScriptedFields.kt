@@ -16,7 +16,7 @@ internal class ScriptedFields(private val document: PDFDocument, private val pag
     /** Forgets which options were chosen before (`/I`), in the fields and widgets of [changes], as scripts set the value only. */
     fun forgetIndices(changes: ScriptRunner.Changes) {
         for (number in changes.objects + changes.choices) document.newIndirect(number, 0).using { field ->
-            if (field.getInheritable("FT").using { FormValues.nameOf(it) == CHOICE }) field.delete(INDICES)
+            if (field.getInheritable("FT").using { FormValues.nameOf(it) == CHOICE }) field.forget(INDICES)
         }
     }
 

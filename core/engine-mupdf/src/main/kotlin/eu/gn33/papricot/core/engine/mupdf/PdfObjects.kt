@@ -38,6 +38,14 @@ internal fun PDFDocument.addOwnObject(value: PDFObject): PDFObject = createObjec
 internal fun PDFObject.append(item: PDFObject) = put(size(), item)
 
 /**
+ * Deletes [key] from this dictionary if it is there. MuPDF's own `delete` counts as a change either way: it drops the
+ * drawings it made of the fields without one, which it then makes again for every page it has loaded (docs/adr/0056-form-performance.md).
+ */
+internal fun PDFObject.forget(key: String) {
+    if (!get(key).using { it.isNull }) delete(key)
+}
+
+/**
  * Runs [make] on each of these, in order, as nested operations of the journal's, halved again and again. MuPDF compares every
  * object an operation changed with every other each time one nested in it ends, as one does for each appearance it writes:
  * nested directly in a step that changes thousands of objects, they would take minutes.

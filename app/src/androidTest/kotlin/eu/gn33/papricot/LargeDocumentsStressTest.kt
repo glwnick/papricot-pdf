@@ -9,8 +9,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
-import android.os.Bundle
-import android.util.Log
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
@@ -52,6 +50,7 @@ class LargeDocumentsStressTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val device = UiDevice.getInstance(instrumentation)
+    private val probe = StressProbe(instrumentation)
     private val file = File(context.cacheDir, "stress.pdf")
 
     @After
@@ -113,24 +112,24 @@ class LargeDocumentsStressTest {
         val request = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(file), "application/pdf")
         ActivityScenario.launch<MainActivity>(request.setClass(context, MainActivity::class.java)).use { scenario ->
             waitFor(By.desc(context.getString(ViewerR.string.viewer_page_of, 1, pages)), OPEN_TIMEOUT_MS)
-            val engine = enginePid()
+            val engine = probe.enginePid()
             assertWithMessage("engine process").that(engine).isNotEmpty()
             val reading = Reading(scenario, engine)
             reading.awaitViewDrawn()
-            val heapBefore = usedHeap()
+            val heapBefore = probe.usedHeap()
             reading.block()
             reading.check()
-            report("heap growth kB", (usedHeap() - heapBefore) / KB)
-            report("app PSS kB", pss(appPid()))
-            report("engine PSS kB", pss(engine))
-            assertWithMessage("Java heap growth while reading, bytes").that(usedHeap() - heapBefore).isAtMost(MAX_HEAP_GROWTH)
+            probe.report("heap growth kB", (probe.usedHeap() - heapBefore) / KB)
+            probe.report("app PSS kB", probe.pss(appPid()))
+            probe.report("engine PSS kB", probe.pss(engine))
+            assertWithMessage("Java heap growth while reading, bytes").that(probe.usedHeap() - heapBefore).isAtMost(MAX_HEAP_GROWTH)
         }
         // With no document left for a few seconds, the engine keeps nothing for reuse: its live native memory is little
         // more than MuPDF's own.
-        val engine = enginePid()
+        val engine = probe.enginePid()
         val deadline = System.currentTimeMillis() + IDLE_TIMEOUT_MS
         while (nativeAllocated(engine) > MAX_IDLE_ENGINE_KB && System.currentTimeMillis() < deadline) Thread.sleep(POLL_MS)
-        report("engine native kB allocated, no document open", nativeAllocated(engine))
+        probe.report("engine native kB allocated, no document open", nativeAllocated(engine))
         assertWithMessage("engine native kB allocated, no document open").that(nativeAllocated(engine)).isAtMost(MAX_IDLE_ENGINE_KB)
     }
 
@@ -213,7 +212,7 @@ class LargeDocumentsStressTest {
     }
 
     private fun Reading.check() {
-        assertWithMessage("engine process, unchanged").that(enginePid()).isEqualTo(enginePid)
+        assertWithMessage("engine process, unchanged").that(probe.enginePid()).isEqualTo(enginePid)
         val images = images()
         assertWithMessage("bytes of page images").that(images.bytes).isAtMost(images.budget)
     }
@@ -249,29 +248,7 @@ class LargeDocumentsStressTest {
         }
     }
 
-    private fun usedHeap(): Long {
-        val runtime = Runtime.getRuntime()
-        repeat(2) {
-            runtime.gc()
-            System.runFinalization()
-        }
-        return runtime.totalMemory() - runtime.freeMemory()
-    }
-
     private fun appPid() = android.os.Process.myPid().toString()
-
-    /** The engine's process, named after its service as an isolated process is; empty if there is none. */
-    private fun enginePid(): String = device.executeShellCommand("ps -A -o PID,NAME").lines()
-        .map { it.trim().split(Regex("\\s+"), limit = 2) }
-        .filter { it.size == 2 && it[1].startsWith("${context.packageName}:engine") }
-        .joinToString(" ") { it[0] }
-
-    /** The proportional set size of the process [pid] in kB: its own memory and its share of what it shares. */
-    private fun pss(pid: String): Long {
-        val meminfo = device.executeShellCommand("dumpsys meminfo $pid")
-        val total = Regex("""TOTAL(?: PSS:)?\s+(\d+)""").find(meminfo)
-        return checkNotNull(total) { "No total in: $meminfo" }.groupValues[1].toLong()
-    }
 
     /** The native memory the process [pid] has allocated and not freed, in kB, whatever its allocator still holds. */
     private fun nativeAllocated(pid: String): Long {
@@ -280,11 +257,6 @@ class LargeDocumentsStressTest {
         val line = checkNotNull(meminfo.lines().firstOrNull { it.trim().startsWith("Native Heap ") }) { "No native heap in: $meminfo" }
         val numbers = line.trim().removePrefix("Native Heap").trim().split(Regex("\\s+"))
         return numbers[numbers.size - 2].toLong()
-    }
-
-    private fun report(name: String, value: Long) {
-        Log.i(TAG, "$name: $value")
-        instrumentation.sendStatus(0, Bundle().apply { putString("stress", "$name: $value") })
     }
 
     private fun waitFor(selector: androidx.test.uiautomator.BySelector, timeout: Long = TIMEOUT_MS): UiObject2 =
@@ -306,7 +278,6 @@ class LargeDocumentsStressTest {
     }
 
     private companion object {
-        const val TAG = "PapricotStress"
         const val TEXT_PAGES = 5_000
         const val GIGABYTE = 1L shl 30
         const val SEED = 26

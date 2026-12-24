@@ -23,7 +23,7 @@ What MuPDF gives, read from its source:
   The first fill that needs them switches them on inside its own operation, so what a document's own scripts change as they load belongs to that step and is undone with it.
   A form without field actions never switches them on.
 - **A fill and everything its scripts change is one step.**
-  The engine compares every field of the form before and after (`FormStates`) and reports each changed widget's area on its page, so the viewer draws totals on other pages again; the pages are brought up to date inside the operation.
+  The engine compares every field of the form before and after (`FormStates`, read once per fill since ADR 0056) and reports each changed widget's area on its page, so the viewer draws totals on other pages again; the pages are brought up to date inside the operation.
 - **The engine never waits for the reader.**
   A question (`app.alert` with a choice) ends the fill without a step, and is returned in `ScriptOutcome`; the app asks, and fills in again with the answer in `FormScripts.On.answers`.
   A fill therefore keeps no state between calls, holds no lock while the reader thinks, and a crash or a rotation in between loses nothing.

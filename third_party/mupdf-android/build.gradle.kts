@@ -41,6 +41,10 @@ android {
                     // C++ code (HarfBuzz) takes its flags from MUPDF_EXTRA_CPPFLAGS, so both get the same ones.
                     "MUPDF_EXTRA_CFLAGS=$extraCompilerFlags",
                     "MUPDF_EXTRA_CPPFLAGS=$extraCompilerFlags",
+                    // Large blocks grow with room to spare, so a new object does not copy a long document's whole table of
+                    // objects (see the file). Both are MuPDF's own ways to add to its library.
+                    "ADD_SOURCE_FILES=${projectDir.absolutePath}/src/main/c/growing_realloc.c",
+                    "MUPDF_EXTRA_LDFLAGS=-Wl,--wrap=realloc",
                 )
             }
         }

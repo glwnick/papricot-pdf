@@ -35,6 +35,7 @@ class OpenDocumentBenchmark(private val document: BenchmarkDocument, private val
             arrayOf(BenchmarkDocument.Text, StartupMode.WARM),
             arrayOf(BenchmarkDocument.Scan, StartupMode.WARM),
             arrayOf(BenchmarkDocument.Vector, StartupMode.WARM),
+            arrayOf(BenchmarkDocument.LargeForm, StartupMode.WARM),
         )
     }
 }

@@ -12,6 +12,10 @@ Each document stands for a kind of file people open, and stresses a different pa
   drawing and scrolling past many annotations.
 - form-10.pdf: ten pages of 60 labelled text fields each (a dense tax or benefits form): filling in a field among
   many.
+- form-100.pdf: the same with a hundred pages, 6,000 fields, the last one a calculated total (a security questionnaire):
+  a form of thousands of fields.
+- expenses-4.pdf: four pages of 25 expenses each, whose amounts, page totals and grand total 105 scripts calculate (a
+  travel claim): filling in a field that others are calculated from.
 
 The output is deterministic: the same script writes the same bytes, so benchmark results stay comparable.
 Needs Pillow for the JPEG pages.
@@ -171,10 +175,11 @@ def annotated_document(path, pages=100, annotated_page=9, count=10_000):
     writer.write(path, pages_number, catalog)
 
 
-def form_document(path, pages=10, rows=30, columns=2):
+def form_document(path, pages=10, rows=30, columns=2, with_total=False):
     """
     [pages] pages of [rows] by [columns] one-line text fields, each under a small printed label and named after it
-    ("Line 1" to "Line 600", /TU as forms label them), empty, as a form looks before it is filled in.
+    ("Line 1" to "Line 600", /TU as forms label them), empty, as a form looks before it is filled in. [with_total] makes
+    the last field the sum of the first page's, so that filling in any field calculates.
     """
     writer = PdfWriter()
     font = writer.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
@@ -191,8 +196,12 @@ def form_document(path, pages=10, rows=30, columns=2):
             x, y = left + index % columns * (width + gap), top - (index // columns + 1) * row
             labels.append(f"BT /F1 6 Tf {x:.2f} {y + 15:.2f} Td (Line {number}) Tj ET")
             labels.append(f"{x:.2f} {y:.2f} {width:.2f} 14 re S")
+            total = ""
+            if with_total and number == pages * rows * columns:
+                summed = ", ".join(f'"f{line + 1}"' for line in range(rows * columns))
+                total = f'/Ff 1 /AA << /C << /S /JavaScript /JS (AFSimple_Calculate\\("SUM", new Array\\({summed}\\)\\);) >> >> '
             widgets.append(writer.add(
-                f"<< /Type /Annot /Subtype /Widget /FT /Tx /T (f{number}) /TU (Line {number}) /DA (/Helv 9 Tf 0 g) "
+                f"<< /Type /Annot /Subtype /Widget /FT /Tx /T (f{number}) /TU (Line {number}) /DA (/Helv 9 Tf 0 g) {total}"
                 f"/Rect [{x:.2f} {y:.2f} {x + width:.2f} {y + 14:.2f}] /F 4 /P {kid} 0 R >>"
             ))
         fields += widgets
@@ -203,8 +212,66 @@ def form_document(path, pages=10, rows=30, columns=2):
             f"/Annots [{' '.join(f'{w} 0 R' for w in widgets)}] >>"
         ))
     writer.set(pages_number, f"<< /Type /Pages /Count {pages} /Kids [{' '.join(f'{k} 0 R' for k in kids)}] >>")
+    order = f"/CO [{fields[-1]} 0 R] " if with_total else ""
+    catalog = writer.add(
+        f"<< /Type /Catalog /Pages {pages_number} 0 R /AcroForm << /Fields [{' '.join(f'{f} 0 R' for f in fields)}] {order}"
+        f"/DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv {font} 0 R >> >> >> >>"
+    )
+    writer.write(path, pages_number, catalog)
+
+
+def expense_form(path, pages=4, rows=25):
+    """
+    [pages] pages of [rows] expenses: a quantity and a rate to fill in, and an amount calculated from them; each page has
+    its total, and the last one the grand total. Numbers are checked and formatted by scripts, as in forms made with
+    Acrobat, and the scripts of all amounts and totals run in turn (/CO) whenever a number is filled in.
+    """
+    writer = PdfWriter()
+    font = writer.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
+    pages_number = writer.reserve()
+    kids, fields, amounts, totals = [], [], [], []
+    number_scripts = "/K << /S /JavaScript /JS (AFNumber_Keystroke\\(2, 0, 0, 0, \"\", true\\);) >> " \
+        "/F << /S /JavaScript /JS (AFNumber_Format\\(2, 0, 0, 0, \"\", true\\);) >>"
+
+    def field(kid, name, label, place, calculation=None):
+        script = f" /C << /S /JavaScript /JS (AFSimple_Calculate\\({calculation}\\);) >>" if calculation else ""
+        x, y, width = place
+        return writer.add(
+            f"<< /Type /Annot /Subtype /Widget /FT /Tx /T ({name}) /TU ({label}) /DA (/Helv 9 Tf 0 g) /Q 2 "
+            f"/Rect [{x} {y} {x + width} {y + 14}] /F 4 /Ff {1 if calculation else 0} /P {kid} 0 R /AA << {number_scripts}{script} >> >>"
+        )
+
+    for page in range(pages):
+        kid = writer.reserve()
+        kids.append(kid)
+        labels, widgets = [], []
+        for row in range(rows):
+            number, y = page * rows + row + 1, 760 - row * 24
+            labels.append(f"BT /F1 9 Tf 56 {y + 4} Td (Expense {number}) Tj ET")
+            widgets.append(field(kid, f"q{number}", f"Quantity {number}", (200, y, 80)))
+            widgets.append(field(kid, f"r{number}", f"Rate {number}", (300, y, 80)))
+            amounts.append(field(kid, f"a{number}", f"Amount {number}", (400, y, 120), f'"PRD", new Array\\("q{number}", "r{number}"\\)'))
+            widgets.append(amounts[-1])
+        of_page = ", ".join(f'"a{page * rows + row + 1}"' for row in range(rows))
+        labels.append("BT /F1 9 Tf 56 104 Td (Page total) Tj ET")
+        totals.append(field(kid, f"t{page + 1}", f"Total of page {page + 1}", (400, 100, 120), f'"SUM", new Array\\({of_page}\\)'))
+        widgets.append(totals[-1])
+        if page == pages - 1:
+            of_all = ", ".join(f'"t{number + 1}"' for number in range(pages))
+            labels.append("BT /F1 9 Tf 56 74 Td (Total) Tj ET")
+            totals.append(field(kid, "total", "Total", (400, 70, 120), f'"SUM", new Array\\({of_all}\\)'))
+            widgets.append(totals[-1])
+        fields += widgets
+        content = writer.stream("\n".join(labels).encode("latin-1"))
+        writer.set(kid, (
+            f"<< /Type /Page /Parent {pages_number} 0 R /MediaBox [0 0 {A4[0]} {A4[1]}] "
+            f"/Resources << /Font << /F1 {font} 0 R >> >> /Contents {content} 0 R "
+            f"/Annots [{' '.join(f'{w} 0 R' for w in widgets)}] >>"
+        ))
+    writer.set(pages_number, f"<< /Type /Pages /Count {pages} /Kids [{' '.join(f'{k} 0 R' for k in kids)}] >>")
     catalog = writer.add(
         f"<< /Type /Catalog /Pages {pages_number} 0 R /AcroForm << /Fields [{' '.join(f'{f} 0 R' for f in fields)}] "
+        f"/CO [{' '.join(f'{f} 0 R' for f in amounts + totals)}] "
         f"/DA (/Helv 0 Tf 0 g) /DR << /Font << /Helv {font} 0 R >> >> >> >>"
     )
     writer.write(path, pages_number, catalog)
@@ -281,6 +348,8 @@ def main():
     vector_document(out / "vector-3.pdf")
     annotated_document(out / "annotated-100.pdf")
     form_document(out / "form-10.pdf")
+    form_document(out / "form-100.pdf", pages=100, with_total=True)
+    expense_form(out / "expenses-4.pdf")
 
 
 if __name__ == "__main__":

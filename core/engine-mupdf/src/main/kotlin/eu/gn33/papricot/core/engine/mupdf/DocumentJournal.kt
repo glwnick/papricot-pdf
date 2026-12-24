@@ -60,6 +60,7 @@ internal class DocumentJournal(
         }
         // An eraser that reaches no ink, or a flattening of nothing a reader sees, changes nothing: no step to undo.
         if (edit is DocumentEdit.EraseInk && changes.inkTouched(edit.path, edit.radius).isEmpty()) return EditResult(emptyList(), state())
+        scriptRunner.forget()
         val flattening = Flattening(document, page, annotations)
         if (edit is DocumentEdit.FlattenAnnotations && flattening.count(edit.ids) == 0) return EditResult(emptyList(), state())
         var added: AnnotationId? = null
@@ -91,9 +92,10 @@ internal class DocumentJournal(
         val filling = FormFilling(document, pageAt, pageObjects::pageOf)
         if (!filling.changes(edit)) return EditResult(emptyList(), state())
         var run: ScriptRunner.Run? = null
+        val drawsAll = AskedDrawings.isAsked(document)
         val step = try {
             operationOrNothing(operationName(edit), edit.page) {
-                run = scriptRunner.start(scripts)
+                run = scriptRunner.start(scripts, edit.widget.value)
                 filling.fill(edit, run)?.let {
                     XfaForms.dropUnlessSigned(document)
                     Step(AskedDrawings.writeIfAsked(document, pageCount, pageAt, it))
@@ -104,7 +106,8 @@ internal class DocumentJournal(
             scriptRunner.giveUp()
             return fill(edit, FormScripts.Off, pageCount, pageAt)
         }
-        val stopped = run?.let(scriptRunner::finish) == true
+        val stopped = run?.let { scriptRunner.finish(it, made = step != null) } == true
+        if (drawsAll) scriptRunner.forget()
         val outcome = run?.outcome(refused = step == null, stopped) ?: ScriptOutcome(refused = step == null)
         return EditResult(step?.changes.orEmpty(), state(), scripts = outcome)
     }
@@ -120,9 +123,10 @@ internal class DocumentJournal(
             throw DocumentDamagedException(null, e)
         } ?: return EditResult(emptyList(), state())
         var run: ScriptRunner.Run? = null
+        scriptRunner.forget()
         val step = try {
             operation(operationName(edit), page = null) {
-                if (edit is DocumentEdit.ResetForm) run = scriptRunner.start(scripts)
+                if (edit is DocumentEdit.ResetForm) run = scriptRunner.start(scripts, widget = null)
                 Step(run?.quietly(make) ?: make(), flattensForm = edit is DocumentEdit.FlattenForm)
             }
         } catch (e: DocumentDamagedException) {
@@ -130,7 +134,7 @@ internal class DocumentJournal(
             scriptRunner.giveUp()
             return editAll(edit, FormScripts.Off, pageCount, pageAt)
         }
-        val stopped = run?.let(scriptRunner::finish) == true
+        val stopped = run?.let { scriptRunner.finish(it, made = true) } == true
         return EditResult(step.changes, state(), scripts = ScriptOutcome(stopped = stopped))
     }
 
@@ -242,6 +246,7 @@ internal class DocumentJournal(
 
     /** MuPDF brings the pages it has loaded up to date itself. */
     private inline fun move(step: () -> Unit) {
+        scriptRunner.forget()
         try {
             step()
         } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {

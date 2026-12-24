@@ -46,7 +46,7 @@ internal object XfaForms {
 
     /** Takes the XFA form out of [form]. */
     fun drop(form: PDFObject) {
-        if (!form.get(XFA).using { it.isNull }) form.delete(XFA)
+        form.forget(XFA)
     }
 }
 

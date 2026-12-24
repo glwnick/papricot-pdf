@@ -25,6 +25,12 @@ enum class BenchmarkDocument(val fileName: String) {
 
     /** Ten pages of 60 labelled text fields, like a dense tax form: filling in a field among many. */
     Form("form-10.pdf"),
+
+    /** The same with a hundred pages: a form of 6,000 fields, the last one a calculated total. */
+    LargeForm("form-100.pdf"),
+
+    /** Four pages of expenses whose amounts and totals 105 scripts calculate, all for each number filled in. */
+    Expenses("expenses-4.pdf"),
     ;
 
     /**

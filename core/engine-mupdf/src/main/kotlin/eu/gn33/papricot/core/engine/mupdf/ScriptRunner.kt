@@ -36,29 +36,49 @@ internal class ScriptRunner(
     /** The page each widget is on, by object number, read once from the pages themselves, as no edit moves a widget. */
     private val widgetPages: Map<Int, Int> by lazy { readWidgetPages() }
 
-    /** Begins a run as [scripts] say, inside the fill's operation; null if no scripts run. */
-    fun start(scripts: FormScripts): Run? {
+    /**
+     * What the form's fields said when the last fill was done, for the next one to compare with; null if anything else
+     * changed the document since. A field changed unseen counts as changed by the next fill, and is drawn once more.
+     */
+    private var known: FormStates? = null
+
+    /**
+     * Begins a run as [scripts] say, inside the operation that fills in [widget], or resets the form if null; null if no
+     * scripts run.
+     */
+    fun start(scripts: FormScripts, widget: Int?): Run? {
         if (scripts !is FormScripts.On || givenUp) {
             disable()
+            forget()
             return null
         }
         if (!hasActions) return null
-        return Run(scripts.answers, FormStates.read(document)).also { run ->
+        // Switched on, MuPDF also runs the document's own scripts, which may set fields too.
+        val compares = widget != null && (!enabled || FormStates.mayChange(document, widget))
+        val before = if (compares) known ?: FormStates.read(document) else null
+        return Run(scripts.answers, before).also { run ->
             listener.run = run
             if (!enabled) enable()
         }
     }
 
-    /** Ends [run]; returns whether its scripts took so long that they are given up. */
-    fun finish(run: Run): Boolean {
+    /** Ends [run], whose fill was [made] or taken back; returns whether its scripts took so long that they are given up. */
+    fun finish(run: Run, made: Boolean): Boolean {
         listener.run = null
+        known = run.left(made)
         if (System.nanoTime() - run.started <= MAX_NANOS) return false
         giveUp()
         return true
     }
 
+    /** The document changed otherwise than by a fill with scripts: its fields are read again when they are needed. */
+    fun forget() {
+        known = null
+    }
+
     /** The scripts never run again in this document. */
     fun giveUp() {
+        forget()
         givenUp = true
         disable()
     }
@@ -89,12 +109,16 @@ internal class ScriptRunner(
         }
     }
 
-    /** One fill's scripts: what they said, and what they changed since [before]. */
-    inner class Run(private val answers: List<ScriptButton>, private val before: FormStates) {
+    /** One fill's scripts: what they said, and what they changed since [before]; null if they can set only the filled field. */
+    inner class Run(private val answers: List<ScriptButton>, private val before: FormStates?) {
         val started: Long = System.nanoTime()
         private val messages = mutableListOf<ScriptMessage>()
         private var asked = 0
         private var quiet = false
+
+        /** The fields once calculated, and the objects of the form the fill writes to. */
+        private var after: FormStates? = null
+        private var written: Set<Int> = emptySet()
 
         /** The question no answer was given to, for which the fill is taken back. */
         var question: ScriptMessage? = null
@@ -120,20 +144,30 @@ internal class ScriptRunner(
         }
 
         /**
-         * Runs the calculations the fill calls for, and returns the objects of the form that changed since it began:
-         * its own field's, and those scripts set.
+         * Runs the calculations the fill calls for, and returns the objects of the form that changed since it began: its
+         * own field's, and those scripts set.
          */
         fun calculate(): Changes {
             document.calculate()
-            val after = FormStates.read(document)
+            if (before == null) return Changes(emptySet(), emptyMap(), emptySet())
+            val after = before.readAgain(document)
             val changed = after.changedSince(before)
-            val widgets = widgetPages.keys.filter { after.isIn(changed, it) }
+            val shown = after.below(changed)
+            this.after = after
+            written = shown
+            val widgets = shown.filter(widgetPages::containsKey)
             return Changes(
                 objects = changed,
                 widgets = widgets.groupBy(widgetPages::getValue).mapValues { it.value.toSet() },
                 choices = widgets.filterTo(HashSet(), after::hasOptions),
             )
         }
+
+        /**
+         * The form's fields now that the fill is [made] or taken back; null if unknown. A fill writes to the objects that
+         * changed once more after its calculations, when they are drawn.
+         */
+        fun left(made: Boolean): FormStates? = if (made) after?.readAgain(document, written) else before
 
         /**
          * MuPDF keeps in mind that calculations are due even when the fill is taken back, and would run them when a page is

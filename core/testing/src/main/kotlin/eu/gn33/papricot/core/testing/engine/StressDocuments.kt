@@ -11,7 +11,7 @@ import java.io.OutputStream
  * Documents too large to keep as files (`PLAN.md` section 7: 5,000 pages, 1 GB), written by the tests that need them
  * straight to disk, so writing one needs no more memory than one page.
  *
- * Pages are A4 and say their number in large type, so a test can tell which page it sees.
+ * Pages are A4 (those of a [form] narrow and tall) and say their number in large type, so a test can tell which page it sees.
  * Pages sit in a tree of [PAGES_PER_BRANCH] pages a branch, as in files from real producers, so finding a page takes a
  * walk down the tree. A [prefix] goes before the header, as some mail gateways and servers put a line there; offsets
  * count from the header, as readers take them (MuPDF's `bias`).
@@ -41,6 +41,37 @@ object StressDocuments {
             )
         }
         writer.page(number(page), image = null, annotations = annotations)
+    }
+
+    /**
+     * A form of [pages] pages with [FIELDS_PER_PAGE] empty text fields on each, in two columns, labelled "Field 3 on page
+     * 12"; MuPDF draws their look, as many forms leave to the reader. Each has its colors and border as objects of
+     * their own, so the document has tens of thousands, as large official forms do. The last field is the total of the
+     * first page's, which a script calculates. The pages are so narrow that at a phone's width each field is 48 dp high,
+     * as accessibility checks want it. Returns the object numbers of the fields, page by page.
+     */
+    fun form(file: File, pages: Int): List<List<Int>> {
+        val fields = mutableListOf<List<Int>>()
+        write(file, pages) { writer, page ->
+            fields += (0 until FIELDS_PER_PAGE).map { index ->
+                val left = FORM_MARGIN + index % 2 * FIELD_COLUMN
+                val top = FIELDS_TOP - index / 2 * FIELD_STEP
+                val look = writer.add("<< /BC [0.4 0.4 0.4] >>")
+                val border = writer.add("<< /W 0.5 /S /S >>")
+                val isTotal = page == pages - 1 && index == FIELDS_PER_PAGE - 1
+                val number = writer.addField(
+                    "<< /Type /Annot /Subtype /Widget /FT /Tx /T (p${page + 1}f${index + 1}) " +
+                        "/TU (Field ${index + 1} on page ${page + 1}) " +
+                        "/Rect [$left ${top - FIELD_HEIGHT} ${left + FIELD_WIDTH} $top] /DA (/Helv 9 Tf 0 g) /F 4 " +
+                        "/MK $look 0 R /BS $border 0 R${if (isTotal) TOTAL else ""} >>",
+                )
+                if (isTotal) writer.calculated = number
+                number
+            }
+            val title = "BT /F1 48 Tf $FORM_MARGIN ${FIELDS_TOP + FORM_MARGIN} Td (${page + 1}) Tj ET"
+            writer.page(title, image = null, annotations = fields.last(), width = FORM_WIDTH, height = FORM_HEIGHT)
+        }
+        return fields
     }
 
     /** Scanned pages: JPEG images of [width] by [height] pixels. */
@@ -94,7 +125,7 @@ object StressDocuments {
                 branch
             }
             writer.set(root, "<< /Type /Pages /Count $pages /Kids [${branches.joinToString(" ") { "$it 0 R" }}] >>")
-            writer.set(catalog, "<< /Type /Catalog /Pages $root 0 R >>")
+            writer.set(catalog, "<< /Type /Catalog /Pages $root 0 R${writer.form()} >>")
             writer.finish(catalog)
         }
     }
@@ -102,9 +133,13 @@ object StressDocuments {
     /** Writes numbered objects as they come, remembering where each starts for the cross-reference table. */
     private class Writer(private val out: OutputStream) {
         private val offsets = mutableListOf<Long>()
+        private val fields = mutableListOf<Int>()
         private var position = 0L
         var parent = 0
         var font = 0
+
+        /** The field of the form that is calculated from others. */
+        var calculated = 0
         var lastPage = 0
             private set
 
@@ -123,6 +158,17 @@ object StressDocuments {
 
         fun add(content: String): Int = reserve().also { set(it, content) }
 
+        /** Adds a widget that is a field of the document's form. */
+        fun addField(content: String): Int = add(content).also { fields += it }
+
+        /** The form's entry in the catalog, or nothing without fields. */
+        fun form(): String = if (fields.isEmpty()) {
+            ""
+        } else {
+            " /AcroForm << /Fields [${fields.joinToString(" ") { "$it 0 R" }}] /CO [$calculated 0 R] /DA (/Helv 9 Tf 0 g) " +
+                "/DR << /Font << /Helv $font 0 R >> >> >>"
+        }
+
         fun stream(data: ByteArray, dictionary: String): Int {
             val number = reserve()
             offsets[number - 1] = position
@@ -132,12 +178,18 @@ object StressDocuments {
             return number
         }
 
-        fun page(content: String, image: Int?, annotations: List<Int> = emptyList()) {
+        fun page(
+            content: String,
+            image: Int?,
+            annotations: List<Int> = emptyList(),
+            width: Int = A4_WIDTH,
+            height: Int = A4_HEIGHT,
+        ) {
             val contents = stream(content.toByteArray(Charsets.ISO_8859_1), "")
             val images = if (image == null) "" else " /XObject << /Im1 $image 0 R >>"
             val annots = if (annotations.isEmpty()) "" else " /Annots [${annotations.joinToString(" ") { "$it 0 R" }}]"
             lastPage = add(
-                "<< /Type /Page /Parent $parent 0 R /MediaBox [0 0 $A4_WIDTH $A4_HEIGHT] " +
+                "<< /Type /Page /Parent $parent 0 R /MediaBox [0 0 $width $height] " +
                     "/Resources << /Font << /F1 $font 0 R >>$images >> /Contents $contents 0 R$annots >>",
             )
         }
@@ -165,6 +217,9 @@ object StressDocuments {
 
     const val A4_WIDTH = 595
     const val A4_HEIGHT = 842
+
+    /** The fields on each page of a [form]. */
+    const val FIELDS_PER_PAGE = 50
     private const val PAGES_PER_BRANCH = 100
     private const val TEXT_LINES = 40
     private const val TEXT_TOP = 640
@@ -173,5 +228,18 @@ object StressDocuments {
     private const val ANNOTATION_MARGIN = 56
     private const val ANNOTATION_STEP = 60
     private const val ANNOTATION_HEIGHT = 40
+
+    /** Read only, and calculated whenever a field is filled in. */
+    private val TOTAL = " /Ff 1 /AA << /C << /S /JavaScript /JS (AFSimple_Calculate\\(\"SUM\", " +
+        (1..FIELDS_PER_PAGE).joinToString(", ", "new Array\\(", "\\)") { "\"p1f$it\"" } + "\\);) >> >>"
+
+    private const val FORM_WIDTH = 300
+    private const val FORM_HEIGHT = 1_160
+    private const val FORM_MARGIN = 14
+    private const val FIELDS_TOP = 1_090
+    private const val FIELD_STEP = 43
+    private const val FIELD_HEIGHT = 38
+    private const val FIELD_WIDTH = 130
+    private const val FIELD_COLUMN = 142
     private const val BUFFER_BYTES = 1 shl 20
 }

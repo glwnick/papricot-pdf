@@ -16,11 +16,11 @@ Automated runs have only emulators; real phones give real values at the phase ch
   The app gets a `benchmark` build type: the release build (same R8 shrinking and optimization), signed with the local debug key and profileable from the shell, never distributed.
   Engine microbenchmarks run as release (non-debuggable) instrumented tests, compiled ahead of time after install (`android.experimental.force-aot-compilation`).
   Debug builds run much slower and would measure the wrong thing.
-- **Documents**: `tools/benchmark/make_documents.py` writes deterministic PDFs into the assets of `:benchmark:common` at build time, each standing for a kind of file people open: a 1,000-page text document, a 10-page scan (full-page JPEG images), three dense vector drawings (5,000 curves and 400 filled shapes per page), and, added later, a 100-page document with 10,000 annotations on one page (ADR 0048) and a 10-page form of 60 text fields per page (ADR 0050).
+- **Documents**: `tools/benchmark/make_documents.py` writes deterministic PDFs into the assets of `:benchmark:common` at build time, each standing for a kind of file people open: a 1,000-page text document, a 10-page scan (full-page JPEG images), three dense vector drawings (5,000 curves and 400 filled shapes per page), and, added later, a 100-page document with 10,000 annotations on one page (ADR 0048) a 10-page form of 60 text fields per page (ADR 0050), the same with 100 pages and a calculated total, and a 4-page expense form with 105 calculations (ADR 0056).
   Nothing binary is committed and nobody else's files are needed.
 - **`:benchmark:startup`** (Macrobenchmark, a `com.android.test` module against `:app`):
   - `StartupBenchmark.coldStart`: launcher start with no document and no recent documents; `coldStartWith200Recents`: the same with the 200 recent documents the app keeps at most, seeded through the benchmark build's `SeedRecentsActivity` (ADR 0017).
-  - `OpenDocumentBenchmark.openToFirstPage`: a view intent with a granted `content://` URI, as a file manager sends, until page 1 is drawn; cold (the app and the engine process start too) for the large text document, warm (the app is running, a new screen opens the file) for all three.
+  - `OpenDocumentBenchmark.openToFirstPage`: a view intent with a granted `content://` URI, as a file manager sends, until page 1 is drawn; cold (the app and the engine process start too) for the large text document, warm (the app is running, a new screen opens the file) for all three and for the 100-page form (ADR 0056).
   - Both report time to initial display and time to full display; the open benchmarks also report the duration of each step of opening, from the app's trace sections (ADR 0010).
     Only the times to display are gated.
     The app reports itself fully drawn (`ReportDrawnWhen`) when its screen is complete: the start screen, or page 1 drawn.
@@ -32,6 +32,7 @@ Automated runs have only emulators; real phones give real values at the phase ch
 - **`ThumbnailsBenchmark.flingThroughThumbnails`** (added with the thumbnails panel, ADR 0020): the same flings through the page thumbnails of the same document, gated the same way.
 - **`InkBenchmark.drawStrokes`** (added with ink, ADR 0040): opens the 1,000-page document and starts annotate mode (not measured), then draws six zigzag strokes across the first page with the pen, each becoming an annotation, gated as the flings are.
 - **`FillBenchmark.typeIntoField`** (added with Fill & Sign, ADR 0050): opens `form-10.pdf` (ten pages of 60 text fields), starts filling and opens the first field (not measured), then types a line key by key, gated as the flings are, with a frame overrun target of 0 at P99 on the phone emulator as well as on real devices.
+  `fillFieldsOfLargeForm`, `fillFieldsWithCalculations` and `flingThroughMarkedFields` (ADR 0056) fill in four fields with the Next button, with the app's trace section from leaving a field to its page drawn again (`fieldFilledAverageMs`, `fieldFilledMaxMs`), and fling through 6,000 marked fields.
 - **`UndoBenchmark.undoAndRedo`** and **`AnnotatedScrollBenchmark.flingPastTenThousandAnnotations`** (added for editing, ADR 0048): undo and redo from the bar, with the app's trace section from an edit to the view drawn again (`editRedrawnAverageMs`, `editRedrawnMaxMs`, a 16 ms target), and flings past a page with 10,000 annotations.
 - **`GoToPageBenchmark.goToPage900`** (added with page navigation, ADR 0014): opens the 1,000-page document (not measured) and goes to page 900 through the menu and the "Go to page" dialog.
   The app's trace section from the request to the view drawn (`goToPageFirstMs`) is gated against baselines and the 1 s target for 1,000-page files.
@@ -44,6 +45,7 @@ Automated runs have only emulators; real phones give real values at the phase ch
   `saveOneAnnotationIntoLargeDocument` (added with saving, ADR 0036) saves the 1,000-page document with one annotation added: the engine writes it, opens what it wrote and checks it.
   Its target, 25 ms on the phone emulator, was set from its first measurement (9 ms there, 14 ms on Android 9).
   `EditBenchmark` (added for editing, ADR 0048) measures the first edit, an edit, undo, redo, an undo with the render of what it changed, and saving in full, each against one frame (16 ms) but the save (25 ms).
+  `FormBenchmark` (added for forms, ADR 0056) measures opening a form of 6,000 fields, reading a page's fields, and filling in a field with and without calculations.
 - **Gate**: `scripts/check-benchmarks.py` compares each metric's median with its baseline for that device in `benchmark/baselines.json`, and with the targets in the same file.
   A metric slower than its baseline by more than the tolerance fails; so does a median above a target, on any device.
   Every device with baselines must have results and every result must have a baseline, so a benchmark that did not run cannot pass.
