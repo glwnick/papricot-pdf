@@ -16,8 +16,12 @@ import eu.gn33.papricot.core.testing.engine.argbAt
 import eu.gn33.papricot.core.testing.engine.assertColorNear
 import eu.gn33.papricot.core.testing.engine.assetSource
 import eu.gn33.papricot.core.testing.engine.openOrFail
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +29,8 @@ import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 /**
  * The engine process closes a document's source when the app closes the session (`closeAndRelease`). MuPDF reads the
@@ -65,6 +71,40 @@ class CloseAndReleaseTest {
         assertThat(source.isClosed).isTrue()
     }
 
+    /**
+     * A reader who flings cancels renders at any moment, also between a part of one being done on another thread and the
+     * render hearing of it, when its result is lost. A list left in use there kept the document, and all the engine's
+     * caches with it, until the engine's process ended (seen in LargeFormStressTest, about 1 run in 4).
+     */
+    @Test
+    fun aRenderCancelledAsItGoesOnLeavesNothingInUse() = runBlocking {
+        for (step in 1..STEPS) {
+            val source = HeldSource(context.assetSource(SmokeDocument.ASSET))
+            val session = MuPdfDocumentEngine().openOrFail(source) as MuPdfSession
+            val dispatcher = CancellingDispatcher(step)
+            val render = launch(dispatcher, start = CoroutineStart.LAZY) {
+                session.render(RenderRequest(PageIndex(0), 1f, PixelRegion(0, 0, 16, 16))).close()
+            }
+            dispatcher.job = render
+            render.join()
+
+            session.closeAndRelease(source)
+
+            assertWithMessage("source closed after a render cancelled at step $step").that(source.isClosed).isTrue()
+        }
+    }
+
+    /** Runs [job] on another thread, and cancels it just before the [step]th time it goes on. */
+    private class CancellingDispatcher(private val step: Int) : CoroutineDispatcher() {
+        lateinit var job: Job
+        private val steps = AtomicInteger()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (steps.incrementAndGet() == step) job.cancel()
+            Dispatchers.Default.dispatch(context, block)
+        }
+    }
+
     /** A source that fails reads once closed, as a file descriptor does, and can hold one read until told to go on. */
     private class HeldSource(private val delegate: DocumentSource) : DocumentSource by delegate {
         private val holdNext = AtomicBoolean(false)
@@ -98,5 +138,8 @@ class CloseAndReleaseTest {
 
     private companion object {
         const val TIMEOUT_S = 10L
+
+        /** More than the times a render goes on: once started, with its display list, and with its pixels. */
+        const val STEPS = 5
     }
 }

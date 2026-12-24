@@ -41,7 +41,6 @@ import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -182,18 +181,14 @@ class MuPdfSession internal constructor(
     private suspend fun replay(entry: DisplayListCache.Entry, request: RenderRequest, target: ByteBuffer) = withContext(renderDispatcher) {
         val abort = Abort(Cookie())
         try {
-            runAbortable(
-                abort,
-                block = {
-                    try {
-                        draw(entry, request, target, it.cookie)
-                    } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
-                        // A page whose drawing fails is damaged; a cancellation still wins (runAbortable checks first).
-                        throw DocumentDamagedException(request.page, e)
-                    }
-                },
-                discard = {},
-            )
+            runAbortable(abort) {
+                try {
+                    draw(entry, request, target, it.cookie)
+                } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+                    // A page whose drawing fails is damaged; a cancellation still wins (runAbortable checks first).
+                    throw DocumentDamagedException(request.page, e)
+                }
+            }
         } finally {
             abort.cookie.destroy()
         }
@@ -204,11 +199,22 @@ class MuPdfSession internal constructor(
         require(page.value < info.pageCount) { "$page is outside the document (${info.pageCount} pages)" }
         check(!closed.get()) { "The session is closed" }
         displayLists.acquire(page.value)?.let { return it }
-        val entry = onPage(page, damagedIsFatal = true, discard = { it?.let(displayLists::release) }) { loaded, abort ->
-            displayLists.acquire(page.value) ?: buildDisplayList(loaded, abort)?.let { displayLists.add(page.value, it) }
+        // Kept here as well as returned: a call cancelled once its work is done, but before it hears of it, loses the result.
+        var taken: DisplayListCache.Entry? = null
+        var handedOut = false
+        try {
+            onPage(page, damagedIsFatal = true) { loaded, abort ->
+                taken = displayLists.acquire(page.value) ?: buildDisplayList(loaded, abort)?.let { displayLists.add(page.value, it) }
+            }
+            // Null only if the build was aborted, in which case onPage has already thrown the cancellation.
+            return checkNotNull(taken) { "Display list of $page was not built" }.also { handedOut = true }
+        } finally {
+            if (!handedOut) {
+                taken?.let(displayLists::release)
+                // The session may have closed meanwhile, and left the document to this use of it.
+                if (closed.get() || saves.replacedLeft) tryDestroy()
+            }
         }
-        // Null only if the build was aborted, in which case onPage has already thrown the cancellation.
-        return checkNotNull(entry) { "Display list of $page was not built" }
     }
 
     /** Interprets [page] into a new display list; null if the build was aborted, since a partial list must not be kept. */
@@ -465,19 +471,18 @@ class MuPdfSession internal constructor(
     }
 
     /**
-     * Runs [block] on the loaded [index] under the document lock. If the call is cancelled after [block] produced a
-     * result, [discard] receives it. Without [keep], the page is loaded for this call alone, so work that goes through the
-     * whole document does not push the visible pages out of [pages].
+     * Runs [block] on the loaded [index] under the document lock. A call cancelled after [block] produced a result loses
+     * it, so [block] returns nothing that has to be released. Without [keep], the page is loaded for this call alone, so
+     * work that goes through the whole document does not push the visible pages out of [pages].
      */
     private suspend fun <T> onPage(
         index: PageIndex,
         damagedIsFatal: Boolean,
         keep: Boolean = true,
-        discard: (T) -> Unit = {},
         block: (Page, Abort) -> T,
     ): T {
         require(index.value < info.pageCount) { "$index is outside the document (${info.pageCount} pages)" }
-        return access(cancellable = true, discard) { abort ->
+        return access(cancellable = true) { abort ->
             var page: Page? = null
             try {
                 val loaded = pages[index.value] ?: document.loadPage(index.value).also { if (keep) pages[index.value] = it }
@@ -498,7 +503,7 @@ class MuPdfSession internal constructor(
      * Runs [block] with exclusive use of the document on [dispatcher].
      * With [cancellable], cancelling the caller aborts MuPDF through the cookie.
      */
-    private suspend fun <T> access(cancellable: Boolean, discard: (T) -> Unit = {}, block: (Abort) -> T): T {
+    private suspend fun <T> access(cancellable: Boolean, block: (Abort) -> T): T {
         check(!closed.get()) { "The session is closed" }
         try {
             return withContext(dispatcher) {
@@ -506,7 +511,7 @@ class MuPdfSession internal constructor(
                     check(!closed.get()) { "The session is closed" }
                     val abort = Abort(Cookie())
                     try {
-                        if (cancellable) runAbortable(abort, block, discard) else block(abort)
+                        if (cancellable) runAbortable(abort, block) else block(abort)
                     } finally {
                         abort.cookie.destroy()
                     }
@@ -518,10 +523,9 @@ class MuPdfSession internal constructor(
     }
 
     /**
-     * Runs [block], aborting MuPDF through the cookie if the caller is cancelled meanwhile. A result produced while the
-     * call was being cancelled is handed to [discard], since nobody will receive it.
+     * Runs [block], aborting MuPDF through the cookie if the caller is cancelled meanwhile.
      */
-    private suspend fun <T> runAbortable(abort: Abort, block: (Abort) -> T, discard: (T) -> Unit): T = coroutineScope {
+    private suspend fun <T> runAbortable(abort: Abort, block: (Abort) -> T): T = coroutineScope {
         val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 awaitCancellation()
@@ -532,12 +536,7 @@ class MuPdfSession internal constructor(
         }
         try {
             val result = block(abort)
-            try {
-                currentCoroutineContext().ensureActive()
-            } catch (e: CancellationException) {
-                discard(result)
-                throw e
-            }
+            currentCoroutineContext().ensureActive()
             result
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             // An aborted render surfaces as a MuPDF error, possibly reported as damage; it is the cancellation it is.
