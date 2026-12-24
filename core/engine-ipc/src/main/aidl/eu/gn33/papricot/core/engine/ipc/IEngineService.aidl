@@ -17,6 +17,9 @@ interface IEngineService {
     /** Facts about the engine process, used by tests and diagnostics. */
     EngineProcessInfo describeProcess();
 
-    /** Debuggable builds only: crashes the engine process with SIGSEGV, like a native crash. */
-    void crashForTesting();
+    /**
+     * Debuggable builds only: ends the engine process with signal: SIGSEGV, like a native crash, or SIGKILL, as Android
+     * ends it when memory runs out.
+     */
+    void crashForTesting(int signal);
 }

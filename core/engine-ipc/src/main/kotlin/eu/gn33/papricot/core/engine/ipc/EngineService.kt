@@ -13,7 +13,6 @@ import android.os.Process
 import android.os.SharedMemory
 import android.os.Trace
 import android.system.Os
-import android.system.OsConstants
 import android.util.Log
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSource
@@ -45,9 +44,9 @@ class EngineService : Service() {
             engineLoaded = NativeLibraryProbe.isLoaded(EngineProtocol.MUPDF_LIBRARY, EngineProtocol.apkPaths(applicationInfo))
         }
 
-        override fun crashForTesting() {
+        override fun crashForTesting(signal: Int) {
             if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) throw SecurityException("Only in debuggable builds")
-            Os.kill(Process.myPid(), OsConstants.SIGSEGV)
+            Os.kill(Process.myPid(), signal)
             // Never answer: the caller must see the process die, not a reply that races the crash.
             CountDownLatch(1).await()
         }

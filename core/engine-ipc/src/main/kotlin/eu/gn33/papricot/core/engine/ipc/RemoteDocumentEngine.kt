@@ -10,6 +10,7 @@ import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.os.SharedMemory
 import android.system.ErrnoException
+import android.system.OsConstants
 import android.util.Log
 import eu.gn33.papricot.core.engine.api.DocumentEngine
 import eu.gn33.papricot.core.engine.api.DocumentPassword
@@ -82,12 +83,15 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
     /** Facts about the current engine process, starting it if needed. For tests and diagnostics. */
     suspend fun describeEngineProcess(): EngineProcessInfo = withContext(Dispatchers.IO) { service().describeProcess() }
 
-    /** Debuggable builds only: crashes the engine process like a native crash would. */
-    suspend fun crashEngineForTesting() {
+    /**
+     * Debuggable builds only: ends the engine process with [signal]. SIGSEGV is a native crash, for which Android first
+     * writes a report while the engine works on, over 0.1 s; SIGKILL, as when memory runs out, ends it at once.
+     */
+    suspend fun crashEngineForTesting(signal: Int = OsConstants.SIGSEGV) {
         val service = service()
         withContext(Dispatchers.IO) {
             try {
-                service.crashForTesting()
+                service.crashForTesting(signal)
             } catch (expected: RemoteException) {
                 // The process died while answering, as intended.
             }

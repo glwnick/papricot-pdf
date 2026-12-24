@@ -6,6 +6,7 @@ package eu.gn33.papricot.core.engine.ipc
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.os.SystemClock
+import android.system.OsConstants
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -182,7 +183,8 @@ class EngineIsolationTest {
     /**
      * The engine killed while it writes a save (docs/adr/0036-saving.md): the save fails as the engine's death, the
      * document it was saving is untouched, and the next open starts a fresh engine. The document has bytes before its
-     * header, so MuPDF writes all of its 5,000 pages anew, which takes long enough to be sure the kill comes mid-write.
+     * header, so MuPDF writes all of its 5,000 pages anew, about 0.2 s, and the kill takes effect at once, so it comes
+     * mid-write.
      */
     @Test
     fun engineKilledWhileSavingFailsTheSaveAndLeavesTheDocumentAsItWas() = runTest {
@@ -210,7 +212,7 @@ class EngineIsolationTest {
                         Thread.sleep(1)
                     }
                 }
-                engine.crashEngineForTesting()
+                engine.crashEngineForTesting(OsConstants.SIGKILL)
                 assertThat(saving.await().exceptionOrNull()).isInstanceOf(EngineDiedException::class.java)
             }
             session.close()
