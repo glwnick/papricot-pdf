@@ -35,8 +35,9 @@ object EditLogFormat {
      * 3: line endings and cloudy borders (2026-12-15). 4: text boxes' font size and callout (2026-12-16). 5: notes' icon
      * and status (2026-12-16). 6: deleting several, moving, restyling and erasing (2026-12-17). 7: flattening, outline
      * entries and stamps (2026-12-17). 8: answers to forms' scripts (2026-12-23).
+     * 9: resetting and flattening the form (2026-12-24).
      */
-    private const val VERSION = 8
+    private const val VERSION = 9
 
     /** Far beyond the largest step ([AnnotationContent.MAX_TEXT] characters and [AnnotationContent.MAX_POINTS] points). */
     internal const val MAX_RECORD_BYTES = 8 * 1024 * 1024

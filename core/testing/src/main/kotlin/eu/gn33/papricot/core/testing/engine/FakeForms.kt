@@ -17,11 +17,22 @@ import eu.gn33.papricot.core.model.PageIndex
 internal object FakeForms {
     private const val OFF = "Off"
 
+    /** The [widgets] of every page after an edit, and the areas it changed. */
+    class Made(val widgets: List<List<FormWidget>>, val changes: List<PageChange>)
+
+    /** What [edit], of a form, makes of [widgets], whose fields have [defaults] by name; null if it changes nothing. */
+    fun make(edit: DocumentEdit, widgets: List<List<FormWidget>>, defaults: Map<String, List<String>>): Made? = when (edit) {
+        is DocumentEdit.FieldEdit -> fill(edit, widgets)
+        DocumentEdit.ResetForm -> reset(widgets, defaults)
+        DocumentEdit.FlattenForm -> changed(widgets) { widget -> widget.takeIf { it.kind == FieldKind.Signature } }
+        else -> error("Not an edit of a form: $edit")
+    }
+
     /**
      * The widgets of every page after [edit], and the areas it changed; null for an edit that changes nothing. Throws
      * [IllegalArgumentException] for one the real engine refuses.
      */
-    fun fill(edit: DocumentEdit.FieldEdit, widgets: List<List<FormWidget>>): Pair<List<List<FormWidget>>, List<PageChange>>? {
+    private fun fill(edit: DocumentEdit.FieldEdit, widgets: List<List<FormWidget>>): Made? {
         val widget = requireNotNull(widgets[edit.page.value].firstOrNull { it.id == edit.widget }) {
             "No widget ${edit.widget} on page ${edit.page.number}"
         }
@@ -39,7 +50,40 @@ internal object FakeForms {
             val field = list.filter { it.name == widget.name }
             if (field.isEmpty()) null else PageChange(PageIndex(page), field.map { it.bounds })
         }
-        return after to changes
+        return Made(after, changes)
+    }
+
+    /** How many fields among [widgets] are required, can be filled in and have no value. */
+    fun missing(widgets: List<FormWidget>): Int =
+        widgets.filter { it.isFillable && it.flags.required && (it.value.isEmpty() || isButton(it) && it.value == OFF) }
+            .distinctBy { it.name }.size
+
+    private fun isButton(widget: FormWidget) = widget.kind == FieldKind.Checkbox || widget.kind == FieldKind.RadioButton
+
+    /**
+     * The widgets of every page once each field has its default of [defaults], by name, or no value, and the areas it
+     * changed; null if they all have it.
+     */
+    private fun reset(widgets: List<List<FormWidget>>, defaults: Map<String, List<String>>): Made? =
+        changed(widgets) { widget ->
+            val values = defaults[widget.name].orEmpty()
+            when (widget.kind) {
+                FieldKind.PushButton, FieldKind.Signature -> widget
+                FieldKind.Checkbox, FieldKind.RadioButton -> widget.copy(value = values.firstOrNull() ?: OFF)
+                FieldKind.ListBox -> {
+                    val chosen = widget.options.map { it.value }.filter { it in values }
+                    widget.copy(value = chosen.firstOrNull().orEmpty(), chosen = chosen)
+                }
+                FieldKind.Text, FieldKind.ComboBox -> widget.copy(value = values.firstOrNull().orEmpty())
+            }
+        }
+
+    /** The widgets of every page made anew by [change], which leaves out those it gives null for, and the areas that changed. */
+    private fun changed(widgets: List<List<FormWidget>>, change: (FormWidget) -> FormWidget?): Made? {
+        val changes = widgets.mapIndexedNotNull { page, list ->
+            list.filter { change(it) != it }.takeIf { it.isNotEmpty() }?.let { gone -> PageChange(PageIndex(page), gone.map { it.bounds }) }
+        }
+        return if (changes.isEmpty()) null else Made(widgets.map { it.mapNotNull(change) }, changes)
     }
 
     private fun filled(widget: FormWidget, value: String): String {

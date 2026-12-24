@@ -208,6 +208,26 @@
     <string name="viewer_flatten_confirm">Flatten</string>
     <string name="viewer_flattened">Annotations flattened</string>
     <string name="viewer_flatten_none">There are no annotations to flatten.</string>
+    <!-- Resetting and flattening a form (docs/adr/0054-reset-flatten-xfa.md). -->
+    <string name="viewer_reset_form_menu">Reset form…</string>
+    <string name="viewer_reset_form_title">Reset this form?</string>
+    <string name="viewer_reset_form_text">Every field goes back to what it holds in an empty copy of the form. What you filled in is cleared.</string>
+    <string name="viewer_reset_form_confirm">Reset</string>
+    <string name="viewer_reset_form_done">Form reset</string>
+    <string name="viewer_reset_form_none">This form is already as it was made.</string>
+    <string name="viewer_flatten_form_menu">Flatten form…</string>
+    <string name="viewer_flatten_form_title">Flatten this form?</string>
+    <string name="viewer_flatten_form_text">Its fields become part of the pages, looking just as they do now. They can no longer be filled in or changed. Signature fields and annotations stay as they are.</string>
+    <string name="viewer_flatten_form_done">Form flattened</string>
+    <string name="viewer_flatten_form_none">There are no fields to flatten.</string>
+    <!-- Before saving a form with required fields empty (docs/adr/0054-reset-flatten-xfa.md). -->
+    <string name="viewer_missing_title">Required fields are empty</string>
+    <plurals name="viewer_missing_text">
+        <item quantity="one">%1$,d field this form requires is still empty. You can save it as it is and fill in the rest later.</item>
+        <item quantity="other">%1$,d fields this form requires are still empty. You can save it as it is and fill in the rest later.</item>
+    </plurals>
+    <string name="viewer_missing_show">Show fields</string>
+    <string name="viewer_missing_save">Save anyway</string>
     <string name="viewer_print_page_damaged">Page %1$d is damaged and can’t be printed.</string>
     <string name="viewer_print_engine_stopped">The PDF engine stopped while preparing the pages. Try again.</string>
     <string name="viewer_print_unreadable">The file can’t be read any more. Open it again to print it.</string>
@@ -230,6 +250,9 @@
         <item quantity="other">%1$s bytes</item>
     </plurals>
     <string name="viewer_properties_version">PDF version</string>
+    <string name="viewer_properties_form">Form</string>
+    <string name="viewer_properties_form_xfa">XFA, with a standard version that is shown here</string>
+    <string name="viewer_properties_form_xfa_only">XFA, which can’t be shown here</string>
     <string name="viewer_properties_pages">Pages</string>
     <string name="viewer_properties_page_size">Page size</string>
     <string name="viewer_properties_paper">%1$s (%2$s)</string>
@@ -340,6 +363,8 @@
     <string name="viewer_script_stopped_title">Calculations stopped</string>
     <string name="viewer_script_stopped_text">This form’s checks and calculations took too long, so they no longer run while it’s open. You can still fill in its fields, but totals won’t update.</string>
     <string name="viewer_form_notice">This document has a form to fill in</string>
+    <string name="viewer_form_notice_xfa">This is also an XFA form, a kind Papricot doesn’t support. You can fill in its standard version.</string>
+    <string name="viewer_form_notice_xfa_only">This is an XFA form, a kind that can’t be shown here. Open it in the app it was made for.</string>
     <string name="viewer_form_notice_action">Fill in</string>
     <string name="viewer_redo">Redo</string>
     <string name="viewer_tools">Tools</string>

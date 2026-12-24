@@ -165,6 +165,8 @@ class EditLogFormatTest {
             EditStep.Edit(DocumentEdit.EraseInk(PageIndex(4), listOf(Point(1f, 2f), Point(3.5f, -4f)), radius = 6.25f)),
             EditStep.Edit(DocumentEdit.FlattenAnnotations(PageIndex(2), listOf(AnnotationId(8), AnnotationId(9)))),
             EditStep.Edit(DocumentEdit.FlattenAllAnnotations),
+            EditStep.Edit(DocumentEdit.ResetForm),
+            EditStep.Edit(DocumentEdit.FlattenForm),
             EditStep.Edit(
                 DocumentEdit.AddStamp(
                     PageIndex(1),

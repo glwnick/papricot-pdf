@@ -366,6 +366,10 @@ class MuPdfSession internal constructor(
         (loaded as? PDFPage)?.let { PageForm(it).read(DocumentForms.MAX_WIDGETS) }.orEmpty()
     }
 
+    override suspend fun countMissingFields(): Int = access(cancellable = true) { abort ->
+        (document as? PDFDocument)?.let { MissingFields(it).count(info.pageCount) { abort.requested } } ?: 0
+    }
+
     /**
      * Not cancellable once it holds the document: an edit is made whole or not at all. Its page is kept loaded, as
      * [onPage] keeps pages.
@@ -376,7 +380,7 @@ class MuPdfSession internal constructor(
                 require(edit.page.value < info.pageCount) { "${edit.page} is outside the document (${info.pageCount} pages)" }
             is DocumentEdit.AddOutlineEntries ->
                 require(edit.entries.all { it.page.value < info.pageCount }) { "An outline entry goes outside the document" }
-            is DocumentEdit.FlattenAllAnnotations -> Unit
+            is DocumentEdit.FlattenAllAnnotations, is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm -> Unit
         }
         return access(cancellable = false) {
             val journal = editableJournal
@@ -391,6 +395,8 @@ class MuPdfSession internal constructor(
             }
             journal.edit(edit, scripts, info.pageCount, pageAt).also { result ->
                 result.changes.forEach { displayLists.retire(it.page.value) }
+                // The pages loaded still list the fields that went.
+                if (edit is DocumentEdit.FlattenForm) pages.letGo()
                 saves.edited(result)
             }
         }
@@ -417,6 +423,7 @@ class MuPdfSession internal constructor(
      */
     override suspend fun save(target: WritableDocumentFile): SaveReport = access(cancellable = false) {
         val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
+        val formFlattened = editableJournal.state().formFlattened
         val (saved, report) = try {
             val report = DocumentWriter.write(current, target, editableJournal.appendable)
             WrittenDocumentCheck.reopen(target, password, current, saves.editedPages) to report
@@ -426,14 +433,13 @@ class MuPdfSession internal constructor(
             throw DocumentDamagedException(null, e)
         }
         // From now on the document is read from what target holds.
-        pages.values.forEach { it.destroy() }
-        pages.clear()
+        pages.letGo()
         displayLists.retireAll()
         saves.replaced(document, target)
         document = saved
         targets = LinkTargets(saved, info.pageCount)
         // MuPDF wrote it from its header on, or appended to a file it could append to.
-        journal = DocumentJournal(saved, appendable = true, scriptsGivenUp = editableJournal.scriptsGivenUp)
+        journal = DocumentJournal(saved, appendable = true, editableJournal.scriptsGivenUp, formFlattened)
         saves.destroyReplaced(displayLists.inUse, ::closeQuietly)
         report
     }
@@ -738,4 +744,10 @@ class MuPdfSession internal constructor(
             return PageSize.orNull(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0)
         }
     }
+}
+
+/** Lets go of loaded pages, which are loaded again when needed. */
+private fun MutableMap<Int, Page>.letGo() {
+    values.forEach { it.destroy() }
+    clear()
 }

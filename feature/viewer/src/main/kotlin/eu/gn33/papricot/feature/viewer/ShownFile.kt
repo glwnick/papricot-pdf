@@ -90,7 +90,15 @@ class ShownFile internal constructor(
 
     /** Saves the document's changes into the reader's file. */
     fun save() {
-        scope.launch { saving { changes.save(again = ::save) } }
+        scope.launch { saving { !changes.missing.saveWaits(copy = false) && changes.save(again = ::save) } }
+    }
+
+    /** Whether saving a copy waits for the reader to read about missing fields, or the engine stopped. */
+    internal suspend fun copyWaits(): Boolean = try {
+        changes.missing.saveWaits(copy = true)
+    } catch (expected: EngineDiedException) {
+        engineStopped()
+        true
     }
 
     /** Saves the document into [copy], a document the reader just created, which then is the shown document's file. */

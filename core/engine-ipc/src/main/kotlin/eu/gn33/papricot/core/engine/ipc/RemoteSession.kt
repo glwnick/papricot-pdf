@@ -237,7 +237,8 @@ internal class RemoteSession(
             if (edit is DocumentEdit.AddOutlineEntries) {
                 require(edit.entries.all { it.page.value < info.pageCount }) { "An outline entry goes outside the document" }
             }
-            return editResult(null) { remote.editDocument(DocumentEdits.encode(edit)) }
+            val parcel = DocumentEdits.encode(edit).also { it.scripts = scripts != FormScripts.Off }
+            return editResult(null) { remote.editDocument(parcel) }
         }
         require(edit.page.value < info.pageCount) { "${edit.page} is outside the document (${info.pageCount} pages)" }
         val page = edit.page.value
@@ -269,6 +270,8 @@ internal class RemoteSession(
     override suspend fun undo(): EditResult = editResult(null) { remote.undo() }
 
     override suspend fun redo(): EditResult = editResult(null) { remote.redo() }
+
+    override suspend fun countMissingFields(): Int = call { remote.countMissingFields().also { check(null, maxOf(0, -it)) } }
 
     override suspend fun editState(): EditState =
         EditReplies.decodeState(call { remote.editState().also { check(null, it.error) } })

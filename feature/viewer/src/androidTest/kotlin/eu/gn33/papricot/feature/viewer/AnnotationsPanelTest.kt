@@ -138,9 +138,9 @@ class AnnotationsPanelTest {
     fun flatteningFromTheMenuAsksFirstThenEmptiesTheListAndUndoBringsItBack() {
         click(string(R.string.viewer_more_options))
         click(string(R.string.viewer_flatten_menu))
-        composeRule.waitUntilExactlyOneExists(hasTestTag(FLATTEN_DIALOG_TAG), TIMEOUT_MS)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(WHOLE_EDIT_DIALOG_TAG), TIMEOUT_MS)
         click(string(R.string.viewer_cancel))
-        composeRule.waitUntilDoesNotExist(hasTestTag(FLATTEN_DIALOG_TAG), TIMEOUT_MS)
+        composeRule.waitUntilDoesNotExist(hasTestTag(WHOLE_EDIT_DIALOG_TAG), TIMEOUT_MS)
         assertThat(shown.changes.editState.canUndo).isFalse()
 
         click(string(R.string.viewer_more_options))

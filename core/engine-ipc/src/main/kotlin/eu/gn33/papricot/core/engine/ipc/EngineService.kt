@@ -131,6 +131,7 @@ class EngineService : Service() {
                 }
                 reply.signatureCount = session.info.signatureCount
                 reply.fillableWidgetCount = session.info.fillableWidgetCount
+                reply.xfa = session.info.xfa.ordinal
                 reply.savedInFull = session.info.savedInFull
             }
             else -> {

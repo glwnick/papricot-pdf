@@ -171,6 +171,7 @@ class FakeDocumentEngine : DocumentEngine {
                 document.signatureCount,
                 savedInFull = document.repaired || document.bytesBeforeHeader,
                 fillableWidgetCount = document.pages.sumOf { page -> page.widgets.count { it.isFillable } },
+                xfa = document.xfa,
             )
 
         /** Whether a save may append to the file, as MuPdfSession decides. */
@@ -260,6 +261,9 @@ class FakeDocumentEngine : DocumentEngine {
         private val undoSteps = ArrayDeque<Step>()
         private val redoSteps = ArrayDeque<Step>()
         private var changed = false
+
+        /** Whether the form was flattened when the document was last saved. */
+        private var flattenedBefore = false
         private val savedFiles = mutableListOf<WritableDocumentFile>()
         private var nextId = maxOf(FIRST_NEW_ID, (document.pages.flatMap { it.annotations }.maxOfOrNull { it.id.value } ?: 0) + 1)
         private val edits = Any()
@@ -282,6 +286,11 @@ class FakeDocumentEngine : DocumentEngine {
         override suspend fun formWidgets(page: PageIndex): List<FormWidget> {
             contentOf(page)
             return synchronized(edits) { widgetsByPage[page.value] }.take(DocumentForms.MAX_WIDGETS)
+        }
+
+        override suspend fun countMissingFields(): Int {
+            checkUsable()
+            return synchronized(edits) { FakeForms.missing(widgetsByPage.flatten()) }
         }
 
         override suspend fun edit(edit: DocumentEdit, scripts: FormScripts): EditResult {
@@ -341,15 +350,11 @@ class FakeDocumentEngine : DocumentEngine {
                         require(edit.entries.all { it.page.value < document.pages.size }) { "An outline entry goes outside the document" }
                         withEntries(edit)?.let { Step(emptyList(), Snapshot(outline = outline), Snapshot(outline = it)) }
                     }
-                    // A form field is filled as the real engine fills it ([FakeForms]); one that changes nothing is no step.
-                    is DocumentEdit.FieldEdit -> FakeForms.fill(edit, widgetsByPage)?.let { (after, changes) ->
-                        val pages = changes.map { it.page.value }
-                        Step(
-                            changes,
-                            Snapshot(widgets = pages.associateWith { widgetsByPage[it] }),
-                            Snapshot(widgets = pages.associateWith { after[it] }),
-                        )
-                    }
+                    // As the real engine fills, resets and flattens forms ([FakeForms]); an edit that changes nothing is no step.
+                    is DocumentEdit.FieldEdit, DocumentEdit.ResetForm, DocumentEdit.FlattenForm ->
+                        FakeForms.make(edit, widgetsByPage, document.fieldDefaults)?.let { made ->
+                            Step.ofWidgets(widgetsByPage, made, flattensForm = edit == DocumentEdit.FlattenForm)
+                        }
                     is DocumentEdit.PageEdit -> error("An edit of a page: $edit")
                 } ?: return@synchronized EditResult(emptyList(), state())
                 take(step)
@@ -454,6 +459,7 @@ class FakeDocumentEngine : DocumentEngine {
                 throw DocumentDamagedException(null, e)
             }
             synchronized(edits) {
+                flattenedBefore = state().formFlattened
                 undoSteps.clear()
                 redoSteps.clear()
                 changed = false
@@ -476,7 +482,8 @@ class FakeDocumentEngine : DocumentEngine {
                 canUndo = undoSteps.isNotEmpty(),
                 canRedo = redoSteps.isNotEmpty(),
                 hasUnsavedChanges = changed,
-                savesInFull = !appendable
+                savesInFull = !appendable,
+                formFlattened = flattenedBefore || undoSteps.any { it.flattensForm },
             )
 
         /**
@@ -535,7 +542,26 @@ class FakeDocumentEngine : DocumentEngine {
     private fun currentGeneration(): Int = synchronized(lock) { generation }
 
     /** One edit: what it changed on screen, and how the document was before and after it. */
-    private class Step(val changes: List<PageChange>, val before: Snapshot, val after: Snapshot)
+    private class Step(
+        val changes: List<PageChange>,
+        val before: Snapshot,
+        val after: Snapshot,
+        /** Whether it flattened the form. */
+        val flattensForm: Boolean = false,
+    ) {
+        companion object {
+            /** The step from the widgets of every page, [before], to those [made] gives, with the changes it gives. */
+            fun ofWidgets(before: List<List<FormWidget>>, made: FakeForms.Made, flattensForm: Boolean): Step {
+                val pages = made.changes.map { it.page.value }
+                return Step(
+                    made.changes,
+                    Snapshot(widgets = pages.associateWith(before::get)),
+                    Snapshot(widgets = pages.associateWith(made.widgets::get)),
+                    flattensForm,
+                )
+            }
+        }
+    }
 
     /** What a step changes: the annotations, flattened boxes and form widgets of some pages, and the outline if not null. */
     private class Snapshot(

@@ -6,6 +6,7 @@ package eu.gn33.papricot.feature.viewer
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.ScriptButton
 import eu.gn33.papricot.core.engine.api.ScriptButtons
@@ -90,6 +91,16 @@ class FormScriptTalkTest {
         assertThat(ran).isEmpty()
         val _ = talk.make(FILL.copy(value = "other"))
         assertThat(ran).hasSize(1)
+    }
+
+    @Test
+    fun aResetRunsScriptsAsFillingDoes() = runTest {
+        val given = mutableListOf<FormScripts>()
+        val watched = object : DocumentSession by session {
+            override suspend fun edit(edit: DocumentEdit, scripts: FormScripts) = session.edit(edit, scripts).also { given += scripts }
+        }
+        assertThat(FormScriptTalk(watched, MutableStateFlow(true)).make(DocumentEdit.ResetForm).result.changedAnything).isTrue()
+        assertThat(given.single()).isInstanceOf(FormScripts.On::class.java)
     }
 
     @Test

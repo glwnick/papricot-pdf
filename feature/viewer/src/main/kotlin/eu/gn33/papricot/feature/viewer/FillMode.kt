@@ -37,6 +37,7 @@ import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.model.FieldKind
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.XfaForm
 import eu.gn33.papricot.feature.viewer.canvas.CanvasFields
 import eu.gn33.papricot.feature.viewer.canvas.CanvasFilling
 import eu.gn33.papricot.feature.viewer.canvas.FieldDraft
@@ -339,13 +340,21 @@ internal fun FillMode.canvasFields(): CanvasFields? = fields(LocalResources.curr
 /**
  * Tells the reader once that [document] has a form to fill in, with one action into Fill & Sign [mode]: after the
  * document shows, and gone by itself. Not again when the screen is recreated, nor while the screen is [busy] (an edit
- * mode on, or searching), which takes the notice away as it starts.
+ * mode on, or searching), which takes the notice away as it starts. One that is also an XFA form says that this version
+ * of it is the one to fill in, and one that is only that, that it cannot be shown (docs/adr/0054-reset-flatten-xfa.md).
  */
 @Composable
 internal fun FormNotice(document: ShownDocument, mode: FillMode, messages: SnackbarHostState, busy: () -> Boolean) {
     if (!document.formUntold) return
-    val message = stringResource(R.string.viewer_form_notice)
-    val action = stringResource(R.string.viewer_form_notice_action)
+    val xfa = document.properties.info.xfa
+    val message = stringResource(
+        when (xfa) {
+            XfaForm.None -> R.string.viewer_form_notice
+            XfaForm.Static -> R.string.viewer_form_notice_xfa
+            XfaForm.Dynamic -> R.string.viewer_form_notice_xfa_only
+        },
+    )
+    val action = if (xfa == XfaForm.Dynamic) null else stringResource(R.string.viewer_form_notice_action)
     LaunchedEffect(document) {
         snapshotFlow { document.renderer.isViewComplete }.first { it }
         // Told only once it went: the notice leaves with the composition once told. It goes once the screen is busy.

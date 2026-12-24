@@ -17,6 +17,8 @@ parcelable EditReply {
     boolean hasUnsavedChanges;
     /** Whether a save now writes the document anew rather than appending to its file. */
     boolean savesInFull;
+    /** Whether the document's form was flattened since it opened, and is so now. */
+    boolean formFlattened;
     int added;
     /** Whether the document's outline changed. */
     boolean outlineChanged;

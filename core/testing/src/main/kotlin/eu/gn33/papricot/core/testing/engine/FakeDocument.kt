@@ -14,6 +14,7 @@ import eu.gn33.papricot.core.model.PageLabelRange
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.PdfVersion
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.XfaForm
 import java.io.IOException
 
 /**
@@ -34,6 +35,9 @@ data class FakeDocument(
     val signatureCount: Int = 0,
     /** Has bytes before its PDF header, so it is saved anew rather than appended to, as a repaired file is. */
     val bytesBeforeHeader: Boolean = false,
+    /** The default values of form fields, by name, which a reset gives them; a field not here has none. */
+    val fieldDefaults: Map<String, List<String>> = emptyMap(),
+    val xfa: XfaForm = XfaForm.None,
 ) {
     init {
         require(pages.isNotEmpty()) { "A document has at least one page" }

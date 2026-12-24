@@ -79,6 +79,9 @@ interface IEngineSession {
     /** The page's form widgets from the one with index first on, as many as fit a reply. */
     FormWidgetsReply formWidgets(int page, int first);
 
+    /** How many fields the form requires that have no value, or one of EngineProtocol's ERROR_ codes, negated. */
+    int countMissingFields();
+
     /**
      * A form field filled with value (EngineProtocol's EDIT_FILL), its values chosen (EDIT_CHOOSE) or toggled
      * (EDIT_TOGGLE, both null) through widget. The form's scripts run with answers to what they ask, as ordinals of

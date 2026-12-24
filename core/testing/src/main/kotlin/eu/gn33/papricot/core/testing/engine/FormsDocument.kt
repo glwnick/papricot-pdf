@@ -126,8 +126,22 @@ object FormsDocument {
     /** The widgets a reader can fill in: all but the read-only, push button, signature and hidden ones. */
     const val FILLABLE_WIDGETS: Int = 22
 
+    /**
+     * The values fields have by default (`/DV`), by name; the others have none. The read-only "id" has the value it has, and
+     * the default of "toppings" is two options, not in their order.
+     */
+    val DEFAULTS: Map<String, List<String>> = mapOf(
+        "name" to listOf("Dana Levi"),
+        "id" to listOf("A-17"),
+        "news" to listOf("Yes"),
+        "color" to listOf("Red"),
+        "country" to listOf("fr"),
+        "toppings" to listOf("Basil", "Cheese"),
+    )
+
     val fake: FakeDocument = FakeDocument(
         pages = listOf(FakePage(widgets = PAGE_ONE), FakePage(widgets = PAGE_TWO)),
         signatureCount = SIGNATURE_FIELDS,
+        fieldDefaults = DEFAULTS,
     )
 }

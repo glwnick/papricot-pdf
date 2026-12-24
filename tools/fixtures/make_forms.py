@@ -10,6 +10,7 @@ one on; two radio groups, one that must keep a button on and one that may have n
 choices show other text than they set; a list box; a list box taking several values, two of them chosen, one below the
 rows it shows; a push button; a signature field; and a hidden field, which is not
 seen and so not reported.
+Some fields have a default value (/DV), which resetting the form gives them.
 The "name" field has a widget on each page, so filling it changes both; page 2 also holds a text field whose
 appearance turns its text a quarter turn (`/MK /R 90`), written upwards in a tall, narrow box, and two more date fields:
 one by a numbered date format (`AFDate_Format(2)`), one whose script is a stream of its parent field.
@@ -56,13 +57,13 @@ def appearances(*states):
 # Fields: object number -> (dictionary entries, page or None for a field with widgets of its own).
 # Object numbers are the widgets' ids, which FormsDocument names.
 FIELDS = {
-    10: ("/FT /Tx /T (name) /TU (Your name) /V (Dana Levi) /Kids [11 0 R 12 0 R]", None),
+    10: ("/FT /Tx /T (name) /TU (Your name) /V (Dana Levi) /DV (Dana Levi) /Kids [11 0 R 12 0 R]", None),
     11: ("/Parent 10 0 R /Rect [72 760 300 780]", 1),
     12: ("/Parent 10 0 R /Rect [72 760 300 780]", 2),
     13: ("/FT /Tx /T (notes) /Ff %d /V %s /Rect [72 680 300 740]" % (MULTILINE, text("First line\nSecond line")), 1),
     14: ("/FT /Tx /T (code) /Ff %d /MaxLen 5 /V (12) /Rect [320 760 420 780]" % COMB, 1),
     15: ("/FT /Tx /T (pin) /Ff %d /Rect [320 720 420 740]" % PASSWORD, 1),
-    16: ("/FT /Tx /T (id) /Ff %d /V (A-17) /Rect [440 760 520 780]" % READ_ONLY, 1),
+    16: ("/FT /Tx /T (id) /Ff %d /V (A-17) /DV (A-17) /Rect [440 760 520 780]" % READ_ONLY, 1),
     17: ("/FT /Tx /T (email) /Ff %d /DA (/Helv 10 Tf 0 0 1 rg) /Q 1 /BS << /W 2 >> /Rect [72 640 300 660]" % REQUIRED, 1),
     18: ("/FT /Tx /T (amount) /Q 2 /DA (/Helv 9 Tf 0.5 g) /Rect [320 640 420 660] /AA << /F << /S /JavaScript "
          "/JS (AFNumber_Format\\(2, 0, 0, 0, \"\", true\\);) >> >>", 1),
@@ -70,12 +71,12 @@ FIELDS = {
          "/JS (AFDate_FormatEx\\(\"dd/mm/yyyy\"\\);) >> >>", 1),
     20: ("/FT /Tx /T (city) /V %s /Rect [72 600 300 620]" % text("תל אביב"), 1),
     21: ("/FT /Btn /T (agree) /V /Off /AS /Off /MK << /CA (4) >> /Rect [72 560 88 576] " + appearances("Yes"), 1),
-    22: ("/FT /Btn /T (news) /V /Yes /AS /Yes /MK << /CA (4) >> /Rect [100 560 116 576] " + appearances("Yes"), 1),
-    23: ("/FT /Btn /T (color) /Ff %d /V /Green /Kids [24 0 R 25 0 R 26 0 R]" % (RADIO | NO_TOGGLE_TO_OFF), None),
+    22: ("/FT /Btn /T (news) /V /Yes /DV /Yes /AS /Yes /MK << /CA (4) >> /Rect [100 560 116 576] " + appearances("Yes"), 1),
+    23: ("/FT /Btn /T (color) /Ff %d /V /Green /DV /Red /Kids [24 0 R 25 0 R 26 0 R]" % (RADIO | NO_TOGGLE_TO_OFF), None),
     24: ("/Parent 23 0 R /AS /Off /Rect [72 520 88 536] " + appearances("Red"), 1),
     25: ("/Parent 23 0 R /AS /Green /Rect [100 520 116 536] " + appearances("Green"), 1),
     26: ("/Parent 23 0 R /AS /Off /Rect [128 520 144 536] " + appearances("Blue"), 1),
-    27: ("/FT /Ch /T (country) /Ff %d /Opt [[(fr) (France)] [(de) (Germany)] [(il) (Israel)]] /V (de) "
+    27: ("/FT /Ch /T (country) /Ff %d /Opt [[(fr) (France)] [(de) (Germany)] [(il) (Israel)]] /V (de) /DV (fr) "
          "/Rect [72 470 300 490]" % (COMBO | EDIT), 1),
     28: ("/FT /Ch /T (size) /Opt [(Small) (Medium) (Large)] /V (Medium) /Rect [320 420 420 490]", 1),
     29: ("/FT /Btn /T (reset) /Ff %d /Rect [440 470 520 490] /MK << /CA (Reset) >>" % PUSH_BUTTON, 1),
@@ -85,7 +86,7 @@ FIELDS = {
     33: ("/Parent 32 0 R /AS /Off /Rect [72 340 88 356] " + appearances("Basic"), 1),
     34: ("/Parent 32 0 R /AS /Off /Rect [100 340 116 356] " + appearances("Pro"), 1),
     35: ("/FT /Tx /T (up) /V (Upwards) /MK << /R 90 >> /Rect [540 560 560 780]", 2),
-    36: ("/FT /Ch /T (toppings) /Ff %d /Opt [(Cheese) (Olives) (Basil) (Mushrooms) (Onions)] /V [(Olives) (Onions)] "
+    36: ("/FT /Ch /T (toppings) /Ff %d /Opt [(Cheese) (Olives) (Basil) (Mushrooms) (Onions)] /V [(Olives) (Onions)] /DV [(Basil) (Cheese)] "
          "/Rect [440 380 540 420]" % MULTI_SELECT, 1),
     37: ("/FT /Tx /T (since) /Rect [72 700 200 720] /AA << /F << /S /JavaScript /JS (AFDate_Format\\(2\\);) >> >>", 2),
     38: ("/FT /Tx /T (renewal) /AA << /F << /S /JavaScript /JS %d 0 R >> >> /Kids [39 0 R]" % RENEWAL_SCRIPT, None),

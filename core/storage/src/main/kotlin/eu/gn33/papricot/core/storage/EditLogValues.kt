@@ -35,6 +35,8 @@ private const val EDIT_STAMP = 10
 private const val EDIT_FILL = 11
 private const val EDIT_TOGGLE = 12
 private const val EDIT_CHOOSE = 13
+private const val EDIT_RESET_FORM = 14
+private const val EDIT_FLATTEN_FORM = 15
 private const val STAMP_WORDS = 1
 private const val STAMP_PICTURE = 2
 
@@ -95,6 +97,8 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
                 list(edit.ids) { writeInt(it.value) }
             }
             DocumentEdit.FlattenAllAnnotations -> writeByte(EDIT_FLATTEN_ALL)
+            DocumentEdit.ResetForm -> writeByte(EDIT_RESET_FORM)
+            DocumentEdit.FlattenForm -> writeByte(EDIT_FLATTEN_FORM)
             is DocumentEdit.AddOutlineEntries -> {
                 writeByte(EDIT_OUTLINE)
                 text(edit.heading)
@@ -228,10 +232,16 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
         )
         EDIT_ERASE -> DocumentEdit.EraseInk(PageIndex(readInt()), list(::point), readFloat())
         EDIT_FLATTEN -> DocumentEdit.FlattenAnnotations(PageIndex(readInt()), ids())
-        EDIT_FLATTEN_ALL -> DocumentEdit.FlattenAllAnnotations
+        EDIT_FLATTEN_ALL, EDIT_RESET_FORM, EDIT_FLATTEN_FORM -> everyPage(kind)
         EDIT_OUTLINE -> DocumentEdit.AddOutlineEntries(text(), list { DocumentEdit.OutlineEntry(text(), PageIndex(readInt())) })
         EDIT_FILL, EDIT_TOGGLE, EDIT_CHOOSE -> field(kind)
         else -> throw IOException("Unknown edit $kind")
+    }
+
+    private fun everyPage(kind: Int): DocumentEdit = when (kind) {
+        EDIT_RESET_FORM -> DocumentEdit.ResetForm
+        EDIT_FLATTEN_FORM -> DocumentEdit.FlattenForm
+        else -> DocumentEdit.FlattenAllAnnotations
     }
 
     private fun field(kind: Int): DocumentEdit.FieldEdit {

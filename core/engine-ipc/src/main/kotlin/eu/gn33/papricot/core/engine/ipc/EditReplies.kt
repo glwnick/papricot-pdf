@@ -42,6 +42,7 @@ internal object EditReplies {
         reply.canRedo = state.canRedo
         reply.hasUnsavedChanges = state.hasUnsavedChanges
         reply.savesInFull = state.savesInFull
+        reply.formFlattened = state.formFlattened
     }
 
     /** The outcome [reply] carries; changes to pages outside [pageCount] throw. */
@@ -77,5 +78,6 @@ internal object EditReplies {
         stopped = reply.scriptsStopped,
     )
 
-    fun decodeState(reply: EditReply) = EditState(reply.canUndo, reply.canRedo, reply.hasUnsavedChanges, reply.savesInFull)
+    fun decodeState(reply: EditReply) =
+        EditState(reply.canUndo, reply.canRedo, reply.hasUnsavedChanges, reply.savesInFull, reply.formFlattened)
 }

@@ -47,6 +47,6 @@ The filled file must open with the same values in every other reader, which neit
 ## Consequences
 
 - Checkboxes, radio buttons and choices are filled as ADR 0051 describes, ADR 0052 goes from field to field, and ADR 0053 runs the form's own checks and calculations.
-- A static XFA form, such as the W-9, keeps its XFA data with the old values; Acrobat may show those instead of the filled fields until task 7 decides how XFA forms are treated.
+- A static XFA form, such as the W-9, loses its XFA version once it is filled in, as that would hold the old values (ADR 0054).
 - Fields on dense pages may have small touch areas at the zoom that fits the page.
 - `check-filled.py` adds about a minute to the device gate.

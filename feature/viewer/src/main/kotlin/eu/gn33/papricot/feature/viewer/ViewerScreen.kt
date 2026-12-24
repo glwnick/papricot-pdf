@@ -278,8 +278,6 @@ private fun DocumentView(
     annotating: AnnotatingSettings,
 ) {
     val canvas = rememberDocumentCanvasState(document) { document.place.anchor }
-    val saveCopy = rememberSaveCopy(document, changeActions, messages)
-    SavePrompts(document.name, document.changes, changeActions, saveCopy, messages, restore = document.file::restore)
     val scope = rememberCoroutineScope()
     var barsShown by rememberSaveable(document) { mutableStateOf(true) }
     var panel by rememberSaveable(document) { mutableStateOf(Panel.None) }
@@ -300,7 +298,7 @@ private fun DocumentView(
     val modes = rememberEditModes(document, annotating, selection, canvas, search.canvasFocus, messages) { search.isOpen }
     val annotate = modes.annotate
     val notes = rememberNoteCommands(document, messages, annotating.value)
-    val flatten = rememberFlattenCommands(document, messages)
+    val wholeEdits = rememberWholeEditCommands(document, messages)
     WhileReading(reading.options, canvas) { barsShown = false }
     val closeSearch = {
         search.close()
@@ -311,6 +309,7 @@ private fun DocumentView(
     val side = rememberSidePanel(sidePanel, document, canvas, links, search, modes.tour, bookmarks, goToPage, goingTo(document, goTo))
     LaunchedEffect(modes.fill.isOn) { if (!modes.fill.isOn && sidePanel == Panel.FormFields) sidePanel = Panel.None }
     val togglePanel = { chosen: Panel -> sidePanel = if (sidePanel == chosen) Panel.None else chosen }
+    val saveCopy = rememberSaving(document, changeActions, messages, modes.fill) { sidePanel = Panel.FormFields }
     // Keys go to the field being typed in first: search's, or a form's.
     val typing = { search.isTyping || modes.fill.open != null }
     val keys = Modifier.selectionKeys(selection, canvas, typing).searchKeys(search, closeSearch).annotateKeys(annotate)
@@ -323,7 +322,7 @@ private fun DocumentView(
                 ModeTopBar(modes, search, document, canvas, room.rowHeight, closeSearch) {
                     val actions = rememberDocumentBarActions(onBack, onOpenClick, search::open, canvas, document, modes)
                     val onPanel = { chosen: Panel -> if (chosen.isAtSide) togglePanel(chosen) else panel = chosen }
-                    DocumentTopBar(document, canvas, bookmarks, room.rowHeight, actions, onPanel, changeActions, saveCopy, flatten)
+                    DocumentTopBar(document, canvas, bookmarks, room.rowHeight, actions, onPanel, changeActions, saveCopy, wholeEdits)
                 }
             }
             Document(document, canvas, layout, reading.colors, room, links, search, selection, modes, notes, barsShown, goToPage) {
@@ -339,7 +338,7 @@ private fun DocumentView(
     // Over the document and a panel beside it alike, as the navigation bar is.
     CompositionLocalProvider(LocalInkLayer provides annotate.ink) { NavigationBarBackdrop(controlsShown) }
     OpenPanel(panel, document, { canvas.currentPage }, layout, { chosenLayout = it }, reading, goToPage) { panel = Panel.None }
-    DocumentDialogs(document, bookmarks, links, messages, notes, annotate, flatten, modes.fill)
+    DocumentDialogs(document, bookmarks, links, messages, notes, annotate, wholeEdits, modes.fill)
 }
 
 /**

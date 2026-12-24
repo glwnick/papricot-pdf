@@ -28,6 +28,8 @@ internal class DocumentJournal(
     val appendable: Boolean,
     /** Whether the form's scripts were given up already, before a save (docs/adr/0053-form-scripts.md). */
     scriptsGivenUp: Boolean = false,
+    /** Whether the form was flattened already, before a save. */
+    private val formFlattenedBefore: Boolean = false,
 ) {
     /** What each step of the journal changed: step `n` (from 1) at `n - 1`; null for a step MuPDF made itself. */
     private val steps = mutableListOf<Step?>()
@@ -39,8 +41,8 @@ internal class DocumentJournal(
     /** Whether the scripts of this document's form no longer run. */
     val scriptsGivenUp: Boolean get() = scriptRunner.givenUp
 
-    /** What one step changed: areas of pages, and whether the outline. */
-    private class Step(val changes: List<PageChange>, val outline: Boolean)
+    /** What one step changed: areas of pages, whether the outline, and whether the form was flattened. */
+    private class Step(val changes: List<PageChange>, val outline: Boolean = false, val flattensForm: Boolean = false)
 
     /** Makes [edit] on [page], the edit's page, loaded, as one operation; one that fails is taken back whole. */
     fun edit(page: PDFPage, edit: DocumentEdit.PageEdit): EditResult {
@@ -63,7 +65,7 @@ internal class DocumentJournal(
         var added: AnnotationId? = null
         val step = operation(operationName(edit), edit.page) {
             added = make(edit, annotations, changes, flattening, areas)
-            Step(listOf(PageChange(edit.page, areas)), outline = false)
+            Step(listOf(PageChange(edit.page, areas)))
         }
         return EditResult(step.changes, state(), added)
     }
@@ -75,8 +77,9 @@ internal class DocumentJournal(
     fun edit(edit: DocumentEdit, scripts: FormScripts, pageCount: Int, pageAt: (Int) -> PDFPage): EditResult = when (edit) {
         is DocumentEdit.FieldEdit -> fill(edit, scripts, pageAt)
         is DocumentEdit.PageEdit -> edit(pageAt(edit.page.value), edit)
-        is DocumentEdit.FlattenAllAnnotations -> flattenAll(pageCount, pageAt)
         is DocumentEdit.AddOutlineEntries -> addToOutline(edit)
+        is DocumentEdit.FlattenAllAnnotations, is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm ->
+            editAll(edit, scripts, pageCount, pageAt)
     }
 
     /**
@@ -91,7 +94,10 @@ internal class DocumentJournal(
         val step = try {
             operationOrNothing(operationName(edit), edit.page) {
                 run = scriptRunner.start(scripts)
-                filling.fill(edit, run)?.let { Step(it, outline = false) }
+                filling.fill(edit, run)?.let {
+                    XfaForms.dropUnlessSigned(document)
+                    Step(it)
+                }
             }
         } catch (e: DocumentDamagedException) {
             if (scriptsGivenUp || scripts == FormScripts.Off) throw e
@@ -103,25 +109,29 @@ internal class DocumentJournal(
         return EditResult(step?.changes.orEmpty(), state(), scripts = outcome)
     }
 
-    private fun flattenAll(pageCount: Int, pageAt: (Int) -> PDFPage): EditResult {
-        // Only pages that list annotations are loaded; the rest are read no further than their dictionary.
-        val listing = (0 until pageCount).filter { index ->
-            document.findPage(index).using { page -> page.get(ANNOTS).using { it.isArray && it.size() > 0 } }
+    /**
+     * Makes [edit], of every page with annotations or fields, as one operation. A form is reset with its scripts running as
+     * [scripts] say, as they write how a value is shown; what they say is left out, and if they fail, it is reset without.
+     */
+    private fun editAll(edit: DocumentEdit, scripts: FormScripts, pageCount: Int, pageAt: (Int) -> PDFPage): EditResult {
+        val make = try {
+            DocumentWideEdits(document, pageCount, pageAt).of(edit)
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+            throw DocumentDamagedException(null, e)
+        } ?: return EditResult(emptyList(), state())
+        var run: ScriptRunner.Run? = null
+        val step = try {
+            operation(operationName(edit), page = null) {
+                if (edit is DocumentEdit.ResetForm) run = scriptRunner.start(scripts)
+                Step(run?.quietly(make) ?: make(), flattensForm = edit is DocumentEdit.FlattenForm)
+            }
+        } catch (e: DocumentDamagedException) {
+            if (run == null) throw e
+            scriptRunner.giveUp()
+            return editAll(edit, FormScripts.Off, pageCount, pageAt)
         }
-        val flattened = listing.filter { index -> pageAt(index).let { Flattening(document, it, PageAnnotations(it)).count(null) > 0 } }
-        if (flattened.isEmpty()) return EditResult(emptyList(), state())
-        val step = operation(operationName(DocumentEdit.FlattenAllAnnotations), page = null) {
-            Step(
-                flattened.map { index ->
-                    val page = pageAt(index)
-                    val areas = mutableListOf<Rect>()
-                    Flattening(document, page, PageAnnotations(page)).flatten(ids = null, areas)
-                    PageChange(PageIndex(index), areas)
-                },
-                outline = false,
-            )
-        }
-        return EditResult(step.changes, state())
+        val stopped = run?.let(scriptRunner::finish) == true
+        return EditResult(step.changes, state(), scripts = ScriptOutcome(stopped = stopped))
     }
 
     private fun addToOutline(edit: DocumentEdit.AddOutlineEntries): EditResult {
@@ -192,6 +202,7 @@ internal class DocumentJournal(
         canRedo = journaling && document.canRedo(),
         hasUnsavedChanges = document.hasUnsavedChanges(),
         savesInFull = !appendable || !document.canBeSavedIncrementally(),
+        formFlattened = formFlattenedBefore || journaling && steps.take(document.undoRedoPosition()).any { it?.flattensForm == true },
     )
 
     /** Makes [edit] inside its operation, adding the areas it changes to [areas]; returns the id of an added annotation. */
@@ -250,6 +261,14 @@ internal class DocumentJournal(
     private companion object {
         /** The name of [edit]'s step in the journal, which a saved journal keeps. */
         fun operationName(edit: DocumentEdit): String = when (edit) {
+            is DocumentEdit.PageEdit -> pageOperationName(edit)
+            is DocumentEdit.FlattenAllAnnotations -> "Flatten all annotations"
+            is DocumentEdit.AddOutlineEntries -> "Add outline entries"
+            is DocumentEdit.ResetForm -> "Reset form"
+            is DocumentEdit.FlattenForm -> "Flatten form"
+        }
+
+        fun pageOperationName(edit: DocumentEdit.PageEdit): String = when (edit) {
             is DocumentEdit.AddAnnotation -> "Add ${edit.content.kind}"
             is DocumentEdit.AddStamp -> "Add stamp"
             is DocumentEdit.ChangeAnnotation -> "Change ${edit.content.kind}"
@@ -258,8 +277,6 @@ internal class DocumentJournal(
             is DocumentEdit.RestyleAnnotations -> "Restyle annotations"
             is DocumentEdit.EraseInk -> "Erase ink"
             is DocumentEdit.FlattenAnnotations -> "Flatten annotations"
-            is DocumentEdit.FlattenAllAnnotations -> "Flatten all annotations"
-            is DocumentEdit.AddOutlineEntries -> "Add outline entries"
             is DocumentEdit.FieldEdit -> fieldOperationName(edit)
         }
 
@@ -268,6 +285,5 @@ internal class DocumentJournal(
             is DocumentEdit.ToggleField -> "Toggle field"
             is DocumentEdit.ChooseOptions -> "Choose options"
         }
-        const val ANNOTS = "Annots"
     }
 }

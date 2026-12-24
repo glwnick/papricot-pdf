@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.model.DocumentSecurity
 import eu.gn33.papricot.core.model.EncryptionMethod
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.XfaForm
 import eu.gn33.papricot.feature.viewer.canvas.pageName
 import java.text.NumberFormat
 import java.time.ZoneId
@@ -120,6 +121,11 @@ private fun propertySections(document: ShownDocument, page: Int): List<PropertyS
         Property(R.string.viewer_properties_file_name, document.name, isDocumentText = true),
         Property(R.string.viewer_properties_file_size, fileSize(document.properties.fileSize, context, locale)),
         info.version?.let { Property(R.string.viewer_properties_version, it.toString()) },
+        when (info.xfa) {
+            XfaForm.None -> null
+            XfaForm.Static -> Property(R.string.viewer_properties_form, stringResource(R.string.viewer_properties_form_xfa))
+            XfaForm.Dynamic -> Property(R.string.viewer_properties_form, stringResource(R.string.viewer_properties_form_xfa_only))
+        },
         Property(R.string.viewer_properties_pages, NumberFormat.getIntegerInstance(locale).format(document.pageCount)),
         pageSize(document, page, context, locale),
     )

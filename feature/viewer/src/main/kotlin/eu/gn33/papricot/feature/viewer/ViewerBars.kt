@@ -150,7 +150,8 @@ internal fun ViewerTopBar(
     onPrint: (() -> Unit)? = null,
     save: SaveMenu? = null,
     onAnnotate: (() -> Unit)? = null,
-    onFlatten: (() -> Unit)? = null,
+    wholeEdits: List<WholeEdit> = emptyList(),
+    onWholeEdit: (WholeEdit) -> Unit = {},
     fill: FillAction? = null,
 ) {
     Column(modifier.testTag(VIEWER_TOP_BAR_TAG)) {
@@ -195,7 +196,11 @@ internal fun ViewerTopBar(
                     onBookmark,
                     modifier = Modifier.testTag(BOOKMARK_BUTTON_TAG),
                 )
-                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, onFlatten, fill?.takeUnless { it.hasForm }?.onFill)
+                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, fill?.takeUnless { it.hasForm }?.onFill) { closing ->
+                    for (edit in wholeEdits) {
+                        DropdownMenuItem(text = { Text(stringResource(edit.menu)) }, onClick = closing { onWholeEdit(edit) })
+                    }
+                }
             },
             expandedHeight = height,
             windowInsets = ViewerBars.insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -205,7 +210,7 @@ internal fun ViewerTopBar(
     }
 }
 
-/** The bar's last button: commands that need no button of their own. */
+/** The bar's last button: commands that need no button of their own, with the document's whole [edits] among them. */
 @Composable
 private fun OverflowMenu(
     onPanel: (Panel) -> Unit,
@@ -213,8 +218,8 @@ private fun OverflowMenu(
     onZoom: (zoomIn: Boolean) -> Unit,
     onPrint: (() -> Unit)?,
     save: SaveMenu?,
-    onFlatten: (() -> Unit)?,
     onFill: (() -> Unit)?,
+    edits: @Composable (closing: (() -> Unit) -> () -> Unit) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -257,9 +262,7 @@ private fun OverflowMenu(
                     enabled = save.canSaveCopy,
                 )
             }
-            if (onFlatten != null) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.viewer_flatten_menu)) }, onClick = closing(onFlatten))
-            }
+            edits(closing)
             if (onPrint != null) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.viewer_print_menu)) }, onClick = closing(onPrint))
             }
@@ -310,13 +313,14 @@ internal fun rememberDocumentBarActions(
     val scope = rememberCoroutineScope()
     val print = rememberPrint(document)
     val info = document.properties.info
-    return remember(onBack, onOpenClick, onSearch, canvas, scope, print, modes, info) {
+    val hasForm = document.hasForm
+    return remember(onBack, onOpenClick, onSearch, canvas, scope, print, modes, info, hasForm) {
         val zoom: (Boolean) -> Unit = { zoomIn -> canvas.zoomStep(scope, if (zoomIn) ZOOM_STEP else 1 / ZOOM_STEP) }
         // Only a PDF has annotations and forms.
         val entries = if (info.version == null) {
             EditEntries(null, null)
         } else {
-            EditEntries(modes.annotate::start, FillAction(info.fillableWidgetCount > 0, modes.fill::start))
+            EditEntries(modes.annotate::start, FillAction(hasForm, modes.fill::start))
         }
         DocumentBarActions(onBack, onOpenClick, onSearch, zoom, print, entries)
     }
@@ -333,7 +337,7 @@ internal fun DocumentTopBar(
     onPanel: (Panel) -> Unit,
     changeActions: ChangeActions = ChangeActions.None,
     saveCopy: () -> Unit = {},
-    flatten: FlattenCommands? = null,
+    wholeEdits: WholeEditCommands? = null,
 ) {
     val changes = document.changes
     ViewerTopBar(
@@ -350,7 +354,8 @@ internal fun DocumentTopBar(
         onPrint = actions.onPrint,
         onAnnotate = actions.entries.onAnnotate,
         fill = actions.entries.fill,
-        onFlatten = flatten?.takeIf { it.isOffered }?.let { it::ask },
+        wholeEdits = wholeEdits?.offered.orEmpty(),
+        onWholeEdit = { wholeEdits?.ask(it) },
         save = SaveMenu(
             onSave = changeActions.save.takeIf { changes.writable },
             canSave = changes.hasUnsavedChanges && !changes.saving,

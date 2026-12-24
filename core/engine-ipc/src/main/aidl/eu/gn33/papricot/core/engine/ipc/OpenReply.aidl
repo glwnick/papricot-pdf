@@ -32,6 +32,8 @@ parcelable OpenReply {
     int signatureCount;
     /** Widgets of form fields a reader can fill in. */
     int fillableWidgetCount;
+    /** The XfaForm's ordinal. */
+    int xfa;
     /** Whether a save writes the document anew instead of appending to its file. */
     boolean savedInFull;
 }

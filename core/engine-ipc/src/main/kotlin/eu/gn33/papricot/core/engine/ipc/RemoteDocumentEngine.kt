@@ -25,6 +25,7 @@ import eu.gn33.papricot.core.model.DocumentSecurity
 import eu.gn33.papricot.core.model.Encryption
 import eu.gn33.papricot.core.model.EncryptionMethod
 import eu.gn33.papricot.core.model.PdfVersion
+import eu.gn33.papricot.core.model.XfaForm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.currentCoroutineContext
@@ -265,6 +266,7 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
             // From the engine's process: a repaired document is saved in full, whatever it says.
             savedInFull = savedInFull || repaired,
             fillableWidgetCount = fillableWidgetCount.coerceAtLeast(0),
+            xfa = XfaForm.entries.getOrElse(xfa) { XfaForm.None },
         )
     }
 }

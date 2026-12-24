@@ -3,7 +3,6 @@
 
 package eu.gn33.papricot.core.engine.mupdf
 
-import com.artifex.mupdf.fitz.Buffer
 import com.artifex.mupdf.fitz.PDFDocument
 import com.artifex.mupdf.fitz.PDFObject
 import com.artifex.mupdf.fitz.PDFPage
@@ -14,7 +13,6 @@ import eu.gn33.papricot.core.engine.api.PageChange
 import eu.gn33.papricot.core.model.FieldKind
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.PageIndex
-import eu.gn33.papricot.core.model.Rect
 
 /**
  * Fills form fields (docs/adr/0049-forms-in-the-engine.md): [check] refuses what cannot be made before the journal's
@@ -95,7 +93,7 @@ internal class FormFilling(
         // What MuPDF drew from the text it was given, the field's own value now replaces, without asking for new drawings.
         if (choice != null) {
             writeInto(edit) { choice.write(it, document) }
-            if (choice.marked.isNotEmpty()) for ((index, ids) in field) mark(pageAt(index), ids, choice.marked)
+            if (choice.marked.isNotEmpty()) for ((index, ids) in field) ListMarks.write(pageAt(index), ids, choice.marked)
         }
         return changes
     }
@@ -162,34 +160,6 @@ internal class FormFilling(
 
     private fun form(edit: DocumentEdit.FieldEdit) = PageForm(pageAt(edit.page.value))
 
-    /** Marks the [chosen] rows of the list box widgets [ids] on [page] in their appearances. */
-    private fun mark(page: PDFPage, ids: Set<Int>, chosen: List<Int>) {
-        val widgets = page.widgets.orEmpty().toList()
-        try {
-            for (widget in widgets.filter { PageForm.idOf(it)?.value in ids }) {
-                val rows = PageForm(page).rowsOf(widget) ?: continue
-                widget.getObject().using { dictionary ->
-                    dictionary.get("AP").using { it.get("N").using { normal -> if (normal.isStream) highlight(normal, rows, chosen) } }
-                }
-            }
-        } finally {
-            widgets.forEach { it.destroy() }
-        }
-    }
-
-    private fun highlight(appearance: PDFObject, rows: ListRows, chosen: List<Int>) {
-        val content = appearance.readStream()
-        val marked = ChoiceLooks.highlighted(content, rows, chosen)
-        if (marked === content) return
-        val buffer = Buffer()
-        try {
-            buffer.writeBytes(marked)
-            appearance.writeStream(buffer)
-        } finally {
-            buffer.destroy()
-        }
-    }
-
     /**
      * A combo or list box's choice: [drawn] is the text MuPDF writes the appearance from, [values] what the field holds
      * after it, [indices] the options chosen in a list box, whose rows are [marked], and [topIndex] its new first row.
@@ -252,16 +222,6 @@ internal class FormFilling(
     private fun pageOf(widget: PDFObject, fallback: Int): Int =
         widget.get("P").using { if (it.isIndirect) pageOfObject(it.asIndirect()) else null } ?: fallback
 
-    private fun coversOf(page: PDFPage, ids: Set<Int>): List<Rect> {
-        val origin = page.bounds
-        val widgets = page.widgets.orEmpty().toList()
-        try {
-            return widgets.filter { widget -> PageForm.idOf(widget)?.value in ids }.mapNotNull { it.bounds.toModelOrNull(origin) }
-        } finally {
-            widgets.forEach { it.destroy() }
-        }
-    }
-
     private companion object {
         val FILLED = setOf(FieldKind.Text, FieldKind.ComboBox)
         const val VALUE = "V"
@@ -301,8 +261,11 @@ internal class FormFilling(
 }
 
 /** The field [widget] shows, where MuPDF keeps its value: the widget or the first of its parents with a name. */
-internal fun headOf(widget: PDFWidget): PDFObject {
-    var field = widget.getObject()
+internal fun headOf(widget: PDFWidget): PDFObject = headOf(widget.getObject())
+
+/** As the other [headOf], for the dictionary of a widget, which it lets go of or returns. */
+internal fun headOf(widget: PDFObject): PDFObject {
+    var field = widget
     repeat(MAX_PARENTS) {
         if (field.get("T").using { !it.isNull }) return field
         val parent = field.get("Parent")

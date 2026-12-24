@@ -19,6 +19,12 @@ interface DocumentForms {
      */
     suspend fun formWidgets(page: PageIndex): List<FormWidget>
 
+    /**
+     * How many fields the form requires that still have no value (docs/adr/0054-reset-flatten-xfa.md): of those a reader
+     * sees and can fill in, each counted once however many places show it.
+     */
+    suspend fun countMissingFields(): Int
+
     companion object {
         /** Most widgets one [formWidgets] call returns; a real page has far fewer. */
         const val MAX_WIDGETS: Int = 10_000

@@ -37,7 +37,7 @@ stream
 endstream
 endobj
 10 0 obj
-<< /FT /Tx /T (name) /TU (Your name) /V (Dana Levi) /Kids [11 0 R 12 0 R] >>
+<< /FT /Tx /T (name) /TU (Your name) /V (Dana Levi) /DV (Dana Levi) /Kids [11 0 R 12 0 R] >>
 endobj
 11 0 obj
 << /Type /Annot /Subtype /Widget /Parent 10 0 R /Rect [72 760 300 780] /F 4 /P 3 0 R >>
@@ -55,7 +55,7 @@ endobj
 << /Type /Annot /Subtype /Widget /FT /Tx /T (pin) /Ff 8192 /Rect [320 720 420 740] /F 4 /P 3 0 R >>
 endobj
 16 0 obj
-<< /Type /Annot /Subtype /Widget /FT /Tx /T (id) /Ff 1 /V (A-17) /Rect [440 760 520 780] /F 4 /P 3 0 R >>
+<< /Type /Annot /Subtype /Widget /FT /Tx /T (id) /Ff 1 /V (A-17) /DV (A-17) /Rect [440 760 520 780] /F 4 /P 3 0 R >>
 endobj
 17 0 obj
 << /Type /Annot /Subtype /Widget /FT /Tx /T (email) /Ff 2 /DA (/Helv 10 Tf 0 0 1 rg) /Q 1 /BS << /W 2 >> /Rect [72 640 300 660] /F 4 /P 3 0 R >>
@@ -73,10 +73,10 @@ endobj
 << /Type /Annot /Subtype /Widget /FT /Btn /T (agree) /V /Off /AS /Off /MK << /CA (4) >> /Rect [72 560 88 576] /AP << /N << /Yes 8 0 R /Off 9 0 R >> >> /F 4 /P 3 0 R >>
 endobj
 22 0 obj
-<< /Type /Annot /Subtype /Widget /FT /Btn /T (news) /V /Yes /AS /Yes /MK << /CA (4) >> /Rect [100 560 116 576] /AP << /N << /Yes 8 0 R /Off 9 0 R >> >> /F 4 /P 3 0 R >>
+<< /Type /Annot /Subtype /Widget /FT /Btn /T (news) /V /Yes /DV /Yes /AS /Yes /MK << /CA (4) >> /Rect [100 560 116 576] /AP << /N << /Yes 8 0 R /Off 9 0 R >> >> /F 4 /P 3 0 R >>
 endobj
 23 0 obj
-<< /FT /Btn /T (color) /Ff 49152 /V /Green /Kids [24 0 R 25 0 R 26 0 R] >>
+<< /FT /Btn /T (color) /Ff 49152 /V /Green /DV /Red /Kids [24 0 R 25 0 R 26 0 R] >>
 endobj
 24 0 obj
 << /Type /Annot /Subtype /Widget /Parent 23 0 R /AS /Off /Rect [72 520 88 536] /AP << /N << /Red 8 0 R /Off 9 0 R >> >> /F 4 /P 3 0 R >>
@@ -88,7 +88,7 @@ endobj
 << /Type /Annot /Subtype /Widget /Parent 23 0 R /AS /Off /Rect [128 520 144 536] /AP << /N << /Blue 8 0 R /Off 9 0 R >> >> /F 4 /P 3 0 R >>
 endobj
 27 0 obj
-<< /Type /Annot /Subtype /Widget /FT /Ch /T (country) /Ff 393216 /Opt [[(fr) (France)] [(de) (Germany)] [(il) (Israel)]] /V (de) /Rect [72 470 300 490] /F 4 /P 3 0 R >>
+<< /Type /Annot /Subtype /Widget /FT /Ch /T (country) /Ff 393216 /Opt [[(fr) (France)] [(de) (Germany)] [(il) (Israel)]] /V (de) /DV (fr) /Rect [72 470 300 490] /F 4 /P 3 0 R >>
 endobj
 28 0 obj
 << /Type /Annot /Subtype /Widget /FT /Ch /T (size) /Opt [(Small) (Medium) (Large)] /V (Medium) /Rect [320 420 420 490] /F 4 /P 3 0 R >>
@@ -115,7 +115,7 @@ endobj
 << /Type /Annot /Subtype /Widget /FT /Tx /T (up) /V (Upwards) /MK << /R 90 >> /Rect [540 560 560 780] /F 4 /P 4 0 R >>
 endobj
 36 0 obj
-<< /Type /Annot /Subtype /Widget /FT /Ch /T (toppings) /Ff 2097152 /Opt [(Cheese) (Olives) (Basil) (Mushrooms) (Onions)] /V [(Olives) (Onions)] /Rect [440 380 540 420] /F 4 /P 3 0 R >>
+<< /Type /Annot /Subtype /Widget /FT /Ch /T (toppings) /Ff 2097152 /Opt [(Cheese) (Olives) (Basil) (Mushrooms) (Onions)] /V [(Olives) (Onions)] /DV [(Basil) (Cheese)] /Rect [440 380 540 420] /F 4 /P 3 0 R >>
 endobj
 37 0 obj
 << /Type /Annot /Subtype /Widget /FT /Tx /T (since) /Rect [72 700 200 720] /AA << /F << /S /JavaScript /JS (AFDate_Format\(2\);) >> >> /F 4 /P 4 0 R >>
@@ -145,38 +145,38 @@ xref
 0000001003 00000 n 
 0000001177 00000 n 
 0000001274 00000 n 
-0000001367 00000 n 
-0000001471 00000 n 
-0000001575 00000 n 
-0000001721 00000 n 
-0000001860 00000 n 
-0000001976 00000 n 
-0000002098 00000 n 
-0000002259 00000 n 
-0000002478 00000 n 
-0000002659 00000 n 
-0000002804 00000 n 
-0000002988 00000 n 
-0000003173 00000 n 
-0000003264 00000 n 
-0000003417 00000 n 
-0000003576 00000 n 
-0000003732 00000 n 
-0000003917 00000 n 
-0000004069 00000 n 
-0000004211 00000 n 
-0000004324 00000 n 
-0000004446 00000 n 
-0000004527 00000 n 
-0000004682 00000 n 
-0000004837 00000 n 
-0000004972 00000 n 
-0000005173 00000 n 
-0000005341 00000 n 
-0000005444 00000 n 
-0000005548 00000 n 
+0000001383 00000 n 
+0000001487 00000 n 
+0000001591 00000 n 
+0000001737 00000 n 
+0000001876 00000 n 
+0000001992 00000 n 
+0000002125 00000 n 
+0000002286 00000 n 
+0000002505 00000 n 
+0000002686 00000 n 
+0000002831 00000 n 
+0000003015 00000 n 
+0000003209 00000 n 
+0000003309 00000 n 
+0000003462 00000 n 
+0000003621 00000 n 
+0000003777 00000 n 
+0000003971 00000 n 
+0000004123 00000 n 
+0000004265 00000 n 
+0000004378 00000 n 
+0000004500 00000 n 
+0000004581 00000 n 
+0000004736 00000 n 
+0000004891 00000 n 
+0000005026 00000 n 
+0000005250 00000 n 
+0000005418 00000 n 
+0000005521 00000 n 
+0000005625 00000 n 
 trailer
 << /Size 41 /Root 1 0 R >>
 startxref
-5629
+5706
 %%EOF

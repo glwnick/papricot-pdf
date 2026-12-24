@@ -57,7 +57,7 @@ internal class FormScriptTalk(private val session: DocumentSession, private val 
 
     /** Makes [edit]; if a script asks something, asks the reader and makes it again with their answer. */
     suspend fun make(edit: DocumentEdit): Made {
-        if (edit !is DocumentEdit.FieldEdit || !runs()) return Made(session.edit(edit))
+        if (!edit.runsScripts || !runs()) return Made(session.edit(edit))
         val answers = mutableListOf<ScriptButton>()
         while (true) {
             val result = session.edit(edit, FormScripts.On(answers.toList()))
@@ -71,7 +71,7 @@ internal class FormScriptTalk(private val session: DocumentSession, private val 
      * messages were shown then. A value the form does not take now, as scripts did not run then, is written without them.
      */
     suspend fun makeAgain(step: EditStep.Edit): Made {
-        if (step.edit !is DocumentEdit.FieldEdit || !runs()) return Made(session.edit(step.edit))
+        if (!step.edit.runsScripts || !runs()) return Made(session.edit(step.edit))
         val answers = step.answers.toMutableList()
         while (true) {
             val result = session.edit(step.edit, FormScripts.On(answers.toList()))
@@ -109,6 +109,9 @@ internal class FormScriptTalk(private val session: DocumentSession, private val 
         waiting?.cancel()
         notices.clear()
     }
+
+    /** A field is filled with the form's scripts, and a form that is reset has its values written as they format them. */
+    private val DocumentEdit.runsScripts: Boolean get() = this is DocumentEdit.FieldEdit || this == DocumentEdit.ResetForm
 
     /** Settings that cannot be read leave the shipped ones, as everywhere else. */
     private suspend fun runs(): Boolean = formScripts.catch { emit(true) }.first()

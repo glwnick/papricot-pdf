@@ -23,6 +23,7 @@ import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.XfaForm
 import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
@@ -107,6 +108,9 @@ class ShownDocument internal constructor(
     /** The name of the document's file. */
     val name: String get() = properties.name
 
+    /** Whether the document has fields to fill in: not once its form was flattened (docs/adr/0054-reset-flatten-xfa.md). */
+    internal val hasForm: Boolean get() = properties.info.fillableWidgetCount > 0 && !changes.editState.formFlattened
+
     internal val livePlace = LivePlace(openedAt)
 
     /** The picture picked to stamp with, kept while the document is open, in memory only. */
@@ -132,7 +136,7 @@ class ShownDocument internal constructor(
     var repairUntold: Boolean by mutableStateOf(false)
         internal set
 
-    /** Whether the reader still has to be told that the document has a form to fill in ([FormNotice]). */
+    /** Whether the reader still has to be told that the document has a form to fill in, or one not shown ([FormNotice]). */
     var formUntold: Boolean by mutableStateOf(false)
         internal set
 }
@@ -400,7 +404,7 @@ class ViewerViewModel internal constructor(
             val contents = DocumentContents(session, viewModelScope, workDispatcher, asked, print, changes.pageVersions)
             val document = ShownDocument(file, renderer, previews, sizes.estimated(), contents, ready.place)
             document.repairUntold = session.info.repaired
-            document.formUntold = session.info.fillableWidgetCount > 0
+            document.formUntold = session.info.fillableWidgetCount > 0 || session.info.xfa == XfaForm.Dynamic
             document.readSizes = sizes.known()
             places.has(ready.place)
             mutableState.value = ViewerUiState.Showing(document, bookmarks)

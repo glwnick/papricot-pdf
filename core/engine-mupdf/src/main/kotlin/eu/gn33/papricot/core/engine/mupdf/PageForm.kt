@@ -246,12 +246,13 @@ internal object FormValues {
     }
 
     /** The state [widget] sets its field to when it is on: the first of its appearances that is not Off, as MuPDF reads it. */
-    fun onStateOf(widget: PDFWidget): String? = widget.getObject().using { dictionary ->
-        dictionary.get("AP").using { appearances ->
-            appearances.get("N").using { normal ->
-                if (!normal.isDictionary) return@using null
-                normal.iterator().asSequence().map { key -> key.using(::nameOf) }.firstOrNull { it != null && it != OFF }
-            }
+    fun onStateOf(widget: PDFWidget): String? = widget.getObject().using(::onStateOf)
+
+    /** As the other [onStateOf], for the dictionary of a widget. */
+    fun onStateOf(widget: PDFObject): String? = widget.get("AP").using { appearances ->
+        appearances.get("N").using { normal ->
+            if (!normal.isDictionary) return@using null
+            normal.iterator().asSequence().map { key -> key.using(::nameOf) }.firstOrNull { it != null && it != OFF }
         }
     }
 
@@ -293,6 +294,14 @@ internal object FormValues {
     fun labelOf(widget: PDFWidget): String = widget.getObject().using { dictionary -> dictionary.getInheritable("TU").using(::textOf) }
 
     private fun textOf(text: PDFObject): String = if (text.isString) text.asString().orEmpty() else ""
+
+    /** What [value], of a field, holds, to compare it: nothing, an empty text or list and a button that is off are the same. */
+    fun heldBy(value: PDFObject): String = when {
+        value.isNull || value.isArray && value.size() == 0 -> ""
+        value.isString -> value.asString().orEmpty()
+        value.isName -> nameOf(value).takeIf { it != OFF }.orEmpty()
+        else -> value.toString(true, true)
+    }
 
     /** The name [name] is, its bytes read as UTF-8; null if it is no name. */
     fun nameOf(name: PDFObject): String? {

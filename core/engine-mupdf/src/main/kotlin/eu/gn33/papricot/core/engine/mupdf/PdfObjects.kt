@@ -37,6 +37,24 @@ internal fun PDFDocument.addOwnObject(value: PDFObject): PDFObject = createObjec
  */
 internal fun PDFObject.append(item: PDFObject) = put(size(), item)
 
+/**
+ * Runs [make] on each of these, in order, as nested operations of the journal's, halved again and again. MuPDF compares every
+ * object an operation changed with every other each time one nested in it ends, as one does for each appearance it writes:
+ * nested directly in a step that changes thousands of objects, they would take minutes.
+ */
+internal fun <T, R> List<T>.inNestedOperations(document: PDFDocument, make: (T) -> R): List<R> {
+    if (size <= 1) return map(make)
+    return listOf(subList(0, size / 2), subList(size / 2, size)).flatMap { half ->
+        document.beginOperation("Part")
+        var made = false
+        try {
+            half.inNestedOperations(document, make).also { made = true }
+        } finally {
+            if (made) document.endOperation() else document.abandonOperation()
+        }
+    }
+}
+
 /** The numbers of this array, [count] of them if given; null if it is not such an array, or holds anything else. */
 internal fun PDFObject.numbers(count: Int? = null): List<Float>? {
     if (!isArray || (count != null && size() != count)) return null

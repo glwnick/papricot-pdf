@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -29,9 +30,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import eu.gn33.papricot.core.ui.R as UiR
 
-/** Opens the system picker to create the copy the document is saved into; tells [messages] if there is none. */
+/**
+ * Opens the system picker to create the copy the document is saved into, unless the reader is told about missing fields
+ * first; tells [messages] if there is no picker.
+ */
 @Composable
-internal fun rememberSaveCopy(document: ShownDocument, actions: ChangeActions, messages: SnackbarHostState): () -> Unit {
+private fun rememberSaveCopy(document: ShownDocument, actions: ChangeActions, messages: SnackbarHostState): () -> Unit {
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PDF_TYPE)) { copy: Uri? ->
@@ -39,10 +43,12 @@ internal fun rememberSaveCopy(document: ShownDocument, actions: ChangeActions, m
     }
     return remember(document, create, messages) {
         {
-            try {
-                create.launch(document.name)
-            } catch (expected: ActivityNotFoundException) {
-                scope.launch {
+            // In the screen's scope, as the picker can only be opened by the screen that asked.
+            scope.launch {
+                if (document.file.copyWaits()) return@launch
+                try {
+                    create.launch(document.name)
+                } catch (expected: ActivityNotFoundException) {
                     messages.currentSnackbarData?.dismiss()
                     messages.showSnackbar(resources.getString(UiR.string.ui_no_picker), duration = SnackbarDuration.Long)
                 }
@@ -52,9 +58,31 @@ internal fun rememberSaveCopy(document: ShownDocument, actions: ChangeActions, m
 }
 
 /**
+ * Saving [document], and what the reader is asked and told about it ([SavePrompts]); [showFields] shows the fields still
+ * to be filled in. Returns what saves a copy.
+ */
+@Composable
+internal fun rememberSaving(
+    document: ShownDocument,
+    actions: ChangeActions,
+    messages: SnackbarHostState,
+    fill: FillMode,
+    showFields: () -> Unit,
+): () -> Unit {
+    val saveCopy = rememberSaveCopy(document, actions, messages)
+    SavePrompts(document.name, document.changes, actions, saveCopy, messages, document.file::restore) {
+        fill.start()
+        document.contents.fieldList.onlyMissing = true
+        showFields()
+    }
+    return saveCopy
+}
+
+/**
  * The questions and answers about the [changes] made to the document called [name]: whether to save before leaving,
  * why a save failed, whether to break its signatures, that it is saving (after a moment) and that it saved, and that a
- * change could not be made as the document is damaged; and whether to [restore] the edits kept from last time
+ * change could not be made as the document is damaged; that required fields are empty, which [showMissing] shows
+ * (docs/adr/0054-reset-flatten-xfa.md); and whether to [restore] the edits kept from last time
  * (docs/adr/0037-unsaved-edits.md), or why they were not.
  */
 @Composable
@@ -65,7 +93,30 @@ internal fun SavePrompts(
     saveCopy: () -> Unit,
     messages: SnackbarHostState,
     restore: () -> Unit = {},
+    showMissing: () -> Unit = {},
 ) {
+    SaveMessages(changes, messages)
+    when (val prompt = changes.prompt) {
+        ChangesPrompt.Leaving -> UnsavedChangesDialog(name, changes.writable, actions, saveCopy)
+        is ChangesPrompt.Failed -> SaveFailedDialog(prompt.problem, actions, saveCopy)
+        is ChangesPrompt.Missing -> MissingFieldsDialog(
+            count = prompt.count,
+            dismiss = actions.dismiss,
+            show = showMissing,
+            save = {
+                changes.missing.accept(prompt)
+                if (prompt.copy) saveCopy() else actions.save()
+            },
+        )
+        ChangesPrompt.Restore -> RestoreDialog(restore, changes.keeper)
+        is ChangesPrompt.NotRestored -> NotRestoredDialog(prompt.reason, actions.dismiss)
+        null -> changes.consent.asking?.let { SignaturesDialog(it, actions) }
+    }
+}
+
+/** Says in [messages] that the document of [changes] is saving, once that takes a moment, that it saved, and what it did not take. */
+@Composable
+private fun SaveMessages(changes: DocumentChanges, messages: SnackbarHostState) {
     val resources = LocalResources.current
     LaunchedEffect(changes.saving) {
         if (!changes.saving) return@LaunchedEffect
@@ -89,13 +140,6 @@ internal fun SavePrompts(
         // A message about saving goes once the save is over, whatever came of it.
         if (!changes.saving && changes.prompt != null) messages.currentSnackbarData?.dismiss()
     }
-    when (val prompt = changes.prompt) {
-        ChangesPrompt.Leaving -> UnsavedChangesDialog(name, changes.writable, actions, saveCopy)
-        is ChangesPrompt.Failed -> SaveFailedDialog(prompt.problem, actions, saveCopy)
-        ChangesPrompt.Restore -> RestoreDialog(restore, changes.keeper)
-        is ChangesPrompt.NotRestored -> NotRestoredDialog(prompt.reason, actions.dismiss)
-        null -> changes.consent.asking?.let { SignaturesDialog(it, actions) }
-    }
 }
 
 @Composable
@@ -114,6 +158,29 @@ private fun UnsavedChangesDialog(name: String, writable: Boolean, actions: Chang
                 } else {
                     PlainButton(onClick = saveCopy) { Text(stringResource(R.string.viewer_save_copy)) }
                 }
+            }
+        },
+    )
+}
+
+/** Says that required fields are empty, and saves anyway: the form's wish, not a rule (docs/adr/0054-reset-flatten-xfa.md). */
+@Composable
+private fun MissingFieldsDialog(count: Int, dismiss: () -> Unit, show: () -> Unit, save: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        modifier = Modifier.testTag(MISSING_FIELDS_DIALOG_TAG),
+        title = { Text(stringResource(R.string.viewer_missing_title)) },
+        text = { Text(pluralStringResource(R.plurals.viewer_missing_text, count, count)) },
+        confirmButton = {
+            DialogButtons {
+                PlainButton(onClick = dismiss) { Text(stringResource(R.string.viewer_cancel)) }
+                PlainButton(
+                    onClick = {
+                        dismiss()
+                        show()
+                    },
+                ) { Text(stringResource(R.string.viewer_missing_show)) }
+                PlainButton(onClick = save) { Text(stringResource(R.string.viewer_missing_save)) }
             }
         },
     )
@@ -211,6 +278,7 @@ private const val PDF_TYPE = "application/pdf"
 private const val SAVING_MESSAGE_DELAY_MS = 500L
 
 internal const val UNSAVED_CHANGES_DIALOG_TAG = "UnsavedChangesDialog"
+internal const val MISSING_FIELDS_DIALOG_TAG = "MissingFieldsDialog"
 internal const val SAVE_FAILED_DIALOG_TAG = "SaveFailedDialog"
 internal const val SIGNATURES_DIALOG_TAG = "SignaturesDialog"
 internal const val RESTORE_DIALOG_TAG = "RestoreDialog"

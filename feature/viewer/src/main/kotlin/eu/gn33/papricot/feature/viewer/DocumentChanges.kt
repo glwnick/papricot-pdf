@@ -48,6 +48,9 @@ sealed interface ChangesPrompt {
     /** A save failed for [problem]; "Save a copy" may still keep the changes. */
     data class Failed(val problem: SaveProblem) : ChangesPrompt
 
+    /** [count] fields the form requires are empty, which a save, into a [copy] or the file, waits for. */
+    data class Missing(val count: Int, val copy: Boolean) : ChangesPrompt
+
     /** The document has unsaved edits kept from last time: restore or discard them (docs/adr/0037-unsaved-edits.md). */
     data object Restore : ChangesPrompt
 
@@ -75,6 +78,16 @@ internal class ChangesPrompts {
     fun leave(then: () -> Unit) {
         afterLeaving = then
         current = ChangesPrompt.Leaving
+    }
+
+    /** Tells the reader what a save waits for; they may still be leaving, after it. */
+    fun warn(missing: ChangesPrompt.Missing) {
+        current = missing
+    }
+
+    /** The reader read a warning and goes on, to the question they were asked before it, if they are leaving. */
+    fun warned() {
+        current = if (afterLeaving == null) null else ChangesPrompt.Leaving
     }
 
     /** Says a save failed for [problem]; the reader stays. Returns false, for the save that failed. */
@@ -175,6 +188,9 @@ internal class DocumentChanges(
     /** Taken by each edit, undo, redo, save and restore while it runs. */
     private val turns = Mutex()
 
+    /** Required fields still empty, which the reader is told of before a save. */
+    val missing = MissingFieldsCheck(session, prompts, turns)
+
     /** How many saves reached the reader's file, so the screen can say each one did. */
     var saves: Int by mutableIntStateOf(0)
         private set
@@ -227,6 +243,7 @@ internal class DocumentChanges(
     private suspend fun editNow(edit: DocumentEdit, make: suspend () -> FormScriptTalk.Made): EditResult {
         check(consent.editingAllowed) { "Edits would break the signatures, which the reader has not accepted" }
         val made = make()
+        if (made.result.changedAnything) missing.made(edit)
         // An edit that changed nothing (an eraser that reached no ink, a value the form refused) is no step.
         return if (!made.result.changedAnything) made.result else changed(made.result) { EditStep.Edit(edit, it.added, made.answers) }
     }
@@ -238,10 +255,12 @@ internal class DocumentChanges(
      */
     suspend fun undo(ifLast: Int? = null): EditResult? = turns.withLock {
         if (ifLast != null && steps != ifLast) return@withLock null
-        refused.told { changed(session.undo()) { EditStep.Undo } }
+        refused.told { changed(session.undo()) { EditStep.Undo } }.also { missing.stepped() }
     }
 
-    suspend fun redo(): EditResult = turns.withLock { refused.told { changed(session.redo()) { EditStep.Redo } } }
+    suspend fun redo(): EditResult = turns.withLock {
+        refused.told { changed(session.redo()) { EditStep.Redo } }.also { missing.stepped() }
+    }
 
     /**
      * Makes again the edits kept from last time, which the reader chose to restore; editing a signed document was accepted

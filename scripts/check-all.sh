@@ -111,6 +111,10 @@ if $run_device_tests; then
   echo "==> Filled forms on all connected devices (docs/adr/0050-fill-mode.md)"
   python3 -I tools/corpus/check-filled.py
 
+  # CorpusFlattenFormsTest filled in and flattened every corpus form; every reader must draw it as before.
+  echo "==> Flattened forms on all connected devices (docs/adr/0054-reset-flatten-xfa.md)"
+  python3 -I tools/corpus/check-flattened.py
+
   # CorpusTextMarkupTest saved files with text marked in each way; Poppler and Ghostscript must draw the marks alike.
   echo "==> Marked corpus files on all connected devices (docs/adr/0039-text-markup.md)"
   python3 -I tools/corpus/check-marked.py

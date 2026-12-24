@@ -204,6 +204,21 @@ sealed interface DocumentEdit {
     data object FlattenAllAnnotations : DocumentEdit
 
     /**
+     * Gives every field of the form the value the form came with, its default, or none if it has no default
+     * (docs/adr/0054-reset-flatten-xfa.md): fields a reader cannot fill in and hidden ones too, but not push buttons and
+     * signatures. Nothing is calculated again. A form whose fields all have it already is not changed, and it is no step
+     * to undo.
+     */
+    data object ResetForm : DocumentEdit
+
+    /**
+     * Flattens the form into the pages (docs/adr/0054-reset-flatten-xfa.md): each field is drawn as it is now, as part of
+     * its page, and is no longer a field; hidden ones only go. Signature fields stay, signed or not, and so do fields seen
+     * only when printing. A document without fields to flatten is not changed, and it is no step to undo.
+     */
+    data object FlattenForm : DocumentEdit
+
+    /**
      * Adds [entries] to the document's outline (its table of contents), in their order, under a top-level entry titled
      * [heading] at its end: the last one of that title already there, or a new one, which goes to the first entry's page.
      * An entry already under it, of the same title and page, is not added again; with none to add, nothing changes and
@@ -284,13 +299,15 @@ data class PageChange(val page: PageIndex, val areas: List<Rect>) {
  * An undo back to how the file was can still leave [hasUnsavedChanges] true: the engine does not compare contents.
  * [savesInFull] is whether a save now writes the document anew rather than appending to its file, which breaks
  * signatures: as [eu.gn33.papricot.core.model.DocumentInfo.savedInFull] says when it opens, or later, if the engine
- * found damage and repaired the document while reading it.
+ * found damage and repaired the document while reading it. [formFlattened] is whether the form was flattened
+ * ([DocumentEdit.FlattenForm]) since the document opened and is so now, so it has no more fields to fill in.
  */
 data class EditState(
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val hasUnsavedChanges: Boolean = false,
     val savesInFull: Boolean = false,
+    val formFlattened: Boolean = false,
 ) {
     companion object {
         /** The state of a document no one has changed. */

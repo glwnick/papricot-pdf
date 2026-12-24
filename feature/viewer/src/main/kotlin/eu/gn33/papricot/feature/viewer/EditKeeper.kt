@@ -213,7 +213,8 @@ private fun DocumentEdit.withIds(ids: Map<AnnotationId, AnnotationId>): Document
         is DocumentEdit.MoveAnnotations -> copy(ids = this.ids.map { it.now() })
         is DocumentEdit.RestyleAnnotations -> copy(ids = this.ids.map { it.now() })
         is DocumentEdit.FlattenAnnotations -> copy(ids = this.ids.map { it.now() })
-        is DocumentEdit.EraseInk, is DocumentEdit.AddStamp, DocumentEdit.FlattenAllAnnotations, is DocumentEdit.AddOutlineEntries,
+        is DocumentEdit.EraseInk, is DocumentEdit.AddStamp, is DocumentEdit.AddOutlineEntries, is DocumentEdit.FlattenAllAnnotations,
+        is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm,
         is DocumentEdit.FieldEdit,
         -> this
     }

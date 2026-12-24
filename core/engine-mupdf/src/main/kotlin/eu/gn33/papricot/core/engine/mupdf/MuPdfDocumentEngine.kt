@@ -15,6 +15,7 @@ import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.openUninterruptibly
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.DocumentMetadata
+import eu.gn33.papricot.core.model.XfaForm
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -78,6 +79,7 @@ class MuPdfDocumentEngine(private val dispatcher: CoroutineDispatcher = Dispatch
             fields.signatures,
             savedInFull,
             fields.fillable,
+            xfaOf(document, fields),
         )
         return OpenResult.Opened(MuPdfSession(document, info, dispatcher, password = password))
     }
@@ -87,6 +89,13 @@ class MuPdfDocumentEngine(private val dispatcher: CoroutineDispatcher = Dispatch
         (document as? PDFDocument)?.let(FormFields::count) ?: FieldCounts()
     } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
         FieldCounts()
+    }
+
+    /** The document's XFA form; none where the form cannot be read. */
+    private fun xfaOf(document: Document, fields: FieldCounts): XfaForm = try {
+        (document as? PDFDocument)?.let { XfaForms.kindOf(it, fields.fillable) } ?: XfaForm.None
+    } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
+        XfaForm.None
     }
 
     private fun readMetadata(document: Document): DocumentMetadata {

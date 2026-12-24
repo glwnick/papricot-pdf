@@ -285,8 +285,12 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
             EngineProtocol.EDIT_TOGGLE -> DocumentEdit.ToggleField(index, WidgetId(widget))
             else -> throw IllegalArgumentException("Unknown edit: $action")
         }
-        return editReply { if (scripts == FormScripts.Off) session.edit(edit) else ScriptWatchdog.watched { session.edit(edit, scripts) } }
+        return editReply { made(edit, scripts) }
     }
+
+    /** Makes [edit], which must end in time if scripts run. */
+    private suspend fun made(edit: DocumentEdit, scripts: FormScripts): EditResult =
+        if (scripts == FormScripts.Off) session.edit(edit) else ScriptWatchdog.watched { session.edit(edit, scripts) }
 
     private fun buttonOf(answer: Int): ScriptButton =
         requireNotNull(ScriptButton.entries.getOrNull(answer)) { "Unknown answer: $answer" }
@@ -312,7 +316,10 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
     }
 
     override fun editDocument(edit: DocumentEditParcel): EditReply =
-        editReply { session.edit(DocumentEdits.decode(edit, session.info.pageCount)) }
+        editReply {
+            val scripts = if (edit.scripts) FormScripts.On() else FormScripts.Off
+            made(DocumentEdits.decode(edit, session.info.pageCount), scripts)
+        }
 
     override fun undo(): EditReply = stepReply { session.undo() }
 
@@ -323,6 +330,12 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
         editReply(block)
     } catch (expected: IllegalStateException) {
         EditReply().apply { error = EngineProtocol.ERROR_NO_STEP }
+    }
+
+    override fun countMissingFields(): Int {
+        var missing = 0
+        val error = call { missing = session.countMissingFields() }
+        return if (error == EngineProtocol.OK) missing else -error
     }
 
     override fun editState(): EditReply {

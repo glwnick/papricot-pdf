@@ -34,10 +34,11 @@ Each one is listed with the kinds of form feature it exercises: calculations, nu
   `--annotated` validates a file saved with one annotation added on page 1: errors qpdf finds in the original may stay but no new ones, every page renders the same with annotations left out, every annotation of the original is still on its page unchanged, and page 1 has exactly one annotation more.
   Its self-test also adds a note next to an existing one (must pass), and changes the existing one while adding it (must fail).
 - `check-saved.py`: the corpus round trip of the save pipeline (`docs/adr/0036-saving.md`).
-- `check-filled.py`: forms filled in through the app by `FillFormEndToEndTest`, checked with `roundtrip.py --filled` (`docs/adr/0050-fill-mode.md`).
   `CorpusEngineTest` adds a square to page 1 of every corpus file that opens and saves it as the app does; this script pulls those files from every connected device and checks each with `roundtrip.py --annotated`.
   Explained failures are listed in `roundtrip-known-differences.tsv` with their reasons; any other failure fails, and so does a listed one that no longer happens.
   `scripts/check-all.sh --device` runs it after the device tests.
+- `check-filled.py`: forms filled in through the app by `FillFormEndToEndTest`, checked with `roundtrip.py --filled` (`docs/adr/0050-fill-mode.md`).
+- `check-flattened.py`: every form of the corpus, filled in and flattened by `CorpusFlattenFormsTest`, drawn by the same four readers as before it was flattened (`docs/adr/0054-reset-flatten-xfa.md`).
 
 ## Device corpus test
 

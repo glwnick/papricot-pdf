@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 
 /**
  * The dialogs and sheets over a shown document: a bookmark's name, a link's address, a note, a new note's text, and the
- * question before flattening, and what the scripts of its form ask and say.
+ * question before an edit of the whole document, and what the scripts of its form ask and say.
  */
 @Composable
 internal fun DocumentDialogs(
@@ -18,14 +18,14 @@ internal fun DocumentDialogs(
     messages: SnackbarHostState,
     notes: NoteCommands,
     annotate: AnnotateMode,
-    flatten: FlattenCommands,
+    wholeEdits: WholeEditCommands,
     fill: FillMode,
 ) {
     BookmarkNaming(bookmarks, document)
     LinkAddressDialog(links, messages)
     OpenNoteSheet(notes)
     if (annotate.isOn) NewNoteDialog(annotate.notes)
-    FlattenDialog(flatten)
+    WholeEditDialog(wholeEdits)
     // Last, so over any other: what waits for a script's question waits for its answer.
     val fields = document.contents.fields
     FormScriptDialogs(document.changes.scripts, fields) { fill.writeAgain(it, fields) }

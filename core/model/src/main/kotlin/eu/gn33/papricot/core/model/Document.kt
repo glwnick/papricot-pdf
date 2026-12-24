@@ -11,7 +11,7 @@ package eu.gn33.papricot.core.model
  * document has, signed or not, and [fillableWidgetCount] the number of widgets of its form fields a reader can fill in
  * (text fields, checkboxes, radio buttons and choices that are not read-only). [savedInFull] is true if a save writes
  * the document anew instead of appending to the file, which breaks any signatures it has; the engine sets it, at least
- * for a repaired document.
+ * for a repaired document. [xfa] says whether its form is also, or only, an XFA one.
  */
 data class DocumentInfo(
     val pageCount: Int,
@@ -22,12 +22,24 @@ data class DocumentInfo(
     val signatureCount: Int = 0,
     val savedInFull: Boolean = repaired,
     val fillableWidgetCount: Int = 0,
+    val xfa: XfaForm = XfaForm.None,
 ) {
     init {
         require(pageCount >= 1) { "A document has at least one page: $pageCount" }
         require(signatureCount >= 0) { "Signature count must not be negative: $signatureCount" }
         require(fillableWidgetCount >= 0) { "Widget count must not be negative: $fillableWidgetCount" }
     }
+}
+
+/** The XFA form in a PDF, a kind of form of its own that Papricot does not show (docs/adr/0054-reset-flatten-xfa.md). */
+enum class XfaForm {
+    None,
+
+    /** The pages show the form and have its fields, which the XFA form repeats: it can be read and filled in. */
+    Static,
+
+    /** The pages are not the form, only what is shown in its place: it is drawn from the XFA form alone. */
+    Dynamic,
 }
 
 /**

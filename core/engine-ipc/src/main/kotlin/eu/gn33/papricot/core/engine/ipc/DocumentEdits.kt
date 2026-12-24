@@ -11,6 +11,8 @@ internal object DocumentEdits {
     fun encode(edit: DocumentEdit): DocumentEditParcel = DocumentEditParcel().apply {
         when (edit) {
             is DocumentEdit.FlattenAllAnnotations -> action = EngineProtocol.EDIT_FLATTEN_ALL
+            is DocumentEdit.ResetForm -> action = EngineProtocol.EDIT_RESET_FORM
+            is DocumentEdit.FlattenForm -> action = EngineProtocol.EDIT_FLATTEN_FORM
             is DocumentEdit.AddOutlineEntries -> {
                 action = EngineProtocol.EDIT_OUTLINE
                 heading = edit.heading
@@ -24,6 +26,8 @@ internal object DocumentEdits {
     /** The edit [parcel] says, in a document of [pageCount] pages; one of the wrong shape throws [IllegalArgumentException]. */
     fun decode(parcel: DocumentEditParcel, pageCount: Int): DocumentEdit = when (parcel.action) {
         EngineProtocol.EDIT_FLATTEN_ALL -> DocumentEdit.FlattenAllAnnotations
+        EngineProtocol.EDIT_RESET_FORM -> DocumentEdit.ResetForm
+        EngineProtocol.EDIT_FLATTEN_FORM -> DocumentEdit.FlattenForm
         EngineProtocol.EDIT_OUTLINE -> {
             val titles = requireNotNull(parcel.titles) { "Outline entries without titles" }
             val pages = requireNotNull(parcel.pages) { "Outline entries without pages" }
