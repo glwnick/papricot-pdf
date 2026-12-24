@@ -45,6 +45,8 @@ COMB = 1 << 24
 
 ON, OFF = 8, 9
 
+SIGNATURE_FIELD = 30
+
 # A date field's format script, kept as a stream, as form tools write longer scripts.
 RENEWAL_SCRIPT = 40
 
@@ -95,12 +97,16 @@ FIELDS = {
 TOP_LEVEL = [10, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 27, 28, 29, 30, 31, 32, 35, 36, 37, 38]
 
 
-def build():
+def build(catalog="", form="", signature="", more=None):
+    """
+    The document, with entries added to its [catalog], its [form] and its [signature] field, and [more] objects, for
+    make_signed_form.py.
+    """
     # Object numbers: 1 catalog, 2 page tree, 3 and 4 pages, 5 empty contents, 6 and 7 fonts, 8 and 9 appearances.
     pages = {page: [n for n, (_, p) in FIELDS.items() if p == page] for page in (1, 2)}
     objects = {
-        1: "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [%s] /DA (/Helv 0 Tf 0 g) "
-           "/DR << /Font << /Helv 6 0 R /ZaDb 7 0 R >> >> >> >>" % " ".join("%d 0 R" % n for n in TOP_LEVEL),
+        1: "<< /Type /Catalog /Pages 2 0 R /AcroForm << %s/Fields [%s] /DA (/Helv 0 Tf 0 g) "
+           "/DR << /Font << /Helv 6 0 R /ZaDb 7 0 R >> >> >> %s>>" % (form and form + " ", " ".join("%d 0 R" % n for n in TOP_LEVEL), catalog and catalog + " "),
         2: "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
         3: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 5 0 R /Annots [%s] >>"
            % " ".join("%d 0 R" % n for n in pages[1]),
@@ -117,12 +123,15 @@ def build():
     script = b'AFDate_FormatEx("yyyy-mm-dd");'
     objects[RENEWAL_SCRIPT] = "<< /Length %d >>\nstream\n%s\nendstream" % (len(script), script.decode())
     for number, (entries, page) in FIELDS.items():
+        if number == SIGNATURE_FIELD and signature:
+            entries += " " + signature
         if page is None:
             objects[number] = "<< %s >>" % entries
         else:
             objects[number] = "<< /Type /Annot /Subtype /Widget %s /F %s /P %d 0 R >>" % (
                 entries.replace("/F 2 ", ""), "2" if "/F 2 " in entries else "4", page + 2)
 
+    objects.update(more or {})
     out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
     offsets = {}
     for number in sorted(objects):

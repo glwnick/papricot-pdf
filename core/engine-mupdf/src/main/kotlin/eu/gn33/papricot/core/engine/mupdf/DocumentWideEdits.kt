@@ -28,7 +28,9 @@ internal class DocumentWideEdits(
         is DocumentEdit.FlattenForm -> FormFlattening(document, listing, pageAt).takeIf { it.changesAnything }?.let { it::make }
         is DocumentEdit.ResetForm -> FormReset(document, listing, pageAt).takeIf { it.changesAnything }?.let { reset ->
             {
-                reset.make().also { XfaForms.dropUnlessSigned(document) }
+                val changes = reset.make()
+                XfaForms.dropUnlessSigned(document)
+                AskedDrawings.writeIfAsked(document, pageCount, pageAt, changes)
             }
         }
         is DocumentEdit.PageEdit, is DocumentEdit.AddOutlineEntries -> error("Not an edit of every page: $edit")

@@ -126,7 +126,7 @@ internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.b
 
     /** What [widget], of [kind], holds, and the state a button is on in. */
     private fun valueOf(widget: PDFWidget, kind: FieldKind): Pair<String, String?> = when (kind) {
-        FieldKind.Checkbox, FieldKind.RadioButton -> FormValues.buttonValueOf(widget) to FormValues.onStateOf(widget)
+        FieldKind.Checkbox, FieldKind.RadioButton -> FormValues.buttonValueOf(widget) to (FormValues.onStateOf(widget) ?: FormValues.YES)
         FieldKind.PushButton, FieldKind.Signature -> "" to null
         else -> widget.value.orEmpty() to null
     }
@@ -240,6 +240,9 @@ internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.b
 internal object FormValues {
     private const val OFF = "Off"
 
+    /** The on state of a button without a drawing to name it, as MuPDF takes it. */
+    const val YES = "Yes"
+
     /** The state a checkbox or radio button field is in: the name of its value, inherited as fields inherit it. */
     fun buttonValueOf(widget: PDFWidget): String = widget.getObject().using { dictionary ->
         dictionary.getInheritable("V").using { nameOf(it) } ?: OFF
@@ -251,7 +254,8 @@ internal object FormValues {
     /** As the other [onStateOf], for the dictionary of a widget. */
     fun onStateOf(widget: PDFObject): String? = widget.get("AP").using { appearances ->
         appearances.get("N").using { normal ->
-            if (!normal.isDictionary) return@using null
+            // One drawing for every state names none, though a stream has a dictionary too.
+            if (!normal.isDictionary || normal.isStream) return@using null
             normal.iterator().asSequence().map { key -> key.using(::nameOf) }.firstOrNull { it != null && it != OFF }
         }
     }

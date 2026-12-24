@@ -19,6 +19,7 @@ import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.testing.engine.bytes
 import eu.gn33.papricot.core.testing.engine.openOrFail
+import eu.gn33.papricot.core.testing.engine.pdfOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith

@@ -3,7 +3,6 @@
 
 package eu.gn33.papricot.core.engine.ipc
 
-import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,9 +12,6 @@ import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EngineDiedException
-import eu.gn33.papricot.core.engine.api.FileDescriptorFile
-import eu.gn33.papricot.core.engine.api.FileDescriptorSource
-import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.model.FieldKind
 import eu.gn33.papricot.core.model.FormWidget
@@ -27,7 +23,6 @@ import org.json.JSONObject
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.io.RandomAccessFile
 import kotlin.math.abs
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -40,25 +35,18 @@ import kotlin.time.measureTimedValue
  */
 @RunWith(AndroidJUnit4::class)
 class CorpusFlattenFormsTest {
-    private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val written = File(checkNotNull(instrumentation.targetContext.getExternalFilesDir(null)), "flattened")
+    private val written = CorpusForms.results("flattened")
     private var slowest: Pair<Duration, String> = Duration.ZERO to ""
 
     @Test
     fun everyFormLooksTheSameFlattened() = runBlocking {
-        val root = File(CORPUS_DIR)
-        val files = root.walkTopDown().filter { it.extension == "pdf" }.sorted().toList()
-        assertWithMessage("The corpus is on the device: run tools/corpus/push.sh").that(files).isNotEmpty()
-        written.deleteRecursively()
-        check(written.mkdirs()) { "No folder for the results" }
-        val engine = RemoteDocumentEngine(instrumentation.targetContext)
+        val engine = RemoteDocumentEngine(InstrumentationRegistry.getInstrumentation().targetContext)
         val problems = mutableListOf<String>()
         var forms = 0
         try {
-            for (file in files) {
-                val path = file.relativeTo(root).path
+            for ((path, file) in CorpusForms.files()) {
                 try {
-                    if (withForm(engine, file) { problems += problemsOf(path, it) }) forms++
+                    if (CorpusForms.withForm(engine, file) { problems += problemsOf(path, it) }) forms++
                 } catch (expected: DocumentDamagedException) {
                     Log.i(TAG, "$path is damaged: ${expected.message}")
                 } catch (@Suppress("SwallowedException") died: EngineDiedException) {
@@ -68,22 +56,11 @@ class CorpusFlattenFormsTest {
         } finally {
             engine.close()
         }
-        handToTheHost()
+        CorpusForms.handToHost(written, FOR_HOST)
         Log.i(TAG, "Flattened $forms forms; the slowest edit took ${slowest.first}: ${slowest.second}")
         assertThat(problems).isEmpty()
         assertWithMessage(slowest.second).that(slowest.first).isLessThan(MAX_EDIT)
         assertThat(forms).isAtLeast(MIN_FORMS)
-    }
-
-    /** Runs [block] on [file] if it is a form that opens without a password; returns whether it is. */
-    private suspend fun withForm(engine: RemoteDocumentEngine, file: File, block: suspend (DocumentSession) -> Unit): Boolean {
-        val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-        return FileDescriptorSource(file.name, descriptor.fileDescriptor, descriptor).use { source ->
-            val opened = engine.open(source) as? OpenResult.Opened ?: return@use false
-            opened.session.use { session ->
-                (session.info.fillableWidgetCount > 0).also { if (it) block(session) }
-            }
-        }
     }
 
     /** Resets, fills in, saves and flattens the form [path], open in [session], and saves it again; returns what went wrong. */
@@ -94,7 +71,7 @@ class CorpusFlattenFormsTest {
         for (page in pages) fillIn(session, page)
         val filled = pages.filter { session.formWidgets(it).isNotEmpty() }.take(MAX_COMPARED)
         if (filled.isEmpty()) return emptyList()
-        save(session, path)
+        CorpusForms.save(session, File(written, path))
         describe(path, session, filled)
         val looks = filled.map { pixelsOf(session, it) }
 
@@ -108,7 +85,7 @@ class CorpusFlattenFormsTest {
             val share = shareDiffering(look, pixelsOf(session, page))
             if (share > MAX_DIFFERING) problems += "$path: page ${page.number} looks different, %.4f of it".format(share)
         }
-        save(session, path.removeSuffix(".pdf") + FLATTENED)
+        CorpusForms.save(session, File(written, path.removeSuffix(".pdf") + FLATTENED))
         return problems
     }
 
@@ -141,13 +118,6 @@ class CorpusFlattenFormsTest {
         FieldKind.ComboBox -> DocumentEdit.FillField(page, field.id, field.options.lastOrNull()?.value.orEmpty())
         FieldKind.ListBox -> DocumentEdit.ChooseOptions(page, field.id, field.options.take(1).map { it.value })
         else -> DocumentEdit.ToggleField(page, field.id)
-    }
-
-    private suspend fun save(session: DocumentSession, path: String) {
-        val file = File(written, path)
-        check(file.parentFile?.run { isDirectory || mkdirs() } == true) { "No folder for $path" }
-        val access = RandomAccessFile(file, "rw")
-        session.save(FileDescriptorFile(file.name, access.fd, access))
     }
 
     /** Leaves where the fields of the filled form [path] are for the host, by object number, on [pages]. */
@@ -195,20 +165,8 @@ class CorpusFlattenFormsTest {
         }
     }
 
-    /** Leaves the results where `adb` finds them once the test app is gone. */
-    private fun handToTheHost() {
-        for (command in listOf("rm -rf $FOR_HOST", "cp -r ${written.absolutePath} $FOR_HOST")) {
-            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use {
-                // Reading the output to its end waits for the command to finish.
-                val _ = it.readBytes()
-            }
-        }
-        written.deleteRecursively()
-    }
-
     private companion object {
         const val TAG = "CorpusFlattenForms"
-        const val CORPUS_DIR = "/data/local/tmp/papricot-corpus"
         const val FOR_HOST = "/data/local/tmp/papricot-flattened"
 
         /** What the name of a flattened form ends in, beside the filled one's. */

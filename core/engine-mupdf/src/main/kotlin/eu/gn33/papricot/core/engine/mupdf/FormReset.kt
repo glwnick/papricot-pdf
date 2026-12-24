@@ -64,6 +64,8 @@ internal class FormReset(
         return widgets.keys.sorted().inNestedOperations(document) { index ->
             for ((number, field) in byPage[index].orEmpty()) {
                 document.newIndirect(number, 0).using { writeDefault(it, isButton(field.kind)) }
+                // Which options were chosen (`/I`): choose writes it again for a list box, and a combo box needs none.
+                for (id in field.widgets.values.flatten() + number) document.newIndirect(id, 0).using { it.delete(INDICES) }
             }
             val ids = widgets.getValue(index)
             draw(pageAt(index), ids)
@@ -86,20 +88,9 @@ internal class FormReset(
 
     /** Draws the widgets [ids] of [page] with the values their fields have now. */
     private fun draw(page: PDFPage, ids: Set<Int>) {
-        val marks = mutableListOf<Pair<Int, List<Int>>>()
-        // MuPDF draws a combo box's value, so for that it holds the text shown for it.
-        val shown = mutableListOf<Int>()
-        page.withWidgets { widgets ->
-            for (widget in widgets.filter { PageForm.idOf(it)?.value in ids }) {
-                val kind = checkNotNull(PageForm.kindOf(widget.fieldType))
-                if (kind == FieldKind.ComboBox && showText(widget)) shown += headOf(widget).using { it.asIndirect() }
-                if (kind == FieldKind.ListBox) marks += checkNotNull(PageForm.idOf(widget)).value to choose(page, widget)
-                if (isButton(kind)) turn(widget) else widget.requestResynthesis()
-            }
-        }
-        val _ = page.update()
-        for (number in shown) document.newIndirect(number, 0).using { writeDefault(it, isButton = false) }
-        for ((id, rows) in marks) if (rows.isNotEmpty()) ListMarks.write(page, setOf(id), rows)
+        val chosen = { widget: PDFWidget -> PageForm.idOf(widget)?.value in ids }
+        page.withWidgets { widgets -> widgets.filter { chosen(it) && it.fieldType == PDFWidget.TYPE_LISTBOX }.forEach { choose(page, it) } }
+        FieldDrawing(document).draw(page, chosen, ::turn)
     }
 
     /** Turns the button [widget] on or off, as its field's default says; its appearances, one for each state, stay. */
@@ -109,17 +100,8 @@ internal class FormReset(
         }
     }
 
-    /** Gives the combo box of [widget] the text shown for its value; returns whether that is another. */
-    private fun showText(widget: PDFWidget): Boolean {
-        val value = widget.value.orEmpty()
-        val text = ChoiceLooks.shownOf(FormValues.optionsOf(widget), value)
-        if (text == value) return false
-        document.newString(text).using { shown -> headOf(widget).using { it.put(VALUE, shown) } }
-        return true
-    }
-
-    /** Writes which options the list box of [widget] has chosen and the first row shown, and returns them. */
-    private fun choose(page: PDFPage, widget: PDFWidget): List<Int> {
+    /** Writes which options the list box of [widget] has chosen, and the first row shown. */
+    private fun choose(page: PDFPage, widget: PDFWidget) {
         val options = FormValues.optionsOf(widget)
         val chosen = FormValues.chosenOf(widget, options).map { value -> options.indexOfFirst { it.value == value } }
         val top = PageForm(page).rowsOf(widget)?.topShowing(chosen.firstOrNull() ?: 0, options.size)
@@ -134,7 +116,6 @@ internal class FormReset(
             }
             if (top != null) head.put(TOP_INDEX, top)
         }
-        return chosen
     }
 
     /**

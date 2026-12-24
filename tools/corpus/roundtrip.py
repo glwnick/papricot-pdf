@@ -398,8 +398,8 @@ def text_of(value):
 
 def read_fields(reader, path):
     """
-    What [reader] ("pdfium" or "pdfjs") reads of the text fields of [path]: {"values": {name: value}}, and from PDFium,
-    "widgets" too, as tools/interop/fields-pdfium.py gives them at FILLED_DPI; None if it cannot read the file.
+    What [reader] ("pdfium" or "pdfjs") reads of the form fields of [path]: "values", the text fields' by name, and what
+    tools/interop/fields-pdfium.py (at FILLED_DPI) or fields-pdfjs.mjs gives beside; None if it cannot read the file.
     """
     if reader == "pdfium":
         result = run(sys.executable, "-I", os.path.join(INTEROP, "fields-pdfium.py"), path, str(FILLED_DPI))
@@ -407,10 +407,9 @@ def read_fields(reader, path):
         result = run("node", f"--max-old-space-size={NODE_HEAP_MB}", os.path.join(INTEROP, "fields-pdfjs.mjs"), pdfjs_project(),
                      path, limit=limit_node)
     try:
-        read = json.loads(result.stdout)
+        return json.loads(result.stdout)
     except ValueError:
         return None
-    return read if "values" in read else {"values": read}
 
 
 def drawn_mask(image, distance=DRAWN):

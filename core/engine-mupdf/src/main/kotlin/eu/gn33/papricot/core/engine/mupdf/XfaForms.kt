@@ -21,7 +21,7 @@ internal object XfaForms {
      * The XFA form of [document], which has [fillable] widgets to fill in on its pages: one with any is shown there, one
      * without that says it is still to be drawn, or that has no fields at all, is not.
      */
-    fun kindOf(document: PDFDocument, fillable: Int): XfaForm = withForm(document) { catalog, form ->
+    fun kindOf(document: PDFDocument, fillable: Int): XfaForm = document.withForm { catalog, form ->
         when {
             form.get(XFA).using { it.isNull } -> XfaForm.None
             fillable > 0 -> XfaForm.Static
@@ -35,17 +35,22 @@ internal object XfaForms {
      * Takes the XFA form out of [document], whose fields changed: apps that read it would show its values, which are the
      * old ones, over those of the fields. It stays in a signed document, where taking it out would count as tampering.
      */
-    fun dropUnlessSigned(document: PDFDocument) = withForm(document) { _, form ->
-        val flags = form.get("SigFlags").using { if (it.isNumber) it.asInteger() else 0 }
-        if (flags and APPEND_ONLY == 0) drop(form)
+    fun dropUnlessSigned(document: PDFDocument) {
+        if (!isSigned(document)) document.withForm { _, form -> drop(form) }
+    }
+
+    /** Whether [document] says it is signed. */
+    fun isSigned(document: PDFDocument): Boolean = document.withForm { _, form ->
+        form.get("SigFlags").using { if (it.isNumber) it.asInteger() else 0 } and APPEND_ONLY != 0
     }
 
     /** Takes the XFA form out of [form]. */
     fun drop(form: PDFObject) {
         if (!form.get(XFA).using { it.isNull }) form.delete(XFA)
     }
+}
 
-    private inline fun <T> withForm(document: PDFDocument, block: (PDFObject, PDFObject) -> T): T = document.trailer.using { trailer ->
-        trailer.get("Root").using { catalog -> catalog.get("AcroForm").using { form -> block(catalog, form) } }
-    }
+/** Runs [block] on the catalog and the form (`/AcroForm`) of this document, which is null if it has none. */
+internal inline fun <T> PDFDocument.withForm(block: (PDFObject, PDFObject) -> T): T = trailer.using { trailer ->
+    trailer.get("Root").using { catalog -> catalog.get("AcroForm").using { form -> block(catalog, form) } }
 }

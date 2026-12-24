@@ -107,7 +107,8 @@ if $run_device_tests; then
   echo "==> Saved corpus files on all connected devices (docs/adr/0036-saving.md)"
   python3 -I tools/corpus/check-saved.py
 
-  # FillFormEndToEndTest filled in a real form through the app and saved it; other readers must read and draw its values.
+  # FillFormEndToEndTest filled in a real form through the app and saved it, CorpusFormsTest every form of the corpus, and
+  # SignedFormTest a signed one; other readers must read and draw their values, and the signature must stay valid.
   echo "==> Filled forms on all connected devices (docs/adr/0050-fill-mode.md)"
   python3 -I tools/corpus/check-filled.py
 

@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 The Papricot Authors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Prints the values of a PDF's text fields as PDFium, as Chrome, reads them, for the round-trip checks of filled forms
-(tools/corpus/roundtrip.py --filled).
+"""Prints the values of a PDF's form fields as PDFium, as Chrome, reads them, for the checks of filled forms
+(tools/corpus/roundtrip.py --filled, tools/corpus/check-filled.py).
 
 Usage: fields-pdfium.py PDF DPI
 Writes a JSON object to standard output: "values", each text field's full name and value, and "widgets", each text
 field widget as [name, page (from 1), left, top, right, bottom], in pixels of the page rendered at DPI as the renderers
-of tools/corpus/roundtrip.py render it; exits 1 if PDFium cannot open the file.
+of tools/corpus/roundtrip.py render it; and "fields", the widget of every field that can be filled in, as [name, page,
+what it holds, left, top, right, bottom], where a text field or combo box holds its text, a list box the labels of the
+options chosen, and a checkbox or radio button whether it is on. Exits 1 if PDFium cannot open the file.
 """
 
 import ctypes
@@ -35,6 +37,19 @@ def text_of(read):
     return buffer.raw[:length - 2].decode("utf-16-le")
 
 
+def held_by(form, annotation, kind):
+    """What the field of [annotation], a widget, holds in it; None for a field that is not filled in."""
+    if kind in (pdfium.FPDF_FORMFIELD_TEXTFIELD, pdfium.FPDF_FORMFIELD_COMBOBOX):
+        return text_of(lambda buffer, size: pdfium.FPDFAnnot_GetFormFieldValue(form, annotation, buffer, size))
+    if kind in (pdfium.FPDF_FORMFIELD_CHECKBOX, pdfium.FPDF_FORMFIELD_RADIOBUTTON):
+        return bool(pdfium.FPDFAnnot_IsChecked(form, annotation))
+    if kind == pdfium.FPDF_FORMFIELD_LISTBOX:
+        return [text_of(lambda buffer, size: pdfium.FPDFAnnot_GetOptionLabel(form, annotation, index, buffer, size))
+                for index in range(pdfium.FPDFAnnot_GetOptionCount(form, annotation))
+                if pdfium.FPDFAnnot_IsOptionSelected(form, annotation, index)]
+    return None
+
+
 def device_rect(page, annotation, scale):
     """Where [annotation] is on [page] rendered at [scale] pixels a point, its /Rotate and crop box applied."""
     rect = pdfium.FS_RECTF()
@@ -56,7 +71,7 @@ def main(path, dpi):
     except pypdfium2.PdfiumError as e:
         print(f"PDFium cannot open {path}: {e}", file=sys.stderr)
         return 1
-    values, widgets = {}, []
+    values, widgets, fields = {}, [], []
     scale = float(dpi) / 72
     try:
         document.init_forms()
@@ -68,19 +83,24 @@ def main(path, dpi):
                 try:
                     if pdfium.FPDFAnnot_GetSubtype(annotation) != pdfium.FPDF_ANNOT_WIDGET:
                         continue
-                    if pdfium.FPDFAnnot_GetFormFieldType(form, annotation) != pdfium.FPDF_FORMFIELD_TEXTFIELD:
+                    kind = pdfium.FPDFAnnot_GetFormFieldType(form, annotation)
+                    held = held_by(form, annotation, kind)
+                    if held is None:
                         continue
                     name = text_of(lambda buffer, size: pdfium.FPDFAnnot_GetFormFieldName(form, annotation, buffer, size))
-                    values[name] = text_of(lambda buffer, size: pdfium.FPDFAnnot_GetFormFieldValue(form, annotation, buffer, size))
                     place = device_rect(page, annotation, scale)
                     if place:
-                        widgets.append([name, index + 1, *place])
+                        fields.append([name, index + 1, held, *place])
+                    if kind == pdfium.FPDF_FORMFIELD_TEXTFIELD:
+                        values[name] = held
+                        if place:
+                            widgets.append([name, index + 1, *place])
                 finally:
                     pdfium.FPDFPage_CloseAnnot(annotation)
             page.close()
     finally:
         document.close()
-    print(json.dumps({"values": values, "widgets": widgets}))
+    print(json.dumps({"values": values, "widgets": widgets, "fields": fields}))
     return 0
 
 

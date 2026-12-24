@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 The Papricot Authors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Checks that other readers draw the annotations the app writes as the app draws them (docs/adr/0047-interoperability.md).
+"""Checks that other readers draw the annotations and form fields the app writes as the app draws them (docs/adr/0047-interoperability.md).
 
-InteropFilesTest saves one file per kind of annotation and option on a blank page, as NAME.pdf in
+InteropFilesTest saves one file per kind of annotation and option on a blank page, and per kind of form field filled in
+(field-NAME, docs/adr/0055-saving-filled-forms.md), as NAME.pdf in
 /data/local/tmp/papricot-interop on each device, with MuPDF's image of its page as NAME.png. This script pulls them and
 checks each file:
   - qpdf finds no problem in it;
@@ -16,6 +17,7 @@ checks each file:
 Usage: check-interop.py   (devices from `adb devices`; run after the device tests)
 """
 
+import concurrent.futures
 import os
 import shutil
 import subprocess
@@ -46,7 +48,7 @@ COLOR_TOLERANCE = 24
 # Fewest pixels inside a drawing, away from its edges, for its colors to be compared.
 MIN_INSIDE = 50
 # Every file InteropFilesTest writes: a run that wrote fewer has failed.
-MIN_FILES = 47
+MIN_FILES = 63
 
 
 def devices():
@@ -141,7 +143,8 @@ def check_file(pdf, work, reference_png=None, renderers=RENDERERS):
         reference = png.convert("RGB")
     problems = []
     for renderer in renderers:
-        images = render(renderer, pdf, 1, os.path.join(work, renderer), color=True, dpi=DPI)
+        images = render(renderer, pdf, 1, os.path.join(work, renderer), color=True, dpi=DPI,
+                        forms=os.path.basename(pdf).startswith("field-"))
         if not images:
             problems.append(f"{renderer}: cannot draw it")
             continue
@@ -231,8 +234,10 @@ def main(args):
         # The measures are the same for every device: proving once that they catch a difference is enough.
         failed = 0 if self_tested else self_test(folder)
         self_tested = True
-        for name in names:
-            problems = problems_of(os.path.join(folder, name))
+        # Processes, as comparing the images is work for Python itself, which threads would do one after the other.
+        with concurrent.futures.ProcessPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) // 2)) as pool:
+            found = list(pool.map(problems_of, [os.path.join(folder, name) for name in names]))
+        for name, problems in zip(names, found):
             for problem in problems:
                 print(f"FAIL  {serial} {name}: {problem}")
             failed += bool(problems)

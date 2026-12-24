@@ -38,6 +38,10 @@ Each one is listed with the kinds of form feature it exercises: calculations, nu
   Explained failures are listed in `roundtrip-known-differences.tsv` with their reasons; any other failure fails, and so does a listed one that no longer happens.
   `scripts/check-all.sh --device` runs it after the device tests.
 - `check-filled.py`: forms filled in through the app by `FillFormEndToEndTest`, checked with `roundtrip.py --filled` (`docs/adr/0050-fill-mode.md`).
+  Then every form of the corpus with all its fields filled in by `CorpusFormsTest`: the file, PDFium and pdf.js must hold the same values as the engine, and Poppler, Ghostscript, PDFium and pdf.js must draw in each field what the engine draws (`docs/adr/0055-saving-filled-forms.md`).
+  Explained differences are in `filled-known-differences.tsv`.
+  Last, a signed form filled in by `SignedFormTest`, whose signature `pdfsig` must find valid.
+  `--corpus FOLDER` checks forms already pulled from a device.
 - `check-flattened.py`: every form of the corpus, filled in and flattened by `CorpusFlattenFormsTest`, drawn by the same four readers as before it was flattened (`docs/adr/0054-reset-flatten-xfa.md`).
 
 ## Device corpus test

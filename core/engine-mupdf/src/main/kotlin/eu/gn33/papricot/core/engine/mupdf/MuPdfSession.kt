@@ -404,14 +404,14 @@ class MuPdfSession internal constructor(
 
     /** MuPDF applies an undo or redo to the whole document, so every display list is built again. */
     override suspend fun undo(): EditResult = access(cancellable = false) {
-        editableJournal.undo().also {
+        pages.keptOverStep(document) { editableJournal.undo() }.also {
             displayLists.retireAll()
             saves.edited(it)
         }
     }
 
     override suspend fun redo(): EditResult = access(cancellable = false) {
-        editableJournal.redo().also {
+        pages.keptOverStep(document) { editableJournal.redo() }.also {
             displayLists.retireAll()
             saves.edited(it)
         }
@@ -745,6 +745,17 @@ class MuPdfSession internal constructor(
         }
     }
 }
+
+/**
+ * Takes a [step] back or makes it again, letting go of these pages of [document] if they were loaded to be drawn anew and
+ * are not any more, or the other way round ([AskedDrawings]): MuPDF decides that as it loads a page.
+ */
+private inline fun MutableMap<Int, Page>.keptOverStep(document: Document, step: () -> EditResult): EditResult {
+    val before = isAskedToDraw(document)
+    return step().also { if (isAskedToDraw(document) != before) letGo() }
+}
+
+private fun isAskedToDraw(document: Document): Boolean = document is PDFDocument && AskedDrawings.isAsked(document)
 
 /** Lets go of loaded pages, which are loaded again when needed. */
 private fun MutableMap<Int, Page>.letGo() {

@@ -7,10 +7,12 @@ import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.google.common.truth.Truth.assertWithMessage
 import eu.gn33.papricot.core.engine.api.ByteArraySource
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
+import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.testing.engine.argbAt
@@ -24,7 +26,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 
 /**
- * Every kind of annotation the app writes, in each of its options ([InteropSamples]), saved by the isolated engine as the
+ * Every kind of annotation the app writes, in each of its options ([InteropSamples]), and every kind of form field filled in
+ * ([InteropForms]), saved by the isolated engine as the
  * app saves, one file each, with MuPDF's own image of its page: tools/interop/check-interop.py checks that Poppler,
  * Ghostscript, PDFium (Chrome) and pdf.js (Firefox) draw each as MuPDF does (docs/adr/0047-interoperability.md).
  */
@@ -58,9 +61,25 @@ class InteropFilesTest {
         }
     }
 
-    private suspend fun write(name: String, edit: suspend (DocumentSession) -> Unit) {
-        val blank = File(CORPUS, BLANK)
-        engine.openOrFail(ByteArraySource(blank.name, blank.readBytes())).use { session ->
+    /** A field of every kind, filled in: its file must show the value in every reader, as they are given nothing to draw. */
+    @Test
+    fun everyKindOfFieldIsFilledInAFileOfItsOwn() = runTest {
+        for ((name, sample) in InteropForms.all) {
+            write(name, sample.form) { session ->
+                assertWithMessage(name).that(session.edit(sample.edit, FormScripts.On()).changedAnything).isTrue()
+            }
+        }
+    }
+
+    private suspend fun write(
+        name: String,
+        original: ByteArray = File(
+            CORPUS,
+            BLANK
+        ).readBytes(),
+        edit: suspend (DocumentSession) -> Unit
+    ) {
+        engine.openOrFail(ByteArraySource(name, original)).use { session ->
             edit(session)
             save(session, "$name.pdf")
         }

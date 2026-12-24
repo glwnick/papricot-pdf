@@ -8,6 +8,7 @@ import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.ByteArraySource
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.testing.engine.openOrFail
+import eu.gn33.papricot.core.testing.engine.pdfOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith

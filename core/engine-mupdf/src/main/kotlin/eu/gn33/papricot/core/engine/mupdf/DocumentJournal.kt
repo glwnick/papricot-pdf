@@ -75,7 +75,7 @@ internal class DocumentJournal(
      * taken back whole. The form's scripts run while a field is filled as [scripts] say.
      */
     fun edit(edit: DocumentEdit, scripts: FormScripts, pageCount: Int, pageAt: (Int) -> PDFPage): EditResult = when (edit) {
-        is DocumentEdit.FieldEdit -> fill(edit, scripts, pageAt)
+        is DocumentEdit.FieldEdit -> fill(edit, scripts, pageCount, pageAt)
         is DocumentEdit.PageEdit -> edit(pageAt(edit.page.value), edit)
         is DocumentEdit.AddOutlineEntries -> addToOutline(edit)
         is DocumentEdit.FlattenAllAnnotations, is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm ->
@@ -87,7 +87,7 @@ internal class DocumentJournal(
      * refuses, is no step. Its scripts run inside the operation, so undo takes back what they did too; if they fail, the
      * field is filled without them.
      */
-    private fun fill(edit: DocumentEdit.FieldEdit, scripts: FormScripts, pageAt: (Int) -> PDFPage): EditResult {
+    private fun fill(edit: DocumentEdit.FieldEdit, scripts: FormScripts, pageCount: Int, pageAt: (Int) -> PDFPage): EditResult {
         val filling = FormFilling(document, pageAt, pageObjects::pageOf)
         if (!filling.changes(edit)) return EditResult(emptyList(), state())
         var run: ScriptRunner.Run? = null
@@ -96,13 +96,13 @@ internal class DocumentJournal(
                 run = scriptRunner.start(scripts)
                 filling.fill(edit, run)?.let {
                     XfaForms.dropUnlessSigned(document)
-                    Step(it)
+                    Step(AskedDrawings.writeIfAsked(document, pageCount, pageAt, it))
                 }
             }
         } catch (e: DocumentDamagedException) {
             if (scriptsGivenUp || scripts == FormScripts.Off) throw e
             scriptRunner.giveUp()
-            return fill(edit, FormScripts.Off, pageAt)
+            return fill(edit, FormScripts.Off, pageCount, pageAt)
         }
         val stopped = run?.let(scriptRunner::finish) == true
         val outcome = run?.outcome(refused = step == null, stopped) ?: ScriptOutcome(refused = step == null)

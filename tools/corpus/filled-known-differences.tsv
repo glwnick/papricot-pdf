@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 The Papricot Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Forms of the corpus whose filled fields another reader shows in its own way (tools/corpus/check-filled.py), tab separated:
+# path, reader (file, engine, poppler, ghostscript, pdfium, pdfjs), the names of the fields as a regular expression, reason.
+qpdf/qpdf/overlay-copy-annotations.pdf	poppler		The page has a /UserUnit, by which MuPDF draws it larger; this reader draws it without, so the images cannot be compared.
+qpdf/qpdf/overlay-copy-annotations.pdf	pdfium	|r1(\+\d+)?	The page has a /UserUnit, by which MuPDF draws it larger; PDFium draws it without, so neither the images nor the places of its buttons can be compared.
+qpdf/qpdf/overlay-copy-annotations-p2.pdf	poppler		The page has a /UserUnit, by which MuPDF draws it larger; this reader draws it without, so the images cannot be compared.
+qpdf/qpdf/overlay-copy-annotations-p2.pdf	pdfium	|r1(\+\d+)?	The page has a /UserUnit, by which MuPDF draws it larger; PDFium draws it without, so neither the images nor the places of its buttons can be compared.
+qpdf/qpdf/overlay-copy-annotations-p6.pdf	poppler		The page has a /UserUnit, by which MuPDF draws it larger; this reader draws it without, so the images cannot be compared.
+qpdf/qpdf/overlay-copy-annotations-p6.pdf	pdfium	|r1(\+\d+)?	The page has a /UserUnit, by which MuPDF draws it larger; PDFium draws it without, so neither the images nor the places of its buttons can be compared.
+qpdf/qpdf/manual-appearances.pdf	engine	|Text Box (6|15|17|18|24)	Fields that do not turn with the page (the NoRotate flag) are drawn upright beside their rectangle, as the standard says, and what is drawn there changes with them.
+qpdf/qpdf/manual-appearances.pdf	poppler	|Text Box (6|15|17|18|24)	Fields that do not turn with the page (the NoRotate flag) are drawn upright beside their rectangle, as the standard says, and what is drawn there changes with them.
+qpdf/qpdf/manual-appearances.pdf	pdfium	|Text Box (6|15|17|18|24)	Fields that do not turn with the page (the NoRotate flag) are drawn upright beside their rectangle, as the standard says, and what is drawn there changes with them.
+qpdf/qpdf/manual-appearances.pdf	ghostscript	Text Box (6|15|16|17|18|24)	Fields that do not turn with the page (the NoRotate flag) are drawn in their rectangle, turned with it, not beside it as the engine does.
+qpdf/qpdf/manual-appearances.pdf	pdfjs	Text Box (6|15|16|17|18|24)	Fields that do not turn with the page (the NoRotate flag) are drawn in their rectangle, turned with it, not beside it as the engine does.
+forms/faa-8710-1.pdf	pdfjs	L\. Sex|Part 142\?	Both buttons of each group have the same export value (/Opt), by which pdf.js tells them apart; it draws the right one as on.
+verapdf/PDF_UA-2/8.10 Forms/8.10.2 Context/8.10.2.3 Contents entry/8.10.2.3-t01-fail-a.pdf	poppler	textbox	A second widget, which the form does not list, lies over the field; this reader draws it on top, the engine and PDFium leave it out.
+verapdf/PDF_UA-2/8.10 Forms/8.10.2 Context/8.10.2.3 Contents entry/8.10.2.3-t01-fail-a.pdf	pdfjs	textbox	A second widget, which the form does not list, lies over the field; this reader draws it on top, the engine and PDFium leave it out.
+pdfium/344775293.pdf	ghostscript	CheckBox	The file's own tick is in a font with an encoding no font can have (PDFDocEncoding); Ghostscript then draws nothing.
+pdfium/text_form_negative_fontsize.pdf	poppler	Text Box	A font size of -12 turns the text over, out of the field; Poppler clips all of it and the others leave a speck.
+qpdf/qpdf/dr-with-indirect-item.pdf	pdfium		PDFium leaves out a field whose name is empty.
+qpdf/qpdf/dr-with-indirect-item-out.pdf	pdfium		PDFium leaves out a field whose name is empty.
+pdfium/calculate.pdf	ghostscript		The file's own drawings of its two fields share one broken name, and Ghostscript drew the old value of one beside both.
+qpdf/qpdf/form-errors.pdf	pdfium	r1	A deliberately broken group, one button of which lists another field under it; PDFium does not draw that button as on.
+verapdf/Isartor test files/PDFA-1b/6.3 Fonts/6.3.4 Embedded font programs/isartor-6-3-4-t01-fail-f.pdf	pdfium	field1	The file has one drawing, a tick, for both states of its checkbox, which PDFium drew as off before it was turned off; it is off in all of them after.

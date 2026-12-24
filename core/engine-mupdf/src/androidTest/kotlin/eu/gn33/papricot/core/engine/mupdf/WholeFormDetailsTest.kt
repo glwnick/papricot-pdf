@@ -4,25 +4,18 @@
 package eu.gn33.papricot.core.engine.mupdf
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
-import com.artifex.mupdf.fitz.Document
-import com.artifex.mupdf.fitz.PDFDocument
-import com.artifex.mupdf.fitz.PDFObject
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.ByteArraySource
 import eu.gn33.papricot.core.engine.api.DocumentEdit
-import eu.gn33.papricot.core.engine.api.DocumentSession
-import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.WidgetId
 import eu.gn33.papricot.core.model.XfaForm
 import eu.gn33.papricot.core.testing.engine.openOrFail
+import eu.gn33.papricot.core.testing.engine.pdfOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.io.RandomAccessFile
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 
@@ -31,7 +24,7 @@ import kotlin.time.measureTime
 class WholeFormDetailsTest {
     @Test
     fun aResetReachesHiddenAndReadOnlyFieldsAndTurnsOffAButtonWithoutAValue() = runTest {
-        val saved = editing(FORM) { it.edit(DocumentEdit.ResetForm) }
+        val saved = savedAfter(FORM) { it.edit(DocumentEdit.ResetForm) }
         val texts = saved.fields()
         assertThat(texts.getValue("hidden")).doesNotContain("/V")
         assertThat(texts.getValue("total")).doesNotContain("/V")
@@ -41,7 +34,7 @@ class WholeFormDetailsTest {
 
     @Test
     fun aComboBoxResetShowsTheTextOfItsDefaultAndHoldsItsValue() = runTest {
-        val saved = editing(FORM) { it.edit(DocumentEdit.ResetForm) }
+        val saved = savedAfter(FORM) { it.edit(DocumentEdit.ResetForm) }
         assertThat(saved.fields().getValue("combo")).contains("/V(fr)")
         assertThat(saved.appearanceOf(COMBO)).contains("(France)")
         assertThat(saved.fields().getValue("list")).contains("/I[1]")
@@ -50,15 +43,15 @@ class WholeFormDetailsTest {
 
     @Test
     fun aResetWritesValuesAsTheFormsScriptsFormatThem() = runTest {
-        val scripted = editing(FORM) { it.edit(DocumentEdit.ResetForm, FormScripts.On()) }
+        val scripted = savedAfter(FORM) { it.edit(DocumentEdit.ResetForm, FormScripts.On()) }
         assertThat(scripted.appearanceOf(AMOUNT)).contains("(7.00)")
-        val plain = editing(FORM) { it.edit(DocumentEdit.ResetForm) }
+        val plain = savedAfter(FORM) { it.edit(DocumentEdit.ResetForm) }
         assertThat(plain.appearanceOf(AMOUNT)).contains("(7)")
     }
 
     @Test
     fun aFlattenedFormLeavesNoFormBehind() = runTest {
-        val saved = editing(FORM) { it.edit(DocumentEdit.FlattenForm) }
+        val saved = savedAfter(FORM) { it.edit(DocumentEdit.FlattenForm) }
         assertThat(saved.catalog()).doesNotContain("AcroForm")
         assertThat(saved.pages()).doesNotContain("Widget")
     }
@@ -66,7 +59,7 @@ class WholeFormDetailsTest {
     @Test
     fun aWidgetThatIsNoFieldGoesUndrawn() = runTest {
         // MuPDF draws no widget without a type or a name, so it must not cover the field below it once flattened.
-        val saved = editing(COVERED) { it.edit(DocumentEdit.FlattenForm) }
+        val saved = savedAfter(COVERED) { it.edit(DocumentEdit.FlattenForm) }
         assertThat(saved.pages()).isEmpty()
         assertThat(saved.drawings()).containsExactly("Flattened4")
     }
@@ -81,7 +74,7 @@ class WholeFormDetailsTest {
 
     @Test
     fun aFlattenedFormKeepsSignaturesAndFieldsForPrintingWithTheirParents() = runTest {
-        val saved = editing(MIXED) { it.edit(DocumentEdit.FlattenForm) }
+        val saved = savedAfter(MIXED) { it.edit(DocumentEdit.FlattenForm) }
         val form = saved.form()
         assertThat(form.getValue("names")).containsExactly("family", "sign").inOrder()
         assertThat(form.getValue("keys")).containsNoneOf("XFA", "NeedAppearances")
@@ -91,7 +84,7 @@ class WholeFormDetailsTest {
     @Test
     fun aFormFlattenedByManyPathsThroughItsFieldsTakesNoTime() = runTest {
         val took = measureTime {
-            val saved = editing(shared()) { it.edit(DocumentEdit.FlattenForm) }
+            val saved = savedAfter(shared()) { it.edit(DocumentEdit.FlattenForm) }
             assertThat(saved.form().getValue("names")).containsExactly("Signature")
         }
         assertThat(took).isLessThan(5.seconds)
@@ -110,11 +103,11 @@ class WholeFormDetailsTest {
     @Test
     fun fillingAFieldTakesTheXfaFormOutUnlessTheDocumentIsSigned() = runTest {
         val fill = DocumentEdit.FillField(PAGE, WidgetId(XFA_FIELD), "new")
-        assertThat(editing(xfa()) { it.edit(fill) }.formKeys()).doesNotContain("XFA")
-        assertThat(editing(xfa()) { it.edit(DocumentEdit.ResetForm) }.formKeys()).doesNotContain("XFA")
-        assertThat(editing(xfa(form = "/SigFlags 3")) { it.edit(fill) }.formKeys()).contains("XFA")
+        assertThat(savedAfter(xfa()) { it.edit(fill) }.formKeys()).doesNotContain("XFA")
+        assertThat(savedAfter(xfa()) { it.edit(DocumentEdit.ResetForm) }.formKeys()).doesNotContain("XFA")
+        assertThat(savedAfter(xfa(form = "/SigFlags 3")) { it.edit(fill) }.formKeys()).contains("XFA")
         // Taking the fill back brings it back.
-        val undone = editing(xfa()) {
+        val undone = savedAfter(xfa()) {
             it.edit(fill)
             it.undo()
         }
@@ -123,73 +116,6 @@ class WholeFormDetailsTest {
 
     private suspend fun xfaOf(pdf: ByteArray): XfaForm =
         MuPdfDocumentEngine().openOrFail(ByteArraySource("xfa.pdf", pdf)).use { it.info.xfa }
-
-    /** The file [pdf] is once [edit] is made and saved. */
-    private suspend fun editing(pdf: ByteArray, edit: suspend (DocumentSession) -> Unit): Saved {
-        val file = File.createTempFile("whole-form", ".pdf", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
-        try {
-            MuPdfDocumentEngine().openOrFail(ByteArraySource("form.pdf", pdf)).use { session ->
-                edit(session)
-                val access = RandomAccessFile(file, "rw")
-                session.save(FileDescriptorFile(file.name, access.fd, access))
-            }
-            return Saved(file.readBytes())
-        } finally {
-            file.delete()
-        }
-    }
-
-    /** A saved file, read with MuPDF itself. */
-    private class Saved(private val bytes: ByteArray) {
-        private fun <T> read(block: (PDFDocument) -> T): T {
-            val document = Document.openDocument(bytes, "application/pdf") as PDFDocument
-            try {
-                return block(document)
-            } finally {
-                document.destroy()
-            }
-        }
-
-        private fun <T> readForm(block: (PDFObject) -> T): T = read { block(it.trailer.get("Root").get("AcroForm")) }
-
-        fun catalog(): String = read { it.trailer.get("Root").toString(true, true) }
-
-        /** The annotations of the first page, printed. */
-        fun pages(): String = read { document ->
-            document.findPage(
-                0
-            ).get("Annots").all().joinToString { it.resolve().toString(true, true) }
-        }
-
-        /** The names of what the first page draws. */
-        fun drawings(): List<String> = read { document -> document.findPage(0).get("Resources").get("XObject").keys() }
-
-        /** Every field and widget with a name, printed, by name. */
-        fun fields(): Map<String, String> = readForm { form ->
-            fun under(fields: PDFObject): List<PDFObject> = fields.all().flatMap { listOf(it) + under(it.get("Kids")) }
-            under(
-                form.get("Fields")
-            ).filter { it.get("T").isString }.associate { it.get("T").asString() to it.resolve().toString(true, true) }
-        }
-
-        fun formKeys(): List<String> = readForm { form -> form.keys() }
-
-        /** The names of the form's top fields, its keys, and the numbers of the fields calculated. */
-        fun form(): Map<String, List<String>> = readForm { form ->
-            mapOf(
-                "names" to form.get("Fields").all().map { it.get("T").asString() },
-                "keys" to form.keys(),
-                "calculated" to form.get("CO").all().map { "${it.asIndirect()}" },
-            )
-        }
-
-        fun appearanceOf(number: Int): String =
-            read { it.newIndirect(number, 0).get("AP").get("N").readStream().toString(Charsets.ISO_8859_1) }
-
-        private fun PDFObject.keys(): List<String> = iterator().asSequence().map { it.asName() }.toList()
-
-        private fun PDFObject.all(): List<PDFObject> = if (isArray) (0 until size()).map { get(it) } else emptyList()
-    }
 
     private companion object {
         val PAGE = PageIndex(0)

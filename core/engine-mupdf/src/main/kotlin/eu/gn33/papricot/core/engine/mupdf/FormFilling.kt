@@ -72,7 +72,11 @@ internal class FormFilling(
         val choice = choiceOf(edit, form(edit).widget(edit.widget))
         val (accepted, field) = form(edit).withWidget(edit.widget) { widget ->
             choice?.topIndex?.let { top -> headOf(widget).using { it.put(TOP_INDEX, top) } }
-            accepted(widget, edit, choice, run) to widgetsOfField(widget, edit.page.value)
+            val widgets = widgetsOfField(widget, edit.page.value)
+            if (edit is DocumentEdit.ToggleField) {
+                for ((index, ids) in widgets) FieldDrawing(document).readyButtons(pageAt(index), ids, edit.widget.value)
+            }
+            accepted(widget, edit, choice, run) to widgets
         }
         if (!accepted || run?.question != null) {
             run?.settle()
@@ -90,12 +94,24 @@ internal class FormFilling(
             PageChange(PageIndex(index), coversOf(shownOn, ids))
         }
         texts.forEach { it.restore() }
-        // What MuPDF drew from the text it was given, the field's own value now replaces, without asking for new drawings.
-        if (choice != null) {
-            writeInto(edit) { choice.write(it, document) }
-            if (choice.marked.isNotEmpty()) for ((index, ids) in field) ListMarks.write(pageAt(index), ids, choice.marked)
-        }
+        if (choice != null) writeChosen(edit, choice, field)
+        if (edit is DocumentEdit.FillField) forgetIndices(edit, field)
         return changes
+    }
+
+    /** Replaces the text MuPDF drew for [choice] with the field's own value, without asking for new drawings, and marks its rows. */
+    private fun writeChosen(edit: DocumentEdit.FieldEdit, choice: Choice, widgets: Map<Int, Set<Int>>) {
+        writeInto(edit) { choice.write(it, document) }
+        if (choice.marked.isNotEmpty()) for ((index, ids) in widgets) ListMarks.write(pageAt(index), ids, choice.marked)
+    }
+
+    /**
+     * Deletes which option was chosen before (`/I`) from [edit]'s field and its widgets, [widgets] by page: the value says it,
+     * and pdf.js would show the old option instead.
+     */
+    private fun forgetIndices(edit: DocumentEdit.FillField, widgets: Map<Int, Set<Int>>) {
+        writeInto(edit) { it.delete(INDICES) }
+        for (id in widgets.values.flatten()) document.newIndirect(id, 0).using { it.delete(INDICES) }
     }
 
     /** Gives [widget]'s field what [edit] says, as its scripts allow; returns whether it took it. */
@@ -123,7 +139,10 @@ internal class FormFilling(
         if (choice != null) writeInto(edit) { choice.write(it, document) }
         val changes = run.calculate()
         if (choice != null) writeInto(edit) { head -> document.newString(choice.drawn).using { head.put(VALUE, it) } }
-        ScriptedFields(document, pageAt).nameButtonStates(changes)
+        ScriptedFields(document, pageAt).run {
+            nameButtonStates(changes)
+            forgetIndices(changes)
+        }
         return changes
     }
 

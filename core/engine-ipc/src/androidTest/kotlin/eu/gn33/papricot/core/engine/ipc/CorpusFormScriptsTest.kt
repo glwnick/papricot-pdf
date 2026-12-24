@@ -3,7 +3,6 @@
 
 package eu.gn33.papricot.core.engine.ipc
 
-import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -14,9 +13,7 @@ import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EngineDiedException
-import eu.gn33.papricot.core.engine.api.FileDescriptorSource
 import eu.gn33.papricot.core.engine.api.FormScripts
-import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.model.FieldKind
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.PageIndex
@@ -39,27 +36,20 @@ import kotlin.time.measureTime
  */
 @RunWith(AndroidJUnit4::class)
 class CorpusFormScriptsTest {
-    private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val written = File(checkNotNull(instrumentation.targetContext.getExternalFilesDir(null)), "scripts")
+    private val written = CorpusForms.results("scripts")
     private var slowest: Pair<Duration, String> = Duration.ZERO to ""
 
     @Test
     fun everyFormsScriptsRunAsItIsFilled() = runBlocking {
-        val root = File(CORPUS_DIR)
-        val files = root.walkTopDown().filter { it.extension == "pdf" }.sorted().toList()
-        assertWithMessage("The corpus is on the device: run tools/corpus/push.sh").that(files).isNotEmpty()
-        written.deleteRecursively()
-        check(written.mkdirs()) { "No folder for the results" }
-        val engine = RemoteDocumentEngine(instrumentation.targetContext)
+        val engine = RemoteDocumentEngine(InstrumentationRegistry.getInstrumentation().targetContext)
         val problems = mutableListOf<String>()
         var forms = 0
         try {
-            for (file in files) {
-                val path = file.relativeTo(root).path
+            for ((path, file) in CorpusForms.files()) {
                 try {
-                    if (withForm(engine, file) { fillAll(it, path, ::oddValueOf) }) {
+                    if (CorpusForms.withForm(engine, file) { fillAll(it, path, ::oddValueOf) }) {
                         forms++
-                        withForm(engine, file) { session -> record(path, session, fillAll(session, path, ::valueOf)) }
+                        CorpusForms.withForm(engine, file) { session -> record(path, session, fillAll(session, path, ::valueOf)) }
                     }
                 } catch (@Suppress("SwallowedException") died: EngineDiedException) {
                     problems += "$path: the engine stopped"
@@ -68,22 +58,11 @@ class CorpusFormScriptsTest {
         } finally {
             engine.close()
         }
-        handToTheHost()
+        CorpusForms.handToHost(written, FOR_HOST)
         Log.i(TAG, "Filled $forms forms; the slowest fill took ${slowest.first}: ${slowest.second}")
         assertThat(problems).isEmpty()
         assertThat(forms).isAtLeast(MIN_FORMS)
         assertWithMessage("The slowest fill, ${slowest.second}").that(slowest.first).isLessThan(MAX_FILL)
-    }
-
-    /** Runs [block] on [file] if it is a form; returns whether it is. */
-    private suspend fun withForm(engine: RemoteDocumentEngine, file: File, block: suspend (DocumentSession) -> Unit): Boolean {
-        val descriptor = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-        return FileDescriptorSource(file.name, descriptor.fileDescriptor, descriptor).use { source ->
-            val opened = engine.open(source) as? OpenResult.Opened ?: return@use false
-            opened.session.use { session ->
-                (session.info.fillableWidgetCount > 0).also { if (it) block(session) }
-            }
-        }
     }
 
     /** Fills each field of [session] with [value], in the order of the pages; returns what was filled in and taken. */
@@ -150,22 +129,10 @@ class CorpusFormScriptsTest {
             .writeText(JSONObject().put("path", path).put("steps", steps).put("values", values).toString())
     }
 
-    /** Leaves the results where `adb` finds them once the test app is gone. */
-    private fun handToTheHost() {
-        for (command in listOf("rm -rf $FOR_HOST", "cp -r ${written.absolutePath} $FOR_HOST")) {
-            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use {
-                // Reading the output to its end waits for the command to finish.
-                val _ = it.readBytes()
-            }
-        }
-        written.deleteRecursively()
-    }
-
     private class Filled(val widget: FormWidget, val value: String)
 
     private companion object {
         const val TAG = "CorpusFormScripts"
-        const val CORPUS_DIR = "/data/local/tmp/papricot-corpus"
         const val FOR_HOST = "/data/local/tmp/papricot-scripts"
         const val MAX_PAGES = 20
 
