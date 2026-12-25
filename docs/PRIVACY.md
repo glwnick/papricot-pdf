@@ -6,14 +6,14 @@ It has not been reviewed by a lawyer.
 The page itself is `public/papricot/privacy.html` in the `gn33-site` repository; change both together, and the date at the top of both.
 `scripts/check-store-listing.py` checks that this text and the About screen's privacy statement do not drift apart on the essentials.
 Keep it true: if the app ever adds anything that sends data or asks for a permission, update this page and the Data safety answers in `docs/STORE.md` first.
-It describes what the app does today; the planned features that store more on the device (saved signatures, for example, `PLAN.md` section 4.1) are added here in the version that brings them.
+It describes what the app does today; a feature that stores more on the device is added here in the version that brings it.
 Everything below the line is the page itself.
 
 ---
 
 # Papricot PDF - Privacy Policy
 
-Last updated: 19 December 2026
+Last updated: 25 December 2026
 
 ## Who is responsible
 
@@ -41,6 +41,26 @@ A picture you pick for a stamp is read once, through Android's picker, and kept 
 If a document has a password, you type it in the app, which uses it only to open that document and keeps it in memory until you close it.
 It is never saved.
 
+A form can hold small programs that calculate its fields.
+They run only while you fill it in, in the same isolated part of the app, and cannot reach anything but the form.
+
+## Your signatures and certificates
+
+A signature you save (drawn, typed or made from a picture you pick) is kept encrypted in the app's own private storage, with a key that Android keeps and gives to nobody.
+If you turn on "Lock signatures", Android lets the app use that key only after you confirm it is you, with your fingerprint, face or screen lock.
+Android does this check itself: the app never sees your fingerprint, face or PIN, only whether the check passed.
+
+To sign digitally you can add a certificate from a file, make one in the app, or use one already in Android.
+The private key of one from a file or made in the app is kept by Android's key store, which never gives it out again, not even to the app.
+The file's password is used once, to open it, and is never saved.
+One already in Android stays there; the app keeps only the name Android gives it.
+If you choose to trust someone's certificate, the app keeps that certificate, which holds their name and whatever else they had put in it.
+
+A document you sign holds your signature, and when you sign it digitally also your certificate, the time, and the reason and place if you give them.
+Whoever you give the document to can read them.
+
+Checking a digital signature happens on your device: the app asks nobody, so it cannot know whether whoever issued a certificate has withdrawn it, and it says so.
+
 ## What the app keeps on your device
 
 So that you can find your way back to your documents, the app saves a few things in its own private storage:
@@ -48,7 +68,8 @@ So that you can find your way back to your documents, the app saves a few things
 - your settings, such as the theme, reading colors, how pages are laid out, and the colors and sizes of your annotating tools;
 - your recent files: each file's name, where it is, when you last opened it, a small picture of its first page, whether you marked it as a favorite, the page and zoom where you left it, and your bookmarks in it;
 - the permission Android gives the app to open those files again, and to save into them where you allowed it;
-- the changes you made to a document and have not saved yet, including what you typed into notes and text boxes, so that they are not lost if the app stops; they are deleted when you save or discard them, or when the file leaves your recent files;
+- the changes you made to a document and have not saved yet, including what you typed into notes, text boxes and form fields (but never into a form's password field), so that they are not lost if the app stops; they are deleted when you save or discard them, or when the file leaves your recent files;
+- the signatures you save, and the certificates you add or choose to trust (see above);
 - crash reports, if the app ever crashes (see below).
 
 You can turn the history off, or use incognito mode, in which the app remembers nothing new about the files you open and keeps no unsaved changes.
@@ -65,7 +86,7 @@ It leaves your device only if you choose to share it, through Android's share me
 ## Android's backup
 
 Nothing the app keeps is copied to your Google account by Android's cloud backup.
-When you move to a new device with a cable or directly from your old one, Android carries over your settings, and nothing else: your recent files, places and bookmarks stay behind.
+When you move to a new device with a cable or directly from your old one, Android carries over your settings, and nothing else: your recent files, places, bookmarks, signatures and certificates stay behind.
 
 ## Things other apps do
 
@@ -73,6 +94,7 @@ Some features hand something to another app on your device, only when you ask fo
 
 - A link in a document opens only after the app shows you its full address and you confirm; your browser or another app then opens it.
 - Text you select can be copied to the clipboard, shared with an app you pick, or sent to an app that offers to process it, such as a dictionary or a translator.
+- Signing with a certificate kept in Android asks Android, which shows you its list and signs with the one you choose.
 - Printing sends the document to the print service you choose.
 - A file you open from a cloud storage app is fetched by that app.
 

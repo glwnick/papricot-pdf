@@ -28,6 +28,7 @@
     "startup UndoBenchmark\\.undoAndRedo editRedrawnAverageMs": 16,
     "startup UndoBenchmark\\.undoAndRedo editRedrawnMaxMs": 16,
     "startup FillBenchmark\\.typeIntoField frameOverrunMs P99": 0,
+    "engine SignatureBenchmark\\.(signLargeDocument|checkSignedLargeDocument|checkLargeDocumentChangedAfterSigning)\\[(local|remote)\\] timeNs": 500000000,
     "engine EditBenchmark\\.(firstEditOf|editLargeDocument|undoIn|redoIn|undoAndPatchIn).*\\[(local|remote)\\] timeNs": 16000000
   },
   "realDeviceTargets": {

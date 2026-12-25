@@ -24,6 +24,8 @@ android {
 dependencies {
     androidTestImplementation(projects.core.engineIpc)
     androidTestImplementation(projects.core.engineMupdf)
+    androidTestImplementation(projects.core.signing)
+    androidTestImplementation(projects.core.testing)
     androidTestImplementation(projects.benchmark.common)
     androidTestImplementation(libs.androidx.benchmark.junit4)
     androidTestImplementation(libs.kotlinx.coroutines.core)
