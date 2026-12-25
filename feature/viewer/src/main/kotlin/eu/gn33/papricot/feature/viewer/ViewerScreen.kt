@@ -226,7 +226,8 @@ internal fun ViewerScreen(
                 }
                 is ViewerUiState.Failed -> Failure(state.reason, onOpenClick, onRetry)
             }
-            ViewerMessages(messages)
+            // The document shows them itself, clear of a panel beside it.
+            if (state !is ViewerUiState.Showing || readingColors == null) ViewerMessages(messages)
         }
     }
 }
@@ -336,9 +337,9 @@ private fun DocumentView(
             ) { barsShown = it }
             if (!search.isOpen && !modes.isOn) BackToPlace(links.wayBack, canvas, barsShown, document.pageLabels, goTo)
             SearchResultsBar(search, document.pageLabels) { togglePanel(Panel.SearchResults) }
-            SearchBackHandler(search, closeSearch)
-            SelectionBackHandler(selection)
+            BackHandlers(search, closeSearch, selection)
             EditControls(modes, canvas, annotating, signingScreens) { togglePanel(Panel.FormFields) }
+            ViewerMessages(messages)
         }
     }
     // Over the document and a panel beside it alike, as the navigation bar is.

@@ -153,9 +153,13 @@ internal fun rememberSelectionMode(document: ShownDocument, messages: SnackbarHo
     }
 }
 
-/** Back gives the selection up. */
+/** Back gives the [selection] up first, then closes the [search]. */
 @Composable
-internal fun SelectionBackHandler(mode: SelectionMode) = BackHandler(enabled = mode.isActive, onBack = mode::clear)
+internal fun BackHandlers(search: SearchMode, closeSearch: () -> Unit, selection: SelectionMode) {
+    // The handler composed last is asked first.
+    SearchBackHandler(search, closeSearch)
+    BackHandler(enabled = selection.isActive, onBack = selection::clear)
+}
 
 /**
  * The keys of selecting text, for the screen that shows the document, as in any text: Ctrl+A selects all of it, Ctrl+C copies

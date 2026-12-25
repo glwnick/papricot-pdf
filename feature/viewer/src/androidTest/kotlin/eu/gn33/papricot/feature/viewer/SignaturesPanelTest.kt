@@ -3,11 +3,14 @@
 
 package eu.gn33.papricot.feature.viewer
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -15,11 +18,14 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.test.waitUntilExactlyOneExists
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
@@ -115,14 +121,23 @@ class SignaturesPanelTest {
         return CheckedSignature(read, integrity, known, trust, timestamp)
     }
 
-    private fun open(vararg signatures: CheckedSignature, content: FakeDocument = SmokeDocument.fake) {
+    private fun open(vararg signatures: CheckedSignature, content: FakeDocument = SmokeDocument.fake, isWide: Boolean = false) {
         checks.said = signatures.toList()
         val document = content.copy(signatureCount = signatures.size, signedCount = signatures.size)
         composeRule.runOnIdle { viewModel.open { document.asSource("contract.pdf") } }
         restoration.setContent {
             PapricotTheme {
                 val state by viewModel.state.collectAsState()
-                ViewerScreen(state, onOpenClick = {}, onPasswordSubmit = {}, onPasswordCancel = {}, onRetry = {})
+                val screen = @Composable {
+                    ViewerScreen(
+                        state,
+                        onOpenClick = {},
+                        onPasswordSubmit = {},
+                        onPasswordCancel = {},
+                        onRetry = {}
+                    )
+                }
+                if (isWide) TestWindow(1000.dp, 600.dp, exact = true, screen) else screen()
             }
         }
         composeRule.waitUntilExactlyOneExists(
@@ -146,6 +161,21 @@ class SignaturesPanelTest {
     private fun scrolledTo(text: String): SemanticsNodeInteraction {
         composeRule.onNode(hasTestTag(SIGNATURES_TAG)).performScrollToNode(hasText(text))
         return composeRule.onNodeWithText(text)
+    }
+
+    @Test
+    fun aNoticeStaysOverTheDocumentAndOffThePanelBesideIt() {
+        open(signature(), content = FormsDocument.fake, isWide = true)
+        await(text(R.string.viewer_signed_valid))
+        // Beyond the screen of a phone, where nothing can be touched.
+        composeRule.onNodeWithText(text(R.string.viewer_signed_action)).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(SIGNATURES_TAG), TIMEOUT_MS)
+
+        await(text(R.string.viewer_form_notice))
+        val action = composeRule.onNodeWithText(text(R.string.viewer_form_notice_action)).getUnclippedBoundsInRoot()
+        val panel = composeRule.onNodeWithTag(SIGNATURES_TAG).getUnclippedBoundsInRoot()
+        // Its action and, after it, the button that closes it.
+        assertThat((action.right + 48.dp).value).isAtMost(panel.left.value)
     }
 
     @Test
