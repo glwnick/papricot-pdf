@@ -83,12 +83,13 @@ class LargeFormStressTest {
         val heapBefore = probe.usedHeap()
 
         val times = fill(fields)
-        val first = times.take(COMPARED).sorted()[COMPARED / 2]
-        val last = times.takeLast(COMPARED).sorted()[COMPARED / 2]
-        probe.report("form: one of the first fields, us", first)
-        probe.report("form: one of the last fields, us", last)
-        assertWithMessage("microseconds to fill in one of the last fields").that(last).isAtMost(MAX_FILL_US)
-        assertWithMessage("microseconds to fill in one of the last fields, against one of the first").that(last).isAtMost(2 * first)
+        // The fastest of each: other programs on the machine only ever make a fill slower.
+        val first = times.take(COMPARED).min()
+        val last = times.takeLast(COMPARED).min()
+        probe.report("form: fastest of the first fields, us", first)
+        probe.report("form: fastest of the last fields, us", last)
+        assertWithMessage("microseconds to fill in the fastest of the last fields").that(last).isAtMost(MAX_FILL_US)
+        assertWithMessage("microseconds to fill in the fastest of the last fields, against the first").that(last).isAtMost(2 * first)
 
         repeat(FLINGS) { fling() }
         composeRule.onNodeWithContentDescription(context.getString(ViewerR.string.viewer_fill_done)).performClick()
