@@ -32,6 +32,11 @@ internal object StampParcels {
                 color = stamp.color
             } to null
             is Stamp.Picture -> parcel to shared(stamp.image)
+            is Stamp.Signature -> parcel.apply {
+                title = stamp.title
+                detail = stamp.date
+                color = stamp.color
+            } to shared(stamp.image)
         }
     }
 
@@ -56,15 +61,16 @@ internal object StampParcels {
     fun decode(page: PageIndex, parcel: StampParcel, picture: SharedMemory?): DocumentEdit.AddStamp {
         val box = requireNotNull(parcel.bounds) { "A stamp without a box" }
         require(box.size == RECT_FLOATS) { "A stamp's box of ${box.size} values" }
-        val stamp = if (picture == null) {
-            Stamp.Words(
+        val title = parcel.title
+        val stamp = when {
+            picture == null -> Stamp.Words(
                 requireNotNull(parcel.name) { "Words without a name" },
-                requireNotNull(parcel.title) { "Words without a title" },
+                requireNotNull(title) { "Words without a title" },
                 parcel.detail.orEmpty(),
                 parcel.color,
             )
-        } else {
-            Stamp.Picture(bytesOf(picture))
+            title != null -> Stamp.Signature(bytesOf(picture), title, parcel.detail.orEmpty(), parcel.color)
+            else -> Stamp.Picture(bytesOf(picture))
         }
         return DocumentEdit.AddStamp(page, rectOf(box), stamp, parcel.author.orEmpty())
     }

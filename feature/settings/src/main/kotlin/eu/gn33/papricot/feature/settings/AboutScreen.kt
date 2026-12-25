@@ -28,6 +28,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.ui.ExternalLinkDialog
+import eu.gn33.papricot.core.ui.LinkRow
+import eu.gn33.papricot.core.ui.ListScreen
+import eu.gn33.papricot.core.ui.screenMargin
+import eu.gn33.papricot.core.ui.sectionHeading
 import kotlinx.coroutines.launch
 
 /** The address of the app's source code, shown in About; it opens only after the user confirms (docs/design.md section 11). */
@@ -50,7 +54,7 @@ fun AboutScreen(navigation: AboutNavigation, modifier: Modifier = Modifier) {
     var opening by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    SettingsScaffold(stringResource(R.string.about_title), navigation.back, modifier, snackbars) {
+    ListScreen(stringResource(R.string.about_title), navigation.back, modifier, snackbars) {
         item(key = "app") {
             Column(Modifier.padding(start = screenMargin(), end = screenMargin(), top = 8.dp, bottom = 8.dp)) {
                 Text(stringResource(R.string.about_app_name), style = MaterialTheme.typography.headlineSmall)

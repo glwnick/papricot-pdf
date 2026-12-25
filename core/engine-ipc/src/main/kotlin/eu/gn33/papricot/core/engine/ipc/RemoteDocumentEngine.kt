@@ -270,6 +270,7 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
             // From the engine's process: a repaired document is saved in full, whatever it says.
             savedInFull = savedInFull || repaired,
             fillableWidgetCount = fillableWidgetCount.coerceAtLeast(0),
+            signableWidgetCount = signableWidgetCount.coerceAtLeast(0),
             xfa = XfaForm.entries.getOrElse(xfa) { XfaForm.None },
         )
     }

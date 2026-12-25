@@ -48,7 +48,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.gn33.papricot.core.settings.Theme
 import eu.gn33.papricot.core.ui.DialogButtons
+import eu.gn33.papricot.core.ui.LinkRow
+import eu.gn33.papricot.core.ui.ListScreen
 import eu.gn33.papricot.core.ui.PlainButton
+import eu.gn33.papricot.core.ui.SwitchRow
+import eu.gn33.papricot.core.ui.sectionHeading
 
 /**
  * The settings (docs/adr/0030-settings-about-licenses.md): appearance, reading, forms (docs/adr/0053-form-scripts.md),
@@ -127,12 +131,13 @@ internal fun SettingsScreen(
     var choosingTheme by rememberSaveable { mutableStateOf(false) }
     var confirming by rememberSaveable { mutableStateOf<SettingsConfirmation?>(null) }
     var namingAuthor by rememberSaveable { mutableStateOf(false) }
-    SettingsScaffold(stringResource(R.string.settings_title), navigation.back, modifier, snackbars) {
-        if (state == null) return@SettingsScaffold
+    ListScreen(stringResource(R.string.settings_title), navigation.back, modifier, snackbars) {
+        if (state == null) return@ListScreen
         appearance(state, actions, chooseTheme = { choosingTheme = true })
         reading(state, actions)
         forms(state, actions)
         annotating(state, actions, nameAuthor = { namingAuthor = true })
+        signing(state, navigation)
         privacy(state, actions, navigation, confirm = { confirming = it })
         item(key = "about-space") { Spacer(Modifier.height(24.dp)) }
         item(key = "about") { LinkRow(stringResource(R.string.settings_about), null, navigation.about) }
@@ -203,6 +208,18 @@ private fun LazyListScope.forms(state: SettingsUiState, actions: SettingsActions
             state.formScripts,
             actions.setFormScripts,
         )
+    }
+}
+
+private fun LazyListScope.signing(state: SettingsUiState, navigation: SettingsNavigation) {
+    sectionHeading(R.string.settings_signing)
+    item(key = "signatures") {
+        val summary = if (state.signatures == 0) {
+            stringResource(R.string.settings_signatures_none)
+        } else {
+            pluralStringResource(R.plurals.settings_signatures_count, state.signatures, state.signatures)
+        }
+        LinkRow(stringResource(R.string.settings_signatures), summary, navigation.signatures)
     }
 }
 

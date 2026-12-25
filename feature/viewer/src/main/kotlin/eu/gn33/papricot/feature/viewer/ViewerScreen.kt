@@ -92,7 +92,8 @@ import eu.gn33.papricot.core.ui.R as UiR
  * gone for good (its navigation entry left the back stack; not when the activity is recreated), so the app can close
  * the document. [onPickerLaunching] runs as the picker opens, so the app can start the engine while the user chooses a
  * file. Pages are drawn in the colors [reading] holds (ADR 0025), with the reading [options] (ADR 0029), and annotated
- * as [annotating] says (docs/adr/0038-annotate-mode.md).
+ * as [annotating] says (docs/adr/0038-annotate-mode.md). [signaturePicker] shows the app's signatures to choose from, to
+ * place on a page (docs/adr/0058-placing-signatures.md).
  */
 @Composable
 fun ViewerRoute(
@@ -105,6 +106,7 @@ fun ViewerRoute(
     onLeft: () -> Unit,
     modifier: Modifier = Modifier,
     onPickerLaunching: () -> Unit = {},
+    signaturePicker: @Composable (SignatureChoice) -> Unit = {},
 ) {
     // Owned by the screen's navigation entry, unlike the document's ViewModel, which belongs to the activity.
     viewModel<ViewerScreenViewModel>().onLeft = onLeft
@@ -153,6 +155,7 @@ fun ViewerRoute(
         changeActions = shown?.file?.actions ?: ChangeActions.None,
         annotating = annotatingNow,
         onAnnotatingChange = annotating::change,
+        signaturePicker = signaturePicker,
     )
 }
 
@@ -191,6 +194,7 @@ internal fun ViewerScreen(
     changeActions: ChangeActions = ChangeActions.None,
     annotating: Annotating = Annotating(),
     onAnnotatingChange: ((Annotating) -> Annotating) -> Unit = {},
+    signaturePicker: @Composable (SignatureChoice) -> Unit = {},
 ) {
     // UI Automator finds the canvas by its test tag (benchmarks fling it).
     Surface(modifier = modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
@@ -216,6 +220,7 @@ internal fun ViewerScreen(
                         Reading(readingColors, onReadingColorsChange, readingOptions, onReadingOptionsChange),
                         changeActions,
                         AnnotatingSettings(annotating, onAnnotatingChange),
+                        signaturePicker,
                     )
                     RepairNotice(state.document, messages)
                 }
@@ -276,6 +281,7 @@ private fun DocumentView(
     reading: Reading,
     changeActions: ChangeActions,
     annotating: AnnotatingSettings,
+    signaturePicker: @Composable (SignatureChoice) -> Unit,
 ) {
     val canvas = rememberDocumentCanvasState(document) { document.place.anchor }
     val scope = rememberCoroutineScope()
@@ -332,7 +338,7 @@ private fun DocumentView(
             SearchResultsBar(search, document.pageLabels) { togglePanel(Panel.SearchResults) }
             SearchBackHandler(search, closeSearch)
             SelectionBackHandler(selection)
-            EditControls(modes) { togglePanel(Panel.FormFields) }
+            EditControls(modes, annotating, signaturePicker) { togglePanel(Panel.FormFields) }
         }
     }
     // Over the document and a panel beside it alike, as the navigation bar is.
@@ -393,14 +399,11 @@ private fun Document(
         focus = search.canvasFocus,
         colors = PageColors.of(reading),
         pictures = document.contents.pictures,
-        drawing = annotate.drawing(LocalResources.current) {
-            AnnotationMenu(annotate.select) { note ->
-                notes.notes.ofPages.values.flatten().firstOrNull { it.id == note.id }?.let(notes::open)
-            }
-        },
+        drawing = modes.drawing(notes),
         notes = rememberCanvasNotes(notes),
         fields = fill.canvasFields(),
         filling = fill.filling(stringResource(R.string.viewer_fill_text_field)) { modes.tour.go(forward = true) },
+        stamps = if (fill.isOn) fill.signing.stamps(LocalResources.current) else null,
     )
     SelectionMenu(selection, rememberTextMarker(document, annotate.annotating), canvas, horizontalInsets)
     PageScroller(

@@ -46,6 +46,7 @@ import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.feature.viewer.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -215,34 +216,42 @@ internal fun ReadPageNotes(notes: CanvasNotes?, renderer: PageRenderer<ImageBitm
 }
 
 /**
- * The notes of [page], each where the page shows it ([geometry]) and at least [MIN_TOUCH] wide and high around it, to tap,
- * to reach with the keyboard, and for TalkBack, which reads each at its place in the page's text ([order]). They draw
- * nothing but the focus on them: the page image shows the notes as the document draws them. A touch that stops a fling
- * ([touches]) opens none.
+ * The notes of [page], each where the page shows it ([geometry]), to tap, to reach with the keyboard, and for TalkBack, which
+ * reads each at its place in the page's text ([order]). They draw nothing but the focus on them: the page image shows the
+ * notes as the document draws them. A touch that stops a fling ([touches]) opens none.
  */
 @Composable
 internal fun PageNotes(page: Int, notes: CanvasNotes, touches: TouchRecord, geometry: () -> PageGeometry, order: (Point) -> Float) {
     val threads = notes.notes.ofPages[page].orEmpty()
-    if (threads.isEmpty()) return
+    val label = stringResource(R.string.viewer_note_open)
+    TapAreas(threads, { it.note.content.bounds }, geometry) { thread ->
+        TapArea(notes.describe(thread), label, touches, order(thread.note.content.bounds.middle)) { notes.onNote(thread) }
+    }
+}
+
+/**
+ * [things] of a page over where the page shows them, in their [boundsOf] it, each [content] at least [MIN_TOUCH] wide and
+ * high.
+ */
+@Composable
+internal fun <T> TapAreas(things: List<T>, boundsOf: (T) -> Rect, geometry: () -> PageGeometry, content: @Composable (T) -> Unit) {
+    if (things.isEmpty()) return
     val least = with(LocalDensity.current) { MIN_TOUCH.roundToPx() }
-    val areas by remember(threads, geometry, least) {
-        derivedStateOf { geometry().let { current -> threads.map { touchArea(current.areaOf(it.note.content.bounds), least, current) } } }
+    val areas by remember(things, geometry, least) {
+        derivedStateOf { geometry().let { current -> things.map { touchArea(current.areaOf(boundsOf(it)), least, current) } } }
     }
     Layout(
-        content = {
-            for (thread in threads) {
-                val bounds = thread.note.content.bounds
-                NoteArea(thread, notes, touches, order(Point((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2)))
-            }
-        },
+        content = { for (thing in things) content(thing) },
         modifier = Modifier.fillMaxSize(),
     ) { measurables, constraints ->
-        val placeables = measurables.zip(areas) { note, area -> note.measure(Constraints.fixed(area.width, area.height)) }
+        val placeables = measurables.zip(areas) { thing, area -> thing.measure(Constraints.fixed(area.width, area.height)) }
         layout(constraints.maxWidth, constraints.maxHeight) {
-            for ((note, area) in placeables.zip(areas)) if (!area.isEmpty) note.place(area.left, area.top)
+            for ((thing, area) in placeables.zip(areas)) if (!area.isEmpty) thing.place(area.left, area.top)
         }
     }
 }
+
+internal val Rect.middle: Point get() = Point((left + right) / 2, (top + bottom) / 2)
 
 /** [area] grown around its middle to [least] pixels each way where it is smaller, kept within the page's child. */
 internal fun touchArea(area: IntRect, least: Int, geometry: PageGeometry): IntRect {
@@ -257,12 +266,11 @@ internal fun touchArea(area: IntRect, least: Int, geometry: PageGeometry): IntRe
     return IntRect(left, top, right, bottom)
 }
 
+/** Something on a page to tap, said as [description], with [label] for what a tap does; it draws only its focus. */
 @Composable
-private fun NoteArea(thread: NoteThread, notes: CanvasNotes, touches: TouchRecord, traversal: Float) {
-    val description = notes.describe(thread)
+internal fun TapArea(description: String, label: String, touches: TouchRecord, traversal: Float, onTap: () -> Unit) {
     val ring = onPaperColor()
     var focused by remember { mutableStateOf(false) }
-    val label = stringResource(R.string.viewer_note_open)
     Box(
         Modifier
             .semantics {
@@ -278,10 +286,7 @@ private fun NoteArea(thread: NoteThread, notes: CanvasNotes, touches: TouchRecor
                 }
             }
             .pointerHoverIcon(PointerIcon.Hand)
-            .clickable(
-                role = Role.Button,
-                onClickLabel = label
-            ) { if (!touches.isTouching || !touches.stoppedMotion) notes.onNote(thread) },
+            .clickable(role = Role.Button, onClickLabel = label) { if (!touches.isTouching || !touches.stoppedMotion) onTap() },
     )
 }
 

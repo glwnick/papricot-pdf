@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Papricot Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package eu.gn33.papricot.feature.settings
+package eu.gn33.papricot.core.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -52,16 +52,14 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import eu.gn33.papricot.core.ui.BitmapIcon
-import eu.gn33.papricot.core.ui.R as UiR
 
 /**
- * A screen of the settings: a top bar with the [title] and the way back, and [content] in a list at most 840 dp wide,
+ * A screen that is a list, as the settings are: a top bar with the [title] and the way back, and [content] in a list at most 840 dp wide,
  * centered (docs/design.md section 2.2), that scrolls under the navigation bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsScaffold(
+fun ListScreen(
     title: String,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -79,7 +77,7 @@ internal fun SettingsScaffold(
         topBar = {
             TopAppBar(
                 title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButtonWithTooltip(UiR.drawable.ic_arrow_back_24, stringResource(R.string.settings_back), onBack) },
+                navigationIcon = { IconButtonWithTooltip(R.drawable.ic_arrow_back_24, stringResource(R.string.ui_back), onBack) },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -109,20 +107,20 @@ internal fun SettingsScaffold(
     }
 }
 
-/** The settings screens' content stays readable on wide screens (docs/design.md section 2.2). */
-internal val READING_WIDTH = 840.dp
+/** A list's content stays readable on wide screens (docs/design.md section 2.2). */
+val READING_WIDTH = 840.dp
 
 /** The screen margin: 16 dp on compact widths, 24 dp from 600 dp (docs/design.md section 2.1). */
 @Composable
-internal fun screenMargin(): Dp {
+fun screenMargin(): Dp {
     val width = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     return if (width >= MEDIUM_WIDTH) 24.dp else 16.dp
 }
 
 private val MEDIUM_WIDTH = 600.dp
 
-/** A section heading in a settings list: `titleSmall` in `primary`, a heading for TalkBack (docs/design.md section 4). */
-internal fun LazyListScope.sectionHeading(text: Int) {
+/** A section heading in a list: `titleSmall` in `primary`, a heading for TalkBack (docs/design.md section 4). */
+fun LazyListScope.sectionHeading(text: Int) {
     item(key = "heading-$text") {
         Text(
             stringResource(text),
@@ -138,7 +136,7 @@ internal fun LazyListScope.sectionHeading(text: Int) {
 
 /** A row that opens something: its [title] and, below it, a [summary]. */
 @Composable
-internal fun LinkRow(title: String, summary: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun LinkRow(title: String, summary: String?, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -153,7 +151,7 @@ internal fun LinkRow(title: String, summary: String?, onClick: () -> Unit, modif
 
 /** A setting that is on or off: the whole row is the switch (docs/design.md section 7). */
 @Composable
-internal fun SwitchRow(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+fun SwitchRow(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -190,7 +188,7 @@ private fun RowText(title: String, summary: String?, modifier: Modifier = Modifi
 /** An icon button with its [label] as content description and tooltip (docs/design.md section 5), drawn cheaply. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun IconButtonWithTooltip(icon: Int, label: String, onClick: () -> Unit) {
+fun IconButtonWithTooltip(icon: Int, label: String, onClick: () -> Unit) {
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
         tooltip = { PlainTooltip { Text(label) } },

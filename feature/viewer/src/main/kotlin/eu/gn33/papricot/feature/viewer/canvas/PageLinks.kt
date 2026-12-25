@@ -47,7 +47,6 @@ import eu.gn33.papricot.core.model.LinkTarget
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.Point
-import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.ui.ExternalAddress
 import eu.gn33.papricot.feature.viewer.R
 import kotlinx.coroutines.CancellationException
@@ -213,8 +212,6 @@ private fun LinkArea(placed: PlacedLink, onScreen: LinksOnScreen, labels: PageLa
             .clickable(role = Role.Button) { onScreen.follow(placed) },
     )
 }
-
-private val Rect.middle: Point get() = Point((left + right) / 2, (top + bottom) / 2)
 
 /** Around the area, clear of the text in it. */
 private fun DrawScope.drawRing(color: Color) {

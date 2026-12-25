@@ -107,6 +107,7 @@ class SettingsRepository(private val store: DataStore<StoredSettings>) {
             setErasePartly(annotating.erasePartly)
             setStamp(annotating.stamp)
             setStampDate(annotating.stampDate)
+            setSignatureDate(annotating.signatureDate)
             clearToolStyles()
             for ((tool, style) in annotating.styles) putToolStyles(tool.key, style.stored)
         }
@@ -163,6 +164,7 @@ private fun StoredSettingsOrBuilder.toAnnotating() = Annotating(
     erasePartly = erasePartly,
     stamp = stamp.take(MAX_STAMP_NAME),
     stampDate = stampDate,
+    signatureDate = signatureDate,
 )
 
 /** A style read field by field: a value no version writes (zero, out of range) reads as the tool's shipped one. */

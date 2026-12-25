@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -28,7 +29,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
@@ -42,6 +45,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import eu.gn33.papricot.core.ui.R as UiR
 
 /** The settings screen: what it shows, what each row asks for, and the confirmations before deleting. */
 @RunWith(AndroidJUnit4::class)
@@ -82,7 +86,12 @@ class SettingsScreenTest {
         ),
     )
     private val navigation =
-        SettingsNavigation(back = { calls += "back" }, crashReports = { calls += "crash reports" }, about = { calls += "about" })
+        SettingsNavigation(
+            back = { calls += "back" },
+            signatures = { calls += "signatures" },
+            crashReports = { calls += "crash reports" },
+            about = { calls += "about" },
+        )
 
     private fun show(shown: SettingsUiState?) {
         state = shown
@@ -94,10 +103,14 @@ class SettingsScreenTest {
     /** The row with [id]'s text, scrolled to. */
     private fun row(id: Int): SemanticsNodeInteraction = scrolledTo(hasText(text(id)))
 
-    /** The node [matcher] finds, scrolled to: the list composes only the rows in view. */
+    /** The node [matcher] finds, scrolled to, clear of the top bar the list goes under: it composes only the rows in view. */
     private fun scrolledTo(matcher: SemanticsMatcher): SemanticsNodeInteraction {
-        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
-        return composeRule.onNode(matcher)
+        val list = composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
+        val found = composeRule.onNode(matcher)
+        val bar = with(composeRule.density) { TOP_BAR.toPx() }
+        val hidden = bar - found.fetchSemanticsNode().positionInRoot.y
+        if (hidden > 0) list.performSemanticsAction(SemanticsActions.ScrollBy) { val _ = it(0f, -hidden) }
+        return found
     }
 
     @Test
@@ -110,12 +123,13 @@ class SettingsScreenTest {
                 R.string.settings_reading,
                 R.string.settings_forms,
                 R.string.settings_annotating,
+                R.string.settings_signing,
                 R.string.settings_privacy,
             )
         for (heading in headings) {
             scrolledTo(hasText(text(heading)) and isHeading()).assertIsDisplayed()
         }
-        composeRule.onNodeWithText(text(R.string.settings_theme_system)).assertIsDisplayed()
+        scrolledTo(hasText(text(R.string.settings_theme_system))).assertIsDisplayed()
         row(R.string.settings_volume_keys).assertIsOn()
         row(R.string.settings_screen_on).assertIsOff()
         row(R.string.settings_form_scripts).assertIsOn()
@@ -124,6 +138,15 @@ class SettingsScreenTest {
         row(R.string.settings_keep_recents).assertIsOn()
         scrolledTo(hasText(context.resources.getQuantityString(R.plurals.settings_crash_reports_count, 2, 2)))
         row(R.string.settings_about).assertIsDisplayed()
+    }
+
+    @Test
+    fun theSignaturesSavedAreCountedAndLeadToTheirScreen() {
+        show(STATE.copy(signatures = 2))
+
+        scrolledTo(hasText(context.resources.getQuantityString(R.plurals.settings_signatures_count, 2, 2))).performClick()
+
+        assertThat(calls).containsExactly("signatures")
     }
 
     @Test
@@ -275,7 +298,7 @@ class SettingsScreenTest {
         scrolledTo(hasText(text(R.string.settings_crash_reports_none))).assertIsDisplayed()
         row(R.string.settings_crash_reports).performClick()
         row(R.string.settings_about).performClick()
-        composeRule.onNodeWithContentDescription(text(R.string.settings_back)).performClick()
+        composeRule.onNodeWithContentDescription(text(UiR.string.ui_back)).performClick()
 
         assertThat(calls).containsExactly("crash reports", "about", "back").inOrder()
     }
@@ -284,6 +307,9 @@ class SettingsScreenTest {
     private fun choice(theme: Theme) = composeRule.onNode(hasText(text(theme.label)) and isSelectable())
 
     private companion object {
+        /** The top bar and the status bar over it, at most. */
+        val TOP_BAR = 112.dp
+
         val STATE =
             SettingsUiState(Appearance(Theme.System), ReadingOptions(), historyOff = false, Privacy(), hasRecents = true, crashReports = 0)
     }

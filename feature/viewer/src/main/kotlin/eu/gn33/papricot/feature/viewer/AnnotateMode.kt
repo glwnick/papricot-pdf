@@ -256,7 +256,7 @@ internal class AnnotateMode(
         val eraser = settings.now().run { select.erasing(styleOf(AnnotatingTool.Eraser).width, erasePartly) }
         val canvasTool: CanvasTool? = when (tool) {
             AnnotateTool.Pen, AnnotateTool.Highlighter -> null
-            AnnotateTool.Select -> select.selecting(menu)
+            AnnotateTool.Select -> select.selecting(menu = menu)
             AnnotateTool.Eraser -> eraser
             AnnotateTool.Text -> CanvasMarking(textMark.kind, style, document.contents.texts, ::mark)
             AnnotateTool.Shape -> shapes.shaping()

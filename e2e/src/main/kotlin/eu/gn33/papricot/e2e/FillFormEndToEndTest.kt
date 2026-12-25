@@ -90,7 +90,7 @@ class FillFormEndToEndTest {
     private fun goThroughAll(atText: (String) -> Unit) {
         for (stop in INTENT_TO_FILE_STOPS) {
             app.find(By.desc(app.string("viewer_fields_next"))).click()
-            // Checkboxes and radio buttons are only marked, waiting for a tap.
+            // Checkboxes, radio buttons and signature fields are only marked, waiting for a tap.
             if (stop != null) atText(stop)
         }
         app.find(By.desc(app.string("viewer_fields_next"))).click()
@@ -186,7 +186,7 @@ class FillFormEndToEndTest {
         const val FIRST_PAGE = "F[0].Page_1[0]."
         const val SECOND_PAGE = "F[0].#subform[1]."
 
-        /** The fields of VA form 21-0966 in the order of its structure (its pages' `/Tabs`): text fields with values, and buttons. */
+        /** The fields of VA form 21-0966 in the order of its structure (its pages' `/Tabs`): text fields with values, and the rest. */
         val INTENT_TO_FILE_FIELDS: List<List<Pair<String, String>?>> = listOf(
             text("ClaimantsSocialSecurityNumber_FirstThreeNumbers[0]", "123"),
             text("ClaimantsSocialSecurityNumber_SecondTwoNumbers[0]", "45"),
@@ -230,13 +230,15 @@ class FillFormEndToEndTest {
             text("Address_Of_Parent_1[1]", "12 Main Street"),
             text("Address_Of_Parent_1[0]", "34 Oak Avenue"),
             buttons(3),
+            // The signature field, which waits for a tap as a button does (docs/adr/0058-placing-signatures.md).
+            buttons(1),
             text("DATE_SIGNED_Month[0]", "12", SECOND_PAGE),
             text("DATE_SIGNED_Day[0]", "22", SECOND_PAGE),
             text("DATE_SIGNED_Year[0]", "2026", SECOND_PAGE),
             text("NAME_OF_ATTORNEY_AGENT_OR_VETERANS_SERVICE_ORGANIZATION_VSO[0]", "Lee Park", SECOND_PAGE),
         )
 
-        /** Where Next stops: the name of a text field, or null for a button. */
+        /** Where Next stops: the name of a text field, or null for any other. */
         val INTENT_TO_FILE_STOPS: List<String?> = INTENT_TO_FILE_FIELDS.flatten().map { it?.first }
         val INTENT_TO_FILE = Form("va-21-0966.pdf", pages = 2, INTENT_TO_FILE_FIELDS.flatten().filterNotNull().toMap())
 

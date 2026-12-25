@@ -173,13 +173,13 @@ internal fun ReadPageFields(fields: CanvasFields?, renderer: PageRenderer<ImageB
 }
 
 /**
- * The fillable fields of [page], each where the page shows it ([geometry]), marked with a soft fill in the color that
+ * The fields of [page] to fill in or sign, each where the page shows it ([geometry]), marked with a soft fill in the color that
  * reads on the paper, and at least [MIN_TOUCH] wide and high around it, to tap, to reach with the keyboard, and for
  * TalkBack, which reads each at its place in the page's text ([order]). A touch that stops a fling ([touches]) opens none.
  */
 @Composable
 internal fun PageFields(page: Int, fields: CanvasFields, touches: TouchRecord, geometry: () -> PageGeometry, order: (Point) -> Float) {
-    val widgets = fields.fields.ofPages[page].orEmpty().filter { it.isFillable }
+    val widgets = fields.fields.ofPages[page].orEmpty().filter { it.isFillable || it.isSignable }
     if (widgets.isEmpty()) return
     val least = with(LocalDensity.current) { MIN_TOUCH.roundToPx() }
     val areas by remember(widgets, geometry, least) {

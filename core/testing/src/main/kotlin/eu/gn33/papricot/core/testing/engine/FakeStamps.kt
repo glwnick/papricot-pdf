@@ -18,12 +18,19 @@ internal object FakeStamps {
         val (color, text) = when (stamp) {
             is Stamp.Words -> stamp.color to listOf(stamp.title, stamp.detail).filter { it.isNotEmpty() }.joinToString("\n")
             is Stamp.Picture -> {
-                require(stamp.image.startsWith(PNG) || stamp.image.startsWith(JPEG)) { "Not a picture" }
+                requirePicture(stamp.image)
                 null to ""
+            }
+            is Stamp.Signature -> {
+                requirePicture(stamp.image)
+                null to listOf(stamp.title, stamp.date).filter { it.isNotEmpty() }.joinToString("\n")
             }
         }
         return AnnotationContent(AnnotationKind.Stamp, edit.bounds, color = color, text = text, author = edit.author).normalized()
     }
+
+    private fun requirePicture(image: ByteArray) =
+        require(image.startsWith(PNG) || image.startsWith(JPEG)) { "Not a picture" }
 
     private fun ByteArray.startsWith(prefix: ByteArray) = size > prefix.size && prefix.indices.all { this[it] == prefix[it] }
 

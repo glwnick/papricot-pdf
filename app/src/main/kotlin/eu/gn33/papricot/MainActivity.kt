@@ -44,6 +44,7 @@ import eu.gn33.papricot.feature.settings.CrashReportsViewModel
 import eu.gn33.papricot.feature.settings.PrivacyViewModel
 import eu.gn33.papricot.feature.settings.SettingsViewModel
 import eu.gn33.papricot.feature.settings.isDark
+import eu.gn33.papricot.feature.sign.SignaturesViewModel
 import eu.gn33.papricot.feature.viewer.AnnotatingViewModel
 import eu.gn33.papricot.feature.viewer.LocalVolumeKeys
 import eu.gn33.papricot.feature.viewer.ReadingColorsViewModel
@@ -76,6 +77,7 @@ class MainActivity : ComponentActivity() {
     private val privacy: PrivacyViewModel by viewModels()
     private val settings: SettingsViewModel by viewModels()
     private val crashReports: CrashReportsViewModel by viewModels()
+    private val signatures: SignaturesViewModel by viewModels()
 
     /** The volume keys, which turn pages while the reader wants them to (ADR 0029). */
     private val volumeKeys = VolumeKeys()
@@ -143,6 +145,7 @@ class MainActivity : ComponentActivity() {
                             home = { home },
                             settingsViewModel = { settings },
                             crashReports = { crashReports },
+                            signatures = { signatures },
                             sentDocuments = sentDocuments.receiveAsFlow(),
                             onLeaveApp = ::finish,
                             warmUpEngine = ::warmUpEngine,

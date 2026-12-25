@@ -31,4 +31,5 @@ parcelable FormWidgetParcel {
     int rotation;
     @nullable String[] chosen;
     @nullable String datePattern;
+    boolean signed;
 }

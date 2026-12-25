@@ -35,6 +35,10 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.ui.ExternalLinkDialog
+import eu.gn33.papricot.core.ui.LinkRow
+import eu.gn33.papricot.core.ui.ListScreen
+import eu.gn33.papricot.core.ui.screenMargin
+import eu.gn33.papricot.core.ui.sectionHeading
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -44,7 +48,7 @@ import java.io.IOException
 @Composable
 fun ThirdPartyLicensesScreen(onBack: () -> Unit, onOpen: (name: String) -> Unit, modifier: Modifier = Modifier) {
     val components = rememberComponents()
-    SettingsScaffold(stringResource(R.string.licenses_title), onBack, modifier) {
+    ListScreen(stringResource(R.string.licenses_title), onBack, modifier) {
         items(components.orEmpty(), key = { it.name }) { component ->
             val summary = if (component.version.isEmpty()) component.license else "${component.license} · ${component.version}"
             LinkRow(component.name, summary, { onOpen(component.name) })
@@ -60,8 +64,8 @@ fun ThirdPartyLicenseScreen(name: String, onBack: () -> Unit, modifier: Modifier
     var openingWebsite by rememberSaveable { mutableStateOf(false) }
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    SettingsScaffold(name, onBack, modifier, snackbars) {
-        if (component == null) return@SettingsScaffold
+    ListScreen(name, onBack, modifier, snackbars) {
+        if (component == null) return@ListScreen
         item(key = "license") { LicenseSummary(component) }
         item(key = "website") {
             LinkRow(stringResource(R.string.licenses_website), component.website.removePrefix("https://"), { openingWebsite = true })
@@ -95,7 +99,7 @@ fun ThirdPartyLicenseScreen(name: String, onBack: () -> Unit, modifier: Modifier
 @Composable
 fun AppLicenseScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val texts = rememberTexts(listOf(ThirdPartyLicenses.APP_LICENSE))
-    SettingsScaffold(stringResource(R.string.about_license), onBack, modifier) {
+    ListScreen(stringResource(R.string.about_license), onBack, modifier) {
         licenseText(texts)
     }
 }

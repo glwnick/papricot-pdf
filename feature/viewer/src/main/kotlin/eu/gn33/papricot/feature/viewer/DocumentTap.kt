@@ -9,8 +9,8 @@ import eu.gn33.papricot.feature.viewer.canvas.CanvasTap
 
 /**
  * What a tap on the pages does: nothing while annotating (it draws, or with a stylus only does nothing), closing the field
- * being filled in, giving up the selection, showing or hiding the bars ([barsShown], [showBars]), or putting search's
- * keyboard away. The bars stay while a document is changed or searched.
+ * being filled in, giving up the selection of a signature or of text, showing or hiding the bars ([barsShown],
+ * [showBars]), or putting search's keyboard away. The bars stay while a document is changed or searched.
  */
 @Composable
 internal fun canvasTap(
@@ -23,7 +23,10 @@ internal fun canvasTap(
     val fill = modes.fill
     return when {
         modes.annotate.isOn -> null
-        fill.isOn -> fill.open?.let { CanvasTap(stringResource(R.string.viewer_fill_close), CanvasTap.Links.All, fill::close) }
+        fill.open != null -> CanvasTap(stringResource(R.string.viewer_fill_close), CanvasTap.Links.All, fill::close)
+        fill.signing.placed.selection != null ->
+            CanvasTap(stringResource(R.string.viewer_selection_clear), CanvasTap.Links.All, fill.signing::clear)
+        fill.isOn -> null
         selection.isActive -> CanvasTap(stringResource(R.string.viewer_selection_clear), CanvasTap.Links.All, selection::clear)
         !search.isOpen -> CanvasTap(
             stringResource(if (barsShown) R.string.viewer_hide_controls else R.string.viewer_show_controls),

@@ -133,9 +133,9 @@ internal class AnnotateStamps(
     fun stamping(resources: Resources): CanvasStamping = CanvasStamping { page, size, at ->
         val picture = picture.takeIf { placesPicture }
         if (picture == null) {
-            add(page, boxAround(at, size, 1f), wordsOf(chosen, resources))
+            add(page, boxAround(at, size, STAMP_WIDTH, STAMP_WIDTH), wordsOf(chosen, resources))
         } else {
-            add(page, boxAround(at, size, picture.height.toFloat() / picture.width), Stamp.Picture(picture.bytes))
+            add(page, boxAround(at, size, STAMP_WIDTH, STAMP_WIDTH * picture.height / picture.width), Stamp.Picture(picture.bytes))
         }
     }
 
@@ -152,20 +152,18 @@ internal class AnnotateStamps(
     val hint: Int get() = R.string.viewer_stamp_hint
 
     private companion object {
-        /** How wide a stamp is placed, in points: two inches, as rubber stamps are. */
+        /** How wide a stamp is placed, in points: two inches, as rubber stamps are; words take the height they need. */
         const val STAMP_WIDTH = 144f
-
-        /**
-         * The box a stamp is placed in, centered on [at] and within the page of [size], [STAMP_WIDTH] wide and [ratio] of
-         * that high (words take the height they need inside it), smaller on a page too small for it.
-         */
-        fun boxAround(at: Point, size: PageSize, ratio: Float): Rect {
-            val scale = minOf(1f, size.width / STAMP_WIDTH, size.height / (STAMP_WIDTH * ratio))
-            val width = STAMP_WIDTH * scale
-            val height = STAMP_WIDTH * ratio * scale
-            val left = (at.x - width / 2).coerceIn(0f, size.width - width)
-            val top = (at.y - height / 2).coerceIn(0f, size.height - height)
-            return Rect(left, top, left + width, top + height)
-        }
     }
+}
+
+/**
+ * The box to place something [width] by [height] points in, centered on [at] and within the page of [size]: smaller, in the
+ * same proportions, on a page too small for it.
+ */
+internal fun boxAround(at: Point, size: PageSize, width: Float, height: Float): Rect {
+    val scale = minOf(1f, size.width / width, size.height / height)
+    val left = (at.x - width * scale / 2).coerceIn(0f, size.width - width * scale)
+    val top = (at.y - height * scale / 2).coerceIn(0f, size.height - height * scale)
+    return Rect(left, top, left + width * scale, top + height * scale)
 }

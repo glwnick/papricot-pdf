@@ -40,8 +40,11 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import eu.gn33.papricot.core.ui.LinkRow
+import eu.gn33.papricot.core.ui.ListScreen
 import eu.gn33.papricot.core.ui.PlainButton
 import eu.gn33.papricot.core.ui.TonalButton
+import eu.gn33.papricot.core.ui.screenMargin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
@@ -65,7 +68,7 @@ fun CrashReportsScreen(
         viewModel.undoable.takeIf { it.isNotEmpty() }?.let(offerUndo)
     }
     LaunchedEffect(deleted) { deleted.collect { offerUndo(setOf(it)) } }
-    SettingsScaffold(
+    ListScreen(
         stringResource(R.string.crash_title),
         onBack,
         modifier,
@@ -78,10 +81,10 @@ fun CrashReportsScreen(
             }
         },
     ) {
-        val current = reports ?: return@SettingsScaffold
+        val current = reports ?: return@ListScreen
         if (current.isEmpty()) {
             item(key = "empty") { EmptyReports(Modifier.fillParentMaxHeight()) }
-            return@SettingsScaffold
+            return@ListScreen
         }
         item(key = "explanation") {
             Text(
@@ -177,8 +180,8 @@ fun CrashReportScreen(
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val noApp = stringResource(R.string.crash_no_share_app)
-    SettingsScaffold(stringResource(R.string.crash_report_title), onBack, modifier, snackbars) {
-        if (report == null) return@SettingsScaffold
+    ListScreen(stringResource(R.string.crash_report_title), onBack, modifier, snackbars) {
+        if (report == null) return@ListScreen
         item(key = "time") {
             Text(
                 time(context, report.time),

@@ -25,6 +25,7 @@ dependencies {
     implementation(projects.feature.home)
     implementation(projects.feature.viewer)
     implementation(projects.feature.settings)
+    implementation(projects.feature.sign)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.androidx.core.ktx)

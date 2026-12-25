@@ -95,10 +95,47 @@ abstract class StampsContract {
     }
 
     @Test
+    fun aSignatureMakesAStampThatFitsWithOrWithoutItsDate() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val image = TestPictures.png(PICTURE_WIDTH, PICTURE_HEIGHT, COLOR)
+            // A wide box and a high one: the date goes beside the signature in one, below it in the other.
+            for (box in listOf(BOX, Rect(100f, 100f, 400f, 120f), Rect(100f, 100f, 150f, 300f))) {
+                for (date in listOf("25 Dec 2026", "25 בדצמ׳ 2026", "")) {
+                    val result = session.edit(DocumentEdit.AddStamp(PAGE, box, Stamp.Signature(image, "Signature", date), AUTHOR))
+
+                    val stamp = onlyStamp(session)
+                    assertThat(result.added).isEqualTo(stamp.id)
+                    assertThat(stamp.content.text).isEqualTo(if (date.isEmpty()) "Signature" else "Signature\n$date")
+                    assertThat(stamp.content.author).isEqualTo(AUTHOR)
+                    assertFitsCentered(stamp.content.bounds, box)
+                    session.undo()
+                    assertThat(session.annotations(PAGE)).isEmpty()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aSignatureIsFlattenedAsOneMoreStep() = runTest {
+        engine.openOrFail(smoke()).use { session ->
+            val signature = Stamp.Signature(TestPictures.png(PICTURE_WIDTH, PICTURE_HEIGHT, COLOR), "Initials", "25 Dec 2026")
+            val id = checkNotNull(session.edit(DocumentEdit.AddStamp(PAGE, BOX, signature)).added)
+
+            session.edit(DocumentEdit.FlattenAnnotations(PAGE, listOf(id)))
+            assertThat(session.annotations(PAGE)).isEmpty()
+
+            session.undo()
+            assertThat(onlyStamp(session).id).isEqualTo(id)
+        }
+    }
+
+    @Test
     fun bytesThatAreNoPictureFailAndChangeNothing() = runTest {
         engine.openOrFail(smoke()).use { session ->
-            val notAPicture = Stamp.Picture("Not a picture at all".encodeToByteArray())
-            assertThrowsSuspending<IllegalArgumentException> { session.edit(DocumentEdit.AddStamp(PAGE, BOX, notAPicture)) }
+            val bytes = "Not a picture at all".encodeToByteArray()
+            for (stamp in listOf(Stamp.Picture(bytes), Stamp.Signature(bytes, "Signature"))) {
+                assertThrowsSuspending<IllegalArgumentException> { session.edit(DocumentEdit.AddStamp(PAGE, BOX, stamp)) }
+            }
             assertThat(session.annotations(PAGE)).isEmpty()
             assertThat(session.editState().canUndo).isFalse()
         }

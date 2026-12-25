@@ -111,6 +111,9 @@ class ShownDocument internal constructor(
     /** Whether the document has fields to fill in: not once its form was flattened (docs/adr/0054-reset-flatten-xfa.md). */
     internal val hasForm: Boolean get() = properties.info.fillableWidgetCount > 0 && !changes.editState.formFlattened
 
+    /** Whether the document has fields to fill in or sign. */
+    internal val hasFields: Boolean get() = hasForm || properties.info.signableWidgetCount > 0
+
     internal val livePlace = LivePlace(openedAt)
 
     /** The picture picked to stamp with, kept while the document is open, in memory only. */
@@ -178,7 +181,10 @@ internal class DocumentContents(
 
     /** The form's fields in the order a reader goes through them, as the [versions] of their pages are. */
     val formPages: FormPages =
-        FormPages(session.info.pageCount, session.info.fillableWidgetCount) { page -> fields.on(page, versions.of(page)) }
+        FormPages(
+            session.info.pageCount,
+            session.info.run { fillableWidgetCount + signableWidgetCount }
+        ) { page -> fields.on(page, versions.of(page)) }
 }
 
 /**

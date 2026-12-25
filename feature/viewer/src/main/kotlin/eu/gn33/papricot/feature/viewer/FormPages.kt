@@ -6,21 +6,21 @@ package eu.gn33.papricot.feature.viewer
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.WidgetId
 
-/** The fillable field [widget] on [page]. */
+/** The field [widget] on [page], to fill in or sign. */
 internal class FieldAt(val page: Int, val widget: FormWidget)
 
 /**
- * The fillable fields of a document of [pageCount] pages in the order a reader goes through them
+ * The fields to fill in or sign of a document of [pageCount] pages in the order a reader goes through them
  * (docs/adr/0052-field-navigation.md): page by page, and on each as [read] gives them. Pages are read as they are gone
- * through, and never again once known to have no field; once all [fillable] fields of the document were met, the pages
+ * through, and never again once known to have no field; once all [count] fields of the document were met, the pages
  * not read yet have none, so the end of a short form in a long document is found at once. Only used on the main thread.
  */
 internal class FormPages(
     private val pageCount: Int,
-    private val fillable: Int,
+    private val count: Int,
     private val read: suspend (page: Int) -> List<FormWidget>,
 ) {
-    /** How many fillable fields each page read has, and all of them together. */
+    /** How many such fields each page read has, and all of them together. */
     private val counts = HashMap<Int, Int>()
     private var met = 0
 
@@ -43,12 +43,12 @@ internal class FormPages(
     suspend fun field(page: Int, id: WidgetId): FieldAt? = on(page).firstOrNull { it.id == id }?.let { FieldAt(page, it) }
 
     private suspend fun on(page: Int): List<FormWidget> {
-        val widgets = read(page).filter { it.isFillable }
+        val widgets = read(page).filter { it.isFillable || it.isSignable }
         met += widgets.size - (counts.put(page, widgets.size) ?: 0)
         return widgets
     }
 
-    private fun mayHaveFields(page: Int): Boolean = counts[page]?.let { it > 0 } ?: (met < fillable)
+    private fun mayHaveFields(page: Int): Boolean = counts[page]?.let { it > 0 } ?: (met < count)
 
     private fun List<FormWidget>.firstToMeet(forward: Boolean): FormWidget? = if (forward) firstOrNull() else lastOrNull()
 }

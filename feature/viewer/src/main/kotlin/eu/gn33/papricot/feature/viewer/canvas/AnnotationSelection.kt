@@ -6,6 +6,7 @@ package eu.gn33.papricot.feature.viewer.canvas
 import androidx.compose.runtime.Immutable
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
@@ -15,16 +16,31 @@ import kotlin.math.abs
 
 /**
  * Annotations selected on [page] (docs/adr/0044-selecting-and-erasing.md): [ids] in the page's order, in a [box] around
- * them all, which moves them if every one [canMove], and resizes them if every one [canResize].
+ * them all, which moves them if every one [canMove], and resizes them if every one [canResize]. Stamps, signatures among
+ * them, are resized by the corners alone, and keep their proportions ([keepsShape]).
  */
 @Immutable
-data class AnnotationSelection(val page: Int, val ids: List<AnnotationId>, val box: Rect, val canMove: Boolean, val canResize: Boolean) {
+data class AnnotationSelection(
+    val page: Int,
+    val ids: List<AnnotationId>,
+    val box: Rect,
+    val canMove: Boolean,
+    val canResize: Boolean,
+    val keepsShape: Boolean = false,
+) {
     companion object {
         /** [annotations] of [page] selected; null for none. */
         fun of(page: Int, annotations: List<Annotation>): AnnotationSelection? {
             val box = AnnotationPicking.boundsOf(annotations.map { it.content }) ?: return null
             val kinds = annotations.map { it.content.kind }
-            return AnnotationSelection(page, annotations.map { it.id }, box, kinds.all { it.canMove }, kinds.all { it.canResize })
+            return AnnotationSelection(
+                page,
+                annotations.map { it.id },
+                box,
+                kinds.all { it.canMove },
+                kinds.all { it.canResize },
+                keepsShape = kinds.any { it == AnnotationKind.Stamp },
+            )
         }
     }
 }
@@ -72,7 +88,7 @@ internal object SelectionFrame {
      */
     fun handleAt(selection: AnnotationSelection, point: Point, reach: Float): FrameHandle? {
         val box = selection.box
-        val small = box.width < SMALL_HANDLES * reach || box.height < SMALL_HANDLES * reach
+        val small = selection.keepsShape || box.width < SMALL_HANDLES * reach || box.height < SMALL_HANDLES * reach
         // Inside a small box that moves, the box is taken, not a handle.
         val movesInside = small && selection.canMove && within(box, point, 0f)
         val grabbed = if (selection.canResize && !movesInside) handleNear(box, point, reach, cornersOnly = small) else null
@@ -109,6 +125,23 @@ internal object SelectionFrame {
         val top = if (handle.top) (box.top + dy).coerceIn(0f, box.bottom - minHeight) else box.top
         val bottom = if (handle.bottom) (box.bottom + dy).coerceIn(box.top + minHeight, size.height) else box.bottom
         return Rect(left, top, right, bottom)
+    }
+
+    /**
+     * [free], [box] [dragged] by [handle], in [box]'s proportions: as large as the longer way it was dragged, within a page of
+     * [size]; [free] itself for a box only moved, or without a size.
+     */
+    fun inShape(box: Rect, handle: FrameHandle, free: Rect, size: PageSize): Rect {
+        if (!handle.isCorner || box.width <= 0f || box.height <= 0f) return free
+        val roomAcross = if (handle.left) box.right else size.width - box.left
+        val roomDown = if (handle.top) box.bottom else size.height - box.top
+        val scale = maxOf(free.width / box.width, free.height / box.height)
+            .coerceAtMost(minOf(roomAcross / box.width, roomDown / box.height))
+        val width = box.width * scale
+        val height = box.height * scale
+        val left = if (handle.left) box.right - width else box.left
+        val top = if (handle.top) box.bottom - height else box.top
+        return Rect(left, top, left + width, top + height)
     }
 
     /** A box smaller than this many handle reaches across keeps only its corners as handles. */

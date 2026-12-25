@@ -9,7 +9,8 @@ package eu.gn33.papricot.core.model
  * not changed), so content may be missing. [version] is the PDF version the file declares, if the engine knows it, and
  * [security] how it is encrypted and what it does not allow. [signatureCount] is the number of signature fields the
  * document has, signed or not, and [fillableWidgetCount] the number of widgets of its form fields a reader can fill in
- * (text fields, checkboxes, radio buttons and choices that are not read-only). [savedInFull] is true if a save writes
+ * (text fields, checkboxes, radio buttons and choices that are not read-only), and [signableWidgetCount] that of its empty
+ * signature fields a reader can sign. [savedInFull] is true if a save writes
  * the document anew instead of appending to the file, which breaks any signatures it has; the engine sets it, at least
  * for a repaired document. [xfa] says whether its form is also, or only, an XFA one.
  */
@@ -23,11 +24,13 @@ data class DocumentInfo(
     val savedInFull: Boolean = repaired,
     val fillableWidgetCount: Int = 0,
     val xfa: XfaForm = XfaForm.None,
+    val signableWidgetCount: Int = 0,
 ) {
     init {
         require(pageCount >= 1) { "A document has at least one page: $pageCount" }
         require(signatureCount >= 0) { "Signature count must not be negative: $signatureCount" }
         require(fillableWidgetCount >= 0) { "Widget count must not be negative: $fillableWidgetCount" }
+        require(signableWidgetCount >= 0) { "Widget count must not be negative: $signableWidgetCount" }
     }
 }
 

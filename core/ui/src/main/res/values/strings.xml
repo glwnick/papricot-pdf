@@ -10,6 +10,8 @@
     <string name="ui_link_blocked_title">This link can’t be opened</string>
     <string name="ui_link_blocked">Only web, email and phone links open from documents.</string>
     <string name="ui_cancel">Cancel</string>
+    <string name="ui_back">Back</string>
+    <string name="ui_undo">Undo</string>
     <string name="ui_close">Close</string>
     <string name="ui_ok">OK</string>
     <string name="ui_incognito_on">Incognito is on</string>

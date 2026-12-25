@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.StrokeCap
@@ -137,6 +138,7 @@ internal fun Modifier.drawStrokes(
     touches: TouchRecord,
     pageSizes: List<PageSize>,
     colors: PageColors?,
+    renderer: PageRenderer<ImageBitmap>,
 ): Modifier {
     if (drawing == null) return this
     val current by rememberUpdatedState(drawing)
@@ -146,6 +148,7 @@ internal fun Modifier.drawStrokes(
     val view = LocalView.current
     val dotsPerInch = LocalResources.current.displayMetrics.xdpi
     val filter = remember(colors) { colors?.let { ColorFilter.colorMatrix(ColorMatrix(it.matrix())) } }
+    val look = remember(state, renderer, colors, filter) { PreviewLook(filter, MovedImages(state, renderer, colors, filter)) }
     val live = remember(state, ink, mark, view) { Live(ink, mark, view, dotsPerInch, { currentColors }, { sizes }) }
     val frame = onPaperColor()
     val taken = onPaperErrorColor()
@@ -164,7 +167,7 @@ internal fun Modifier.drawStrokes(
             }
             current.typing?.let { drawPlacing(state, it, live.typing, filter) }
             current.noting?.let { drawPlacedNotes(state, it, filter) }
-            current.selecting?.let { drawSelecting(state, it, frame, filter) }
+            current.selecting?.let { drawSelecting(state, it, frame, look) }
             (current.erasing ?: current.eraser)?.let { drawErasing(state, it, live.erasing, taken, frame) }
         }
 }

@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -33,26 +34,30 @@ import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.placed
 
-/** Annotations of [page] being moved to where they are drawn ([contents]), until the page images show them there. */
+/**
+ * Annotations of [page] being moved by [placement] to where they are drawn ([contents]), until the page images show them
+ * there.
+ */
 @Immutable
-class MovedAnnotations(val page: Int, val contents: List<AnnotationContent>)
+class MovedAnnotations(val page: Int, val contents: List<AnnotationContent>, val placement: Placement)
 
 /**
  * The select tool of annotate mode (docs/adr/0044-selecting-and-erasing.md): a tap on an annotation selects it, and a
  * drag from where there is none draws a lasso that selects those whose middle it rounds, on the page it starts on; the
  * [selection] is moved, and resized, by dragging its frame and handles, which [changes] places; it selects every new
- * selection, null for none. The annotations of a page are as [annotationsOn] has them; those being [moved] are drawn
- * where they go until the pages show them there. The selection's [menu] is shown by it, but not while [live] shows it
- * being dragged or a lasso being drawn.
+ * selection, null for none. The annotations of a page are as [annotationsOn] has them. The selection's [menu] is shown by
+ * it, but not while [live] shows it being dragged or a lasso being drawn. With [onlyFrame], pointers take hold of the
+ * selection alone, and everywhere else do what they do without a tool: scroll, and fill in fields
+ * (docs/adr/0058-placing-signatures.md).
  */
 @Stable
 class CanvasSelecting(
     val selection: AnnotationSelection?,
     val annotationsOn: (page: Int) -> List<Annotation>?,
-    val moved: List<MovedAnnotations>,
     val changes: SelectionChanges,
     val menu: @Composable () -> Unit = {},
     val live: LiveSelecting = LiveSelecting(),
+    val onlyFrame: Boolean = false,
 ) : CanvasTool
 
 /**
@@ -73,8 +78,14 @@ interface SelectionChanges {
     fun place(selection: AnnotationSelection, placement: Placement)
 }
 
-/** What the select tool shows while a pointer is down: the lasso being drawn, or the selection's frame where it is dragged to. */
+/**
+ * What the select tool shows besides the selection: while a pointer is down, the lasso being drawn or the selection's frame
+ * where it is dragged to, and what was moved, until the pages show it there.
+ */
 class LiveSelecting {
+    /** The annotations moved and drawn where they go, while the pages still show them where they were. */
+    val moved: MutableList<MovedAnnotations> = mutableStateListOf()
+
     /** The lasso's page and its corners, in points. */
     var lasso: Pair<Int, List<Point>>? by mutableStateOf(null)
 
@@ -137,7 +148,8 @@ internal class SelectingGesture private constructor(
     private fun drag(at: Point) {
         val selection = selecting.selection
         if (handle != null && selection != null) {
-            live.dragged = SelectionFrame.dragged(selection.box, handle, at.x - start.x, at.y - start.y, place.size)
+            val free = SelectionFrame.dragged(selection.box, handle, at.x - start.x, at.y - start.y, place.size)
+            live.dragged = if (selection.keepsShape) SelectionFrame.inShape(selection.box, handle, free, place.size) else free
         } else {
             if (at != corners.last()) corners += at
             live.lasso = page to corners.toList()
@@ -178,7 +190,8 @@ internal class SelectingGesture private constructor(
             // A handle reaches a little beyond its page's edge, where the pointer finds no page.
             val (page, at) = selection?.let { framePointAt(state, it, down.position) } ?: state.pagePointAt(down.position) ?: return null
             val size = pageSizes.getOrNull(page) ?: return null
-            return SelectingGesture(down, selecting, StrokePlace(state, page, size, minimumStep = 0f), page, at, reach)
+            val gesture = SelectingGesture(down, selecting, StrokePlace(state, page, size, minimumStep = 0f), page, at, reach)
+            return gesture.takeIf { !selecting.onlyFrame || it.handle != null }
         }
 
         /** The point of [selection]'s page at [position], wherever it is; null when that page is not laid out. */
@@ -203,7 +216,7 @@ private fun DrawScope.drawSelected(
     selecting: CanvasSelecting,
     selection: AnnotationSelection,
     frame: Color,
-    filter: ColorFilter?,
+    look: PreviewLook,
 ) {
     val origin = state.screenPlaceOf(selection.page, Point(0f, 0f)) ?: return
     val offset = Offset(origin.x, origin.y)
@@ -212,22 +225,28 @@ private fun DrawScope.drawSelected(
     if (dragged != null) {
         val placement = Placement(selection.box, dragged)
         val contents = selecting.annotationsOn(selection.page).orEmpty().filter { it.id in selection.ids }.map { it.content }
-        for (content in contents) drawPreview(content.placed(placement), offset, scale, filter)
+        for (content in contents) drawPreview(content.placed(placement), Moving(selection.page, placement, offset, scale), look)
     }
-    drawFrame(dragged ?: selection.box, offset, scale, frame, handles = selection.canResize)
+    val handles = FrameHandle.entries.filter { selection.canResize && it != FrameHandle.Move && (it.isCorner || !selection.keepsShape) }
+    drawFrame(dragged ?: selection.box, offset, scale, frame, handles)
 }
 
 /**
  * Draws [selecting]'s selection: what is being moved where it goes, the frame where it is dragged to with the
  * annotations at their new place, the handles where it resizes, and the lasso being drawn, in [frame] color.
  */
-internal fun DrawScope.drawSelecting(state: DocumentCanvasState, selecting: CanvasSelecting, frame: Color, filter: ColorFilter?) {
+internal fun DrawScope.drawSelecting(state: DocumentCanvasState, selecting: CanvasSelecting, frame: Color, look: PreviewLook) {
     val live = selecting.live
-    for (moved in selecting.moved) {
+    for (moved in live.moved) {
         val origin = state.screenPlaceOf(moved.page, Point(0f, 0f)) ?: continue
-        for (content in moved.contents) drawPreview(content, Offset(origin.x, origin.y), state.pointScale(moved.page), filter)
+        val offset = Offset(origin.x, origin.y)
+        for (content in moved.contents) drawPreview(
+            content,
+            Moving(moved.page, moved.placement, offset, state.pointScale(moved.page)),
+            look
+        )
     }
-    selecting.selection?.let { drawSelected(state, selecting, it, frame, filter) }
+    selecting.selection?.let { drawSelected(state, selecting, it, frame, look) }
     val (page, corners) = live.lasso ?: return
     val origin = state.screenPlaceOf(page, Point(0f, 0f)) ?: return
     val scale = state.pointScale(page)
@@ -242,16 +261,14 @@ internal fun DrawScope.drawSelecting(state: DocumentCanvasState, selecting: Canv
     drawPath(path, frame, style = Stroke(width = LINE.toPx(), pathEffect = dashes(), join = StrokeJoin.Round, cap = StrokeCap.Round))
 }
 
-/** A selection's frame around [box] of a page at [origin], [scale] pixels a point: dashed, with handles to resize by. */
-private fun DrawScope.drawFrame(box: Rect, origin: Offset, scale: Float, color: Color, handles: Boolean) {
+/** A selection's frame around [box] of a page at [origin], [scale] pixels a point: dashed, with the [handles] to resize by. */
+private fun DrawScope.drawFrame(box: Rect, origin: Offset, scale: Float, color: Color, handles: List<FrameHandle>) {
     val gap = GAP.toPx()
     val topLeft = Offset(origin.x + box.left * scale - gap, origin.y + box.top * scale - gap)
     val size = Size(box.width * scale + 2 * gap, box.height * scale + 2 * gap)
     drawRect(color, topLeft, size, style = Stroke(width = LINE.toPx(), pathEffect = dashes()))
-    if (!handles) return
     val side = HANDLE.toPx()
-    for (handle in FrameHandle.entries) {
-        if (handle == FrameHandle.Move) continue
+    for (handle in handles) {
         val at = handle.on(box)
         // On the frame, which stands off the box by the gap.
         val x = origin.x + at.x * scale + gap * sign(handle.left, handle.right)
@@ -271,10 +288,22 @@ private fun sign(low: Boolean, high: Boolean): Float = when {
 private fun DrawScope.dashes() = PathEffect.dashPathEffect(floatArrayOf(DASH.toPx(), DASH.toPx()))
 
 /**
- * [content] as it will look at its new place, over the page images that still show it at its old one: shapes and ink
- * as they are drawn, a note as its icon, and the rest as the box they fill.
+ * How what is being moved is drawn: in a reading mode's colors, through [filter], and what only the engine can draw as the
+ * page images show it, by [images].
  */
-internal fun DrawScope.drawPreview(content: AnnotationContent, origin: Offset, scale: Float, filter: ColorFilter?) {
+internal class PreviewLook(val filter: ColorFilter?, val images: MovedImages)
+
+/** What moves on [page] by [placement], the page being at [origin] on screen, [scale] pixels a point. */
+private class Moving(val page: Int, val placement: Placement, val origin: Offset, val scale: Float)
+
+/**
+ * [content] of a page as it will look at its new place, where [moving] takes it, over the page images that still show it
+ * at its old one: shapes and ink as they are drawn, a note as its icon, and the rest as the page's images show them.
+ */
+private fun DrawScope.drawPreview(content: AnnotationContent, moving: Moving, look: PreviewLook) {
+    val origin = moving.origin
+    val scale = moving.scale
+    val filter = look.filter
     val color = Color(OPAQUE or (content.color ?: 0))
     when (content.kind) {
         AnnotationKind.Square, AnnotationKind.Circle, AnnotationKind.Line, AnnotationKind.Polygon, AnnotationKind.PolyLine ->
@@ -301,7 +330,8 @@ internal fun DrawScope.drawPreview(content: AnnotationContent, origin: Offset, s
         else -> {
             val box = content.bounds
             val topLeft = Offset(origin.x + box.left * scale, origin.y + box.top * scale)
-            drawRect(color, topLeft, Size(box.width * scale, box.height * scale), alpha = PREVIEW_FILL, colorFilter = filter)
+            val drawn = with(look.images) { drawMoved(moving.page, moving.placement, box) }
+            if (!drawn) drawRect(color, topLeft, Size(box.width * scale, box.height * scale), alpha = PREVIEW_FILL, colorFilter = filter)
         }
     }
 }

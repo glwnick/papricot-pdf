@@ -32,13 +32,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
@@ -58,7 +54,6 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.semantics.verticalScrollAxisRange
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.model.PageLabels
@@ -66,7 +61,6 @@ import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.feature.viewer.R
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /** Test tag of the canvas, also its resource id for UI Automator (benchmarks fling it). */
 const val DOCUMENT_CANVAS_TAG: String = "document_canvas"
@@ -93,7 +87,7 @@ const val DOCUMENT_CANVAS_TAG: String = "document_canvas"
  * [pictures] on them in their own colors (ADR 0025). With [drawing], the pointers it takes draw strokes on the pages
  * instead (docs/adr/0038-annotate-mode.md). The [notes] on the pages open with a tap, a key or TalkBack
  * (docs/adr/0043-notes.md), and so do the form [fields] while the form is shown, whose text fields [filling] fills in
- * (docs/adr/0050-fill-mode.md).
+ * (docs/adr/0050-fill-mode.md); a tap on one of the [stamps] selects it (docs/adr/0058-placing-signatures.md).
  */
 @Composable
 fun DocumentCanvas(
@@ -120,6 +114,7 @@ fun DocumentCanvas(
     notes: CanvasNotes? = null,
     fields: CanvasFields? = null,
     filling: CanvasFilling? = null,
+    stamps: CanvasStamps? = null,
 ) {
     // The size is known while composing, so the first frame already lays out the pages and asks for their images.
     BoxWithConstraints(modifier) {
@@ -129,7 +124,7 @@ fun DocumentCanvas(
             Viewport(size.width, size.height, topInset.roundToPx(), bottomInset.roundToPx(), bottomCover.roundToPx())
         }
         LayOutPages(pageSizes, mode, viewport, state)
-        val over = PageContents(links, marks, selection, texts, PageLook(colors, pictures), Tappable(notes, fields))
+        val over = PageContents(links, marks, selection, texts, PageLook(colors, pictures), Tappable(notes, fields, stamps))
         CompositionLocalProvider(LocalPageColors provides colors) {
             // Annotate mode's own, which what covers the document knows; a layer of its own otherwise.
             val own = remember { InkLayer() }
@@ -165,8 +160,8 @@ class CanvasTap(val label: String, val before: Links = Links.None, val action: (
 /** The colors of a reading mode the pages are drawn in, and the pictures on them, drawn in their own. */
 private class PageLook(val colors: PageColors?, val pictures: PagePicturesSource?)
 
-/** What opens with a tap on the pages: their notes, and their form's fields while it is filled in. */
-private class Tappable(val notes: CanvasNotes?, val fields: CanvasFields?)
+/** What a tap on the pages takes: their notes, their form's fields while it is filled in, and the stamps on them. */
+private class Tappable(val notes: CanvasNotes?, val fields: CanvasFields?, val stamps: CanvasStamps?)
 
 /** What is over the pages, besides their images, and how those look. */
 private class PageContents(
@@ -179,6 +174,7 @@ private class PageContents(
 ) {
     val notes: CanvasNotes? get() = tappable.notes
     val fields: CanvasFields? get() = tappable.fields
+    val stamps: CanvasStamps? get() = tappable.stamps
     val colors: PageColors? get() = look.colors
     val pictures: PagePicturesSource? get() = look.pictures
 }
@@ -225,6 +221,8 @@ private fun Pages(
                         PageLinks(page, pageLinks, pageLabels, geometry) { passages.traversalIndexOf(page, it) }
                         over.notes?.let { notes -> PageNotes(page, notes, touches, geometry) { passages.traversalIndexOf(page, it) } }
                         over.fields?.let { fields -> PageFields(page, fields, touches, geometry) { passages.traversalIndexOf(page, it) } }
+                        // Over the fields: a signature covers the one it signs.
+                        over.stamps?.let { stamps -> PageStamps(page, stamps, touches, geometry) { passages.traversalIndexOf(page, it) } }
                     }
                 }
             }
@@ -232,7 +230,7 @@ private fun Pages(
         modifier = Modifier
             .fillMaxSize()
             .clipToBounds()
-            .drawStrokes(state, drawing, ink, touches, pageSizes, over.colors)
+            .drawStrokes(state, drawing, ink, touches, pageSizes, over.colors, renderer)
             .selectText(state, over.selection, visible, touches, renderer)
             .pointerInput(state) { dragAndPinch(state, scope, decay, touches) { currentOnMove() } }
             .pointerInput(state) {
@@ -389,10 +387,7 @@ private fun DrawScope.drawPage(drawing: PageDrawing, geometry: PageGeometry, ren
     val page = drawing.page
     val paint = drawing.paint
     val cache = renderer.cache
-    val rendered = cache.keysOf(page)
-    // The thumbnail stands in until the page's own image is there (ADR 0020).
-    val whole = rendered.any { it.isBase }
-    val keys = rendered.filterNot { whole && it.isThumbnail }.sortedWith(compareBy({ drawOrder(it, geometry.viewZoom) }, { it.zoom }))
+    val keys = pageImagesOf(cache, page, geometry.viewZoom)
     val pictures = paint?.keptOn(page, drawing.size)
     val waitsForPictures = paint != null && pictures == null
     if (waitsForPictures || keys.none { it.isBase || it.isThumbnail }) drawRect(paint?.let { Color(it.colors.paper) } ?: Color.White)
@@ -405,52 +400,6 @@ private fun DrawScope.drawPage(drawing: PageDrawing, geometry: PageGeometry, ren
             drawImages(keys, cache, geometry, filter = null)
         }
     }
-}
-
-/** Draws the images of [keys] from [cache] where they belong on the page, through [filter] if there is one. */
-private fun DrawScope.drawImages(
-    keys: List<PageImageKey>,
-    cache: PageImageCache<ImageBitmap>,
-    geometry: PageGeometry,
-    filter: ColorFilter?
-) {
-    translate(geometry.contentLeft.toFloat(), geometry.contentTop.toFloat()) {
-        for (key in keys) {
-            val image = cache[key] ?: continue
-            val (offset, size) = if (key.isBase || key.isThumbnail) {
-                IntOffset.Zero to IntSize(geometry.pageWidth, geometry.pageHeight)
-            } else {
-                val scale = geometry.pointScale / key.zoom
-                val left = (key.column * RenderPlanner.TILE_SIZE * scale).roundToInt()
-                val top = (key.row * RenderPlanner.TILE_SIZE * scale).roundToInt()
-                val right = ((key.column * RenderPlanner.TILE_SIZE + image.width) * scale).roundToInt()
-                val bottom = ((key.row * RenderPlanner.TILE_SIZE + image.height) * scale).roundToInt()
-                IntOffset(left, top) to IntSize(right - left, bottom - top)
-            }
-            val exact = size.width == image.width && size.height == image.height
-            val quality = if (exact) FilterQuality.None else FilterQuality.Low
-            drawImage(image, dstOffset = offset, dstSize = size, colorFilter = filter, filterQuality = quality)
-            // What changed since, in the image's own pixels, so each falls exactly on the pixels it replaces (ADR 0048).
-            val patches = cache.patchesOf(key)
-            withTransform({
-                translate(offset.x.toFloat(), offset.y.toFloat())
-                scale(size.width / image.width.toFloat(), size.height / image.height.toFloat(), pivot = Offset.Zero)
-            }) {
-                for (patch in patches) {
-                    val at = IntOffset(patch.region.left, patch.region.top)
-                    drawImage(patch.image, dstOffset = at, colorFilter = filter, filterQuality = quality)
-                }
-            }
-        }
-    }
-}
-
-/** The thumbnail first, then base images, then tiles at other zooms, then the sharp tiles on top. */
-private fun drawOrder(key: PageImageKey, viewZoom: Float): Int = when {
-    key.isThumbnail -> -1
-    key.isBase -> 0
-    RenderPlanner.isSharp(key.zoom, viewZoom) -> 2
-    else -> 1
 }
 
 private fun DocumentCanvasState.maxScroll(): Offset {

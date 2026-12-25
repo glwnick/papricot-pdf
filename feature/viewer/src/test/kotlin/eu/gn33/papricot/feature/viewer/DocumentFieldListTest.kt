@@ -28,10 +28,10 @@ class DocumentFieldListTest {
         list.open(page = 1)
         advanceUntilIdle()
         assertThat(list.isRead).isTrue()
-        // "color" has three buttons and "name" a widget on each page; "id" is read-only.
+        // "color" has three buttons and "name" a widget on each page; "id" is read-only. A field to sign is one to go to.
         assertThat(list.rows.map { it.name }).containsExactly(
-            "name", "code", "notes", "pin", "email", "amount", "born", "city", "agree", "news", "color", "country", "size", "toppings",
-            "plan", "up", "since", "renewal",
+            "name", "code", "notes", "pin", "email", "amount", "born", "city", "agree", "news", "color", "country", "size", "Signature",
+            "toppings", "plan", "up", "since", "renewal",
         ).inOrder()
         assertThat(list.rows.first().page).isEqualTo(0)
         list.close()

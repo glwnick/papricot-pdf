@@ -18,6 +18,7 @@ import eu.gn33.papricot.core.settings.SettingsRepository
 import eu.gn33.papricot.core.settings.Theme
 import eu.gn33.papricot.core.storage.CrashLog
 import eu.gn33.papricot.core.storage.RecentDocuments
+import eu.gn33.papricot.core.storage.SignatureVault
 import eu.gn33.papricot.core.storage.recordProcessExits
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +29,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -47,6 +50,8 @@ data class SettingsUiState(
     val crashReports: Int,
     val annotating: Annotating = Annotating(),
     val formScripts: Boolean = true,
+    /** Handwritten signatures saved on the device. */
+    val signatures: Int = 0,
 )
 
 /** The settings screen's changes go straight to the settings; one that could not be stored is said with [notSaved]. */
@@ -57,12 +62,14 @@ class SettingsViewModel internal constructor(
     private val crashReports: suspend () -> Int,
     private val io: CoroutineDispatcher,
     private val clearAllData: () -> Boolean = { false },
+    private val signatures: Flow<Int> = flowOf(0),
 ) : ViewModel() {
     @Inject
     constructor(
         settings: SettingsRepository,
         recents: RecentDocuments,
         crashLog: CrashLog,
+        vault: SignatureVault,
         @ApplicationContext context: Context,
     ) : this(
         settings,
@@ -75,6 +82,7 @@ class SettingsViewModel internal constructor(
         Dispatchers.IO,
         // Android deletes everything the app keeps and its access to files, then ends its processes.
         { context.getSystemService(ActivityManager::class.java).clearApplicationUserData() },
+        vault.count.onStart { val _ = vault.refresh() },
     )
 
     /** The recent files as the settings use them: whether there are any, and clearing them. */
@@ -98,8 +106,9 @@ class SettingsViewModel internal constructor(
     val state: StateFlow<SettingsUiState?> = combine(
         settings.settings.catch { emit(Settings()) },
         recents.any,
-        reports
-    ) { current, any, count ->
+        reports,
+        signatures.catch { emit(0) },
+    ) { current, any, count, saved ->
         SettingsUiState(
             current.appearance,
             current.readingOptions,
@@ -109,6 +118,7 @@ class SettingsViewModel internal constructor(
             count,
             current.annotating,
             current.formScripts,
+            saved,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_AFTER_MS), null)
 

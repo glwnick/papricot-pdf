@@ -80,6 +80,7 @@ class MuPdfDocumentEngine(private val dispatcher: CoroutineDispatcher = Dispatch
             savedInFull,
             fields.fillable,
             xfaOf(document, fields),
+            fields.signable,
         )
         return OpenResult.Opened(MuPdfSession(document, info, dispatcher, password = password))
     }

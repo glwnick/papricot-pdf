@@ -323,12 +323,20 @@
     <string name="viewer_fill_kind_radio">option</string>
     <string name="viewer_fill_kind_choice">list</string>
     <string name="viewer_fill_kind_date">date field</string>
+    <string name="viewer_fill_kind_signature">signature field</string>
     <string name="viewer_fill_other_value">Other value</string>
     <string name="viewer_fill_use_value">Use this value</string>
     <string name="viewer_fill_clear">Clear</string>
     <string name="viewer_fill_empty">Empty</string>
     <string name="viewer_fill_password_filled">Filled in, hidden</string>
     <string name="viewer_fill_required">%1$s, required</string>
+
+    <!-- Signing by hand in Fill & Sign mode (docs/adr/0058-placing-signatures.md). -->
+    <string name="viewer_sign">Sign</string>
+    <string name="viewer_sign_signature">Signature</string>
+    <string name="viewer_sign_initials">Initials</string>
+    <string name="viewer_sign_stamp">Stamp</string>
+    <string name="viewer_stamp_select">Select</string>
 
     <!-- Going through a form's fields, and the list of them (docs/adr/0052-field-navigation.md). -->
     <string name="viewer_fields">Form fields</string>

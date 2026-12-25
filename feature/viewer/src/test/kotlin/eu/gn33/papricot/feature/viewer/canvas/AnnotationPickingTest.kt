@@ -162,6 +162,27 @@ class AnnotationPickingTest {
         assertThat(SelectionFrame.dragged(line, FrameHandle.Top, 0f, 30f, page)).isEqualTo(Rect(100f, 100f, 300f, 100f))
     }
 
+    @Test
+    fun aStampKeepsItsProportionsWhicheverWayACornerIsDragged() {
+        val page = PageSize(400f, 400f)
+        val box = Rect(100f, 100f, 300f, 200f)
+        fun dragged(handle: FrameHandle, dx: Float, dy: Float) =
+            SelectionFrame.inShape(box, handle, SelectionFrame.dragged(box, handle, dx, dy, page), page)
+        // Across alone or down alone, as large as the longer way; the corner across from it stays.
+        assertThat(dragged(FrameHandle.BottomRight, 50f, 0f)).isEqualTo(Rect(100f, 100f, 350f, 225f))
+        assertThat(dragged(FrameHandle.TopLeft, 0f, -50f)).isEqualTo(Rect(0f, 50f, 300f, 200f))
+        assertThat(dragged(FrameHandle.BottomRight, -100f, -50f)).isEqualTo(Rect(100f, 100f, 200f, 150f))
+        // Never past the page's edge.
+        assertThat(dragged(FrameHandle.BottomRight, 0f, 200f)).isEqualTo(Rect(100f, 100f, 400f, 250f))
+        assertThat(dragged(FrameHandle.Move, 50f, -20f)).isEqualTo(Rect(150f, 80f, 350f, 180f))
+        // Only its corners are handles.
+        val stamp = annotation(1, AnnotationContent(kind = AnnotationKind.Stamp, bounds = box))
+        val selection = checkNotNull(AnnotationSelection.of(0, listOf(stamp)))
+        assertThat(selection.keepsShape).isTrue()
+        assertThat(SelectionFrame.handleAt(selection, Point(302f, 150f), REACH)).isEqualTo(FrameHandle.Move)
+        assertThat(SelectionFrame.handleAt(selection, Point(302f, 202f), REACH)).isEqualTo(FrameHandle.BottomRight)
+    }
+
     private fun annotation(id: Int, content: AnnotationContent) = Annotation(AnnotationId(id), content)
 
     private companion object {

@@ -294,7 +294,7 @@ internal class DocumentBarActions(
 /** The ways into the edit modes: annotating ([onAnnotate], for a PDF) and filling in ([fill], for a PDF). */
 internal class EditEntries(val onAnnotate: (() -> Unit)?, val fill: FillAction?)
 
-/** Into Fill & Sign mode ([onFill]); [hasForm] says the document has fields to fill in, so it has a button of its own. */
+/** Into Fill & Sign mode ([onFill]); [hasForm] says the document has fields to fill in or sign, so it has a button of its own. */
 internal class FillAction(val hasForm: Boolean, val onFill: () -> Unit)
 
 /**
@@ -313,7 +313,7 @@ internal fun rememberDocumentBarActions(
     val scope = rememberCoroutineScope()
     val print = rememberPrint(document)
     val info = document.properties.info
-    val hasForm = document.hasForm
+    val hasForm = document.hasFields
     return remember(onBack, onOpenClick, onSearch, canvas, scope, print, modes, info, hasForm) {
         val zoom: (Boolean) -> Unit = { zoomIn -> canvas.zoomStep(scope, if (zoomIn) ZOOM_STEP else 1 / ZOOM_STEP) }
         // Only a PDF has annotations and forms.

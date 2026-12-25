@@ -118,7 +118,7 @@ data class ToolStyle(
  * which shape its shape tool draws ([shape], one of the tools that draw shapes), and what its text box tool makes
  * ([textBox], one of the tools that write text); whether its eraser takes only the part of a stroke it touches
  * ([erasePartly]) rather than whole strokes; which stamp its stamp tool places ([stamp], a name the viewer gives it, empty
- * for its first), and whether with the day's date ([stampDate]).
+ * for its first), and whether with the day's date ([stampDate]); and whether signatures by hand are dated ([signatureDate]).
  */
 data class Annotating(
     val stylusOnly: Boolean = false,
@@ -130,6 +130,7 @@ data class Annotating(
     val erasePartly: Boolean = false,
     val stamp: String = "",
     val stampDate: Boolean = false,
+    val signatureDate: Boolean = false,
 ) {
     init {
         require(author.length <= MAX_AUTHOR) { "The author name is longer than $MAX_AUTHOR characters" }

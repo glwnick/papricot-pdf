@@ -254,6 +254,7 @@ class SettingsRepositoryTest {
             textMark = AnnotatingTool.Underline,
             shape = AnnotatingTool.Cloud,
             textBox = AnnotatingTool.Callout,
+            signatureDate = true,
         )
     }
 }

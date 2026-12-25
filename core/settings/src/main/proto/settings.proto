@@ -57,6 +57,8 @@ message StoredSettings {
   bool stamp_date = 20;
   // The scripts of forms do not run while they are filled in (Phase 3 task 6, ADR 0053).
   bool form_scripts_off = 21;
+  // Signatures placed by hand carry the day's date (Phase 3 task 11, docs/adr/0058-placing-signatures.md).
+  bool signature_date = 22;
 }
 
 // How a tool draws. Zero values are the tool's shipped ones, field by field.

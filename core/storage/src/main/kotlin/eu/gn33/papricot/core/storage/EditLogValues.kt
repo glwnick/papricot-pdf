@@ -39,6 +39,7 @@ private const val EDIT_RESET_FORM = 14
 private const val EDIT_FLATTEN_FORM = 15
 private const val STAMP_WORDS = 1
 private const val STAMP_PICTURE = 2
+private const val STAMP_SIGNATURE = 3
 
 /** Writes the values of a log record ([EditLogFormat]); [EditReader] reads them in the same order. */
 internal class EditWriter(private val output: DataOutput) : DataOutput by output {
@@ -141,10 +142,21 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
             }
             is Stamp.Picture -> {
                 writeByte(STAMP_PICTURE)
-                writeInt(stamp.image.size)
-                write(stamp.image)
+                bytes(stamp.image)
+            }
+            is Stamp.Signature -> {
+                writeByte(STAMP_SIGNATURE)
+                bytes(stamp.image)
+                text(stamp.title)
+                text(stamp.date)
+                writeInt(stamp.color)
             }
         }
+    }
+
+    private fun bytes(bytes: ByteArray) {
+        writeInt(bytes.size)
+        write(bytes)
     }
 
     private fun content(content: AnnotationContent) = with(content) {
@@ -278,13 +290,16 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
         state = text().takeIf { it.isNotEmpty() }?.let(NoteState::valueOf),
     )
 
+    private fun picture(): ByteArray {
+        val size = readInt()
+        if (size !in 1..Stamp.MAX_PICTURE_BYTES) throw IOException("A picture of $size bytes")
+        return ByteArray(size).also(::readFully)
+    }
+
     private fun stamp(): Stamp = when (val kind = readByte().toInt()) {
         STAMP_WORDS -> Stamp.Words(text(), text(), text(), readInt())
-        STAMP_PICTURE -> {
-            val size = readInt()
-            if (size !in 1..Stamp.MAX_PICTURE_BYTES) throw IOException("A picture of $size bytes")
-            Stamp.Picture(ByteArray(size).also(::readFully))
-        }
+        STAMP_PICTURE -> Stamp.Picture(picture())
+        STAMP_SIGNATURE -> Stamp.Signature(picture(), text(), text(), readInt())
         else -> throw IOException("Unknown stamp $kind")
     }
 

@@ -96,6 +96,7 @@ internal class PageForm(val page: PDFPage, private val origin: FitzRect = page.b
             text = if (kind == FieldKind.Text || kind == FieldKind.ComboBox) textOf(widget) else FieldText(),
             chosen = held.chosen,
             datePattern = held.datePattern,
+            isSigned = kind == FieldKind.Signature && widget.isSigned,
         )
     }
 

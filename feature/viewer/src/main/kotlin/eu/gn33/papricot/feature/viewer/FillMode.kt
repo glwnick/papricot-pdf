@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
@@ -62,8 +63,12 @@ internal class FillMode(
     private val document: ShownDocument,
     private val scope: CoroutineScope,
     on: MutableState<Boolean> = mutableStateOf(false),
+    asking: MutableState<SigningPlace?> = mutableStateOf(null),
     private val onStart: () -> Unit = {},
 ) {
+    /** Signing by hand, which the mode does too. */
+    val signing = FillSigning(document, scope, asking)
+
     var isOn: Boolean by on
         private set
 
@@ -101,19 +106,22 @@ internal class FillMode(
         close()
         choosing = null
         at = null
+        signing.dismiss()
+        signing.clear()
         isOn = false
     }
 
     /**
      * Fills in [widget] on [page] as a tap on it does, closing the field open: a text field opens, starting from what it was
      * filled in with last while the page was not read again since; a checkbox or radio button turns; a choice or date
-     * field is chosen in. A field that is not fillable does nothing.
+     * field is chosen in; an empty signature field asks for a signature. A field that is none of these does nothing.
      */
     fun open(page: Int, widget: FormWidget) {
         if (!isOn || open?.widget?.id == widget.id) return
-        if (!widget.isFillable) return close()
+        if (!widget.isFillable && !widget.isSignable) return close()
         goTo(FieldAt(page, widget))
         when {
+            widget.isSignable -> signing.ask(SigningPlace(page, widget.bounds))
             widget.kind == FieldKind.Checkbox || widget.kind == FieldKind.RadioButton ->
                 write(page, DocumentEdit.ToggleField(PageIndex(page), widget.id))
             widget.kind == FieldKind.ComboBox || widget.kind == FieldKind.ListBox || widget.isDate -> choosing = FieldChoice(page, widget)
@@ -126,6 +134,7 @@ internal class FillMode(
      */
     fun goTo(field: FieldAt) {
         close()
+        signing.clear()
         at = field
         val widget = field.widget
         if (widget.kind != FieldKind.Text || widget.isDate) return
@@ -255,6 +264,7 @@ internal object FieldSpeech {
                 widget.kind == FieldKind.RadioButton -> R.string.viewer_fill_kind_radio
                 widget.kind == FieldKind.ComboBox || widget.kind == FieldKind.ListBox -> R.string.viewer_fill_kind_choice
                 widget.isDate -> R.string.viewer_fill_kind_date
+                widget.kind == FieldKind.Signature -> R.string.viewer_fill_kind_signature
                 else -> R.string.viewer_fill_kind_text
             },
         )
@@ -313,29 +323,43 @@ internal fun FormWidget.shownOf(value: String): String = options.firstOrNull { i
 internal fun rememberFillMode(document: ShownDocument, onStart: () -> Unit = {}): FillMode {
     val scope = rememberCoroutineScope()
     val on = rememberSaveable(document) { mutableStateOf(false) }
+    val asking = rememberSaveable(document, stateSaver = SigningPlace.Saver) { mutableStateOf(null) }
     val starting by rememberUpdatedState(onStart)
-    val mode = remember(document, scope) { FillMode(document, scope, on) { starting() } }
+    val mode = remember(document, scope) { FillMode(document, scope, on, asking) { starting() } }
     DisposableEffect(mode) { onDispose(mode::close) }
     return mode
 }
 
-/** While Fill & Sign mode is on, Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. */
+/** While Fill & Sign mode is on, Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes, and Delete takes a signature selected away. */
 internal fun Modifier.fillKeys(mode: FillMode): Modifier = onPreviewKeyEvent { event ->
-    val redo = event.key == Key.Y || (event.isShiftPressed && event.key == Key.Z)
-    val command = when {
-        !mode.isOn || !event.isCtrlPressed -> null
-        event.key == Key.Z && !event.isShiftPressed -> mode::undo
-        redo -> mode::redo
-        else -> null
-    }
+    val command = if (mode.isOn) fillCommandOf(event, mode) else null
     if (command != null && event.type == KeyEventType.KeyDown) command()
     command != null
 }
 
-/** Back closes the field being filled in, then leaves Fill & Sign mode, before anything else it would do. */
+/** What [event] does in Fill & Sign [mode]; null if nothing. */
+private fun fillCommandOf(event: KeyEvent, mode: FillMode): (() -> Unit)? {
+    val redo = event.key == Key.Y || (event.isShiftPressed && event.key == Key.Z)
+    val deletes = (event.key == Key.Delete || event.key == Key.Backspace) && mode.open == null && mode.signing.placed.selection != null
+    return when {
+        deletes -> mode.signing.placed::delete
+        !event.isCtrlPressed -> null
+        event.key == Key.Z && !event.isShiftPressed -> mode::undo
+        redo -> mode::redo
+        else -> null
+    }
+}
+
+/** Back closes the field being filled in or gives up the selection, then leaves Fill & Sign mode, before anything else it would do. */
 @Composable
 internal fun FillBackHandler(mode: FillMode) {
-    BackHandler(enabled = mode.isOn) { if (mode.open != null) mode.close() else mode.done() }
+    BackHandler(enabled = mode.isOn) {
+        when {
+            mode.open != null -> mode.close()
+            mode.signing.placed.selection != null -> mode.signing.clear()
+            else -> mode.done()
+        }
+    }
 }
 
 /** The resources fields are named with for TalkBack. */

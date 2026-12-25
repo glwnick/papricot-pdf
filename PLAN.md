@@ -239,7 +239,7 @@ Declared:
 - `POST_NOTIFICATIONS` (only if long background jobs like batch OCR show progress, requested at first use).
 - Long jobs (batch OCR, big compressions) run through WorkManager first.
   Only if a foreground service is truly needed, declare `FOREGROUND_SERVICE` with the best-fitting type (`mediaProcessing` on API 35+, otherwise `specialUse` with a written justification for Play review); `dataSync` does not fit because nothing is transferred.
-- `USE_BIOMETRIC` (optional signature vault lock).
+- `USE_BIOMETRIC` (optional signature vault lock, `docs/adr/0057-signature-vault.md`).
 
 Explicitly not declared: `INTERNET`, `ACCESS_NETWORK_STATE`, `READ/WRITE_EXTERNAL_STORAGE`, `MANAGE_EXTERNAL_STORAGE`, `READ_MEDIA_*`, location, contacts, accounts, `QUERY_ALL_PACKAGES`.
 

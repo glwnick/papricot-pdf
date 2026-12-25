@@ -29,7 +29,7 @@ internal object InteropSamples {
     val PAGE = PageIndex(0)
 
     /** The edits of each sample, by the name of its file. */
-    val all: Map<String, List<DocumentEdit>> by lazy { inks + marks + shapes + endings + textBoxes + notes + stamps }
+    val all: Map<String, List<DocumentEdit>> by lazy { inks + marks + shapes + endings + textBoxes + notes + stamps + flattened }
 
     private val inks get() = mapOf(
         "ink-pen" to ink(BLUE, width = 2f, opacity = 1f),
@@ -84,7 +84,17 @@ internal object InteropSamples {
         "stamp-dated-hebrew" to Stamp.Words("SBDraft", "טיוטה", "18 בדצמ׳ 2026", STAMP_BLUE),
         "stamp-picture-png" to Stamp.Picture(picture(Bitmap.CompressFormat.PNG)),
         "stamp-picture-jpeg" to Stamp.Picture(picture(Bitmap.CompressFormat.JPEG)),
+        "signature" to Stamp.Signature(signature(), "Signature", color = STAMP_BLUE),
+        "signature-dated" to Stamp.Signature(signature(), "Signature", "December 25, 2026", STAMP_BLUE),
     ).mapValues { listOf(DocumentEdit.AddStamp(PAGE, STAMP_BOX, it.value, AUTHOR)) }
+
+    /** A signature flattened into the page, as a signer who wants it to stay put has it. */
+    private val flattened get() = mapOf(
+        "signature-flattened" to listOf(
+            DocumentEdit.AddStamp(PAGE, STAMP_BOX, Stamp.Signature(signature(), "Signature", "December 25, 2026", STAMP_BLUE)),
+            DocumentEdit.FlattenAllAnnotations,
+        ),
+    )
 
     fun add(content: AnnotationContent): DocumentEdit = DocumentEdit.AddAnnotation(PAGE, content.copy(author = AUTHOR))
 
@@ -171,6 +181,34 @@ internal object InteropSamples {
             lineStart = ending,
         )
 
+    /** A drawn signature as the vault keeps one: a pen's line on a clear ground, its edges smooth. */
+    private fun signature(): ByteArray {
+        val bitmap = Bitmap.createBitmap(SIGNATURE_WIDTH, SIGNATURE_HEIGHT, Bitmap.Config.ARGB_8888)
+        try {
+            val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = STAMP_BLUE or Color.BLACK
+                style = Paint.Style.STROKE
+                strokeWidth = PEN_WIDTH
+                strokeCap = Paint.Cap.ROUND
+            }
+            val line = android.graphics.Path().apply {
+                moveTo(PEN_WIDTH, SIGNATURE_HEIGHT * 0.7f)
+                for (loop in 0 until LOOPS) {
+                    val left = SIGNATURE_WIDTH * loop / LOOPS.toFloat()
+                    val right = SIGNATURE_WIDTH * (loop + 1) / LOOPS.toFloat() - PEN_WIDTH
+                    cubicTo(left, -SIGNATURE_HEIGHT * 0.4f, right, SIGNATURE_HEIGHT * 1.3f, right, SIGNATURE_HEIGHT * 0.5f)
+                }
+            }
+            Canvas(bitmap).drawPath(line, pen)
+            return ByteArrayOutputStream().use { out ->
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, JPEG_QUALITY, out)) { "The signature could not be encoded" }
+                out.toByteArray()
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     /** A picture as a reader may pick one: a red disc on a clear ground (PNG), or a photo's colors (JPEG). */
     private fun picture(format: Bitmap.CompressFormat): ByteArray {
         val bitmap = Bitmap.createBitmap(PICTURE_SIDE * 2, PICTURE_SIDE, Bitmap.Config.ARGB_8888)
@@ -209,6 +247,10 @@ internal object InteropSamples {
     private const val FONT_SIZE = 14f
     private const val PICTURE_SIDE = 120
     private const val JPEG_QUALITY = 90
+    private const val SIGNATURE_WIDTH = 1200
+    private const val SIGNATURE_HEIGHT = 480
+    private const val PEN_WIDTH = 24f
+    private const val LOOPS = 4
     private val MARKED = Quad(Point(150f, 300f), Point(450f, 300f), Point(150f, 320f), Point(450f, 320f))
     private val POLYGON = listOf(Point(150f, 450f), Point(300f, 250f), Point(450f, 450f), Point(300f, 400f))
     private val STAMP_BOX = Rect(150f, 250f, 450f, 450f)

@@ -117,6 +117,9 @@ internal class InstalledApp(private val instrumentation: Instrumentation) {
     }
 }
 
-/** Scrolls the app's list down until an element matching [selector] shows, and returns it. */
+/**
+ * Scrolls the app's list down until an element matching [selector] shows, and returns it. The list says it stands at its end
+ * before Android knows of the rows there, so those are waited for. What shows already needs no list.
+ */
 internal fun InstalledApp.scrolledTo(selector: BySelector): UiObject2 =
-    checkNotNull(find(By.scrollable(true)).scrollUntil(Direction.DOWN, Until.findObject(selector))) { "Not found: $selector" }
+    device.findObject(selector) ?: find(By.scrollable(true)).scrollUntil(Direction.DOWN, Until.findObject(selector)) ?: find(selector)

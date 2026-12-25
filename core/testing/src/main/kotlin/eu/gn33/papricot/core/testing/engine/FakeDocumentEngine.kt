@@ -171,6 +171,7 @@ class FakeDocumentEngine : DocumentEngine {
                 document.signatureCount,
                 savedInFull = document.repaired || document.bytesBeforeHeader,
                 fillableWidgetCount = document.pages.sumOf { page -> page.widgets.count { it.isFillable } },
+                signableWidgetCount = document.pages.sumOf { page -> page.widgets.count { it.isSignable } },
                 xfa = document.xfa,
             )
 

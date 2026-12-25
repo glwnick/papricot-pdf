@@ -147,12 +147,12 @@ class FillModeTest {
     }
 
     @Test
-    fun fillableFieldsAreMarkedAndReadOnlyOnesAreNot() {
+    fun fieldsToFillInOrSignAreMarkedAndOthersAreNot() {
         start()
-        for (widget in FormsDocument.PAGE_ONE.filter { it.isFillable }) {
+        for (widget in FormsDocument.PAGE_ONE.filter { it.isFillable || it.isSignable }) {
             composeRule.waitUntil(TIMEOUT_MS) { exists(hasTestTag(formFieldTag(widget.id))) }
         }
-        for (widget in FormsDocument.PAGE_ONE.filterNot { it.isFillable }) {
+        for (widget in FormsDocument.PAGE_ONE.filterNot { it.isFillable || it.isSignable }) {
             assertThat(exists(hasTestTag(formFieldTag(widget.id)))).isFalse()
         }
     }

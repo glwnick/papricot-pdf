@@ -51,6 +51,7 @@ internal object FormParcels {
         rotation = widget.text.rotation
         chosen = widget.chosen.toTypedArray()
         datePattern = widget.datePattern
+        signed = widget.isSigned
     }
 
     /** How many bytes [parcel] takes in a reply, about. */
@@ -92,6 +93,7 @@ internal object FormParcels {
             ),
             chosen = parcel.chosen.orEmpty().map { it.orEmpty() },
             datePattern = parcel.datePattern.orEmpty(),
+            isSigned = parcel.signed,
         )
     }
 

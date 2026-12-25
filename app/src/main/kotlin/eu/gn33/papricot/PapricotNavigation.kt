@@ -30,9 +30,15 @@ import eu.gn33.papricot.feature.settings.SettingsRoute
 import eu.gn33.papricot.feature.settings.SettingsViewModel
 import eu.gn33.papricot.feature.settings.ThirdPartyLicenseScreen
 import eu.gn33.papricot.feature.settings.ThirdPartyLicensesScreen
+import eu.gn33.papricot.feature.sign.NewSignatureRoute
+import eu.gn33.papricot.feature.sign.SignatureDate
+import eu.gn33.papricot.feature.sign.SignatureSheetRoute
+import eu.gn33.papricot.feature.sign.SignaturesRoute
+import eu.gn33.papricot.feature.sign.SignaturesViewModel
 import eu.gn33.papricot.feature.viewer.AnnotatingViewModel
 import eu.gn33.papricot.feature.viewer.ReadingColorsViewModel
 import eu.gn33.papricot.feature.viewer.ReadingOptionsViewModel
+import eu.gn33.papricot.feature.viewer.SignatureChoice
 import eu.gn33.papricot.feature.viewer.ViewerRoute
 import eu.gn33.papricot.feature.viewer.ViewerViewModel
 import kotlinx.coroutines.flow.Flow
@@ -51,6 +57,14 @@ data class ViewerDestination(val uri: String)
 /** The settings (docs/adr/0030-settings-about-licenses.md). */
 @Serializable
 data object SettingsDestination
+
+/** The saved signatures (docs/adr/0057-signature-vault.md), from the settings. */
+@Serializable
+data object SignaturesDestination
+
+/** Making a signature. */
+@Serializable
+data object NewSignatureDestination
 
 /** The crash reports, from the settings. */
 @Serializable
@@ -90,6 +104,7 @@ fun PapricotNavigation(
     home: () -> HomeViewModel,
     settingsViewModel: () -> SettingsViewModel,
     crashReports: () -> CrashReportsViewModel,
+    signatures: () -> SignaturesViewModel,
     sentDocuments: Flow<Uri>,
     onLeaveApp: () -> Unit,
     warmUpEngine: () -> Unit,
@@ -116,6 +131,7 @@ fun PapricotNavigation(
             )
         }
         settings(navigation, settingsViewModel, crashReports)
+        signatures(navigation, signatures)
         composable<ViewerDestination> { entry ->
             val uri = entry.toRoute<ViewerDestination>().uri.toUri()
             // Opens the document again if Android stopped the app while it was shown; otherwise it is open already.
@@ -144,9 +160,37 @@ fun PapricotNavigation(
                     if (newer?.toRoute<ViewerDestination>()?.uri != uri.toString()) viewer.close(uri)
                 },
                 onPickerLaunching = warmUpEngine,
+                signaturePicker = { choice ->
+                    SignaturePicker(
+                        choice,
+                        signatures(),
+                        onNew = { navigation.navigate(NewSignatureDestination) }
+                    )
+                },
             )
         }
     }
+}
+
+/** The saved signatures to choose from for the viewer's [choice]. */
+@Composable
+private fun SignaturePicker(choice: SignatureChoice, signatures: SignaturesViewModel, onNew: () -> Unit) {
+    SignatureSheetRoute(
+        viewModel = signatures,
+        date = SignatureDate(choice.withDate, choice.onWithDateChange),
+        onChoose = choice.onChoose,
+        onNew = onNew,
+        onDismiss = choice.onDismiss,
+    )
+}
+
+/** The saved signatures, and making one. */
+private fun NavGraphBuilder.signatures(navigation: NavController, signatures: () -> SignaturesViewModel) {
+    val back: () -> Unit = { navigation.popBackStack() }
+    composable<SignaturesDestination> {
+        SignaturesRoute(viewModel = signatures(), onBack = back, onAdd = { navigation.navigate(NewSignatureDestination) })
+    }
+    composable<NewSignatureDestination> { NewSignatureRoute(viewModel = signatures(), onBack = back, onMade = back) }
 }
 
 /** The settings and the screens they lead to. */
@@ -161,6 +205,7 @@ private fun NavGraphBuilder.settings(
             viewModel = settingsViewModel(),
             navigation = SettingsNavigation(
                 back = back,
+                signatures = { navigation.navigate(SignaturesDestination) },
                 crashReports = { navigation.navigate(CrashReportsDestination) },
                 about = { navigation.navigate(AboutDestination) },
             ),

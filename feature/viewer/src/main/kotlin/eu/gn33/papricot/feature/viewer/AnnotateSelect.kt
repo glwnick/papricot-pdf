@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import eu.gn33.papricot.core.engine.api.DocumentEdit
@@ -45,7 +44,6 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
     /** Edits of the selection being made: meanwhile it stays as the edit leaves it, not as the pages were read. */
     private var editing by mutableIntStateOf(0)
 
-    private val moved = mutableStateListOf<MovedAnnotations>()
     private val live = LiveSelecting()
 
     /** Whether the selection's color and opacity are being chosen. */
@@ -87,9 +85,12 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
     @get:StringRes
     val hint: Int? get() = if (selection == null) R.string.viewer_select_hint else null
 
-    /** What the canvas selects with, the selection's [menu] shown by it. */
-    fun selecting(menu: @Composable () -> Unit): CanvasSelecting =
-        CanvasSelecting(selection, annotationsOn, moved, this, menu, live)
+    /** Whether there is a selection, or one is being moved still. */
+    val isActive: Boolean get() = selection != null || live.moved.isNotEmpty()
+
+    /** What the canvas selects with, the selection's [menu] shown by it; with [onlyFrame], what it moves and resizes with. */
+    fun selecting(onlyFrame: Boolean = false, menu: @Composable () -> Unit): CanvasSelecting =
+        CanvasSelecting(selection, annotationsOn, this, menu, live, onlyFrame)
 
     /** What the canvas erases with, [width] points across, taking only what it touches of a stroke if [partly]. */
     fun erasing(width: Float, partly: Boolean): CanvasErasing = CanvasErasing(width, partly, annotationsOn) { page, path ->
@@ -102,9 +103,28 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
         editingText = null
     }
 
-    private fun select(selection: AnnotationSelection?) {
+    /** Selects [selection] in place of what is selected; null for nothing. */
+    fun select(selection: AnnotationSelection?) {
         chosen = selection
         styling = false
+    }
+
+    /** Makes [edit], which adds an annotation to [page], in the document's scope, and selects what it added. */
+    fun add(page: Int, edit: DocumentEdit) {
+        clear()
+        val made = document.file.startEdit(edit)
+        scope.launch {
+            try {
+                val added = made.await().added
+                withAnnotations(
+                    page
+                ) { all -> all.firstOrNull { it.id == added }?.let { select(AnnotationSelection.of(page, listOf(it))) } }
+            } catch (expected: EngineException) {
+                // The viewer says so: the engine stopped, or the page is damaged.
+            } catch (expected: IllegalArgumentException) {
+                // The engine refused it, and changed nothing.
+            }
+        }
     }
 
     override fun tap(page: Int, at: Point, reach: Float, onFrame: Boolean) = withAnnotations(page) { all ->
@@ -135,9 +155,9 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
     /** Moves the selection by [placement]; drawn where it goes until the pages show it there. */
     override fun place(selection: AnnotationSelection, placement: Placement) {
         val contents = annotationsOn(selection.page).orEmpty().filter { it.id in selection.ids }.map { it.content.placed(placement) }
-        val shown = MovedAnnotations(selection.page, contents)
+        val shown = MovedAnnotations(selection.page, contents, placement)
         chosen = selection.copy(box = placement.map(selection.box))
-        edit(selection.page, during = { moved.add(shown) }, after = { moved.remove(shown) }) {
+        edit(selection.page, during = { live.moved.add(shown) }, after = { live.moved.remove(shown) }) {
             DocumentEdit.MoveAnnotations(PageIndex(selection.page), selection.ids, placement)
         }
     }

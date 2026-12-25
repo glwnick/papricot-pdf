@@ -423,3 +423,31 @@ license = "Apache-2.0"
 website = "https://jspecify.dev"
 texts = ["LICENSES/Apache-2.0.txt"]
 maven = ["org.jspecify:jspecify"]
+
+[[component]]
+name = "Caveat (font)"
+license = "OFL-1.1"
+website = "https://github.com/googlefonts/caveat"
+texts = ["app/licenses/caveat.txt"]
+files = ["feature/sign/src/main/res/font/caveat.ttf"]
+
+[[component]]
+name = "Dancing Script (font)"
+license = "OFL-1.1"
+website = "https://github.com/googlefonts/DancingScript"
+texts = ["app/licenses/dancing-script.txt"]
+files = ["feature/sign/src/main/res/font/dancing_script.ttf"]
+
+[[component]]
+name = "Great Vibes (font)"
+license = "OFL-1.1"
+website = "https://github.com/googlefonts/great-vibes"
+texts = ["app/licenses/great-vibes.txt"]
+files = ["feature/sign/src/main/res/font/great_vibes.ttf"]
+
+[[component]]
+name = "Marck Script (font)"
+license = "OFL-1.1"
+website = "https://fonts.google.com/specimen/Marck+Script"
+texts = ["app/licenses/marck-script.txt"]
+files = ["feature/sign/src/main/res/font/marck_script.ttf"]

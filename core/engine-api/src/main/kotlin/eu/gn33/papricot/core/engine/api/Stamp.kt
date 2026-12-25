@@ -43,6 +43,30 @@ sealed interface Stamp {
         override fun toString(): String = "Picture(${image.size} bytes)"
     }
 
+    /**
+     * A handwritten signature (docs/adr/0058-placing-signatures.md): a PNG or JPEG [image] of it, with a transparent
+     * background to look written on the page, and [date] in [color] (`0xRRGGBB`) below or beside it, wherever both are
+     * larger in the box the stamp goes in; empty for none. [title] says what it is ("Signature", "Initials") to the
+     * annotation list and screen readers, and is not drawn. Bytes that are no picture fail as a [Picture]'s do.
+     */
+    class Signature(val image: ByteArray, val title: String, val date: String = "", val color: Int = 0) : Stamp {
+        init {
+            require(image.size in 1..MAX_PICTURE_BYTES) { "A picture has 1 to $MAX_PICTURE_BYTES bytes: ${image.size}" }
+            require(title.isNotBlank() && title.trim() == title && title.length <= MAX_WORDS) {
+                "A signature's title is trimmed, not empty, and at most $MAX_WORDS characters"
+            }
+            require(date.trim() == date && date.length <= MAX_WORDS) { "A date is trimmed and at most $MAX_WORDS characters" }
+            require(color in 0..RGB_MAX) { "A color is 0xRRGGBB: $color" }
+        }
+
+        override fun equals(other: Any?): Boolean =
+            other is Signature && title == other.title && date == other.date && color == other.color && image.contentEquals(other.image)
+
+        override fun hashCode(): Int = listOf(image.contentHashCode(), title, date, color).hashCode()
+
+        override fun toString(): String = "Signature(${image.size} bytes, $title, $date)"
+    }
+
     companion object {
         /** The longest title or second line of [Words]. */
         const val MAX_WORDS: Int = 100

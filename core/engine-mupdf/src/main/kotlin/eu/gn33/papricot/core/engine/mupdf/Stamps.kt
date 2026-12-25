@@ -10,6 +10,7 @@ import com.artifex.mupdf.fitz.DisplayListDevice
 import com.artifex.mupdf.fitz.Image
 import com.artifex.mupdf.fitz.Matrix
 import com.artifex.mupdf.fitz.PDFAnnotation
+import com.artifex.mupdf.fitz.PDFDocument
 import com.artifex.mupdf.fitz.PDFPage
 import com.artifex.mupdf.fitz.Path
 import com.artifex.mupdf.fitz.Story
@@ -36,9 +37,11 @@ internal class Stamps(private val page: PDFPage, private val origin: FitzRect = 
             when (val stamp = edit.stamp) {
                 is Stamp.Words -> addWords(annotation, stamp, edit.bounds)
                 is Stamp.Picture -> addPicture(annotation, stamp, edit.bounds)
+                is Stamp.Signature -> addSignature(annotation, stamp, edit.bounds)
             }
             annotation.modificationDate = now
             val _ = page.update()
+            if (edit.stamp !is Stamp.Words) annotation.getObject().using { StampPictures(page.document as PDFDocument).compress(it) }
             val id = checkNotNull(AnnotationValues.idOf(annotation)) { "A new annotation has no object of its own" }
             return id to annotation.bounds.toModelOrNull(origin)
         } finally {
@@ -63,7 +66,7 @@ internal class Stamps(private val page: PDFPage, private val origin: FitzRect = 
     private fun addPicture(annotation: PDFAnnotation, stamp: Stamp.Picture, bounds: Rect) {
         // MuPDF gives a new stamp a color; a picture has none.
         annotation.color = AnnotationValues.colorOf(null)
-        val image = imageOf(stamp)
+        val image = imageOf(stamp.image)
         try {
             annotation.rect = fitted(bounds, image.width.toFloat(), image.height.toFloat()).toFitz(origin)
             annotation.setStampImage(image)
@@ -74,19 +77,44 @@ internal class Stamps(private val page: PDFPage, private val origin: FitzRect = 
         }
     }
 
+    private fun addSignature(annotation: PDFAnnotation, stamp: Stamp.Signature, bounds: Rect) {
+        annotation.setIcon(SIGNATURE_NAME)
+        annotation.color = AnnotationValues.colorOf(null)
+        annotation.contents = listOf(stamp.title, stamp.date).filter { it.isNotEmpty() }.joinToString("\n")
+        val image = imageOf(stamp.image)
+        try {
+            val look = SignatureLook.draw(image, stamp.date, stamp.color, bounds)
+            try {
+                val frame = look.bounds
+                annotation.rect = fitted(bounds, frame.x1 - frame.x0, frame.y1 - frame.y0).toFitz(origin)
+                annotation.setAppearance(look)
+            } finally {
+                look.destroy()
+            }
+        } finally {
+            image.destroy()
+        }
+    }
+
     companion object {
+        /** What signature stamps are called for other apps, which is not a standard name ([Stamp.STANDARD_NAMES]). */
+        private const val SIGNATURE_NAME = "Signature"
+
         /**
          * Throws [IllegalArgumentException] if [edit] cannot be made: a picture that MuPDF does not read. Checked before
          * the operation begins, so a refused stamp leaves no trace.
          */
         fun check(edit: DocumentEdit.AddStamp) {
-            val stamp = edit.stamp
-            if (stamp is Stamp.Picture) imageOf(stamp).destroy()
+            when (val stamp = edit.stamp) {
+                is Stamp.Words -> Unit
+                is Stamp.Picture -> imageOf(stamp.image).destroy()
+                is Stamp.Signature -> imageOf(stamp.image).destroy()
+            }
         }
 
-        private fun imageOf(stamp: Stamp.Picture): Image {
+        private fun imageOf(bytes: ByteArray): Image {
             val image = try {
-                Image(stamp.image)
+                Image(bytes)
             } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
                 throw IllegalArgumentException("Not a picture MuPDF reads", e)
             }
@@ -159,7 +187,7 @@ internal object StampWords {
     }
 
     /** How wide [html] is laid out in [css], on one line per paragraph: the widest line, and a little more. */
-    private fun measure(html: String, css: String): Float {
+    fun measure(html: String, css: String): Float {
         val story = Story(html, css, TITLE_SIZE)
         try {
             val _ = story.place(FitzRect(0f, 0f, UNBOUNDED, UNBOUNDED), FitzRect())
@@ -226,7 +254,7 @@ internal object StampWords {
         (color and BYTE) / BYTE.toFloat(),
     )
 
-    private fun escaped(text: String): String =
+    fun escaped(text: String): String =
         text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     /** The title's size; the second line's is half of it. Stamps are made large and placed smaller as needed. */

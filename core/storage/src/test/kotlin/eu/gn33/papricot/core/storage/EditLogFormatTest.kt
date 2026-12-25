@@ -181,6 +181,14 @@ class EditLogFormatTest {
                 added = AnnotationId(13),
             ),
             EditStep.Edit(
+                DocumentEdit.AddStamp(
+                    PageIndex(0),
+                    Rect(0f, 0f, 30f, 10f),
+                    Stamp.Signature(byteArrayOf(0x89.toByte(), 4, 5), "חתימה", "25 déc. 2026", 0x1A3E9C),
+                ),
+                added = AnnotationId(14),
+            ),
+            EditStep.Edit(
                 DocumentEdit.AddOutlineEntries(
                     "Bookmarks · סימניות",
                     listOf(DocumentEdit.OutlineEntry("Intro", PageIndex(0)), DocumentEdit.OutlineEntry("第二章 😀", PageIndex(41))),

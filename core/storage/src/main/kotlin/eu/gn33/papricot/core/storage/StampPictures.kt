@@ -29,17 +29,34 @@ object StampPictures {
      * off the main thread.
      */
     fun read(resolver: ContentResolver, uri: Uri, maxBytes: Int): StampPicture {
-        val bitmap = askProvider {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
-                val (width, height) = fitted(info.size.width, info.size.height, MAX_SIDE)
-                decoder.setTargetSize(width, height)
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }
-        }
+        val bitmap = decoded(resolver, uri, MAX_SIDE)
         try {
             return encoded(bitmap, maxBytes)
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    /**
+     * The pixels of the picture at [uri], row by row, not premultiplied, with its width and height, at most [side] across
+     * and down; fails as [read] does.
+     */
+    fun pixels(resolver: ContentResolver, uri: Uri, side: Int): Triple<IntArray, Int, Int> {
+        val bitmap = decoded(resolver, uri, side)
+        try {
+            val argb = IntArray(bitmap.width * bitmap.height)
+            bitmap.getPixels(argb, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+            return Triple(argb, bitmap.width, bitmap.height)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun decoded(resolver: ContentResolver, uri: Uri, side: Int): Bitmap = askProvider {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+            val (width, height) = fitted(info.size.width, info.size.height, side)
+            decoder.setTargetSize(width, height)
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
     }
 

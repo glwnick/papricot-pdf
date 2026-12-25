@@ -30,7 +30,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import eu.gn33.papricot.core.settings.Annotating
 import eu.gn33.papricot.core.ui.DialogButtons
+import eu.gn33.papricot.core.ui.LinkRow
 import eu.gn33.papricot.core.ui.PlainButton
+import eu.gn33.papricot.core.ui.SwitchRow
+import eu.gn33.papricot.core.ui.sectionHeading
 
 /** Test tag of the author name's field. */
 internal const val AUTHOR_FIELD_TAG: String = "author_field"

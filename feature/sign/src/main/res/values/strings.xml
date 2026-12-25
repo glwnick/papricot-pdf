@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sign_title">Signatures</string>
+    <string name="sign_section_signatures">Signatures</string>
+    <string name="sign_kind_signature">Signature</string>
+    <string name="sign_kind_initials">Initials</string>
+    <string name="sign_add">Add signature</string>
+    <string name="sign_delete">Delete</string>
+    <string name="sign_deleted">Signature deleted</string>
+    <string name="sign_delete_all">Delete all signatures</string>
+    <string name="sign_delete_all_title">Delete all signatures?</string>
+    <string name="sign_delete_all_message">Your saved signatures and initials are deleted from this device. Documents you signed stay as they are.</string>
+    <string name="sign_empty_title">No signatures yet</string>
+    <string name="sign_empty_message">Draw, type or import your signature once, then use it in any document. It stays on this device, encrypted.</string>
+    <string name="sign_locked_title">Your signatures are locked</string>
+    <string name="sign_locked_message">Confirm it’s you to see and use them.</string>
+    <string name="sign_unlock">Unlock</string>
+    <string name="sign_unlock_title">Confirm it’s you</string>
+    <string name="sign_protection">Protection</string>
+    <string name="sign_lock">Lock signatures</string>
+    <string name="sign_lock_summary">Asks for your fingerprint, face or screen lock before they can be seen or used. If you remove your screen lock in Android, signatures saved with this on are lost.</string>
+    <string name="sign_not_saved">The change was not saved. Your storage may be full.</string>
+    <plurals name="sign_unreadable">
+        <item quantity="one">%1$d signature can’t be read any more. This happens when the screen lock that protected it was removed.</item>
+        <item quantity="other">%1$d signatures can’t be read any more. This happens when the screen lock that protected them was removed.</item>
+    </plurals>
+    <!-- Choosing a signature to place in a document (docs/adr/0058-placing-signatures.md). -->
+    <string name="sign_choose_title">Choose a signature</string>
+    <string name="sign_place">Place on the page</string>
+    <string name="sign_with_date">Add today’s date</string>
+    <string name="sign_use">Use</string>
+    <string name="sign_keep">Save for next time</string>
+    <string name="sign_keep_summary">Encrypted, on this device only.</string>
+    <string name="sign_new_title">New signature</string>
+    <string name="sign_save">Save</string>
+    <string name="sign_clear">Clear</string>
+    <string name="sign_draw">Draw</string>
+    <string name="sign_type">Type</string>
+    <string name="sign_picture">Picture</string>
+    <string name="sign_draw_hint">Draw here with your finger or a stylus</string>
+    <string name="sign_pad">Drawing area. You can also type your signature or use a picture of it.</string>
+    <string name="sign_ink_black">Black ink</string>
+    <string name="sign_ink_blue">Blue ink</string>
+    <string name="sign_type_label">Your name or initials</string>
+    <string name="sign_type_sample">Your name</string>
+    <string name="sign_picture_hint">Choose a photo or scan of your signature on plain paper. The background is removed.</string>
+    <string name="sign_picture_choose">Choose a picture</string>
+    <string name="sign_picture_choose_another">Choose another picture</string>
+    <string name="sign_picture_found">The signature found in the picture</string>
+    <string name="sign_picture_strength">Remove more background</string>
+    <string name="sign_picture_empty">No signature was found in this picture. Try a clearer photo, or remove less background.</string>
+    <string name="sign_picture_unreadable">This picture can’t be read. Choose another.</string>
+    <string name="sign_picture_no_app">This device has no app to choose pictures with.</string>
+</resources>

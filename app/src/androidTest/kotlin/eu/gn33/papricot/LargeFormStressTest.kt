@@ -3,12 +3,14 @@
 
 package eu.gn33.papricot
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelProvider
@@ -25,6 +27,7 @@ import eu.gn33.papricot.core.testing.device.SystemPicker
 import eu.gn33.papricot.core.testing.engine.StressDocuments
 import eu.gn33.papricot.feature.viewer.ViewerUiState
 import eu.gn33.papricot.feature.viewer.ViewerViewModel
+import eu.gn33.papricot.feature.viewer.canvas.DOCUMENT_CANVAS_TAG
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -92,6 +95,7 @@ class LargeFormStressTest {
         assertWithMessage("microseconds to fill in the fastest of the last fields, against the first").that(last).isAtMost(2 * first)
 
         repeat(FLINGS) { fling() }
+        scrollToTheEnd()
         composeRule.onNodeWithContentDescription(context.getString(ViewerR.string.viewer_fill_done)).performClick()
         save()
 
@@ -128,6 +132,18 @@ class LargeFormStressTest {
         val x = device.displayWidth / 2
         device.swipe(x, height * 3 / 4, x, height / 4, FLING_STEPS)
         composeRule.waitForIdle()
+    }
+
+    /**
+     * To the end, where every field is clear of the bar to go through them. Wherever a fling ends, a row of fields may lie
+     * behind that bar, with only their outer edges left to tap, which accessibility checks rightly find too narrow.
+     */
+    private fun scrollToTheEnd() {
+        composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).fetchSemanticsNode().let { canvas ->
+            composeRule.runOnIdle { canvas.config[SemanticsActions.ScrollBy].action?.invoke(0f, Float.MAX_VALUE) }
+        }
+        val lastPage = context.getString(ViewerR.string.viewer_page_of, PAGES, PAGES)
+        composeRule.waitUntilExactlyOneExists(hasContentDescription(lastPage), TIMEOUT_MS)
     }
 
     private fun openFromPicker(downloaded: DownloadsTestFile) {

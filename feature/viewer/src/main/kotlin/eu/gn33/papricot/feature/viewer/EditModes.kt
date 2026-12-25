@@ -8,7 +8,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.Dp
+import eu.gn33.papricot.feature.viewer.canvas.CanvasDrawing
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 
 /**
@@ -44,12 +46,28 @@ internal fun rememberEditModes(
     return EditModes(annotate, rememberFieldTour(document, fill, canvas, canvasFocus))
 }
 
+/** What pointers do on the pages in the mode on: draw, select and erase, or in Fill & Sign mode move the signature selected. */
+@Composable
+internal fun EditModes.drawing(notes: NoteCommands): CanvasDrawing? {
+    if (fill.isOn) return fill.signing.drawing { AnnotationMenu(fill.signing.placed) {} }
+    return annotate.drawing(LocalResources.current) {
+        AnnotationMenu(annotate.select) { note ->
+            notes.notes.ofPages.values.flatten().firstOrNull { it.id == note.id }?.let(notes::open)
+        }
+    }
+}
+
 /**
  * What the edit modes show and take besides their top bars: annotate mode's tools, going through a form's fields and the
- * list of them ([onFieldList]), and back in either.
+ * list of them ([onFieldList]), choosing a signature with [picker], and back in either.
  */
 @Composable
-internal fun BoxScope.EditControls(modes: EditModes, onFieldList: () -> Unit) {
+internal fun BoxScope.EditControls(
+    modes: EditModes,
+    annotating: AnnotatingSettings,
+    picker: @Composable (SignatureChoice) -> Unit,
+    onFieldList: () -> Unit,
+) {
     AnnotateControls(modes.annotate)
     FieldsBar(modes.tour) {
         modes.fill.close()
@@ -57,6 +75,7 @@ internal fun BoxScope.EditControls(modes: EditModes, onFieldList: () -> Unit) {
     }
     FillBackHandler(modes.fill)
     FieldChoices(modes.fill)
+    ChooseSignature(modes.fill.signing, annotating, picker)
 }
 
 /** The top bar of the mode on: annotate mode's, Fill & Sign mode's, search's, or else the reading one, [reading]. */

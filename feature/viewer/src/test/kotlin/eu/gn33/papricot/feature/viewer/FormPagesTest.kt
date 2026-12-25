@@ -17,7 +17,7 @@ class FormPagesTest {
     private val reads = mutableListOf<Int>()
 
     private fun form(pages: Map<Int, List<FormWidget>>, count: Int = PAGES) =
-        FormPages(count, pages.values.sumOf { page -> page.count { it.isFillable } }) { page ->
+        FormPages(count, pages.values.sumOf { page -> page.count { it.isFillable || it.isSignable } }) { page ->
             reads += page
             pages[page].orEmpty()
         }
@@ -44,6 +44,15 @@ class FormPagesTest {
         val form = form(mapOf(0 to listOf(field(1), fixed, field(3))))
         assertThat(form.next(0, WidgetId(1), forward = true).id()).isEqualTo(0 to 3)
         assertThat(form.next(0, WidgetId(3), forward = false).id()).isEqualTo(0 to 1)
+    }
+
+    @Test
+    fun signatureFieldsAreGoneToUntilTheyAreSigned() = runTest {
+        val empty = FormsDocument.SIGNATURE.copy(id = WidgetId(2))
+        val signed = FormsDocument.SIGNATURE.copy(id = WidgetId(3), isSigned = true)
+        val form = form(mapOf(0 to listOf(field(1), empty, signed, field(4))))
+        assertThat(form.next(0, WidgetId(1), forward = true).id()).isEqualTo(0 to 2)
+        assertThat(form.next(0, WidgetId(2), forward = true).id()).isEqualTo(0 to 4)
     }
 
     @Test

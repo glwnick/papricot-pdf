@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 import java.util.TreeMap
 
 /**
- * What a row of the list of fields shows of a fillable field (docs/adr/0052-field-navigation.md): the widget [id] on
+ * What a row of the list of fields shows of a field to fill in or sign (docs/adr/0052-field-navigation.md): the widget [id] on
  * [page] it is first shown at, its [name] in the file and its [label], its [kind], and what it [holds] as its page shows
  * it: empty for nothing, for a button that is on, and for a password, which is never kept here.
  */
@@ -71,14 +71,15 @@ internal data class ListedField(
                 holds = shown.trim().take(MAX_TEXT),
                 isFilled = widget.value.isNotEmpty() && !(isButton && widget.value == OFF),
                 isPassword = widget.flags.password,
-                isRequired = widget.flags.required,
+                // A signature by hand lies over its field, which stays empty: it is not asked for again.
+                isRequired = widget.flags.required && !widget.isSignable,
             )
         }
     }
 }
 
 /**
- * The fillable fields of [session]'s document as a list (docs/adr/0052-field-navigation.md), one row for each however
+ * The fields to fill in or sign of [session]'s document as a list (docs/adr/0052-field-navigation.md), one row for each however
  * many places show it, in the order a reader goes through them: read page by page while it is [open], from the reader's
  * page to the end and then from the start, each page once [untilIdle] says the pages on screen are drawn, and read again
  * where [versions] says a page changed since. Used on the main thread, with [scope] running its coroutines there.
@@ -147,7 +148,7 @@ internal class DocumentFieldList(
     }
 
     private suspend fun fieldsOn(page: Int): List<ListedField> = try {
-        session.formWidgets(PageIndex(page)).filter { it.isFillable }.map { ListedField.of(page, it) }
+        session.formWidgets(PageIndex(page)).filter { it.isFillable || it.isSignable }.map { ListedField.of(page, it) }
     } catch (expected: DocumentDamagedException) {
         emptyList()
     }

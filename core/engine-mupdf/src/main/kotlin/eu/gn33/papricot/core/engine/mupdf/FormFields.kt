@@ -6,14 +6,17 @@ package eu.gn33.papricot.core.engine.mupdf
 import com.artifex.mupdf.fitz.PDFDocument
 import com.artifex.mupdf.fitz.PDFObject
 
-/** How many widgets a form has: [signatures], signed or not, and those of fields a reader can fill in ([fillable]). */
-internal data class FieldCounts(val signatures: Int = 0, val fillable: Int = 0)
+/**
+ * How many widgets a form has: [signatures], signed or not, those of fields a reader can fill in ([fillable]), and those of
+ * empty signature fields a reader can sign ([signable]).
+ */
+internal data class FieldCounts(val signatures: Int = 0, val fillable: Int = 0, val signable: Int = 0)
 
 /**
  * Counts the widgets in a PDF's form field tree (`/AcroForm /Fields`, through `/Kids`) by their field's type and flags,
  * inherited as fields inherit them: those whose type is `/Sig`, as MuPDF's `pdf_count_signatures` counts them, and
  * those of text fields, checkboxes, radio buttons and choices that are not read-only, unless hidden, as the page's
- * form leaves those out.
+ * form leaves those out; a signature field is signed once it has a value (`/V`).
  *
  * MuPDF walks every path through the tree, so a field listed twice by each of its parents is visited once for each
  * path, two to the power of the tree's depth: a 2 KB file took half a minute to open. This visits each field once, and
@@ -25,6 +28,7 @@ internal class FormFields private constructor() {
     private var visited = 0
     private var signatures = 0
     private var fillable = 0
+    private var signable = 0
 
     private fun walk(fields: PDFObject, inherited: Inherited, depth: Int) {
         if (depth > MAX_DEPTH || !fields.isArray) return
@@ -44,6 +48,7 @@ internal class FormFields private constructor() {
         val here = Inherited(
             type = if (own.isName) own.asName() else inherited.type,
             flags = if (flags.isNumber) flags.asInteger() else inherited.flags,
+            hasValue = field.child("V").isDictionary || inherited.hasValue,
         )
         if (field.child("Subtype").isName(WIDGET)) count(here, field.child("Type").isName(ANNOT), shown(field))
         walk(field.child("Kids"), here, depth + 1)
@@ -55,7 +60,10 @@ internal class FormFields private constructor() {
      */
     private fun count(field: Inherited, saysAnnotation: Boolean, shown: Boolean) {
         when (field.type) {
-            SIG -> if (saysAnnotation) signatures++
+            SIG -> if (saysAnnotation) {
+                signatures++
+                if (shown && field.flags and READ_ONLY == 0 && !field.hasValue) signable++
+            }
             TEXT, CHOICE -> if (shown && field.flags and READ_ONLY == 0) fillable++
             BUTTON -> if (shown && field.flags and (READ_ONLY or PUSH_BUTTON) == 0) fillable++
         }
@@ -67,8 +75,8 @@ internal class FormFields private constructor() {
         return !flags.isNumber || flags.asInteger() and (HIDDEN or NO_VIEW) == 0
     }
 
-    /** A field's type and flags, as its own or its parent's. */
-    private data class Inherited(val type: String? = null, val flags: Int = 0)
+    /** A field's type, flags and whether it has a signature's value, as its own or its parent's. */
+    private data class Inherited(val type: String? = null, val flags: Int = 0, val hasValue: Boolean = false)
 
     private fun PDFObject.isName(name: String) = isName && asName() == name
 
@@ -109,7 +117,7 @@ internal class FormFields private constructor() {
             } finally {
                 walk.objects.forEach { it.destroy() }
             }
-            return FieldCounts(walk.signatures, walk.fillable)
+            return FieldCounts(walk.signatures, walk.fillable, walk.signable)
         }
     }
 }

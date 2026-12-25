@@ -28,7 +28,7 @@ internal const val FILL_TOP_BAR_TAG: String = "fill_top_bar"
 
 /**
  * Fill & Sign mode's top bar, in the place of the reading one and as high, as annotate mode's is: done, the document's
- * name and the page [canvas] shows, undo and redo (docs/adr/0050-fill-mode.md). Tab past the ends of the form, as [tour]
+ * name and the page [canvas] shows, signing, undo and redo (docs/adr/0050-fill-mode.md). Tab past the ends of the form, as [tour]
  * goes through it, gets here.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -44,6 +44,10 @@ internal fun FillTopBar(tour: FieldTour, document: ShownDocument, canvas: Docume
             },
             actions = {
                 IncognitoIndicator()
+                BarButton(UiR.drawable.ic_signature_24, stringResource(R.string.viewer_sign), onClick = {
+                    mode.close()
+                    mode.signing.ask(canvas)
+                })
                 BarButton(UiR.drawable.ic_undo_24, stringResource(R.string.viewer_undo), mode::undo, enabled = mode.canUndo)
                 BarButton(UiR.drawable.ic_redo_24, stringResource(R.string.viewer_redo), mode::redo, enabled = mode.canRedo)
             },
