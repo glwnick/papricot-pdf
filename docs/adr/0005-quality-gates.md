@@ -29,6 +29,9 @@ None may use a baseline, and every one must be shown to fail when it should.
 - **Tracker scan**: `scripts/check-trackers.py` reads every class defined in an APK's dex files and matches it against the code signatures of the Exodus Privacy tracker list, stored offline in `tools/trackers/` (see its README).
   Its `--self-test` builds a tiny APK with a planted `com.appsflyer` class and must detect it.
   The debug APK is the meaningful target because R8 renames classes in release builds; both are scanned.
+- **Android lint** in every module, warnings as errors, without baselines.
+  `config/lint/lint.xml` leaves out one finding in code of others: Bouncy Castle's network client, which the app never uses, has a trust manager that trusts everyone (`TrustAllX509TrustManager`, only in `bcpkix-jdk18on`'s own file).
+  A trust manager like it in the app's own code was seen to fail the build (`CustomX509TrustManager`).
 - **REUSE**: `scripts/check-reuse.sh` runs `reuse lint` on a hard-linked copy of the tree without build outputs, because `reuse` honors ignore files only inside a version-control checkout.
   Vendored MuPDF is excluded: annotating its 8,000 upstream files would only repeat upstream's own license files without making them more precise.
   The copy holds only the files git would commit (tracked, or new and not ignored), so build outputs and machine-local files such as `local.properties` never reach it.

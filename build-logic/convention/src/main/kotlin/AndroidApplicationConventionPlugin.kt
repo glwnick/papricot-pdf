@@ -69,6 +69,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
             lint {
                 warningsAsErrors = true
                 abortOnError = true
+                lintConfig = rootProject.file("config/lint/lint.xml")
                 // Each module runs its own lint with its own rules; vendored code is exempt from ours.
                 checkDependencies = false
             }

@@ -42,6 +42,7 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 targetSdk = libs.intVersion("targetSdk")
                 warningsAsErrors = true
                 abortOnError = true
+                lintConfig = rootProject.file("config/lint/lint.xml")
             }
         }
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SPDX-FileCopyrightText: 2026 The Papricot Authors
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  What Android lint leaves out, in every module (docs/adr/0005-quality-gates.md). Only code of others belongs here.
+-->
+<lint>
+    <!-- Bouncy Castle's client for certificate enrollment over the network trusts any server if asked to. The app never uses
+         it, and has no network access. -->
+    <issue id="TrustAllX509TrustManager">
+        <ignore path="**/bcpkix-jdk18on-*.jar" />
+    </issue>
+</lint>

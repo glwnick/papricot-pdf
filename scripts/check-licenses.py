@@ -12,7 +12,7 @@ The build checks the list's Maven libraries itself (ThirdPartyLicensesTask); thi
 - prebuilt: every other native library in the release build, which comes built inside a Maven library, is named by an
   entry, and every one named is there;
 - files: every file in a main source set whose SPDX header names another copyright holder than the project's lies
-  under a path some entry names;
+  under a path some entry names; what a binary file, such as a font, cannot say itself, REUSE.toml says for it;
 - MuPDF's version in the list is the vendored one.
 
 Usage:
@@ -33,6 +33,7 @@ MUPDF = "third_party/mupdf/"
 NATIVE_LIBS = "app/build/intermediates/merged_native_libs/release/mergeReleaseNativeLibs/out/lib"
 BUILT_HERE = "libmupdf_java.so"
 PROJECT_HOLDER = "The Papricot Authors"
+UNKNOWN_HOLDER = "unknown (neither the file nor REUSE.toml says)"
 SKIPPED_DIRS = {"build", ".gradle", ".git", ".kotlin", "third_party"}
 
 
@@ -117,7 +118,26 @@ def linked_units(libraries):
     return sorted(units)
 
 
+def matches(pattern, path):
+    """Whether [path] matches a REUSE.toml pattern, where * stays within a folder and ** does not."""
+    parts = re.split(r"(\*\*/|\*\*|\*)", pattern)
+    wild = {"**/": "(?:.*/)?", "**": ".*", "*": "[^/]*"}
+    return re.fullmatch("".join(wild.get(part, re.escape(part)) for part in parts), path) is not None
+
+
+def annotated_holders(annotations, path):
+    """The copyright holders REUSE.toml's [annotations] give the file at [path]: those of the last one that matches it."""
+    for annotation in reversed(annotations):
+        patterns = annotation["path"]
+        if any(matches(p, path) for p in ([patterns] if isinstance(patterns, str) else patterns)):
+            named = annotation.get("SPDX-FileCopyrightText", [])
+            return [named] if isinstance(named, str) else named
+    return []
+
+
 def other_holders():
+    with open(os.path.join(ROOT, "REUSE.toml"), "rb") as f:
+        annotations = tomllib.load(f)["annotations"]
     holders = {}
     for top, dirs, files in os.walk(ROOT):
         dirs[:] = [d for d in dirs if d not in SKIPPED_DIRS]
@@ -126,14 +146,17 @@ def other_holders():
             continue
         for name in files:
             path = os.path.join(top, name)
+            relative = os.path.relpath(path, ROOT).replace(os.sep, "/")
             try:
                 with open(path, encoding="utf-8") as f:
-                    head = f.read(2048)
-            except (UnicodeDecodeError, OSError):
+                    named = re.findall(r"SPDX-FileCopyrightText:\s*(.+)", f.read(2048))
+            except UnicodeDecodeError:
+                named = annotated_holders(annotations, relative) or [UNKNOWN_HOLDER]
+            except OSError:
                 continue
-            for holder in re.findall(r"SPDX-FileCopyrightText:\s*(.+)", head):
+            for holder in named:
                 if PROJECT_HOLDER not in holder:
-                    holders[os.path.relpath(path, ROOT).replace(os.sep, "/")] = holder.strip()
+                    holders[relative] = holder.strip()
     return holders
 
 
@@ -167,6 +190,16 @@ def self_test():
     assert file_problems(components, {"res/icons/a.xml": "Google LLC"}) == []
     assert len(file_problems(components, {"res/icons/a.xml": "Google LLC", "res/b.xml": "Someone"})) == 1
     assert len(file_problems(components, {})) == 1, "an entry for files that are gone"
+    annotations = [
+        {"path": ["**/*.png"], "SPDX-FileCopyrightText": f"2026 {PROJECT_HOLDER}"},
+        {"path": "res/font/a.ttf", "SPDX-FileCopyrightText": "2014 Someone"},
+        {"path": "res/theirs/*.png", "SPDX-FileCopyrightText": ["2015 Someone", "2016 Another"]},
+    ]
+    assert annotated_holders(annotations, "res/font/a.ttf") == ["2014 Someone"]
+    assert annotated_holders(annotations, "a.png") == annotated_holders(annotations, "x/y/a.png") == [f"2026 {PROJECT_HOLDER}"]
+    assert annotated_holders(annotations, "res/theirs/a.png") == ["2015 Someone", "2016 Another"], "the last one counts"
+    assert annotated_holders(annotations, "res/theirs/in/a.png") == [f"2026 {PROJECT_HOLDER}"], "* stays within a folder"
+    assert annotated_holders(annotations, "res/font/b.ttf") == [], "a binary file nothing is said of"
     print("Self-test passed: unnamed linked code, prebuilt libraries, files and stale entries are caught.")
 
 
