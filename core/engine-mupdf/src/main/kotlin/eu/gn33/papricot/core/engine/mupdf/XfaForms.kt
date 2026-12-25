@@ -39,6 +39,15 @@ internal object XfaForms {
         if (!isSigned(document)) document.withForm { _, form -> drop(form) }
     }
 
+    /**
+     * Takes the XFA form out of [document] before its first signature, as apps that read it would show the document without
+     * the signature. It stays where it is all there is to show: the pages of such a document only ask for another app.
+     */
+    fun dropToSign(document: PDFDocument) {
+        val isAllThereIs = document.withForm { catalog, _ -> catalog.get("NeedsRendering").using { it.isBoolean && it.asBoolean() } }
+        if (!isAllThereIs) dropUnlessSigned(document)
+    }
+
     /** Whether [document] says it is signed. */
     fun isSigned(document: PDFDocument): Boolean = document.withForm { _, form ->
         form.get("SigFlags").using { if (it.isNumber) it.asInteger() else 0 } and APPEND_ONLY != 0

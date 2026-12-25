@@ -4,6 +4,14 @@
 package eu.gn33.papricot.core.engine.mupdf
 
 import android.graphics.Bitmap
+import com.artifex.mupdf.fitz.Cookie
+import com.artifex.mupdf.fitz.DisplayList
+import com.artifex.mupdf.fitz.Matrix
+import com.artifex.mupdf.fitz.android.AndroidDrawDevice
+import eu.gn33.papricot.core.engine.api.PixelRegion
+import java.nio.Buffer
+import java.nio.ByteBuffer
+import com.artifex.mupdf.fitz.Rect as FitzRect
 
 /**
  * Bitmaps that MuPDF draws into, kept for reuse so that rendering a tile allocates nothing.
@@ -18,6 +26,31 @@ internal class RenderBitmaps(private val maxBytes: Long) {
         val index = free.indexOfFirst { it.width == width && it.height == height }
         if (index >= 0) free.removeAt(index).also { freeBytes -= it.allocationByteCount } else null
     } ?: Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+
+    /**
+     * Draws the [region] of [list] under [transform] through a reused bitmap, skipping everything outside it, and copies the
+     * pixels to [target], from its start; [cookie] aborts it.
+     */
+    fun draw(list: DisplayList, transform: Matrix, region: PixelRegion, target: ByteBuffer, cookie: Cookie?) {
+        val bitmap = take(region.width, region.height)
+        try {
+            val device = AndroidDrawDevice(bitmap, region.left, region.top, 0, 0, region.width, region.height, true)
+            try {
+                val tile = FitzRect(region.left.toFloat(), region.top.toFloat(), region.right.toFloat(), region.bottom.toFloat())
+                list.run(device, transform, tile, cookie)
+                device.close()
+            } finally {
+                device.destroy()
+            }
+            // The Buffer cast avoids ByteBuffer.clear(), which only exists from API 34.
+            val view = target.duplicate()
+            val viewAsBuffer: Buffer = view
+            viewAsBuffer.clear()
+            bitmap.copyPixelsToBuffer(view)
+        } finally {
+            give(bitmap)
+        }
+    }
 
     /** Frees the bitmaps kept for reuse; those taken stay their takers'. */
     fun clear() {

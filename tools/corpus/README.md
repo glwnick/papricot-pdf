@@ -42,6 +42,7 @@ Each one is listed with the kinds of form feature it exercises: calculations, nu
   Explained differences are in `filled-known-differences.tsv`.
   Last, a signed form filled in by `SignedFormTest`, whose signature `pdfsig` must find valid.
   `--corpus FOLDER` checks forms already pulled from a device.
+- `tools/interop/check-signed.py` checks the files the app signed with `roundtrip.py --signed`: only the signature may look different (`docs/adr/0059-digital-signing.md`).
 - `check-flattened.py`: every form of the corpus, filled in and flattened by `CorpusFlattenFormsTest`, drawn by the same four readers as before it was flattened (`docs/adr/0054-reset-flatten-xfa.md`).
 
 ## Device corpus test

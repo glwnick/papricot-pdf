@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: 2026 The Papricot Authors
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Downloads the renderers the round-trip checks use besides Poppler and Ghostscript, and verifies them.
+"""Downloads the tools the round-trip checks use besides Poppler and Ghostscript, and verifies them.
 
   - PDFium, as Chrome draws PDFs, through pypdfium2: its wheel, checked against the sha256 below, unpacked (it needs no
     pip: Python code that loads the PDFium library it carries);
   - pdf.js, as Firefox draws PDFs, with the canvas it draws on in Node: installed by `npm ci` from package-lock.json,
-    whose integrity hashes npm checks, with no install scripts run.
+    whose integrity hashes npm checks, with no install scripts run;
+  - pyHanko, which validates digital signatures: its wheel and those it needs, listed with their sha256 in pyhanko.json,
+    unpacked into one folder (they fit Python 3.14 on x86-64 Linux).
 
-Both go to $PAPRICOT_INTEROP, or ~/papricot-interop, outside the source tree. Running it again only checks what is there
+All go to $PAPRICOT_INTEROP, or ~/papricot-interop, outside the source tree. Running it again only checks what is there
 and fetches what is missing or does not match.
 
 Usage:
@@ -58,44 +60,64 @@ def sha256(path):
     return digest.hexdigest()
 
 
-def wheel_path():
-    return os.path.join(interop_dir(), PYPDFIUM2_WHEEL)
+def pyhanko():
+    with open(os.path.join(HERE, "pyhanko.json")) as f:
+        return json.load(f)
 
 
-def pypdfium2_ok():
-    """The wheel matches its checksum, and what was unpacked from it is there, file by file at the wheel's sizes."""
-    wheel = wheel_path()
-    if not os.path.isfile(wheel) or sha256(wheel) != PYPDFIUM2_SHA256:
+def pyhanko_dir():
+    """Where pyHanko and what it needs are unpacked: put it first on sys.path to import it."""
+    return os.path.join(interop_dir(), f"pyhanko-{pyhanko()['version']}")
+
+
+def pypdfium2_wheels():
+    return [{"file": PYPDFIUM2_WHEEL, "url": PYPDFIUM2_URL, "sha256": PYPDFIUM2_SHA256}]
+
+
+def wheel_path(wheel):
+    return os.path.join(interop_dir(), wheel["file"])
+
+
+def wheel_ok(wheel):
+    return os.path.isfile(wheel_path(wheel)) and sha256(wheel_path(wheel)) == wheel["sha256"]
+
+
+def unpacked_ok(wheels, folder):
+    """The wheels match their checksums, and what was unpacked from them is in folder, file by file at the wheels' sizes."""
+    if not all(wheel_ok(wheel) for wheel in wheels):
         return False
-    with zipfile.ZipFile(wheel) as archive:
-        for entry in archive.infolist():
-            path = os.path.join(pypdfium2_dir(), entry.filename)
-            if not entry.is_dir() and (not os.path.isfile(path) or os.path.getsize(path) != entry.file_size):
-                return False
+    for wheel in wheels:
+        with zipfile.ZipFile(wheel_path(wheel)) as archive:
+            for entry in archive.infolist():
+                path = os.path.join(folder, entry.filename)
+                if not entry.is_dir() and (not os.path.isfile(path) or os.path.getsize(path) != entry.file_size):
+                    return False
     return True
 
 
-def fetch_pypdfium2():
+def fetch_wheels(wheels, folder):
+    """Downloads the wheels that are missing and unpacks them all into folder."""
     os.makedirs(interop_dir(), exist_ok=True)
-    wheel = wheel_path()
-    if not os.path.isfile(wheel) or sha256(wheel) != PYPDFIUM2_SHA256:
-        partial = wheel + ".part"
-        with urllib.request.urlopen(PYPDFIUM2_URL, timeout=120) as response, open(partial, "wb") as out:
-            shutil.copyfileobj(response, out)
-        if sha256(partial) != PYPDFIUM2_SHA256:
-            os.remove(partial)
-            raise SystemExit(f"FAIL  {PYPDFIUM2_WHEEL} does not match its checksum")
-        os.replace(partial, wheel)
-    shutil.rmtree(pypdfium2_dir(), ignore_errors=True)
-    unpacking = tempfile.mkdtemp(prefix="pypdfium2-", dir=interop_dir())
-    with zipfile.ZipFile(wheel) as archive:
-        for entry in archive.infolist():
-            # A wheel's paths stay inside the folder it is unpacked into.
-            target = os.path.realpath(os.path.join(unpacking, entry.filename))
-            if not target.startswith(os.path.realpath(unpacking) + os.sep):
-                raise SystemExit(f"FAIL  {PYPDFIUM2_WHEEL} has a path outside it: {entry.filename}")
-        archive.extractall(unpacking)
-    os.replace(unpacking, pypdfium2_dir())
+    for wheel in wheels:
+        if not wheel_ok(wheel):
+            partial = wheel_path(wheel) + ".part"
+            with urllib.request.urlopen(wheel["url"], timeout=120) as response, open(partial, "wb") as out:
+                shutil.copyfileobj(response, out)
+            if sha256(partial) != wheel["sha256"]:
+                os.remove(partial)
+                raise SystemExit(f"FAIL  {wheel['file']} does not match its checksum")
+            os.replace(partial, wheel_path(wheel))
+    shutil.rmtree(folder, ignore_errors=True)
+    unpacking = tempfile.mkdtemp(prefix="unpacking-", dir=interop_dir())
+    for wheel in wheels:
+        with zipfile.ZipFile(wheel_path(wheel)) as archive:
+            for entry in archive.infolist():
+                # A wheel's paths stay inside the folder it is unpacked into.
+                target = os.path.realpath(os.path.join(unpacking, entry.filename))
+                if not target.startswith(os.path.realpath(unpacking) + os.sep):
+                    raise SystemExit(f"FAIL  {wheel['file']} has a path outside it: {entry.filename}")
+            archive.extractall(unpacking)
+    os.replace(unpacking, folder)
 
 
 def installed_version(package):
@@ -130,7 +152,12 @@ def main(args):
         print(__doc__)
         return 2
     problems = []
-    for name, ok, fetch in (("pypdfium2", pypdfium2_ok, fetch_pypdfium2), ("pdf.js", pdfjs_ok, fetch_pdfjs)):
+    tools = (
+        ("pypdfium2", lambda: unpacked_ok(pypdfium2_wheels(), pypdfium2_dir()), lambda: fetch_wheels(pypdfium2_wheels(), pypdfium2_dir())),
+        ("pdf.js", pdfjs_ok, fetch_pdfjs),
+        ("pyHanko", lambda: unpacked_ok(pyhanko()["wheels"], pyhanko_dir()), lambda: fetch_wheels(pyhanko()["wheels"], pyhanko_dir())),
+    )
+    for name, ok, fetch in tools:
         if not ok() and not verify_only:
             fetch()
         if not ok():
@@ -139,7 +166,7 @@ def main(args):
         hint = "run python3 -I tools/interop/fetch.py" if verify_only else "the download did not match"
         print(f"FAIL  missing or changed in {interop_dir()}: {', '.join(problems)} ({hint})")
         return 1
-    print(f"OK    pypdfium2 {PYPDFIUM2_VERSION} and pdf.js in {interop_dir()}")
+    print(f"OK    pypdfium2 {PYPDFIUM2_VERSION}, pdf.js and pyHanko {pyhanko()['version']} in {interop_dir()}")
     return 0
 
 

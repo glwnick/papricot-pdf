@@ -23,7 +23,7 @@ internal class FlattenedContent(private val document: PDFDocument, private val p
      */
     fun writeAppearances(chosen: List<PDFAnnotation>, anew: Boolean = false) {
         val missing = chosen.filter { annotation ->
-            isShown(annotation) && (anew || annotation.getObject().using { appearanceOf(it)?.using { false } ?: true })
+            isShown(annotation) && (anew || annotation.getObject().using { appearanceOf(document, it)?.using { false } ?: true })
         }
         if (missing.isEmpty()) return
         missing.forEach { if (anew) it.requestResynthesis() else it.requestSynthesis() }
@@ -45,7 +45,7 @@ internal class FlattenedContent(private val document: PDFDocument, private val p
     /** Draws [annotation]'s appearance, if it has one, into [drawing], naming it in [xobjects]. */
     private fun draw(annotation: PDFAnnotation, xobjects: PDFObject, drawing: StringBuilder) {
         annotation.getObject().using { dictionary ->
-            appearanceOf(dictionary)?.using { appearance ->
+            appearanceOf(document, dictionary)?.using { appearance ->
                 val rect = PdfBox.of(dictionary.get(RECT).using { it.numbers() }) ?: return
                 val bbox = PdfBox.of(appearance.get(BBOX).using { it.numbers() }) ?: return
                 val matrix = AnnotationTransform.of(
@@ -142,13 +142,24 @@ internal class FlattenedContent(private val document: PDFDocument, private val p
         /** Whether [widget] has the type and the name of a field, its own or inherited. */
         fun isField(widget: PDFObject): Boolean = FIELD_KEYS.all { key -> widget.getInheritable(key).using { !it.isNull } }
 
-        /** The normal appearance stream of [dictionary], an annotation's: `/AP /N`, or in it the one of its state `/AS`. */
-        fun appearanceOf(dictionary: PDFObject): PDFObject? {
+        /**
+         * The normal appearance stream of [dictionary], an annotation's of [document]: `/AP /N`, or in it the one of its state
+         * `/AS`.
+         */
+        fun appearanceOf(document: PDFDocument, dictionary: PDFObject): PDFObject? {
             val normal = dictionary.get(APPEARANCES).using { it.get(NORMAL) }
             if (normal.isStream) return normal
-            val state = dictionary.get(STATE).using { if (it.isName) it.asName() else null }
-            val chosen = normal.using { if (state != null && it.isDictionary) it.get(state) else null }
+            val chosen = normal.using { states ->
+                val state = dictionary.get(STATE).using { if (it.isName) it.text() else null }
+                if (state == null || !states.isDictionary) null else streamAt(document, states, state)
+            }
             return chosen?.takeIf { it.isStream } ?: chosen?.destroy().let { null }
+        }
+
+        /** What [states] has for [key], as [keyTexts] gives it; a stream is an object of its own, so its number finds it. */
+        private fun streamAt(document: PDFDocument, states: PDFObject, key: String): PDFObject? {
+            if (isPlain(key)) return states.get(key.removePrefix("/"))
+            return states.entryTexts()[key]?.let(::numberIn)?.let { document.newIndirect(it, 0) }
         }
 
         private const val HIDING_FLAGS = PDFAnnotation.IS_INVISIBLE or PDFAnnotation.IS_HIDDEN or PDFAnnotation.IS_NO_VIEW

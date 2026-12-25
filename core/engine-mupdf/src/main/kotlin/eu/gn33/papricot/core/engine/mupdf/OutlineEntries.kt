@@ -100,7 +100,7 @@ internal class OutlineEntries(private val document: PDFDocument) {
             } else {
                 dest.destroy()
                 item.get(ACTION).using { action ->
-                    if (action.get(KIND).using { it.isName && it.asName() == GO_TO }) action.get(DESTINATION) else null
+                    if (action.get(KIND).using { it.isNamed(GO_TO) }) action.get(DESTINATION) else null
                 }
             }
         }

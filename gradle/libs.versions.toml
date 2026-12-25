@@ -34,6 +34,9 @@ hilt = "2.61"
 protobuf = "4.37.1"
 protobufPlugin = "0.10.1"
 
+# Digital signatures
+bouncycastle = "1.87"
+
 # Kotlin libraries
 coroutines = "1.11.0"
 serialization = "1.13.0"
@@ -63,6 +66,7 @@ hilt-android = { module = "com.google.dagger:hilt-android", version.ref = "hilt"
 hilt-compiler = { module = "com.google.dagger:hilt-compiler", version.ref = "hilt" }
 protobuf-javalite = { module = "com.google.protobuf:protobuf-javalite", version.ref = "protobuf" }
 protobuf-protoc = { module = "com.google.protobuf:protoc", version.ref = "protobuf" }
+bouncycastle-pkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
 kotlinx-serialization-core = { module = "org.jetbrains.kotlinx:kotlinx-serialization-core", version.ref = "serialization" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-tracing = { module = "androidx.tracing:tracing", version.ref = "tracing" }

@@ -45,6 +45,7 @@ include(
     ":core:rendering",
     ":core:storage",
     ":core:settings",
+    ":core:signing",
     ":core:ui",
     ":core:testing",
 )

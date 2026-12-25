@@ -4,7 +4,9 @@
 package eu.gn33.papricot.core.engine.mupdf
 
 import com.artifex.mupdf.fitz.Document
+import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EditResult
+import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 
 /**
  * What a [MuPdfSession] keeps about saving (docs/adr/0036-saving.md): the pages edited since the document was opened or
@@ -19,7 +21,10 @@ internal class SessionSaves {
     private val replaced = mutableListOf<Pair<Document, AutoCloseable?>>()
 
     /** The file the last save wrote, which the document is read from now; null before a save. */
-    private var current: AutoCloseable? = null
+    private var current: WritableDocumentFile? = null
+
+    /** The file the document is read from now, once a save wrote it. */
+    val file: DocumentSource? get() = current
 
     /** Pages whose annotations changed since the document was opened or last saved. */
     val editedPages: Set<Int> get() = edited
@@ -39,7 +44,7 @@ internal class SessionSaves {
     }
 
     /** A save replaced [document] by one reading [file]; nothing is edited since. */
-    fun replaced(document: Document, file: AutoCloseable) {
+    fun replaced(document: Document, file: WritableDocumentFile) {
         replaced += document to current
         current = file
         replacedLeft = true
@@ -47,11 +52,11 @@ internal class SessionSaves {
     }
 
     /**
-     * Destroys the replaced documents and closes the files they were read from with [close], unless a display list built
-     * from one is in use.
+     * Destroys the replaced documents and closes the files they were read from with [close], unless one is [inUse], by
+     * a display list built from it or a reader of its file.
      */
-    fun destroyReplaced(displayListsInUse: Boolean, close: (AutoCloseable) -> Unit) {
-        if (replaced.isEmpty() || displayListsInUse) return
+    fun destroyReplaced(inUse: Boolean, close: (AutoCloseable) -> Unit) {
+        if (replaced.isEmpty() || inUse) return
         for ((document, file) in replaced) {
             document.destroy()
             file?.let(close)

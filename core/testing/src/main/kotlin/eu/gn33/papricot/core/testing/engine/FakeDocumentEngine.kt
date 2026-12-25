@@ -3,6 +3,7 @@
 
 package eu.gn33.papricot.core.testing.engine
 
+import eu.gn33.papricot.core.engine.api.DigestAlgorithm
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentEditing
@@ -10,11 +11,15 @@ import eu.gn33.papricot.core.engine.api.DocumentEngine
 import eu.gn33.papricot.core.engine.api.DocumentForms
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.DocumentSignature
+import eu.gn33.papricot.core.engine.api.DocumentSigner
+import eu.gn33.papricot.core.engine.api.DocumentSigning
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.FormScripts
+import eu.gn33.papricot.core.engine.api.NewSignature
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.PageAreaKind
@@ -27,6 +32,9 @@ import eu.gn33.papricot.core.engine.api.ScriptOutcome
 import eu.gn33.papricot.core.engine.api.SearchExcerpt
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.engine.api.SignReport
+import eu.gn33.papricot.core.engine.api.SignatureAppearance
+import eu.gn33.papricot.core.engine.api.SignedBytes
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationContent
@@ -49,6 +57,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.text.Normalizer
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -173,11 +182,17 @@ class FakeDocumentEngine : DocumentEngine {
                 fillableWidgetCount = document.pages.sumOf { page -> page.widgets.count { it.isFillable } },
                 signableWidgetCount = document.pages.sumOf { page -> page.widgets.count { it.isSignable } },
                 xfa = document.xfa,
+                signedCount = document.signedCount,
+                certification = document.certification,
             )
 
         /** Whether a save may append to the file, as MuPdfSession decides. */
         @Volatile
         private var appendable = !info.savedInFull
+
+        /** What the file holds: the document as it was opened or last saved. */
+        @Volatile
+        private var onFile = document
 
         override suspend fun pageSize(page: PageIndex): PageSize {
             val fake = pageOf(page)
@@ -444,21 +459,13 @@ class FakeDocumentEngine : DocumentEngine {
         override suspend fun save(target: WritableDocumentFile): SaveReport {
             currentCoroutineContext().ensureActive()
             checkUsable()
-            val saved = synchronized(edits) {
-                document.copy(
-                    repaired = false,
-                    bytesBeforeHeader = false,
-                    outline = outline,
-                    pages = document.pages.mapIndexed { i, page ->
-                        page.copy(annotations = annotationsByPage[i], boxes = page.boxes + flattenedByPage[i], widgets = widgetsByPage[i])
-                    },
-                )
-            }
+            val saved = written
             try {
                 savedDocuments.write(saved, target)
             } catch (e: IOException) {
                 throw DocumentDamagedException(null, e)
             }
+            onFile = saved
             synchronized(edits) {
                 flattenedBefore = state().formFlattened
                 undoSteps.clear()
@@ -476,6 +483,64 @@ class FakeDocumentEngine : DocumentEngine {
             val incremental = appendable
             appendable = true
             return SaveReport(incremental = incremental, size = target.size)
+        }
+
+        /** The document as a save writes it. */
+        private val written: FakeDocument get() = synchronized(edits) {
+            val now = document.copy(
+                repaired = false,
+                bytesBeforeHeader = false,
+                outline = outline,
+                pages = document.pages.mapIndexed { i, page ->
+                    page.copy(annotations = annotationsByPage[i], boxes = page.boxes + flattenedByPage[i], widgets = widgetsByPage[i])
+                },
+            )
+            val changes = FakeSigning.changesBetween(document.copy(repaired = false, bytesBeforeHeader = false), now)
+            now.copy(signatures = now.signatures.map { it.after(changes) })
+        }
+
+        override suspend fun sign(signature: NewSignature, signer: DocumentSigner, target: WritableDocumentFile): SignReport {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            require(signature.place.page.value < info.pageCount) { "${signature.place.page} is outside the document" }
+            val (signed, name) = FakeSigning.sign(written, signature)
+            val digest = FakeSigning.digestOf(signed)
+            val made = signer.sign(digest)
+            require(made.size in 1..signer.maxBytes) { "A signature of ${made.size} bytes" }
+            try {
+                savedDocuments.write(FakeSigning.withSignature(signed, name, signature, made, digest), target)
+            } catch (e: IOException) {
+                throw DocumentDamagedException(null, e)
+            }
+            return SignReport(name, target.size)
+        }
+
+        /** White, with a black line across the middle for each line of text and for the picture. */
+        override suspend fun previewSignature(look: SignatureAppearance, width: Float, height: Float, zoom: Float): RenderedPixels {
+            val region = DocumentSigning.previewRegion(width, height, zoom)
+            checkUsable()
+            look.picture?.let(FakeStamps::requirePicture)
+            val pixels = FakeRenderedPixels(region.width, region.height, FakeSigning.preview(look, region))
+            synchronized(lock) { openPixels += pixels }
+            return pixels
+        }
+
+        /** As in the file, so without the unsaved edits. */
+        override suspend fun signatures(): List<DocumentSignature> {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            return onFile.signatures.map { it.read }
+        }
+
+        override suspend fun digestOf(covered: SignedBytes, algorithm: DigestAlgorithm): ByteArray {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            val signature = requireNotNull(onFile.signatures.firstOrNull { it.read.covered == covered }) { "The file has no $covered" }
+            return if (algorithm == DigestAlgorithm.Sha256) {
+                signature.digest
+            } else {
+                MessageDigest.getInstance(algorithm.javaName).digest(signature.digest)
+            }
         }
 
         private fun state() =

@@ -10,7 +10,8 @@ package eu.gn33.papricot.core.model
  * [security] how it is encrypted and what it does not allow. [signatureCount] is the number of signature fields the
  * document has, signed or not, and [fillableWidgetCount] the number of widgets of its form fields a reader can fill in
  * (text fields, checkboxes, radio buttons and choices that are not read-only), and [signableWidgetCount] that of its empty
- * signature fields a reader can sign. [savedInFull] is true if a save writes
+ * signature fields a reader can sign. [signedCount] of the signature fields are signed, and [certification] says what a
+ * signature that certifies the document allows after it, if there is one. [savedInFull] is true if a save writes
  * the document anew instead of appending to the file, which breaks any signatures it has; the engine sets it, at least
  * for a repaired document. [xfa] says whether its form is also, or only, an XFA one.
  */
@@ -25,13 +26,31 @@ data class DocumentInfo(
     val fillableWidgetCount: Int = 0,
     val xfa: XfaForm = XfaForm.None,
     val signableWidgetCount: Int = 0,
+    val signedCount: Int = 0,
+    val certification: Certification? = null,
 ) {
     init {
         require(pageCount >= 1) { "A document has at least one page: $pageCount" }
         require(signatureCount >= 0) { "Signature count must not be negative: $signatureCount" }
         require(fillableWidgetCount >= 0) { "Widget count must not be negative: $fillableWidgetCount" }
         require(signableWidgetCount >= 0) { "Widget count must not be negative: $signableWidgetCount" }
+        require(signedCount in 0..signatureCount) { "$signedCount of $signatureCount signature fields cannot be signed" }
     }
+}
+
+/**
+ * What may change in a document after a signature that certifies it (`DocMDP`, ISO 32000-1, 12.8.2.2) without breaking that
+ * certification. None lets anyone add a signature field.
+ */
+enum class Certification {
+    /** Nothing, so it cannot be signed again either. */
+    NoChanges,
+
+    /** Its form may be filled in, and its own signature fields signed. */
+    Forms,
+
+    /** As [Forms], and annotations may be added, changed and removed. */
+    FormsAndAnnotations,
 }
 
 /** The XFA form in a PDF, a kind of form of its own that Papricot does not show (docs/adr/0054-reset-flatten-xfa.md). */

@@ -33,6 +33,10 @@ parcelable OpenReply {
     /** Widgets of form fields a reader can fill in. */
     int fillableWidgetCount;
     int signableWidgetCount;
+    /** Signature fields that are signed. */
+    int signedCount;
+    /** The Certification's ordinal, or -1 for a document that is not certified. */
+    int certification = -1;
     /** The XfaForm's ordinal. */
     int xfa;
     /** Whether a save writes the document anew instead of appending to its file. */

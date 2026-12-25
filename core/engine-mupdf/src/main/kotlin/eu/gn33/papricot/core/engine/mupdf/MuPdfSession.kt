@@ -14,22 +14,30 @@ import com.artifex.mupdf.fitz.PDFDocument
 import com.artifex.mupdf.fitz.PDFPage
 import com.artifex.mupdf.fitz.Page
 import com.artifex.mupdf.fitz.StructuredTextWalker
-import com.artifex.mupdf.fitz.android.AndroidDrawDevice
+import eu.gn33.papricot.core.engine.api.DigestAlgorithm
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentEditing
 import eu.gn33.papricot.core.engine.api.DocumentForms
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.DocumentSignature
+import eu.gn33.papricot.core.engine.api.DocumentSigner
+import eu.gn33.papricot.core.engine.api.DocumentSigning
+import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.FormScripts
+import eu.gn33.papricot.core.engine.api.NewSignature
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.engine.api.SaveReport
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.engine.api.SignReport
+import eu.gn33.papricot.core.engine.api.SignatureAppearance
+import eu.gn33.papricot.core.engine.api.SignedBytes
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.DocumentInfo
@@ -49,12 +57,12 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
@@ -65,6 +73,9 @@ import java.util.concurrent.atomic.AtomicReference
 import com.artifex.mupdf.fitz.Point as FitzPoint
 import com.artifex.mupdf.fitz.Quad as FitzQuad
 import com.artifex.mupdf.fitz.Rect as FitzRect
+
+/** Runs the edit it is given, whose scripts may never end, within a time of its own. */
+typealias ScriptLimit = (edit: () -> EditResult) -> EditResult
 
 /**
  * One MuPDF document (ADR 0008).
@@ -79,14 +90,18 @@ import com.artifex.mupdf.fitz.Rect as FitzRect
 class MuPdfSession internal constructor(
     document: Document,
     override val info: DocumentInfo,
+    /** What the document was opened from, which whoever opened it closes. */
+    private val source: DocumentSource,
     private val dispatcher: CoroutineDispatcher,
-    private val renderDispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** Opens what a save wrote (ADR 0036); held in memory only, for as long as the session is open. */
     private val password: DocumentPassword? = null,
+    /** Runs an edit with scripts, and stops it if they do not end. */
+    private val scriptLimit: ScriptLimit = { it() },
 ) : DocumentSession {
     /** The document, which a save replaces by the file it wrote (ADR 0036). Only touched under [mutex]. */
     private var document: Document = document
     private val mutex = Mutex()
+    private val renderDispatcher: CoroutineDispatcher = Dispatchers.Default
     private val closed = AtomicBoolean(false)
 
     @Volatile
@@ -99,6 +114,12 @@ class MuPdfSession internal constructor(
             (size > PAGE_CACHE_SIZE).also { evict -> if (evict) eldest.value.destroy() }
     }
     private val displayLists = DisplayListCache(DISPLAY_LIST_CACHE_SIZE)
+
+    /** How many calls read the document's file by themselves, outside the lock ([readingFile]). */
+    private val fileReaders = AtomicInteger()
+
+    /** Whether something outside the lock still needs the document, or the file it is read from. */
+    private val inUse: Boolean get() = displayLists.inUse || fileReaders.get() > 0
     private var targets = LinkTargets(document, info.pageCount)
 
     /** The edits of a PDF document (ADR 0035); only used under [mutex]. Other documents cannot be edited. */
@@ -132,22 +153,9 @@ class MuPdfSession internal constructor(
             for (index in first.value until first.value + count) {
                 // An abandoned call stops early; runAbortable then throws the cancellation instead of returning.
                 if (abort.requested) break
-                sizes += pages[index]?.let(::sizeOf) ?: loadedOnlyForSize(index)
+                sizes += pages[index]?.let(::sizeOf) ?: loadedOnlyForSize(document, index)
             }
             sizes
-        }
-    }
-
-    private fun loadedOnlyForSize(index: Int): PageSize? {
-        val page = try {
-            document.loadPage(index)
-        } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
-            return null
-        }
-        return try {
-            sizeOf(page)
-        } finally {
-            page.destroy()
         }
     }
 
@@ -180,10 +188,12 @@ class MuPdfSession internal constructor(
     /** Draws [entry] for [request] on [renderDispatcher], outside the document lock; cancelling aborts MuPDF. */
     private suspend fun replay(entry: DisplayListCache.Entry, request: RenderRequest, target: ByteBuffer) = withContext(renderDispatcher) {
         val abort = Abort(Cookie())
+        val zoom = request.zoom
+        val transform = Matrix(zoom, 0f, 0f, zoom, -entry.origin.x * zoom, -entry.origin.y * zoom)
         try {
             runAbortable(abort) {
                 try {
-                    draw(entry, request, target, it.cookie)
+                    bitmaps.draw(entry.list, transform, request.region, target, it.cookie)
                 } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
                     // A page whose drawing fails is damaged; a cancellation still wins (runAbortable checks first).
                     throw DocumentDamagedException(request.page, e)
@@ -238,36 +248,6 @@ class MuPdfSession internal constructor(
             return null
         }
         return DisplayListCache.Entry(list, DisplayListCache.Origin(bounds.x0, bounds.y0), size)
-    }
-
-    /** Replays [entry] into a reused bitmap, skipping everything outside the tile, and copies the pixels to [target]. */
-    private fun draw(entry: DisplayListCache.Entry, request: RenderRequest, target: ByteBuffer, cookie: Cookie) {
-        val region = request.region
-        val bitmap = bitmaps.take(region.width, region.height)
-        try {
-            val device = AndroidDrawDevice(bitmap, region.left, region.top, 0, 0, region.width, region.height, true)
-            try {
-                val zoom = request.zoom
-                val transform = Matrix(zoom, 0f, 0f, zoom, -entry.origin.x * zoom, -entry.origin.y * zoom)
-                val tile = FitzRect(
-                    region.left.toFloat(),
-                    region.top.toFloat(),
-                    (region.left + region.width).toFloat(),
-                    (region.top + region.height).toFloat(),
-                )
-                entry.list.run(device, transform, tile, cookie)
-                device.close()
-            } finally {
-                device.destroy()
-            }
-            // The Buffer cast avoids ByteBuffer.clear(), which only exists from API 34.
-            val view = target.duplicate()
-            val viewAsBuffer: Buffer = view
-            viewAsBuffer.clear()
-            bitmap.copyPixelsToBuffer(view)
-        } finally {
-            bitmaps.give(bitmap)
-        }
     }
 
     override suspend fun text(page: PageIndex): String = onPage(page, damagedIsFatal = true) { loaded, _ ->
@@ -399,7 +379,9 @@ class MuPdfSession internal constructor(
                 }
                 checkNotNull(loaded as? PDFPage) { NOT_EDITABLE }
             }
-            journal.edit(edit, scripts, info.pageCount, pageAt).also { result ->
+            val make = { journal.edit(edit, scripts, info.pageCount, pageAt) }
+            // Limited only now that the edit has the document to itself: what it waited for is not the scripts' time.
+            (if (scripts == FormScripts.Off) make() else scriptLimit(make)).also { result ->
                 result.changes.forEach { displayLists.retire(it.page.value) }
                 // The pages loaded still list the fields that went.
                 if (edit is DocumentEdit.FlattenForm) pages.letGo()
@@ -431,7 +413,7 @@ class MuPdfSession internal constructor(
         val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
         val formFlattened = editableJournal.state().formFlattened
         val (saved, report) = try {
-            val report = DocumentWriter.write(current, target, editableJournal.appendable)
+            val report = editableJournal.writing { DocumentWriter.write(current, target, editableJournal.appendable) }
             WrittenDocumentCheck.reopen(target, password, current, saves.editedPages) to report
         } catch (e: IOException) {
             throw DocumentDamagedException(null, e)
@@ -446,8 +428,103 @@ class MuPdfSession internal constructor(
         targets = LinkTargets(saved, info.pageCount)
         // MuPDF wrote it from its header on, or appended to a file it could append to.
         journal = DocumentJournal(saved, appendable = true, editableJournal.scriptsGivenUp, formFlattened)
-        saves.destroyReplaced(displayLists.inUse, ::closeQuietly)
+        saves.destroyReplaced(inUse, ::closeQuietly)
         report
+    }
+
+    /**
+     * Signs a copy of the document in [target], with a document of its own that reads it from there: this session's stays as
+     * it is (docs/adr/0059-digital-signing.md).
+     */
+    override suspend fun sign(signature: NewSignature, signer: DocumentSigner, target: WritableDocumentFile): SignReport =
+        access(cancellable = false) {
+            val page = signature.place.page
+            require(page.value < info.pageCount) { "$page is outside the document (${info.pageCount} pages)" }
+            DocumentSigning.requireAllowed(info.certification, signature.place)
+            val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
+            try {
+                val _ = editableJournal.writing { DocumentWriter.write(current, target, editableJournal.appendable) }
+                val copy = WrittenDocumentCheck.reopen(target, password, current, saves.editedPages)
+                try {
+                    val signedPage = setOf(page.value)
+                    SignatureWriter(copy, target).sign(signature, signer) {
+                        WrittenDocumentCheck.reopen(target, password, copy, signedPage)
+                    }
+                } finally {
+                    copy.destroy()
+                }
+            } catch (e: SignerException) {
+                throw e.cause
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                when (e) {
+                    is IllegalArgumentException, is IllegalStateException -> throw e
+                    else -> throw DocumentDamagedException(null, e)
+                }
+            }
+        }
+
+    override suspend fun previewSignature(look: SignatureAppearance, width: Float, height: Float, zoom: Float): RenderedPixels {
+        val region = DocumentSigning.previewRegion(width, height, zoom)
+        val buffer = ByteBuffer.allocateDirect(region.width * region.height * BYTES_PER_PIXEL)
+        previewSignatureInto(look, width, height, zoom, buffer)
+        return HeapRenderedPixels(region.width, region.height, buffer)
+    }
+
+    /** Draws [previewSignature]'s image into [target], as [renderInto] does a page's. */
+    suspend fun previewSignatureInto(look: SignatureAppearance, width: Float, height: Float, zoom: Float, target: ByteBuffer) {
+        val region = DocumentSigning.previewRegion(width, height, zoom)
+        require(target.capacity() >= region.width * region.height * BYTES_PER_PIXEL) { "The target is too small" }
+        check(!closed.get()) { "The session is closed" }
+        // It needs nothing of the document, so it neither waits for it nor keeps it.
+        withContext(renderDispatcher) {
+            val list = DigitalSignatureLook.draw(look, width, height)
+            try {
+                bitmaps.draw(list, Matrix(zoom, 0f, 0f, zoom, 0f, 0f), region, target, cookie = null)
+            } finally {
+                list.destroy()
+            }
+        }
+    }
+
+    override suspend fun signatures(): List<DocumentSignature> {
+        if (info.signedCount == 0) return emptyList()
+        return readingFile { file, stop ->
+            try {
+                SignatureReader(file, password, stop).read()
+            } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+                throw DocumentDamagedException(null, e)
+            }
+        }
+    }
+
+    override suspend fun digestOf(covered: SignedBytes, algorithm: DigestAlgorithm): ByteArray =
+        readingFile { file, stop -> SignatureReader.digest(file, covered, algorithm, stop) ?: ByteArray(0) }
+
+    /**
+     * Runs [block] on the file the document is read from, which stays open meanwhile, outside the document lock, so pages are
+     * drawn as ever; `stop` tells it when nobody waits for its result any more.
+     */
+    private suspend fun <T> readingFile(block: (file: DocumentSource, stop: () -> Boolean) -> T): T {
+        val file = mutex.withLock {
+            check(!closed.get()) { "The session is closed" }
+            fileReaders.incrementAndGet()
+            saves.file ?: source
+        }
+        try {
+            return withContext(dispatcher) {
+                val result = try {
+                    block(file) { !isActive || closed.get() }
+                } catch (e: IOException) {
+                    throw DocumentDamagedException(null, e)
+                }
+                ensureActive()
+                check(!closed.get()) { "The session is closed" }
+                result
+            }
+        } finally {
+            fileReaders.decrementAndGet()
+            if (closed.get() || saves.replacedLeft) tryDestroy()
+        }
     }
 
     override suspend fun editState(): EditState =
@@ -567,9 +644,9 @@ class MuPdfSession internal constructor(
                 mutex.unlock()
             }
             val workLeft = when {
-                !closed.get() -> saves.replacedLeft && !displayLists.inUse
+                !closed.get() -> saves.replacedLeft && !inUse
                 destroyed -> releasedAfterDestroy.get() != null
-                else -> !displayLists.inUse
+                else -> !inUse
             }
             if (!workLeft) return
         }
@@ -578,15 +655,15 @@ class MuPdfSession internal constructor(
     /** Called under [mutex]. */
     private fun destroyIfUnused() {
         if (!closed.get()) {
-            saves.destroyReplaced(displayLists.inUse, ::closeQuietly)
+            saves.destroyReplaced(inUse, ::closeQuietly)
             return
         }
         displayLists.retireAll()
-        if (!destroyed && !displayLists.inUse) {
+        if (!destroyed && !inUse) {
             destroyed = true
             pages.values.forEach { it.destroy() }
             pages.clear()
-            saves.destroyReplaced(displayListsInUse = false, ::closeQuietly)
+            saves.destroyReplaced(inUse = false, ::closeQuietly)
             document.destroy()
             saves.closeCurrent(::closeQuietly)
             destroyed()
@@ -736,6 +813,19 @@ class MuPdfSession internal constructor(
 
         /** How long the engine keeps its caches with no document open. */
         const val IDLE_MS = 5_000L
+
+        fun loadedOnlyForSize(document: Document, index: Int): PageSize? {
+            val page = try {
+                document.loadPage(index)
+            } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
+                return null
+            }
+            return try {
+                sizeOf(page)
+            } finally {
+                page.destroy()
+            }
+        }
 
         /** The displayed size of [page]; null if MuPDF reports bounds no page can have (for example an infinite UserUnit). */
         fun sizeOf(page: Page): PageSize? {

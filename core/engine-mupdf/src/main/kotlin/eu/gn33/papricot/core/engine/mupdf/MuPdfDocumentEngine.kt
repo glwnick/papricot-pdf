@@ -28,7 +28,10 @@ import kotlinx.coroutines.ensureActive
  * It opens PDF files only: MuPDF can read other formats, but those are added deliberately in a later phase.
  * Sessions it returns are [MuPdfSession]s.
  */
-class MuPdfDocumentEngine(private val dispatcher: CoroutineDispatcher = Dispatchers.IO) : DocumentEngine {
+class MuPdfDocumentEngine(
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val scriptLimit: ScriptLimit = { it() },
+) : DocumentEngine {
     override suspend fun open(source: DocumentSource, password: DocumentPassword?): OpenResult {
         currentCoroutineContext().ensureActive()
         // Parsing cannot be interrupted, and a session created after cancellation must not leak.
@@ -81,8 +84,10 @@ class MuPdfDocumentEngine(private val dispatcher: CoroutineDispatcher = Dispatch
             fields.fillable,
             xfaOf(document, fields),
             fields.signable,
+            fields.signed,
+            fields.certification,
         )
-        return OpenResult.Opened(MuPdfSession(document, info, dispatcher, password = password))
+        return OpenResult.Opened(MuPdfSession(document, info, source, dispatcher, password = password, scriptLimit = scriptLimit))
     }
 
     /** The widgets of the document's form; none where the form cannot be read, which then has no usable fields either. */

@@ -44,10 +44,10 @@ internal object FakeForms {
         }
         if (newValue == widget.value && newChosen == widget.chosen) return null
         val after = widgets.map { page ->
-            page.map { if (it.name == widget.name) it.copy(value = newValue, chosen = newChosen) else it }
+            page.map { if (it.isSameFieldAs(widget)) it.copy(value = newValue, chosen = newChosen) else it }
         }
         val changes = widgets.mapIndexedNotNull { page, list ->
-            val field = list.filter { it.name == widget.name }
+            val field = list.filter { it.isSameFieldAs(widget) }
             if (field.isEmpty()) null else PageChange(PageIndex(page), field.map { it.bounds })
         }
         return Made(after, changes)

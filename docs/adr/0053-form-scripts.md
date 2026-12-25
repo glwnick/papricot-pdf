@@ -35,6 +35,7 @@ What MuPDF gives, read from its source:
   Clearing a field is always allowed, although MuPDF's helper functions refuse an empty number or date.
 - **Scripts that take too long are given up** (`ScriptRunner`): once a fill's scripts ran for five seconds, or failed as a whole, they no longer run in this document while it is open, the value is written without them, and the reader is told once.
   A fill still running after 15 seconds stops the engine's process (`ScriptWatchdog`), which starts again as after any crash.
+  The time counts from when the fill has the document to itself, not while it waits for a page being read.
   MuJS alone is not enough: its limit is for one script, and a form may have thousands.
 - **The edit log keeps the answers, not the results**: a kept fill is made again with the same answers after a crash, and asks nothing.
 

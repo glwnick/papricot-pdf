@@ -35,7 +35,7 @@ object EditLogFormat {
      * 3: line endings and cloudy borders (2026-12-15). 4: text boxes' font size and callout (2026-12-16). 5: notes' icon
      * and status (2026-12-16). 6: deleting several, moving, restyling and erasing (2026-12-17). 7: flattening, outline
      * entries and stamps (2026-12-17). 8: answers to forms' scripts (2026-12-23).
-     * 9: resetting and flattening the form (2026-12-24).
+     * 9: resetting and flattening the form (2026-12-24). 10: signatures drawn, typed or from a picture (2026-12-24).
      */
     private const val VERSION = 10
 

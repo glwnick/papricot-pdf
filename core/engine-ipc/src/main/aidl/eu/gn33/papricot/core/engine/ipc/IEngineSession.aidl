@@ -18,7 +18,12 @@ import eu.gn33.papricot.core.engine.ipc.SaveReply;
 import eu.gn33.papricot.core.engine.ipc.PageSizeReply;
 import eu.gn33.papricot.core.engine.ipc.PageSizesReply;
 import eu.gn33.papricot.core.engine.ipc.SearchReply;
+import eu.gn33.papricot.core.engine.ipc.IDocumentSigner;
+import eu.gn33.papricot.core.engine.ipc.SignReply;
+import eu.gn33.papricot.core.engine.ipc.SignatureParcel;
 import eu.gn33.papricot.core.engine.ipc.BoxesReply;
+import eu.gn33.papricot.core.engine.ipc.BytesReply;
+import eu.gn33.papricot.core.engine.ipc.SignaturesReply;
 import eu.gn33.papricot.core.engine.ipc.TextLayoutReply;
 import eu.gn33.papricot.core.engine.ipc.TextReply;
 
@@ -101,6 +106,37 @@ interface IEngineSession {
      * document from it from then on (docs/adr/0036-saving.md).
      */
     SaveReply save(in ParcelFileDescriptor target);
+
+    /**
+     * Writes the document and a digital signature on the page, which signer makes, into target, as save does, but goes on
+     * reading the document from where it did (docs/adr/0059-digital-signing.md).
+     */
+    SignReply sign(
+        int page, in SignatureParcel signature, in @nullable SharedMemory picture, IDocumentSigner signer,
+        in ParcelFileDescriptor target);
+
+    /**
+     * Draws how a signature showing picture and lines will look in a field width by height points large into target, as
+     * render does; returns one of EngineProtocol's ERROR_ codes.
+     */
+    int previewSignature(
+        in @nullable String[] lines, in @nullable SharedMemory picture, float width, float height, float zoom,
+        in SharedMemory target);
+
+    /**
+     * The signatures of the document's file from the one with index first on, without their contents
+     * (docs/adr/0062-signature-validation.md); cancel(requestId) aborts it.
+     */
+    SignaturesReply signatures(long requestId, int first);
+
+    /** The contents from byte first on, as many as fit a reply, of a signature of those last read. */
+    BytesReply signatureContents(int index, int first);
+
+    /**
+     * The digest, by the ordinal of DigestAlgorithm, of the document's file up to firstEnd and from secondStart to end;
+     * cancel(requestId) aborts it.
+     */
+    BytesReply digestOf(long requestId, long firstEnd, long secondStart, long end, int algorithm);
 
     oneway void close();
 }

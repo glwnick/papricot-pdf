@@ -21,7 +21,7 @@ internal object StampParcels {
     /** [edit] as a parcel, and its picture in read-only shared memory the caller closes, if it has one. */
     fun encode(edit: DocumentEdit.AddStamp): Pair<StampParcel, SharedMemory?> {
         val parcel = StampParcel().apply {
-            bounds = with(edit.bounds) { floatArrayOf(left, top, right, bottom) }
+            bounds = encodeBox(edit.bounds)
             author = edit.author
         }
         return when (val stamp = edit.stamp) {
@@ -40,7 +40,8 @@ internal object StampParcels {
         }
     }
 
-    private fun shared(bytes: ByteArray): SharedMemory {
+    /** [bytes] in read-only shared memory, which the caller closes. */
+    fun shared(bytes: ByteArray): SharedMemory {
         val memory = SharedMemory.create("papricot-stamp", bytes.size)
         try {
             val mapping = memory.mapReadWrite()
@@ -60,7 +61,6 @@ internal object StampParcels {
     /** The stamp [parcel] and [picture] say for [page]; one of the wrong shape throws [IllegalArgumentException]. */
     fun decode(page: PageIndex, parcel: StampParcel, picture: SharedMemory?): DocumentEdit.AddStamp {
         val box = requireNotNull(parcel.bounds) { "A stamp without a box" }
-        require(box.size == RECT_FLOATS) { "A stamp's box of ${box.size} values" }
         val title = parcel.title
         val stamp = when {
             picture == null -> Stamp.Words(
@@ -72,10 +72,11 @@ internal object StampParcels {
             title != null -> Stamp.Signature(bytesOf(picture), title, parcel.detail.orEmpty(), parcel.color)
             else -> Stamp.Picture(bytesOf(picture))
         }
-        return DocumentEdit.AddStamp(page, rectOf(box), stamp, parcel.author.orEmpty())
+        return DocumentEdit.AddStamp(page, decodeBox(box), stamp, parcel.author.orEmpty())
     }
 
-    private fun bytesOf(picture: SharedMemory): ByteArray {
+    /** The bytes of a picture [shared] with this process. */
+    fun bytesOf(picture: SharedMemory): ByteArray {
         require(picture.size in 1..Stamp.MAX_PICTURE_BYTES) { "A picture of ${picture.size} bytes" }
         val mapping: ByteBuffer = picture.mapReadOnly()
         try {
@@ -85,8 +86,11 @@ internal object StampParcels {
         }
     }
 
-    /** The rectangle [box] gives as left, top, right and bottom, as [encode] writes it. */
-    private fun rectOf(box: FloatArray): Rect {
+    fun encodeBox(box: Rect): FloatArray = with(box) { floatArrayOf(left, top, right, bottom) }
+
+    /** The rectangle [box] gives as left, top, right and bottom, as [encodeBox] writes it. */
+    fun decodeBox(box: FloatArray): Rect {
+        require(box.size == RECT_FLOATS) { "A box of ${box.size} values" }
         val (left, top) = box
         val (right, bottom) = box.drop(2)
         return Rect(left, top, right, bottom)

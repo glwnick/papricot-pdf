@@ -20,6 +20,7 @@ android {
 dependencies {
     implementation(projects.core.ui)
     implementation(projects.core.engineIpc)
+    implementation(projects.core.signing)
     implementation(projects.core.storage)
     implementation(projects.core.settings)
     implementation(projects.feature.home)

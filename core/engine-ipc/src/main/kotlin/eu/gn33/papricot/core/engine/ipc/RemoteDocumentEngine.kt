@@ -19,6 +19,7 @@ import eu.gn33.papricot.core.engine.api.FileDescriptorSource
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.openUninterruptibly
+import eu.gn33.papricot.core.model.Certification
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.DocumentPermission
@@ -271,6 +272,8 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
             savedInFull = savedInFull || repaired,
             fillableWidgetCount = fillableWidgetCount.coerceAtLeast(0),
             signableWidgetCount = signableWidgetCount.coerceAtLeast(0),
+            signedCount = signedCount.coerceIn(0, signatureCount.coerceAtLeast(0)),
+            certification = Certification.entries.getOrNull(certification),
             xfa = XfaForm.entries.getOrElse(xfa) { XfaForm.None },
         )
     }

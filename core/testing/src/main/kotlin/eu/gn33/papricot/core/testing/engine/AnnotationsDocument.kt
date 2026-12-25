@@ -161,5 +161,6 @@ object AnnotationsDocument {
     val fake: FakeDocument = FakeDocument(
         pages = listOf(FakePage(annotations = PAGE_ONE), FakePage(annotations = PAGE_TWO)),
         signatureCount = SIGNATURE_FIELDS,
+        signedCount = 0,
     )
 }

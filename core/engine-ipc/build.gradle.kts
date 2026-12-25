@@ -14,5 +14,6 @@ dependencies {
     implementation(projects.core.engineMupdf)
     implementation(libs.kotlinx.coroutines.core)
 
+    androidTestImplementation(projects.core.signing)
     androidTestImplementation(projects.core.testing)
 }

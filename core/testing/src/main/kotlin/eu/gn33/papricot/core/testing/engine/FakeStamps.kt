@@ -29,7 +29,7 @@ internal object FakeStamps {
         return AnnotationContent(AnnotationKind.Stamp, edit.bounds, color = color, text = text, author = edit.author).normalized()
     }
 
-    private fun requirePicture(image: ByteArray) =
+    fun requirePicture(image: ByteArray) =
         require(image.startsWith(PNG) || image.startsWith(JPEG)) { "Not a picture" }
 
     private fun ByteArray.startsWith(prefix: ByteArray) = size > prefix.size && prefix.indices.all { this[it] == prefix[it] }

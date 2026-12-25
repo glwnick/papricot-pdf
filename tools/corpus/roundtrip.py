@@ -16,16 +16,21 @@ With --filled, the written file is the original with text fields filled in (tool
 values given, every other text field keeps its own, PDFium (Chrome) and pdf.js (Firefox) read the same values, and every
 renderer draws the checked pages as before outside the filled widgets and, inside them, something new that PDFium draws
 too (Poppler and Ghostscript have no way to read fields here, so they are checked by what they draw).
+With --signed, the written file is the original with one signature that shows (tools/interop/check-signed.py): every
+renderer draws the checked pages as before but for one box on the signature's page, no larger than its field, and that box
+is where PDFium draws it.
 
 Usage:
   roundtrip.py ORIGINAL WRITTEN               validate one pair; exit 1 on failure
   roundtrip.py --annotated ORIGINAL WRITTEN   validate a pair whose page 1 gained one annotation
   roundtrip.py --filled ORIGINAL WRITTEN VALUES.json
                                               validate a pair whose text fields VALUES names (full name to value) were filled
+  roundtrip.py --signed ORIGINAL WRITTEN      validate a pair where one signature was added
   roundtrip.py --self-test                    rewrite sample corpus files with qpdf (must pass) and damage them (must fail),
                                               in every renderer on its own too
 """
 
+import base64
 import json
 import os
 import re
@@ -64,6 +69,9 @@ DRAWN = 48
 # A light gray line that falls between two pixels is spread over both, each half as far from white: where a form's own
 # lines are looked for again, this much counts.
 FAINT = DRAWN // 2
+# A signature's drawing may end this many pixels from where PDFium's does, and is looked for on this many pages at most.
+SIGNED_REACH = 4
+MAX_SIGNED_PAGES = 60
 TIMEOUT_SECONDS = 120
 # Address space a validator may use.
 MEMORY_LIMIT_BYTES = 2 << 30
@@ -535,6 +543,104 @@ def drawing_problems(original, written, places, pages, renderers):
     return problems
 
 
+def signature_widgets(path):
+    """
+    The places of the signatures in [path], by their dictionaries: each a page number and its field's longer and shorter
+    side in points, whichever way the page is turned. None if qpdf cannot tell.
+    """
+    listed, objects = qpdf_json(path, "pages"), qpdf_json(path, "qpdf")
+    if not listed or not objects or len(objects) < 2:
+        return None
+    values = {key[len("obj:"):]: value.get("value") for key, value in objects[1].items() if key.startswith("obj:")}
+
+    def resolved(value):
+        return values.get(value) if isinstance(value, str) and REFERENCE.match(value) else value
+
+    found = {}
+    for number, page in enumerate(listed, 1):
+        for reference in resolved((values.get(page["object"]) or {}).get("/Annots")) or []:
+            widget = resolved(reference)
+            if not isinstance(widget, dict) or widget.get("/Subtype") != "/Widget":
+                continue
+            field = widget if "/V" in widget else resolved(widget.get("/Parent")) or {}
+            signature, box = field.get("/V"), resolved(widget.get("/Rect"))
+            value = resolved(signature)
+            if isinstance(value, dict) and "/ByteRange" in value and isinstance(box, list):
+                left, bottom, right, top = (float(resolved(side)) for side in box)
+                shorter, longer = sorted((abs(right - left), abs(top - bottom)))
+                found[json.dumps(value, sort_keys=True)] = (number, longer, shorter)
+    return found
+
+
+def validate_signed(original, written, renderers=RENDERERS):
+    """Returns a list of problems; empty when [written] is [original] with one signature more, which every renderer shows."""
+    problems, _ = no_worse(original, written, annotated=True)
+    if problems:
+        return problems
+    before, after = signature_widgets(original), signature_widgets(written)
+    if before is None or after is None:
+        return ["qpdf cannot list the signatures"]
+    added = [place for signature, place in after.items() if signature not in before]
+    if len(added) != 1:
+        return [f"{len(added)} signatures added, not one"]
+    page, longer, shorter = added[0]
+    pages = min(max(MAX_PAGES, page), MAX_SIGNED_PAGES)
+    if page > pages:
+        return [f"the signature is on page {page}, past those checked"]
+    work = tempfile.mkdtemp(prefix="roundtrip-signed-")
+    boxes = {}
+    try:
+        for renderer in renderers:
+            images = [render(renderer, path, pages, os.path.join(work, renderer, which), dpi=FILLED_DPI, forms=True)
+                      for which, path in (("original", original), ("written", written))]
+            if not images[0]:
+                continue  # the original itself does not render in this renderer; nothing to compare
+            if len(images[1]) < len(images[0]):
+                problems.append(f"{renderer}: rendered {len(images[1])} of {len(images[0])} pages")
+                continue
+            for number, (a, b) in enumerate(zip(*images), 1):
+                box = changed_box(a, b)
+                if box is None:
+                    problems.append(f"{renderer}: page {number} has a different size")
+                elif number == page:
+                    with Image.open(a) as image:
+                        boxes[renderer] = (box, image.size)
+                    if not box:
+                        problems.append(f"{renderer}: page {number} does not show the signature")
+                        continue
+                    sides = sorted((box[2] - box[0], box[3] - box[1]))
+                    limits = [side * FILLED_DPI / 72 + 2 * FILLED_MARGIN + 1 for side in (shorter, longer)]
+                    if any(side > limit for side, limit in zip(sides, limits)):
+                        problems.append(f"{renderer}: page {number} changed in {box}, more than the signature's field")
+                elif box:
+                    problems.append(f"{renderer}: page {number} changed in {box}, without a signature")
+    finally:
+        shutil.rmtree(work)
+    reference, size = boxes.get("pdfium", ((), None))
+    for renderer, (box, its_size) in boxes.items():
+        # Some draw the page's media box and others its crop box, where the same place is elsewhere in the image.
+        if box and reference and its_size == size and not (within(box, reference) or within(reference, box)):
+            problems.append(f"{renderer}: draws the signature in {box}, PDFium in {reference}")
+    return problems
+
+
+def within(box, other):
+    """
+    Whether [box] lies in [other], give or take SIGNED_REACH pixels. A part of what a signature draws may look like what
+    was there in one renderer and not in another, such as an empty field's frame, which PDFium leaves out.
+    """
+    return box[0] >= other[0] - SIGNED_REACH and box[1] >= other[1] - SIGNED_REACH and \
+        box[2] <= other[2] + SIGNED_REACH and box[3] <= other[3] + SIGNED_REACH
+
+
+def changed_box(image_a, image_b):
+    """The box of the pixels that differ clearly between two gray images, () if none do; None if their sizes differ."""
+    with Image.open(image_a) as a, Image.open(image_b) as b:
+        if a.size != b.size:
+            return None
+        return ImageChops.difference(a.convert("L"), b.convert("L")).point(lambda value: 255 if value > DRAWN else 0).getbbox() or ()
+
+
 def fill_with_qpdf(source, target, values, appearances=True):
     """
     [source] with its text fields [values] (full name to value) filled in by qpdf, which draws their appearances unless
@@ -635,7 +741,8 @@ def self_test():
                 if not validate(sample, path, annotated=True):
                     failures += 1
                     print(f"FAIL  {name}: {damage} was accepted as one note added")
-        failures += filled_self_test(root, work, checked_damages) + drawing_self_test(checked_damages)
+        failures += filled_self_test(root, work, checked_damages) + drawing_self_test(checked_damages) \
+            + signed_self_test(root, work, checked_damages)
         # An original's own errors may stay in a copy with one note added, but no new one may appear.
         error = "WARNING: x.pdf (object 3 0, offset 12): stream filter type is not name or array"
 
@@ -650,7 +757,7 @@ def self_test():
             print("FAIL  a new error was taken for one the original has")
         expected_damages = {"truncated", "rotated page 1", "last page dropped", "no note added", "note added and page 1 rotated",
                             "two notes added", "existing note changed"} | {f"drawing over page 1 in {renderer}" for renderer in RENDERERS} \
-            | {f"filled form: {damage}" for damage in FILLED_DAMAGES} | {f"filled field: {damage}" for damage in DRAWING_DAMAGES}
+            | {f"signed form: {damage}" for damage in SIGNED_DAMAGES} | {f"filled form: {damage}" for damage in FILLED_DAMAGES} | {f"filled field: {damage}" for damage in DRAWING_DAMAGES}
         if checked_damages != expected_damages:
             print(f"FAIL  self-test exercised only {sorted(checked_damages)}")
             return 1
@@ -662,7 +769,8 @@ def self_test():
               f"a drawing over page 1 fails in each of {', '.join(RENDERERS)}; "
               "a filled form passes, and fails with another value, without appearances, unchanged or drawn over; "
               "a filled field passes with lines of another width or spread over two pixels, and fails with its lines gone, its text elsewhere, other, "
-              "missing or added to, or an old value left")
+              "missing or added to, or an old value left; "
+              "a signed form passes, and fails without its signature, or with it not shown, drawn over or on another page too")
         return 0
     finally:
         shutil.rmtree(work)
@@ -697,6 +805,60 @@ def filled_self_test(root, work, checked):
             failures += 1
             print(f"FAIL  {FILLED_FORM}: a filled form with {damage} was accepted")
     return failures
+
+
+SIGNED_DAMAGES = ("unsigned", "not shown", "drawn over", "shown elsewhere too")
+
+
+def signed_self_test(root, work, checked):
+    """
+    A signature pasted into a real form, by qpdf, must pass --signed, though it signs nothing: only what shows counts here.
+    Without it, without its appearance, or with more drawn than it, the form must fail. Returns the number of failures.
+    """
+    original = os.path.join(root, FILLED_FORM)
+    signed = sign_with_qpdf(original, os.path.join(work, "signed.pdf"))
+    problems = validate_signed(original, signed)
+    if problems:
+        print(f"FAIL  {FILLED_FORM}: a signed form was rejected: {problems}")
+        return 1
+    damaged = {
+        "unsigned": original,
+        "not shown": sign_with_qpdf(original, os.path.join(work, "signed-hidden.pdf"), drawing=""),
+        "drawn over": qpdf_copy(signed, os.path.join(work, "signed-overlaid.pdf"), "--overlay", OVERLAY, "--to=1", "--from=1", "--"),
+        "shown elsewhere too": qpdf_copy(signed, os.path.join(work, "signed-twice.pdf"), "--overlay", signed, "--to=2", "--from=1", "--"),
+    }
+    failures = 0
+    for damage, path in damaged.items():
+        checked.add(f"signed form: {damage}")
+        if not validate_signed(original, path):
+            failures += 1
+            print(f"FAIL  {FILLED_FORM}: a signed form, {damage}, was accepted")
+    return failures
+
+
+def sign_with_qpdf(source, target, drawing="0 0.3 0.8 rg 0 0 200 50 re f"):
+    """[source] with a field on page 1 that has a signature dictionary, and shows [drawing]."""
+    page = qpdf_json(source, "pages")[0]["object"]
+    content = objects_of(source, [page])[page]["value"]
+    annotations = content.get("/Annots", [])
+    if isinstance(annotations, str):
+        annotations = objects_of(source, [annotations])[annotations]["value"]
+    root = qpdf_json(source, "qpdf", "trailer")[1]["trailer"]["value"]["/Root"]
+    form = objects_of(source, [root])[root]["value"]["/AcroForm"]
+    fields = objects_of(source, [form])[form]["value"]
+    signature = {"/Type": "/Sig", "/ByteRange": [0, 1, 2, 3], "/Contents": "b:00"}
+    look = {"stream": {"dict": {"/Type": "/XObject", "/Subtype": "/Form", "/BBox": [0, 0, 200, 50]},
+                       "data": base64.b64encode(drawing.encode()).decode()}}
+    widget = {"/Type": "/Annot", "/Subtype": "/Widget", "/FT": "/Sig", "/T": "u:Signed", "/F": 4, "/Rect": [100, 300, 300, 350],
+              "/V": "90001 0 R", "/AP": {"/N": "90002 0 R"}}
+    content = {**content, "/Annots": [*annotations, "90003 0 R"]}
+    objects = {f"obj:{page}": {"value": content}, "obj:90001 0 R": {"value": signature}, "obj:90002 0 R": look,
+               "obj:90003 0 R": {"value": widget}, f"obj:{form}": {"value": {**fields, "/Fields": [*fields["/Fields"], "90003 0 R"]}}}
+    update = target + ".json"
+    with open(update, "w", encoding="utf-8") as f:
+        json.dump({"version": 2, "parameters": {}, "qpdf": [{"jsonversion": 2, "pushedinheritedpageresources": False,
+                                                              "calledgetallpages": False, "maxobjectid": 90003}, objects]}, f)
+    return qpdf_copy(source, target, f"--update-from-json={update}")
 
 
 DRAWING_DAMAGES = ("lines gone", "text elsewhere", "other text", "part of the text", "more text", "no text", "old value left")
@@ -816,13 +978,14 @@ def main(args):
         if not problems:
             print(f"OK    {args[2]} is {args[1]} filled in")
         return 1 if problems else 0
+    signed = args[:1] == ["--signed"]
     annotated = args[:1] == ["--annotated"]
-    if annotated:
+    if annotated or signed:
         args = args[1:]
     if len(args) != 2:
         print(__doc__)
         return 2
-    problems = validate(*args, annotated=annotated)
+    problems = validate_signed(*args) if signed else validate(*args, annotated=annotated)
     if problems:
         for problem in problems:
             print(f"FAIL  {problem}")

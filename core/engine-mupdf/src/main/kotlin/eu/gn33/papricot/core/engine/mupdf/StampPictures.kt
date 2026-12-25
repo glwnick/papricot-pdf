@@ -23,7 +23,7 @@ internal class StampPictures(private val document: PDFDocument) {
         drawn.using {
             for (name in it) {
                 name.using(it::get).using { item ->
-                    val isPicture = item.get("Subtype").using { kind -> kind.isName && kind.asName() == "Image" }
+                    val isPicture = item.get("Subtype").using { kind -> kind.isNamed("Image") }
                     if (isPicture) {
                         compressStream(item)
                         item.get("SMask").using(::compressStream)

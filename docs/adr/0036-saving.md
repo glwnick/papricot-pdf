@@ -21,6 +21,8 @@ MuPDF also reads files with bytes before their `%PDF-` header, but its stream wr
   The app passes an empty private file, open for reading and writing (`WritableDocumentFile`; through binder, its descriptor).
   The engine writes incrementally where MuPDF allows it and the file has nothing before its header, else in full, then opens what it wrote as a new document and checks it: it parses, it has the same number of pages, and every annotation on every page edited since the last save is there as the session has it.
   Only then does the session continue on the new document, dropping the old one, so what the engine reads is byte for byte what the reader has; a check that fails leaves the session as it was and reports the file as damaged.
+  MuPDF takes a document it wrote for saved, and would leave the edits out of the next file.
+  `write_document.c`, linked into MuPDF's library with `--wrap`, keeps the document as unsaved as it was, so a save that failed can be made again, and a document can be written for signing while it stays open (ADR 0059).
   The engine keeps the password of an encrypted document in memory for as long as the session is open, to open the written file; it is never written anywhere (`PLAN.md`: document passwords are never persisted).
   MuPDF's journal belongs to one document object, so undo and redo start again after a save, as in many mobile editors.
 - **The app writes the original only from a checked file** (`DocumentFiles` in `:core:storage`, which names documents by their URIs as text like the recent documents do, driven by the viewer's `DocumentChanges`).
@@ -39,8 +41,8 @@ MuPDF also reads files with bytes before their `%PDF-` header, but its stream wr
   An edit a damaged page cannot take is refused, the reader is told which page, and editing goes on.
 - **Nothing is saved unless the reader asks.** Leaving a document with unsaved changes (back, "Open another", another document sent by an app) asks: save, discard, or keep editing.
   There is no autosave into the reader's file; task 3 keeps unsaved edits safe in private storage instead.
-- **Signatures**: a document with signature fields that cannot be saved incrementally warns before its first edit that saving will break the signatures; one that can be saved incrementally keeps them valid and asks nothing.
-  The engine says so when the document opens (`DocumentInfo.savedInFull`: it was repaired, or has bytes before its header) and the viewer asks when that and `signatureCount` are both set.
+- **Signatures**: a signed document that cannot be saved incrementally warns before its first edit that saving will break the signatures; one that can be saved incrementally keeps them valid and asks nothing.
+  The engine says so when the document opens (`DocumentInfo.savedInFull`: it was repaired, or has bytes before its header) and the viewer asks when that is set and one of its signature fields is signed (`signedCount`).
   Every way into editing goes through `SignatureConsent.startEditing` in the viewer, which asks once per opened document ("Edit a signed document?"); an edit before the reader accepted is refused, so no tool can skip the question.
   MuPDF may also find damage later, while reading a page, and repair the document then; from that moment it saves in full.
   So every `EditState` says whether a save now writes in full (`savesInFull`), and before saving a signed document whose reader was not asked yet, the viewer asks the engine and, if so, asks the reader first ("Save a signed document?") and makes the same save again once they accept.

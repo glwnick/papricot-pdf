@@ -26,9 +26,16 @@ import eu.gn33.papricot.core.model.TextLayout
  * - [EngineDiedException] when the engine process stopped; the session is unusable and the document must be reopened.
  *
  * How a session reads annotations and edits the document is [DocumentEditing]; how it reads its form, [DocumentForms];
- * how it saves it, [DocumentSaving].
+ * how it saves it, [DocumentSaving]; how it signs it, [DocumentSigning]; what it says of the signatures it has,
+ * [DocumentSignatureReading].
  */
-interface DocumentSession : DocumentEditing, DocumentForms, DocumentSaving, AutoCloseable {
+interface DocumentSession :
+    DocumentEditing,
+    DocumentForms,
+    DocumentSaving,
+    DocumentSigning,
+    DocumentSignatureReading,
+    AutoCloseable {
     /** Read when the document was opened; available without suspending. */
     val info: DocumentInfo
 

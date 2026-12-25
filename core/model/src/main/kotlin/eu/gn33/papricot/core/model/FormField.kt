@@ -144,6 +144,9 @@ data class FormWidget(
     /** Whether a checkbox or radio button is on. */
     val isOn: Boolean get() = onState != null && value == onState
 
+    /** Whether this and [other] show one field: the same name, or, as a field without one is alone, the same widget. */
+    fun isSameFieldAs(other: FormWidget): Boolean = if (name.isEmpty()) id == other.id else name == other.name
+
     /** Whether the reader can change the field here. */
     val isFillable: Boolean get() = !flags.readOnly && kind != FieldKind.PushButton && kind != FieldKind.Signature
 

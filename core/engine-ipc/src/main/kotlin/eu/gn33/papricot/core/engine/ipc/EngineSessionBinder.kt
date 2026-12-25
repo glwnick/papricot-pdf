@@ -6,8 +6,10 @@ package eu.gn33.papricot.core.engine.ipc
 import android.os.ParcelFileDescriptor
 import android.os.SharedMemory
 import android.util.Log
+import eu.gn33.papricot.core.engine.api.DigestAlgorithm
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.DocumentSignature
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FormScripts
@@ -17,6 +19,8 @@ import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.ScriptButton
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.engine.api.SignatureAppearance
+import eu.gn33.papricot.core.engine.api.SignedBytes
 import eu.gn33.papricot.core.engine.mupdf.MuPdfSession
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.LinkTarget
@@ -69,6 +73,10 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
     private var widgets: PageWidgetParts? = null
 
     private class PageWidgetParts(val page: Int, val widgets: List<FormWidgetParcel>)
+
+    /** The signatures last read, whose contents the app reads after them. */
+    @Volatile
+    private var signatures: List<DocumentSignature> = emptyList()
 
     private class PageMatches(val page: Int, val query: SearchQuery, val hits: List<SearchHitParcel>)
 
@@ -290,7 +298,7 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
 
     /** Makes [edit], which must end in time if scripts run. */
     private suspend fun made(edit: DocumentEdit, scripts: FormScripts): EditResult =
-        if (scripts == FormScripts.Off) session.edit(edit) else ScriptWatchdog.watched { session.edit(edit, scripts) }
+        session.edit(edit, scripts)
 
     private fun buttonOf(answer: Int): ScriptButton =
         requireNotNull(ScriptButton.entries.getOrNull(answer)) { "Unknown answer: $answer" }
@@ -369,6 +377,83 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
         return reply
     }
 
+    /** The caller owns the file [target] refers to, and this process its descriptor, which is closed here either way. */
+    override fun sign(
+        page: Int,
+        signature: SignatureParcel,
+        picture: SharedMemory?,
+        signer: IDocumentSigner,
+        target: ParcelFileDescriptor,
+    ): SignReply {
+        val reply = SignReply()
+        try {
+            val file = FileDescriptorFile("signed", target.fileDescriptor, target)
+            val asked = SignatureParcels.decode(PageIndex(page), signature, picture)
+            reply.error = call {
+                val report = session.sign(asked, RemoteSigner(signer, signature.maxBytes), file)
+                reply.fieldName = report.fieldName
+                reply.size = report.size
+            }
+        } catch (expected: SignerRefusedException) {
+            reply.error = EngineProtocol.ERROR_SIGNER
+        } finally {
+            picture?.close()
+            target.close()
+        }
+        return reply
+    }
+
+    override fun previewSignature(
+        lines: Array<String>?,
+        picture: SharedMemory?,
+        width: Float,
+        height: Float,
+        zoom: Float,
+        target: SharedMemory,
+    ): Int = target.use { memory ->
+        val buffer = memory.mapReadWrite()
+        try {
+            val look = picture.use { SignatureAppearance(it?.let(StampParcels::bytesOf), lines.orEmpty().asList()) }
+            call { session.previewSignatureInto(look, width, height, zoom, buffer) }
+        } finally {
+            SharedMemory.unmap(buffer)
+        }
+    }
+
+    override fun signatures(requestId: Long, first: Int): SignaturesReply {
+        val reply = SignaturesReply()
+        reply.error = call {
+            cancellableCall(requestId) {
+                if (first == 0) signatures = session.signatures()
+                val all = signatures
+                require(first in 0..all.size) { "Signature $first of ${all.size}" }
+                val sent = fitting(all.subList(first, all.size).map(ReadSignatures::encode), ReadSignatures::bytesOf)
+                reply.signatures = sent.toTypedArray()
+                reply.more = first + sent.size < all.size
+            }
+        }
+        return reply
+    }
+
+    override fun signatureContents(index: Int, first: Int): BytesReply {
+        val reply = BytesReply()
+        reply.error = call {
+            val contents = requireNotNull(signatures.getOrNull(index)) { "No signature $index" }.contents
+            require(first in 0..contents.size) { "Byte $first of ${contents.size}" }
+            reply.bytes = contents.copyOfRange(first, min(contents.size, first + ReadSignatures.PART_BYTES))
+        }
+        return reply
+    }
+
+    override fun digestOf(requestId: Long, firstEnd: Long, secondStart: Long, end: Long, algorithm: Int): BytesReply {
+        val reply = BytesReply()
+        val wanted = requireNotNull(DigestAlgorithm.entries.getOrNull(algorithm)) { "No algorithm $algorithm" }
+        reply.error = call {
+            cancellableCall(requestId) { reply.bytes = session.digestOf(SignedBytes(firstEnd, secondStart, end), wanted) }
+        }
+        return reply
+    }
+
     private fun editReply(block: suspend () -> EditResult): EditReply {
         val reply = EditReply()
         reply.error = call {
@@ -391,6 +476,8 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
     } catch (e: IllegalArgumentException) {
         throw e
     } catch (e: IllegalStateException) {
+        throw e
+    } catch (e: SignerRefusedException) {
         throw e
     } catch (expected: DocumentDamagedException) {
         EngineProtocol.ERROR_DAMAGED

@@ -22,7 +22,7 @@ internal object ScriptWatchdog {
             .apply { removeOnCancelPolicy = true }
     }
 
-    inline fun <T> watched(edit: () -> T): T {
+    fun <T> watched(edit: () -> T): T {
         val stop = timer.schedule(
             {
                 Log.w(TAG, "A form's scripts did not end; stopping the engine")

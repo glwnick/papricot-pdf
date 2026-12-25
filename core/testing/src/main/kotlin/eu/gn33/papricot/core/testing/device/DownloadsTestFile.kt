@@ -32,12 +32,18 @@ class DownloadsTestFile private constructor(private val instrumentation: Instrum
     constructor(instrumentation: Instrumentation, file: File) : this(instrumentation, Source.Local(file))
 
     private sealed interface Source {
-        class Asset(val name: String) : Source
+        val extension: String
 
-        class Local(val file: File) : Source
+        class Asset(val name: String) : Source {
+            override val extension get() = name.substringAfterLast('.')
+        }
+
+        class Local(val file: File) : Source {
+            override val extension get() = file.extension
+        }
     }
 
-    val name = "papricot-e2e-${System.currentTimeMillis()}.pdf"
+    val name = "papricot-e2e-${System.currentTimeMillis()}.${source.extension}"
     private val delete: () -> Unit
     private var mediaStoreUri: Uri? = null
 
@@ -100,7 +106,7 @@ class DownloadsTestFile private constructor(private val instrumentation: Instrum
         val resolver = instrumentation.targetContext.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+            put(MediaStore.Downloads.MIME_TYPE, if (source.extension == "p12") "application/x-pkcs12" else "application/pdf")
         }
         val uri: Uri = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
         resolver.openOutputStream(uri).use { out ->

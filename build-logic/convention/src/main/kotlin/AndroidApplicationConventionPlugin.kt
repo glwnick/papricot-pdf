@@ -16,6 +16,7 @@ import eu.gn33.papricot.buildlogic.intVersion
 import eu.gn33.papricot.buildlogic.javaTarget
 import eu.gn33.papricot.buildlogic.libs
 import eu.gn33.papricot.buildlogic.stringVersion
+import eu.gn33.papricot.buildlogic.unpackagedResources
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
@@ -57,9 +58,7 @@ class AndroidApplicationConventionPlugin : Plugin<Project> {
 
             configureBuildTypes(this@with)
 
-            packaging {
-                resources.excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/LICENSE*.md")
-            }
+            packaging.resources.excludes += unpackagedResources
 
             dependenciesInfo {
                 // The dependency metadata block is encrypted for Google only and cannot be audited; F-Droid rejects it.

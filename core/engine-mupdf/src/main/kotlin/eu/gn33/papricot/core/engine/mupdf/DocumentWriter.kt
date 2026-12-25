@@ -57,10 +57,27 @@ internal object DocumentWriter {
 }
 
 /**
+ * Writes the document of this journal with [write], and it stays as unsaved as it was: MuPDF takes a document written in
+ * full for saved (`write_document.c` sees to one that is appended to).
+ */
+internal inline fun <T> DocumentJournal.writing(write: () -> T): T {
+    val unsaved = state().hasUnsavedChanges
+    unsavedThoughWritten = false
+    try {
+        return write()
+    } finally {
+        unsavedThoughWritten = unsaved && !state().hasUnsavedChanges
+    }
+}
+
+/**
  * Presents a [WritableDocumentFile] as the stream MuPDF writes into and reads back from. MuPDF reports a failed write
  * only as a generic error, so [writeFailed] remembers that the file itself failed.
+ *
+ * The first [kept] bytes of the file stay as they are: MuPDF copies a document before what it appends to it, and here that
+ * is the same file, so what it writes over them is what they are, and is left out.
  */
-internal class WritableFileStream(private val file: WritableDocumentFile) : SeekableInputOutputStream {
+internal class WritableFileStream(private val file: WritableDocumentFile, private val kept: Long = 0) : SeekableInputOutputStream {
     private var position = 0L
 
     var writeFailed: Boolean = false
@@ -76,7 +93,8 @@ internal class WritableFileStream(private val file: WritableDocumentFile) : Seek
 
     override fun write(b: ByteArray, off: Int, len: Int) {
         try {
-            file.write(position, b, off, len)
+            val skipped = (kept - position).coerceIn(0L, len.toLong()).toInt()
+            file.write(position + skipped, b, off + skipped, len - skipped)
         } catch (e: IOException) {
             writeFailed = true
             throw e
@@ -86,7 +104,7 @@ internal class WritableFileStream(private val file: WritableDocumentFile) : Seek
 
     override fun truncate() {
         try {
-            file.truncate(position)
+            file.truncate(maxOf(position, kept))
         } catch (e: IOException) {
             writeFailed = true
             throw e

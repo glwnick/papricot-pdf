@@ -26,6 +26,9 @@ internal object EngineProtocol {
     /** In EditReply: there was nothing to undo or redo. */
     const val ERROR_NO_STEP = 4
 
+    /** The app, asked for a signature, made none; only for sign. */
+    const val ERROR_SIGNER = 5
+
     // IEngineSession.edit actions
     const val EDIT_ADD = 0
     const val EDIT_CHANGE = 1

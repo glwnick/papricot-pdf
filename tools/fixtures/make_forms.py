@@ -97,16 +97,16 @@ FIELDS = {
 TOP_LEVEL = [10, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 27, 28, 29, 30, 31, 32, 35, 36, 37, 38]
 
 
-def build(catalog="", form="", signature="", more=None):
+def build(catalog="", form="", signature="", more=None, fields=()):
     """
-    The document, with entries added to its [catalog], its [form] and its [signature] field, and [more] objects, for
-    make_signed_form.py.
+    The document, with entries added to its [catalog], its [form] and its [signature] field, [more] objects and top-level
+    [fields] among them, for make_signed_form.py.
     """
     # Object numbers: 1 catalog, 2 page tree, 3 and 4 pages, 5 empty contents, 6 and 7 fonts, 8 and 9 appearances.
     pages = {page: [n for n, (_, p) in FIELDS.items() if p == page] for page in (1, 2)}
     objects = {
         1: "<< /Type /Catalog /Pages 2 0 R /AcroForm << %s/Fields [%s] /DA (/Helv 0 Tf 0 g) "
-           "/DR << /Font << /Helv 6 0 R /ZaDb 7 0 R >> >> >> %s>>" % (form and form + " ", " ".join("%d 0 R" % n for n in TOP_LEVEL), catalog and catalog + " "),
+           "/DR << /Font << /Helv 6 0 R /ZaDb 7 0 R >> >> >> %s>>" % (form and form + " ", " ".join("%d 0 R" % n for n in (*TOP_LEVEL, *fields)), catalog and catalog + " "),
         2: "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
         3: "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> /Contents 5 0 R /Annots [%s] >>"
            % " ".join("%d 0 R" % n for n in pages[1]),

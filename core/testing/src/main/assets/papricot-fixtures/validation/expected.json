@@ -1,0 +1,243 @@
+{
+  "valid": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "NONE",
+      "allowed": true,
+      "coverage": "ENTIRE_FILE"
+    }
+  ],
+  "valid-old-format": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "NONE",
+      "allowed": true,
+      "coverage": "ENTIRE_FILE"
+    }
+  ],
+  "timestamped": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "NONE",
+      "allowed": true,
+      "coverage": "ENTIRE_FILE"
+    }
+  ],
+  "two": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "FORM_FILLING",
+      "allowed": true,
+      "coverage": "ENTIRE_REVISION"
+    },
+    {
+      "field": "Second",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "NONE",
+      "allowed": true,
+      "coverage": "ENTIRE_FILE"
+    }
+  ],
+  "renamed": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "LTA_UPDATES",
+      "allowed": true,
+      "coverage": "ENTIRE_REVISION"
+    }
+  ],
+  "filled": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "FORM_FILLING",
+      "allowed": true,
+      "coverage": "ENTIRE_REVISION"
+    }
+  ],
+  "filled-locked": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "OTHER",
+      "allowed": false,
+      "coverage": "ENTIRE_REVISION"
+    }
+  ],
+  "filled-certified": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "FORM_FILLING",
+      "allowed": false,
+      "coverage": "ENTIRE_REVISION"
+    }
+  ],
+  "annotated": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "OTHER",
+      "allowed": false,
+      "coverage": "ENTIRE_REVISION"
+    }
+  ],
+  "page-changed": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "OTHER",
+      "allowed": false,
+      "coverage": "ENTIRE_REVISION"
+    }
+  ],
+  "page-changed-then-signed": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "OTHER",
+      "allowed": false,
+      "coverage": "ENTIRE_REVISION"
+    },
+    {
+      "field": "Second",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "NONE",
+      "allowed": true,
+      "coverage": "ENTIRE_FILE"
+    }
+  ],
+  "written-ahead": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "LTA_UPDATES",
+      "allowed": true,
+      "coverage": "ENTIRE_REVISION"
+    }
+  ],
+  "expired": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": false,
+      "changes": "NONE",
+      "allowed": true,
+      "coverage": "ENTIRE_FILE"
+    }
+  ],
+  "self-signed": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": false,
+      "changes": "NONE",
+      "allowed": true,
+      "coverage": "ENTIRE_FILE"
+    }
+  ],
+  "sha1": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": false,
+      "changes": "NONE",
+      "allowed": true,
+      "coverage": "ENTIRE_FILE"
+    }
+  ],
+  "tampered": [
+    {
+      "field": "Signature",
+      "intact": false,
+      "valid": true,
+      "trusted": false,
+      "changes": "NONE",
+      "allowed": true,
+      "coverage": "ENTIRE_FILE"
+    }
+  ],
+  "forged": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": false,
+      "trusted": false,
+      "changes": "NONE",
+      "allowed": true,
+      "coverage": "ENTIRE_FILE"
+    }
+  ],
+  "garbage": [
+    {
+      "unreadable": "ValueError"
+    }
+  ],
+  "gap": [
+    {
+      "field": "Signature",
+      "intact": false,
+      "valid": true,
+      "trusted": false,
+      "changes": "OTHER",
+      "allowed": false,
+      "coverage": "UNCLEAR"
+    }
+  ],
+  "document-timestamp": [
+    {
+      "field": "Signature",
+      "intact": true,
+      "valid": true,
+      "trusted": true,
+      "changes": "LTA_UPDATES",
+      "allowed": true,
+      "coverage": "ENTIRE_REVISION"
+    },
+    {
+      "field": "Stamp",
+      "intact": true,
+      "valid": true,
+      "trusted": false,
+      "changes": "NONE",
+      "allowed": null,
+      "coverage": "ENTIRE_FILE"
+    }
+  ]
+}

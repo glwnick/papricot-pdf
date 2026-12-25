@@ -9,6 +9,7 @@ import eu.gn33.papricot.buildlogic.intVersion
 import eu.gn33.papricot.buildlogic.javaTarget
 import eu.gn33.papricot.buildlogic.libs
 import eu.gn33.papricot.buildlogic.stringVersion
+import eu.gn33.papricot.buildlogic.unpackagedResources
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.kotlin.dsl.configure
@@ -32,6 +33,8 @@ class AndroidLibraryConventionPlugin : Plugin<Project> {
                 sourceCompatibility = javaTarget
                 targetCompatibility = javaTarget
             }
+
+            packaging.resources.excludes += unpackagedResources
 
             testOptions.targetSdk = libs.intVersion("targetSdk")
 

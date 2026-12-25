@@ -5,6 +5,7 @@ package eu.gn33.papricot.core.testing.engine
 
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.model.Annotation
+import eu.gn33.papricot.core.model.Certification
 import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.DocumentSecurity
 import eu.gn33.papricot.core.model.FormWidget
@@ -33,6 +34,11 @@ data class FakeDocument(
     /** Opens a document that has a [password] too, as its owner, which denies nothing. */
     val ownerPassword: String? = null,
     val signatureCount: Int = 0,
+    /** How many of the signature fields are signed; all of them unless it says otherwise. */
+    val signedCount: Int = signatureCount,
+    val certification: Certification? = null,
+    /** What is known of the signatures, the one made last at the end. */
+    val signatures: List<FakeSignature> = emptyList(),
     /** Has bytes before its PDF header, so it is saved anew rather than appended to, as a repaired file is. */
     val bytesBeforeHeader: Boolean = false,
     /** The default values of form fields, by name, which a reset gives them; a field not here has none. */

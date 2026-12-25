@@ -112,7 +112,8 @@ internal class Stamps(private val page: PDFPage, private val origin: FitzRect = 
             }
         }
 
-        private fun imageOf(bytes: ByteArray): Image {
+        /** The picture [bytes] hold, or [IllegalArgumentException] if MuPDF reads none in them. */
+        fun imageOf(bytes: ByteArray): Image {
             val image = try {
                 Image(bytes)
             } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {

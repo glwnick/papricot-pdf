@@ -12,18 +12,40 @@ import androidx.test.uiautomator.Until
 
 /**
  * The system file picker (DocumentsUI) as a user sees it, once an app has opened it: [pick] finds a file in Recent or
- * else in the Downloads root, and chooses it.
+ * else in the Downloads root, and chooses it; [create] makes a file in Downloads.
  */
 class SystemPicker(private val device: UiDevice) {
     fun pick(name: String) {
+        awaitOpen()
+        if (!click(By.text(name), SHORT_TIMEOUT_MS)) {
+            openDownloads()
+            check(click(By.text(name), PICKER_TIMEOUT_MS)) { "$name is not shown in the system picker" }
+        }
+    }
+
+    /** Creates the file [name] in Downloads, as asked for by an app that has something to save. */
+    fun create(name: String) {
+        awaitOpen()
+        openDownloads()
+        val field = By.pkg(DOCUMENTS_UI_PACKAGE_PATTERN).clazz("android.widget.EditText")
+        checkNotNull(device.wait(Until.findObject(field), PICKER_TIMEOUT_MS)) { "The system picker asks for no name" }.text = name
+        // Android 9's ignores Save while its list of roots still slides away.
+        val saved = (1..SAVE_TRIES).any {
+            val _ = click(By.res("android", "button1").enabled(true), SHORT_TIMEOUT_MS)
+            device.wait(Until.gone(By.pkg(DOCUMENTS_UI_PACKAGE_PATTERN)), SHORT_TIMEOUT_MS)
+        }
+        check(saved) { "The system picker did not save $name" }
+    }
+
+    private fun awaitOpen() {
         checkNotNull(device.wait(Until.findObject(By.pkg(DOCUMENTS_UI_PACKAGE_PATTERN).depth(0)), PICKER_TIMEOUT_MS)) {
             "The system picker did not open"
         }
-        if (!click(By.text(name), SHORT_TIMEOUT_MS)) {
-            device.findObject(By.desc(SHOW_ROOTS_PATTERN))?.click()
-            click(By.text(DOWNLOADS_PATTERN), SHORT_TIMEOUT_MS)
-            check(click(By.text(name), PICKER_TIMEOUT_MS)) { "$name is not shown in the system picker" }
-        }
+    }
+
+    private fun openDownloads() {
+        device.findObject(By.desc(SHOW_ROOTS_PATTERN))?.click()
+        val _ = click(By.text(DOWNLOADS_PATTERN), SHORT_TIMEOUT_MS)
     }
 
     /**
@@ -49,6 +71,7 @@ class SystemPicker(private val device: UiDevice) {
     private companion object {
         const val PICKER_TIMEOUT_MS = 15_000L
         const val SHORT_TIMEOUT_MS = 3_000L
+        const val SAVE_TRIES = 4
 
         // AOSP ships com.android.documentsui; some builds use com.google.android.documentsui.
         val DOCUMENTS_UI_PACKAGE_PATTERN = Regex(".*documentsui").toPattern()

@@ -286,6 +286,25 @@ abstract class DocumentSavingContract {
         }
     }
 
+    /** `/dev/null` takes the whole document and holds none of it, so the save fails only once everything was written. */
+    @Test
+    fun aSaveThatFailsOnceWrittenCanBeMadeAgain() = runTest {
+        kept(engine.openOrFail(kept(smokeSource()))).let { session ->
+            session.edit(DocumentEdit.AddAnnotation(PAGE, RED_SQUARE))
+            session.edit(DocumentEdit.AddAnnotation(PAGE, NOTE))
+            session.undo()
+            val before = session.editState()
+            val access = RandomAccessFile("/dev/null", "rw")
+            val nowhere = kept(FileDescriptorFile("nowhere", access.fd, access))
+            assertThrowsSuspending<DocumentDamagedException> { session.save(nowhere) }
+
+            assertThat(session.editState()).isEqualTo(before)
+            session.redo()
+            val saved = saveInto(session)
+            kept(engine.openOrFail(sourceOf(saved))).let { written -> assertThat(written.annotations(PAGE)).hasSize(2) }
+        }
+    }
+
     @Test
     fun aSavedFileIsLetGoOnceALaterSaveTookItsPlace() = runTest {
         kept(engine.openOrFail(kept(smokeSource()))).let { session ->

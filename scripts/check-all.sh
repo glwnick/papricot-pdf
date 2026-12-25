@@ -128,6 +128,12 @@ if $run_device_tests; then
   echo "==> Calculated forms on all connected devices (docs/adr/0053-form-scripts.md)"
   python3 -I tools/interop/check-scripts.py
 
+  # SignedFilesTest signed the fixtures and the corpus forms with signature fields, and SignFormEndToEndTest a form through
+  # the app's screens; pdfsig and pyHanko must find each signature valid and of the kind it says it is, and Poppler,
+  # Ghostscript, PDFium and pdf.js must draw the rest of each file as before it was signed.
+  echo "==> Signed files on all connected devices (docs/adr/0059-digital-signing.md)"
+  python3 -I tools/interop/check-signed.py
+
   # Benchmarks run the release code (the app's benchmark build and release-built engine tests), so they also
   # prove that R8 keeps everything the release build needs. Stale results must never be compared.
   echo "==> Benchmarks on all connected devices (docs/adr/0007-benchmarks.md)"

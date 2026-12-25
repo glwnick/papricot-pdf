@@ -103,7 +103,7 @@ internal class FormFlattening(
      */
     private fun showsNothing(widget: PDFObject, anew: Boolean): Boolean {
         if (isNeverShown(widget)) return true
-        val isDrawn = anew || FlattenedContent.appearanceOf(widget)?.using { false } ?: true
+        val isDrawn = anew || FlattenedContent.appearanceOf(document, widget)?.using { false } ?: true
         return isDrawn && isEmpty(widget) && widget.get("MK").using { look ->
             COLORS.all { name -> look.get(name).using { !it.isArray || it.size() == 0 } }
         }

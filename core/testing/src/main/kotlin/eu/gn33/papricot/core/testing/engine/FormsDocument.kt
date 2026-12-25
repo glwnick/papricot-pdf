@@ -3,6 +3,7 @@
 
 package eu.gn33.papricot.core.testing.engine
 
+import eu.gn33.papricot.core.model.Certification
 import eu.gn33.papricot.core.model.ChoiceOption
 import eu.gn33.papricot.core.model.FieldAlignment
 import eu.gn33.papricot.core.model.FieldFlags
@@ -142,6 +143,15 @@ object FormsDocument {
     val fake: FakeDocument = FakeDocument(
         pages = listOf(FakePage(widgets = PAGE_ONE), FakePage(widgets = PAGE_TWO)),
         signatureCount = SIGNATURE_FIELDS,
+        signedCount = 0,
         fieldDefaults = DEFAULTS,
     )
+
+    /**
+     * The same document, certified by a signature out of sight in a field of its own, so that only its form may be filled in
+     * and its [SIGNATURE] field signed (`make_signed_form.py`).
+     */
+    const val CERTIFIED_ASSET: String = "papricot-fixtures/certified-form.pdf"
+    val fakeCertified: FakeDocument =
+        fake.copy(signatureCount = SIGNATURE_FIELDS + 1, signedCount = 1, certification = Certification.Forms)
 }

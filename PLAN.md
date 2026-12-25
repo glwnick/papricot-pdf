@@ -298,6 +298,7 @@ PDFs are untrusted input parsed by native C code, so the engine is the main atta
 :core:engine-ipc           AIDL contracts, SharedMemory tile transport, engine process lifecycle and restart
 :core:rendering            Tile scheduler, bitmap pool, LRU caches, prefetching
 :core:storage              SAF access, atomic save, recents/bookmarks (Room), file change detection
+:core:signing              Certificates and their keys, PAdES signatures (BouncyCastle)
 :core:settings             Proto DataStore
 :core:ui                   Design system, theme, icons, shared components
 :core:testing              Fakes (FakeDocumentEngine), test corpus access, screenshot test helpers
@@ -416,6 +417,7 @@ All in app-private storage, all deletable from Settings, none sent anywhere.
 | Large files | 5,000 pages / 1 GB files open and scroll without OOM | Instrumented stress test |
 | Editing | Undo, redo and the redraw after an edit within one frame (16 ms); 1,000-page and 1 GB files save incrementally and in full without OOM; a page with 10,000 annotations scrolls as smoothly as any | Macrobenchmark + custom trace, microbenchmark, instrumented stress test |
 | Forms | A field filled in within one frame in the engine, its calculations included, and drawn within 100 ms even among 6,000 fields; a form of 10,000 fields fills in, scrolls and saves without OOM; marked fields scroll as smoothly as any page | Macrobenchmark + custom trace, microbenchmark, instrumented stress test |
+| Signatures | A 1,000-page document signed, and its signature checked with what changed after it, within 500 ms each | Microbenchmark |
 | Memory | Bitmap cache within ~40% of `memoryClass`, trims on `onTrimMemory` | Instrumented test |
 | APK size | Target < 35 MB per ABI including core OCR language | Size report in the gates, fails on regression > 5% |
 | Baseline Profiles | Shipped for startup and viewer paths | Macrobenchmark |

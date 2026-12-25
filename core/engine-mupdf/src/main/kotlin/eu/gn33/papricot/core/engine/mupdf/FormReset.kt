@@ -96,7 +96,15 @@ internal class FormReset(
     /** Turns the button [widget] on or off, as its field's default says; its appearances, one for each state, stay. */
     private fun turn(widget: PDFWidget) {
         widget.getObject().using { dictionary ->
-            document.newName(stateOf(dictionary).ifEmpty { OFF }).using { dictionary.put(STATE, it) }
+            val state = stateOf(dictionary)
+            dictionary.getInheritable(DEFAULT).using { default ->
+                // The default itself where it is a name, as its bytes need not be the text of any.
+                if (state.isNotEmpty() && default.isName) {
+                    dictionary.put(STATE, default)
+                } else {
+                    document.newName(state.ifEmpty { OFF }).using { dictionary.put(STATE, it) }
+                }
+            }
         }
     }
 

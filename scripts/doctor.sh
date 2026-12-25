@@ -98,7 +98,7 @@ check_tool diffoscope "reproducible-build comparison" "sudo apt install diffosco
 check_tool reuse "license header check" "sudo apt install reuse"
 check_tool rsync "copy for the license header check" "sudo apt install rsync"
 if python3 -I -c "import PIL" 2>/dev/null; then ok "python3 Pillow (round-trip image comparison)"; else fail "python3 Pillow (round-trip image comparison)" "sudo apt install python3-pil"; fi
-if python3 -I tools/interop/fetch.py --verify >/dev/null 2>&1; then ok "PDFium and pdf.js (round-trip rendering)"; else fail "PDFium and pdf.js (round-trip rendering)" "python3 -I tools/interop/fetch.py"; fi
+if python3 -I tools/interop/fetch.py --verify >/dev/null 2>&1; then ok "PDFium, pdf.js and pyHanko (checks of written and signed files)"; else fail "PDFium, pdf.js and pyHanko (checks of written and signed files)" "python3 -I tools/interop/fetch.py"; fi
 
 printf '\n'
 if [ "$failures" -eq 0 ]; then

@@ -120,7 +120,7 @@ internal object Notes {
         try {
             return when {
                 value.isString -> value.asString()
-                value.isName -> value.asName()
+                value.isName -> FormValues.nameOf(value)
                 else -> null
             }
         } finally {

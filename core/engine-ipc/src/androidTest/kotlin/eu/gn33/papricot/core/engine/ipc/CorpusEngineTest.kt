@@ -21,6 +21,9 @@ import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.signing.CertificateStore
+import eu.gn33.papricot.core.signing.SignatureChecker
+import eu.gn33.papricot.core.signing.TrustedCertificates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -45,6 +48,7 @@ import kotlin.time.Duration.Companion.seconds
  * - the text of page 1 is read, in the order of its structure tree where it has one, without a crash or a hang;
  * - files qpdf finds valid are not reported as repaired, and files damaged in well-understood ways ([DAMAGED]) are;
  * - no file, however broken, crashes or hangs the engine;
+ * - the signatures of every file are checked without a crash or a hang (docs/adr/0062-signature-validation.md);
  * - a square added to page 1 is saved, as the app saves (docs/adr/0036-saving.md), into every file whose page 1 takes it,
  *   and must be for files qpdf finds valid; tools/corpus/check-saved.py then validates each written file on the host.
  *
@@ -122,6 +126,7 @@ class CorpusEngineTest {
                         ?: pageLabelsProblem(engine, session)
                         ?: textProblem(engine, session)
                         ?: annotationsProblem(engine, session, expectation)
+                        ?: signaturesProblem(engine, session)
                         ?: saveProblem(engine, session, kind, file)
                 }
             } else {
@@ -221,6 +226,25 @@ class CorpusEngineTest {
         found.size != expected.getInt(page.value) ->
             "${found.size} form widgets on page ${page.number}; qpdf finds ${expected.getInt(page.value)}"
         else -> null
+    }
+
+    private val checker = File(instrumentation.targetContext.cacheDir, "corpus-certificates").let { folder ->
+        SignatureChecker(TrustedCertificates(folder), CertificateStore(instrumentation.targetContext, folder, prefix = "corpus-test-"))
+    }
+
+    /** Whatever a signature holds, checking it is no error; SignatureValidationTest tells what comes of it. */
+    private suspend fun signaturesProblem(engine: RemoteDocumentEngine, session: DocumentSession): String? = try {
+        val found = withinBudget(engine) { checker.check(session) }
+        when {
+            found == null -> "engine hang while checking signatures"
+            found.isEmpty() != (session.info.signedCount == 0) ->
+                "${found.size} signatures checked, but ${session.info.signedCount} counted"
+            else -> null
+        }
+    } catch (expected: DocumentDamagedException) {
+        "signatures reported as damage"
+    } catch (expected: EngineDiedException) {
+        "engine crash while checking signatures"
     }
 
     /** Where saved files are written: the test's own storage, which it may write, until [handSavedFilesToTheHost]. */

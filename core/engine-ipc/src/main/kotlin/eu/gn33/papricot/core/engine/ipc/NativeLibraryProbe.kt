@@ -12,7 +12,9 @@ import java.nio.ByteOrder
  * Tells whether a native library is mapped into the calling process, from `/proc/self/maps`.
  *
  * Libraries loaded straight from the APK (the default) appear in the maps only as `base.apk` at some file offset, so
- * the probe finds where the library is stored inside the APK and looks for mappings in that byte range.
+ * the probe finds where the library is stored inside the APK and looks for a mapping that starts there, as the linker's
+ * first one does. One that starts further on may be of what is stored next, such as code, whose first page has the
+ * library's end in it.
  * Extracted libraries appear under their own file name.
  */
 internal object NativeLibraryProbe {
@@ -20,22 +22,21 @@ internal object NativeLibraryProbe {
         val maps = File("/proc/self/maps").readLines().map { it.split(WHITESPACE, limit = MAPS_FIELDS) }
         if (maps.any { it.size == MAPS_FIELDS && it.last().endsWith("/$libraryFileName") }) return true
         return apkPaths.any { apk ->
-            val stored = storedRanges(apk) { it.startsWith("lib/") && it.endsWith("/$libraryFileName") }
+            val stored = storedAt(apk) { it.startsWith("lib/") && it.endsWith("/$libraryFileName") }
             maps.any { fields ->
-                fields.size == MAPS_FIELDS && fields.last() == apk && stored.any { fields[OFFSET_FIELD].toLong(HEX) in it }
+                fields.size == MAPS_FIELDS && fields.last() == apk && fields[OFFSET_FIELD].toLong(HEX) in stored
             }
         }
     }
 
-    /** Byte ranges, within the zip file at [path], of the data of every entry whose name matches [select]. */
-    private fun storedRanges(path: String, select: (String) -> Boolean): List<LongRange> = RandomAccessFile(path, "r").use { zip ->
+    /** Where, within the zip file at [path], the data of every entry whose name matches [select] starts. */
+    private fun storedAt(path: String, select: (String) -> Boolean): List<Long> = RandomAccessFile(path, "r").use { zip ->
         val end = findEndOfCentralDirectory(zip)
         val entries = zip.u16(end + EOCD_ENTRY_COUNT)
         var header = zip.u32(end + EOCD_DIRECTORY_OFFSET)
-        val ranges = mutableListOf<LongRange>()
+        val starts = mutableListOf<Long>()
         repeat(entries) {
             check(zip.u32(header) == CENTRAL_HEADER_SIGNATURE) { "Broken central directory in $path" }
-            val size = zip.u32(header + CENTRAL_COMPRESSED_SIZE)
             val nameLength = zip.u16(header + CENTRAL_NAME_LENGTH)
             val extraLength = zip.u16(header + CENTRAL_EXTRA_LENGTH)
             val commentLength = zip.u16(header + CENTRAL_COMMENT_LENGTH)
@@ -46,12 +47,11 @@ internal object NativeLibraryProbe {
             }.decodeToString()
             if (select(name)) {
                 val localExtras = zip.u16(localHeader + LOCAL_NAME_LENGTH) + zip.u16(localHeader + LOCAL_EXTRA_LENGTH)
-                val data = localHeader + LOCAL_HEADER_BYTES + localExtras
-                ranges += data until data + size
+                starts += localHeader + LOCAL_HEADER_BYTES + localExtras
             }
             header += CENTRAL_HEADER_BYTES + nameLength + extraLength + commentLength
         }
-        ranges
+        starts
     }
 
     private fun findEndOfCentralDirectory(zip: RandomAccessFile): Long {
@@ -87,7 +87,6 @@ internal object NativeLibraryProbe {
 
     private const val CENTRAL_HEADER_SIGNATURE = 0x02014b50L
     private const val CENTRAL_HEADER_BYTES = 46L
-    private const val CENTRAL_COMPRESSED_SIZE = 20L
     private const val CENTRAL_NAME_LENGTH = 28L
     private const val CENTRAL_EXTRA_LENGTH = 30L
     private const val CENTRAL_COMMENT_LENGTH = 32L

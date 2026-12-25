@@ -34,6 +34,9 @@ internal class DocumentJournal(
     /** What each step of the journal changed: step `n` (from 1) at `n - 1`; null for a step MuPDF made itself. */
     private val steps = mutableListOf<Step?>()
     private var journaling = false
+
+    /** Whether MuPDF takes the document for saved, though it was only written ([writing]). */
+    var unsavedThoughWritten = false
     private val danglingReferences = DanglingReferences(document)
     private val pageObjects = PageObjects(document)
     private val scriptRunner = ScriptRunner(document, scriptsGivenUp)
@@ -204,7 +207,7 @@ internal class DocumentJournal(
     fun state(): EditState = EditState(
         canUndo = journaling && document.canUndo(),
         canRedo = journaling && document.canRedo(),
-        hasUnsavedChanges = document.hasUnsavedChanges(),
+        hasUnsavedChanges = unsavedThoughWritten || document.hasUnsavedChanges(),
         savesInFull = !appendable || !document.canBeSavedIncrementally(),
         formFlattened = formFlattenedBefore || journaling && steps.take(document.undoRedoPosition()).any { it?.flattensForm == true },
     )

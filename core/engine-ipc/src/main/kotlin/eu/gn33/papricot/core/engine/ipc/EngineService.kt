@@ -21,6 +21,7 @@ import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.mupdf.MuPdfDocumentEngine
 import eu.gn33.papricot.core.engine.mupdf.MuPdfSession
+import eu.gn33.papricot.core.model.DocumentInfo
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CountDownLatch
 
@@ -29,7 +30,7 @@ import java.util.concurrent.CountDownLatch
  * The app talks to it only through [RemoteDocumentEngine].
  */
 class EngineService : Service() {
-    private val engine = MuPdfDocumentEngine()
+    private val engine = MuPdfDocumentEngine(scriptLimit = ScriptWatchdog::watched)
 
     private val binder = object : IEngineService.Stub() {
         override fun openFile(document: ParcelFileDescriptor, password: String?): OpenReply =
@@ -128,11 +129,7 @@ class EngineService : Service() {
                     }
                     reply.deniedPermissions = denied.fold(0) { bits, permission -> bits or (1 shl permission.ordinal) }
                 }
-                reply.signatureCount = session.info.signatureCount
-                reply.fillableWidgetCount = session.info.fillableWidgetCount
-                reply.signableWidgetCount = session.info.signableWidgetCount
-                reply.xfa = session.info.xfa.ordinal
-                reply.savedInFull = session.info.savedInFull
+                reply.takeForm(session.info)
             }
             else -> {
                 source.close()
@@ -146,6 +143,17 @@ class EngineService : Service() {
             }
         }
         return reply
+    }
+
+    /** Says what form and signatures the document of [info] has. */
+    private fun OpenReply.takeForm(info: DocumentInfo) {
+        signatureCount = info.signatureCount
+        fillableWidgetCount = info.fillableWidgetCount
+        signableWidgetCount = info.signableWidgetCount
+        signedCount = info.signedCount
+        certification = info.certification?.ordinal ?: -1
+        xfa = info.xfa.ordinal
+        savedInFull = info.savedInFull
     }
 
     private companion object {

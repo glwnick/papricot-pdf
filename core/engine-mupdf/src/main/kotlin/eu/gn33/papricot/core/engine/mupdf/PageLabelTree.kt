@@ -59,7 +59,7 @@ internal class PageLabelTree private constructor(private val aborted: () -> Bool
         val start = label.child("St")
         return PageLabelRange(
             first = first,
-            style = if (style.isName) STYLES[style.asName()] ?: PageLabelStyle.None else PageLabelStyle.None,
+            style = STYLES[FormValues.nameOf(style)] ?: PageLabelStyle.None,
             prefix = if (prefix.isString) prefix.asString().orEmpty() else "",
             start = if (start.isNumber) start.asInteger() else 1,
         )

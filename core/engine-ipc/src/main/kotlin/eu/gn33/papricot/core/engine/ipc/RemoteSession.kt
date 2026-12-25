@@ -7,24 +7,33 @@ import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.os.SharedMemory
 import android.system.ErrnoException
+import eu.gn33.papricot.core.engine.api.DigestAlgorithm
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentEditing
 import eu.gn33.papricot.core.engine.api.DocumentForms
 import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.DocumentSignature
+import eu.gn33.papricot.core.engine.api.DocumentSigner
+import eu.gn33.papricot.core.engine.api.DocumentSigning
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FormScripts
+import eu.gn33.papricot.core.engine.api.NewSignature
 import eu.gn33.papricot.core.engine.api.PageAreaKind
+import eu.gn33.papricot.core.engine.api.PixelRegion
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.engine.api.SaveReport
 import eu.gn33.papricot.core.engine.api.SearchExcerpt
 import eu.gn33.papricot.core.engine.api.SearchHit
 import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.engine.api.SignReport
+import eu.gn33.papricot.core.engine.api.SignatureAppearance
+import eu.gn33.papricot.core.engine.api.SignedBytes
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.DocumentInfo
@@ -75,26 +84,29 @@ internal class RemoteSession(
         return List(count) { index -> PageSize.orNull(sizes[index * 2], sizes[index * 2 + 1]) }
     }
 
-    override suspend fun render(request: RenderRequest): RenderedPixels {
-        checkOpen()
+    override suspend fun render(request: RenderRequest): RenderedPixels = drawn(request.region) { memory ->
         val region = request.region
+        val id = nextRequestId.incrementAndGet()
+        call(onCancel = { remote.cancel(id) }) {
+            val error = remote.render(id, request.page.value, request.zoom, region.left, region.top, region.width, region.height, memory)
+            check(request.page, error)
+        }
+    }
+
+    override suspend fun previewSignature(look: SignatureAppearance, width: Float, height: Float, zoom: Float): RenderedPixels =
+        drawn(DocumentSigning.previewRegion(width, height, zoom)) { memory ->
+            ofMemory { look.picture?.let(StampParcels::shared) }.use { picture ->
+                call { check(null, remote.previewSignature(look.lines.toTypedArray(), picture, width, height, zoom, memory)) }
+            }
+        }
+
+    /** The pixels of [region] that [draw] has the engine draw into shared memory. */
+    private suspend fun drawn(region: PixelRegion, draw: suspend (SharedMemory) -> Unit): RenderedPixels {
+        checkOpen()
         val memory = ofMemory { memoryPool.take(region.width * region.height * BYTES_PER_PIXEL) }
         var handedOut = false
         try {
-            val id = nextRequestId.incrementAndGet()
-            call(onCancel = { remote.cancel(id) }) {
-                val error = remote.render(
-                    id,
-                    request.page.value,
-                    request.zoom,
-                    region.left,
-                    region.top,
-                    region.width,
-                    region.height,
-                    memory
-                )
-                check(request.page, error)
-            }
+            draw(memory)
             val pixels = SharedRenderedPixels(region.width, region.height, memory, ofMemory { memory.mapReadOnly() }, memoryPool)
             handedOut = true
             return pixels
@@ -289,6 +301,61 @@ internal class RemoteSession(
         check(null, reply.error)
         target.close()
         return decoded(null) { SaveReport(reply.incremental, reply.size) }
+    }
+
+    /** The engine writes through its own copy of the file's descriptor and has [signer] called here, once. */
+    override suspend fun sign(signature: NewSignature, signer: DocumentSigner, target: WritableDocumentFile): SignReport {
+        require(target is FileDescriptorFile) { "The isolated engine writes only into a file descriptor" }
+        val stub = SignerStub(signer)
+        val (parcel, picture) = ofMemory { SignatureParcels.encode(signature, signer.maxBytes) }
+        val reply = picture.use {
+            withContext(NonCancellable) {
+                call {
+                    ParcelFileDescriptor.dup(target.fileDescriptor).use { file ->
+                        remote.sign(signature.place.page.value, parcel, it, stub, file)
+                    }
+                }
+            }
+        }
+        if (reply.error == EngineProtocol.ERROR_SIGNER) throw stub.failure ?: DocumentDamagedException(null)
+        check(null, reply.error)
+        return SignReport(reply.fieldName.orEmpty(), reply.size)
+    }
+
+    override suspend fun signatures(): List<DocumentSignature> {
+        val parcels = mutableListOf<ReadSignatureParcel>()
+        do {
+            val id = nextRequestId.incrementAndGet()
+            val reply = call(onCancel = { remote.cancel(id) }) { remote.signatures(id, parcels.size).also { check(null, it.error) } }
+            val part = reply.signatures.orEmpty().filterNotNull()
+            parcels += part
+        } while (reply.more && part.isNotEmpty() && parcels.size < DocumentSignature.MAX_IN_DOCUMENT)
+        return parcels.take(DocumentSignature.MAX_IN_DOCUMENT).mapIndexed { index, parcel ->
+            val contents = contentsOf(index, parcel.contentsSize)
+            decoded(null) { ReadSignatures.decode(parcel, contents) }
+        }
+    }
+
+    /** The [size] bytes of signature [index] of those last read; the engine is the untrusted side, so any others count as damage. */
+    private suspend fun contentsOf(index: Int, size: Int): ByteArray {
+        if (size !in 0..DocumentSignature.MAX_CONTENTS) throw DocumentDamagedException(null)
+        val contents = ByteArray(size)
+        var filled = 0
+        while (filled < size) {
+            val part = call { remote.signatureContents(index, filled).also { check(null, it.error) } }.bytes ?: ByteArray(0)
+            if (part.isEmpty() || part.size > size - filled) throw DocumentDamagedException(null)
+            part.copyInto(contents, filled)
+            filled += part.size
+        }
+        return contents
+    }
+
+    override suspend fun digestOf(covered: SignedBytes, algorithm: DigestAlgorithm): ByteArray {
+        val id = nextRequestId.incrementAndGet()
+        val reply = call(onCancel = { remote.cancel(id) }) {
+            remote.digestOf(id, covered.firstEnd, covered.secondStart, covered.end, algorithm.ordinal).also { check(null, it.error) }
+        }
+        return reply.bytes ?: throw DocumentDamagedException(null)
     }
 
     /** Sends an edit, undo or redo, which the engine makes whole or not at all, so it is not cancelled once sent. */
