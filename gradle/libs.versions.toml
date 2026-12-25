@@ -5,7 +5,7 @@
 # Toolchain
 agp = "9.5.3"
 kotlin = "2.5.0"
-ksp = "2.3.14"
+ksp = "2.3.16"
 jdk = "21"
 jvmTarget = "17"
 compileSdk = "37"
