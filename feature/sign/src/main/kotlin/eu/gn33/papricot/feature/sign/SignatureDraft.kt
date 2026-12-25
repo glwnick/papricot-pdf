@@ -95,7 +95,13 @@ internal class SignatureDraft(
     var problem: Int? by mutableStateOf(null)
         private set
 
+    /** Whether the signature is being saved, or was: it is saved once. */
+    internal var isSaved: Boolean = false
+
     private var source: Pixels? = null
+
+    /** Whether a picture picked is being read, which [source] is once it is. */
+    private var isFetching = false
     private var job: Job? = null
 
     /** Whether there is something to save. */
@@ -128,14 +134,19 @@ internal class SignatureDraft(
     }
 
     /** Reads the picture at [uri] and finds the signature in it. */
-    fun usePicture(resolver: ContentResolver, uri: Uri) = search {
-        source = withContext(Dispatchers.IO) { StampPictures.pixels(resolver, uri, SignaturePictures.MAX_SIDE) }
-            .let { (argb, width, height) -> Pixels(argb, width, height) }
+    fun usePicture(resolver: ContentResolver, uri: Uri) {
+        isFetching = true
+        search {
+            source = withContext(Dispatchers.IO) { StampPictures.pixels(resolver, uri, SignaturePictures.MAX_SIDE) }
+                .let { (argb, width, height) -> Pixels(argb, width, height) }
+            isFetching = false
+        }
     }
 
     fun changeStrength(changed: Float) {
         strength = changed
-        if (source != null) search {}
+        // A picture still being read is searched with it anyway, and must not be given up for the one before.
+        if (source != null && !isFetching) search {}
     }
 
     private fun search(read: suspend () -> Unit) {
@@ -156,6 +167,7 @@ internal class SignatureDraft(
             }
             // Not when cancelled: the search that took over is still reading.
             reading = false
+            isFetching = false
         }
     }
 

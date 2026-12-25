@@ -6,6 +6,8 @@ package eu.gn33.papricot
 import android.content.Intent
 import androidx.test.platform.app.InstrumentationRegistry
 import dagger.hilt.android.EntryPointAccessors
+import eu.gn33.papricot.core.signing.CertificateStore
+import eu.gn33.papricot.core.signing.TrustedCertificates
 import eu.gn33.papricot.core.storage.PapricotDatabase
 import eu.gn33.papricot.core.storage.SignatureVault
 import eu.gn33.papricot.core.storage.UnsavedEditStore
@@ -43,6 +45,8 @@ class FreshInstallRule : ExternalResource() {
         File(context.cacheDir, "thumbnails").deleteRecursively()
         File(context.noBackupFilesDir, UnsavedEditStore.FOLDER).deleteRecursively()
         File(context.noBackupFilesDir, SignatureVault.FOLDER).deleteRecursively()
+        runBlocking { CertificateStore(context, File(context.noBackupFilesDir, CertificateStore.FOLDER)).clear() }
+        runBlocking { TrustedCertificates(File(context.noBackupFilesDir, TrustedCertificates.FOLDER)).clear() }
         runBlocking { EntryPointAccessors.fromApplication(context, DebugAccess::class.java).settings().reset() }
     }
 }

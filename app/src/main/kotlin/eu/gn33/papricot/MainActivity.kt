@@ -44,6 +44,8 @@ import eu.gn33.papricot.feature.settings.CrashReportsViewModel
 import eu.gn33.papricot.feature.settings.PrivacyViewModel
 import eu.gn33.papricot.feature.settings.SettingsViewModel
 import eu.gn33.papricot.feature.settings.isDark
+import eu.gn33.papricot.feature.sign.CertificatesViewModel
+import eu.gn33.papricot.feature.sign.SignDocumentViewModel
 import eu.gn33.papricot.feature.sign.SignaturesViewModel
 import eu.gn33.papricot.feature.viewer.AnnotatingViewModel
 import eu.gn33.papricot.feature.viewer.LocalVolumeKeys
@@ -78,6 +80,8 @@ class MainActivity : ComponentActivity() {
     private val settings: SettingsViewModel by viewModels()
     private val crashReports: CrashReportsViewModel by viewModels()
     private val signatures: SignaturesViewModel by viewModels()
+    private val certificates: CertificatesViewModel by viewModels()
+    private val signDocument: SignDocumentViewModel by viewModels()
 
     /** The volume keys, which turn pages while the reader wants them to (ADR 0029). */
     private val volumeKeys = VolumeKeys()
@@ -138,14 +142,12 @@ class MainActivity : ComponentActivity() {
                         PapricotNavigation(
                             startsWithDocument = sent,
                             viewer = viewer,
-                            reading = reading,
-                            options = options,
-                            annotating = annotating,
+                            viewerSettings = ViewerSettingsModels(reading, options, annotating),
                             // Created when home is first shown: a document another app sent needs no recents read.
                             home = { home },
                             settingsViewModel = { settings },
                             crashReports = { crashReports },
-                            signatures = { signatures },
+                            signing = SigningViewModels({ signatures }, { certificates }, { signDocument }),
                             sentDocuments = sentDocuments.receiveAsFlow(),
                             onLeaveApp = ::finish,
                             warmUpEngine = ::warmUpEngine,

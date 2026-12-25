@@ -9,8 +9,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.NavHost
@@ -30,7 +33,14 @@ import eu.gn33.papricot.feature.settings.SettingsRoute
 import eu.gn33.papricot.feature.settings.SettingsViewModel
 import eu.gn33.papricot.feature.settings.ThirdPartyLicenseScreen
 import eu.gn33.papricot.feature.settings.ThirdPartyLicensesScreen
+import eu.gn33.papricot.feature.sign.CertificateRoute
+import eu.gn33.papricot.feature.sign.CertificatesRoute
+import eu.gn33.papricot.feature.sign.CertificatesViewModel
+import eu.gn33.papricot.feature.sign.NewCertificateRoute
 import eu.gn33.papricot.feature.sign.NewSignatureRoute
+import eu.gn33.papricot.feature.sign.SignDocumentNavigation
+import eu.gn33.papricot.feature.sign.SignDocumentRoute
+import eu.gn33.papricot.feature.sign.SignDocumentViewModel
 import eu.gn33.papricot.feature.sign.SignatureDate
 import eu.gn33.papricot.feature.sign.SignatureSheetRoute
 import eu.gn33.papricot.feature.sign.SignaturesRoute
@@ -39,8 +49,11 @@ import eu.gn33.papricot.feature.viewer.AnnotatingViewModel
 import eu.gn33.papricot.feature.viewer.ReadingColorsViewModel
 import eu.gn33.papricot.feature.viewer.ReadingOptionsViewModel
 import eu.gn33.papricot.feature.viewer.SignatureChoice
+import eu.gn33.papricot.feature.viewer.SigningScreens
 import eu.gn33.papricot.feature.viewer.ViewerRoute
+import eu.gn33.papricot.feature.viewer.ViewerUiState
 import eu.gn33.papricot.feature.viewer.ViewerViewModel
+import eu.gn33.papricot.feature.viewer.toSign
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.onEach
@@ -66,6 +79,22 @@ data object SignaturesDestination
 @Serializable
 data object NewSignatureDestination
 
+/** The certificates documents are signed with (docs/adr/0060-certificates.md), from the settings. */
+@Serializable
+data object CertificatesDestination
+
+/** One certificate, by its [id]. */
+@Serializable
+data class CertificateDestination(val id: String)
+
+/** Making a certificate. */
+@Serializable
+data object NewCertificateDestination
+
+/** Signing the document in the viewer digitally (docs/adr/0061-signing-flow.md). */
+@Serializable
+data object SignDocumentDestination
+
 /** The crash reports, from the settings. */
 @Serializable
 data object CrashReportsDestination
@@ -90,6 +119,20 @@ data object ThirdPartyLicensesDestination
 @Serializable
 data class ThirdPartyLicenseDestination(val name: String)
 
+/** What the screens of `:feature:sign` show, made when one is first needed. */
+class SigningViewModels(
+    val signatures: () -> SignaturesViewModel,
+    val certificates: () -> CertificatesViewModel,
+    val document: () -> SignDocumentViewModel,
+)
+
+/** What the viewer reads from the settings and changes in them. */
+class ViewerSettingsModels(
+    val reading: ReadingColorsViewModel,
+    val options: ReadingOptionsViewModel,
+    val annotating: AnnotatingViewModel,
+)
+
 /**
  * The app's screens. A document another app sent ([startsWithDocument]) starts in the viewer, so going back returns
  * to that app; otherwise the app starts at home, and the viewer goes back to home, closing the document.
@@ -98,13 +141,11 @@ data class ThirdPartyLicenseDestination(val name: String)
 fun PapricotNavigation(
     startsWithDocument: Uri?,
     viewer: ViewerViewModel,
-    reading: ReadingColorsViewModel,
-    options: ReadingOptionsViewModel,
-    annotating: AnnotatingViewModel,
+    viewerSettings: ViewerSettingsModels,
     home: () -> HomeViewModel,
     settingsViewModel: () -> SettingsViewModel,
     crashReports: () -> CrashReportsViewModel,
-    signatures: () -> SignaturesViewModel,
+    signing: SigningViewModels,
     sentDocuments: Flow<Uri>,
     onLeaveApp: () -> Unit,
     warmUpEngine: () -> Unit,
@@ -131,44 +172,63 @@ fun PapricotNavigation(
             )
         }
         settings(navigation, settingsViewModel, crashReports)
-        signatures(navigation, signatures)
-        composable<ViewerDestination> { entry ->
-            val uri = entry.toRoute<ViewerDestination>().uri.toUri()
-            // Opens the document again if Android stopped the app while it was shown; otherwise it is open already.
-            LaunchedEffect(uri) { viewer.show(uri) }
-            // Back is Navigation's own, with Android's predictive animation: to home, or out of the app for a document
-            // another app sent.
-            val leave = { if (!navigation.popBackStack()) onLeaveApp() }
-            ViewerRoute(
-                viewModel = viewer,
-                reading = reading,
-                options = options,
-                annotating = annotating,
-                onOpenAnother = { another ->
-                    viewer.show(another)
-                    navigation.showDocument(another)
+        signatures(navigation, signing.signatures)
+        certificates(navigation, signing.certificates)
+        signDocument(navigation, viewer, signing)
+        viewer(navigation, viewer, viewerSettings, signing, ViewerWays(onLeaveApp, warmUpEngine))
+    }
+}
+
+/** What the viewer has the app do: leave ([onLeaveApp]) a document another app sent, and [warmUpEngine] as the picker opens. */
+private class ViewerWays(val onLeaveApp: () -> Unit, val warmUpEngine: () -> Unit)
+
+/** The viewer, with the reader's [settings], the [signing] screens' models and the [ways] out of it. */
+private fun NavGraphBuilder.viewer(
+    navigation: NavController,
+    viewer: ViewerViewModel,
+    settings: ViewerSettingsModels,
+    signing: SigningViewModels,
+    ways: ViewerWays,
+) {
+    composable<ViewerDestination> { entry ->
+        val opened by remember(entry) { entry.savedStateHandle.getStateFlow(SAVED_COPY, entry.toRoute<ViewerDestination>().uri) }
+            .collectAsStateWithLifecycle()
+        // A document saved into a copy is that copy from then on (docs/adr/0036-saving.md), also when it opens again.
+        val uri = viewer.copies.whereIs(opened.toUri())
+        LaunchedEffect(uri) { entry.savedStateHandle[SAVED_COPY] = uri.toString() }
+        // Opens the document again if Android stopped the app while it was shown; otherwise it is open already.
+        LaunchedEffect(uri) { viewer.show(uri) }
+        // Back is Navigation's own, with Android's predictive animation: to home, or out of the app for a document
+        // another app sent.
+        val leave = { if (!navigation.popBackStack()) ways.onLeaveApp() }
+        ViewerRoute(
+            viewModel = viewer,
+            reading = settings.reading,
+            options = settings.options,
+            annotating = settings.annotating,
+            onOpenAnother = { another ->
+                viewer.show(another)
+                navigation.showDocument(another)
+            },
+            onClose = leave,
+            onLeft = {
+                // The document closes once its screen is gone for good, unless a newer viewer shows it again (the
+                // back stack holds at most one viewer, see showDocument).
+                val newer = try {
+                    navigation.getBackStackEntry<ViewerDestination>()
+                } catch (expected: IllegalArgumentException) {
+                    null
+                }
+                if (newer?.toRoute<ViewerDestination>()?.uri != uri.toString()) viewer.close(uri)
+            },
+            onPickerLaunching = ways.warmUpEngine,
+            signingScreens = SigningScreens(
+                picker = { choice ->
+                    SignaturePicker(choice, signing.signatures(), onNew = { navigation.navigate(NewSignatureDestination) })
                 },
-                onClose = leave,
-                onLeft = {
-                    // The document closes once its screen is gone for good, unless a newer viewer shows it again (the
-                    // back stack holds at most one viewer, see showDocument).
-                    val newer = try {
-                        navigation.getBackStackEntry<ViewerDestination>()
-                    } catch (expected: IllegalArgumentException) {
-                        null
-                    }
-                    if (newer?.toRoute<ViewerDestination>()?.uri != uri.toString()) viewer.close(uri)
-                },
-                onPickerLaunching = warmUpEngine,
-                signaturePicker = { choice ->
-                    SignaturePicker(
-                        choice,
-                        signatures(),
-                        onNew = { navigation.navigate(NewSignatureDestination) }
-                    )
-                },
-            )
-        }
+                onDigital = { navigation.navigate(SignDocumentDestination) },
+            ),
+        )
     }
 }
 
@@ -181,7 +241,36 @@ private fun SignaturePicker(choice: SignatureChoice, signatures: SignaturesViewM
         onChoose = choice.onChoose,
         onNew = onNew,
         onDismiss = choice.onDismiss,
+        onDigital = choice.onDigital,
     )
+}
+
+/**
+ * Signing the document in the viewer, which then shows the signed one: a copy, or its file as it is now. Without a document
+ * on its way to be signed, as after Android stopped the app, back to the viewer.
+ */
+private fun NavGraphBuilder.signDocument(navigation: NavController, viewer: ViewerViewModel, signing: SigningViewModels) {
+    composable<SignDocumentDestination> { entry ->
+        val state by viewer.state.collectAsStateWithLifecycle()
+        val shown = remember(entry) { mutableStateOf(state.toSign) }
+        val isOpen = state is ViewerUiState.Showing
+        LaunchedEffect(isOpen) { if (!isOpen || shown.value == null) navigation.popBackStack(SignDocumentDestination, inclusive = true) }
+        shown.value?.let { document ->
+            SignDocumentRoute(
+                document,
+                signing.document(),
+                signing.signatures(),
+                SignDocumentNavigation(
+                    back = { navigation.popBackStack() },
+                    certificates = { navigation.navigate(CertificatesDestination) },
+                    newSignature = { navigation.navigate(NewSignatureDestination) },
+                    done = { copy ->
+                        viewer.showSigned(copy?.toUri())?.let(navigation::showDocument)
+                    },
+                ),
+            )
+        }
+    }
 }
 
 /** The saved signatures, and making one. */
@@ -191,6 +280,23 @@ private fun NavGraphBuilder.signatures(navigation: NavController, signatures: ()
         SignaturesRoute(viewModel = signatures(), onBack = back, onAdd = { navigation.navigate(NewSignatureDestination) })
     }
     composable<NewSignatureDestination> { NewSignatureRoute(viewModel = signatures(), onBack = back, onMade = back) }
+}
+
+/** The certificates, one of them, and making one. */
+private fun NavGraphBuilder.certificates(navigation: NavController, certificates: () -> CertificatesViewModel) {
+    val back: () -> Unit = { navigation.popBackStack() }
+    composable<CertificatesDestination> {
+        CertificatesRoute(
+            viewModel = certificates(),
+            onBack = back,
+            onOpen = { id -> navigation.navigate(CertificateDestination(id)) },
+            onMake = { navigation.navigate(NewCertificateDestination) },
+        )
+    }
+    composable<CertificateDestination> { entry ->
+        CertificateRoute(viewModel = certificates(), id = entry.toRoute<CertificateDestination>().id, onBack = back)
+    }
+    composable<NewCertificateDestination> { NewCertificateRoute(viewModel = certificates(), onBack = back, onMade = back) }
 }
 
 /** The settings and the screens they lead to. */
@@ -206,6 +312,7 @@ private fun NavGraphBuilder.settings(
             navigation = SettingsNavigation(
                 back = back,
                 signatures = { navigation.navigate(SignaturesDestination) },
+                certificates = { navigation.navigate(CertificatesDestination) },
                 crashReports = { navigation.navigate(CrashReportsDestination) },
                 about = { navigation.navigate(AboutDestination) },
             ),
@@ -256,6 +363,9 @@ private fun NavGraphBuilder.settings(
         ThirdPartyLicenseScreen(name = entry.toRoute<ThirdPartyLicenseDestination>().name, onBack = back)
     }
 }
+
+/** The copy the viewer's document was saved into. */
+private const val SAVED_COPY = "savedCopy"
 
 /** The crash report the user deleted on its own screen, for the list to offer it back. */
 private const val DELETED_REPORT = "deletedReport"

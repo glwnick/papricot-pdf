@@ -214,12 +214,21 @@ private fun LazyListScope.forms(state: SettingsUiState, actions: SettingsActions
 private fun LazyListScope.signing(state: SettingsUiState, navigation: SettingsNavigation) {
     sectionHeading(R.string.settings_signing)
     item(key = "signatures") {
-        val summary = if (state.signatures == 0) {
+        val summary = if (state.signing.signatures == 0) {
             stringResource(R.string.settings_signatures_none)
         } else {
-            pluralStringResource(R.plurals.settings_signatures_count, state.signatures, state.signatures)
+            pluralStringResource(R.plurals.settings_signatures_count, state.signing.signatures, state.signing.signatures)
         }
         LinkRow(stringResource(R.string.settings_signatures), summary, navigation.signatures)
+    }
+    item(key = "certificates") {
+        val count = state.signing.certificates
+        val summary = if (count == 0) {
+            stringResource(R.string.settings_certificates_none)
+        } else {
+            pluralStringResource(R.plurals.settings_certificates_count, count, count)
+        }
+        LinkRow(stringResource(R.string.settings_certificates), summary, navigation.certificates)
     }
 }
 

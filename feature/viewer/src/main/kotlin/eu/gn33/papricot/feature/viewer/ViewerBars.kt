@@ -153,6 +153,7 @@ internal fun ViewerTopBar(
     wholeEdits: List<WholeEdit> = emptyList(),
     onWholeEdit: (WholeEdit) -> Unit = {},
     fill: FillAction? = null,
+    signed: Boolean = false,
 ) {
     Column(modifier.testTag(VIEWER_TOP_BAR_TAG)) {
         TopAppBar(
@@ -196,7 +197,7 @@ internal fun ViewerTopBar(
                     onBookmark,
                     modifier = Modifier.testTag(BOOKMARK_BUTTON_TAG),
                 )
-                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, fill?.takeUnless { it.hasForm }?.onFill) { closing ->
+                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, fill?.takeUnless { it.hasForm }?.onFill, signed) { closing ->
                     for (edit in wholeEdits) {
                         DropdownMenuItem(text = { Text(stringResource(edit.menu)) }, onClick = closing { onWholeEdit(edit) })
                     }
@@ -219,6 +220,7 @@ private fun OverflowMenu(
     onPrint: (() -> Unit)?,
     save: SaveMenu?,
     onFill: (() -> Unit)?,
+    signed: Boolean,
     edits: @Composable (closing: (() -> Unit) -> () -> Unit) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -244,6 +246,12 @@ private fun OverflowMenu(
             )
             for ((label, panel) in panels) {
                 DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = closing { onPanel(panel) })
+            }
+            if (signed) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.viewer_signatures)) },
+                    onClick = closing { onPanel(Panel.Signatures) }
+                )
             }
             if (onFill != null) DropdownMenuItem(text = { Text(stringResource(R.string.viewer_fill)) }, onClick = closing(onFill))
             DropdownMenuItem(text = { Text(stringResource(R.string.viewer_zoom_in)) }, onClick = { onZoom(true) })
@@ -362,6 +370,7 @@ internal fun DocumentTopBar(
             onSaveCopy = saveCopy,
             canSaveCopy = !changes.saving,
         ),
+        signed = document.contents.signatures.hasAny,
     )
 }
 

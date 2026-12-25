@@ -88,6 +88,33 @@ class ShownFile internal constructor(
         }
     }
 
+    /** The document on its way to be signed digitally, for the screen that signs it. */
+    internal var signing: DigitalSigning? = null
+        private set
+
+    /**
+     * Starts signing the document digitally at [place], and [show]s the screen that does (docs/adr/0061-signing-flow.md).
+     * One with signatures that writing it breaks, as it is damaged, asks the reader first.
+     */
+    internal suspend fun startSigning(place: SigningPlace, show: () -> Unit) {
+        val waits = try {
+            changes.consent.saveWaits { scope.launch { startSigning(place, show) } }
+        } catch (expected: EngineDiedException) {
+            engineStopped()
+            true
+        }
+        if (waits) return
+        signing?.forget()
+        signing = DigitalSigning(changes, files, properties.name, place, engineStopped)
+        show()
+    }
+
+    /** The document closes, and what it was signed into goes. */
+    internal fun close() {
+        signing?.forget()
+        changes.close()
+    }
+
     /** Saves the document's changes into the reader's file. */
     fun save() {
         scope.launch { saving { !changes.missing.saveWaits(copy = false) && changes.save(again = ::save) } }

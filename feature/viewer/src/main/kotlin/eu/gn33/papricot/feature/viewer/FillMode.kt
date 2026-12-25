@@ -63,11 +63,11 @@ internal class FillMode(
     private val document: ShownDocument,
     private val scope: CoroutineScope,
     on: MutableState<Boolean> = mutableStateOf(false),
-    asking: MutableState<SigningPlace?> = mutableStateOf(null),
+    signingProgress: SigningProgress = SigningProgress(),
     private val onStart: () -> Unit = {},
 ) {
     /** Signing by hand, which the mode does too. */
-    val signing = FillSigning(document, scope, asking)
+    val signing = FillSigning(document, scope, signingProgress)
 
     var isOn: Boolean by on
         private set
@@ -121,7 +121,7 @@ internal class FillMode(
         if (!widget.isFillable && !widget.isSignable) return close()
         goTo(FieldAt(page, widget))
         when {
-            widget.isSignable -> signing.ask(SigningPlace(page, widget.bounds))
+            widget.isSignable -> signing.ask(SigningPlace(page, widget.bounds, widget.id))
             widget.kind == FieldKind.Checkbox || widget.kind == FieldKind.RadioButton ->
                 write(page, DocumentEdit.ToggleField(PageIndex(page), widget.id))
             widget.kind == FieldKind.ComboBox || widget.kind == FieldKind.ListBox || widget.isDate -> choosing = FieldChoice(page, widget)
@@ -138,7 +138,7 @@ internal class FillMode(
         at = field
         val widget = field.widget
         if (widget.kind != FieldKind.Text || widget.isDate) return
-        val written = pending.lastOrNull { it.widget.name == widget.name }?.value
+        val written = pending.lastOrNull { it.widget.isSameFieldAs(widget) }?.value
         open = FieldDraft(field.page, if (written == null) widget else widget.copy(value = written))
     }
 
@@ -323,9 +323,9 @@ internal fun FormWidget.shownOf(value: String): String = options.firstOrNull { i
 internal fun rememberFillMode(document: ShownDocument, onStart: () -> Unit = {}): FillMode {
     val scope = rememberCoroutineScope()
     val on = rememberSaveable(document) { mutableStateOf(false) }
-    val asking = rememberSaveable(document, stateSaver = SigningPlace.Saver) { mutableStateOf(null) }
+    val signing = rememberSigningProgress(document)
     val starting by rememberUpdatedState(onStart)
-    val mode = remember(document, scope) { FillMode(document, scope, on, asking) { starting() } }
+    val mode = remember(document, scope) { FillMode(document, scope, on, signing) { starting() } }
     DisposableEffect(mode) { onDispose(mode::close) }
     return mode
 }
@@ -356,6 +356,7 @@ internal fun FillBackHandler(mode: FillMode) {
     BackHandler(enabled = mode.isOn) {
         when {
             mode.open != null -> mode.close()
+            mode.signing.drawing -> mode.signing.dismiss()
             mode.signing.placed.selection != null -> mode.signing.clear()
             else -> mode.done()
         }
@@ -385,7 +386,8 @@ internal fun FormNotice(document: ShownDocument, mode: FillMode, messages: Snack
     )
     val action = if (xfa == XfaForm.Dynamic) null else stringResource(R.string.viewer_form_notice_action)
     LaunchedEffect(document) {
-        snapshotFlow { document.renderer.isViewComplete }.first { it }
+        // What came of checking the signatures comes first, as it says whether to trust what the page shows.
+        snapshotFlow { document.renderer.isViewComplete && !document.signaturesUntold }.first { it }
         // Told only once it went: the notice leaves with the composition once told. It goes once the screen is busy.
         val result = if (busy()) {
             null

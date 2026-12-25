@@ -21,9 +21,12 @@ import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.XfaForm
+import eu.gn33.papricot.core.signing.DocumentToSign
+import eu.gn33.papricot.core.signing.SignatureChecks
 import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
@@ -139,6 +142,10 @@ class ShownDocument internal constructor(
     var repairUntold: Boolean by mutableStateOf(false)
         internal set
 
+    /** Whether the reader still has to be told what came of checking the document's signatures ([SignatureNotice]). */
+    var signaturesUntold: Boolean by mutableStateOf(false)
+        internal set
+
     /** Whether the reader still has to be told that the document has a form to fill in, or one not shown ([FormNotice]). */
     var formUntold: Boolean by mutableStateOf(false)
         internal set
@@ -146,13 +153,14 @@ class ShownDocument internal constructor(
 
 /**
  * What is read of a document only when the reader asks for it: its table of contents, a search, the lists of its
- * annotations and of its form's fields.
+ * annotations and of its form's fields; and its signatures, which are checked as it opens.
  */
 internal class AskedContents(
     val outline: DocumentOutline,
     val search: DocumentSearch,
     val annotations: DocumentAnnotationList,
     val fieldList: DocumentFieldList,
+    val signatures: DocumentSignatures,
 )
 
 /**
@@ -171,6 +179,7 @@ internal class DocumentContents(
     val search: DocumentSearch = asked.search
     val annotations: DocumentAnnotationList = asked.annotations
     val fieldList: DocumentFieldList = asked.fieldList
+    val signatures: DocumentSignatures = asked.signatures
 
     val textBlocks: TextBlocksSource = TextBlocks(session, scope)
     val links: PageLinksSource = SessionLinks(session)
@@ -203,6 +212,9 @@ val ViewerUiState.isComplete: Boolean
         is ViewerUiState.Showing -> document.renderer.isViewComplete
         else -> true
     }
+
+/** The shown document on its way to be signed digitally, once the reader chose to (docs/adr/0061-signing-flow.md). */
+val ViewerUiState.toSign: DocumentToSign? get() = (this as? ViewerUiState.Showing)?.document?.file?.signing
 
 /** Opens one document; one with a [uri] goes on the recent documents and opens again where the reader left it. */
 fun interface DocumentRequest {
@@ -271,15 +283,15 @@ class ViewerViewModel internal constructor(
     /** Where the reader was when the document failed, for trying again. */
     private var placeAtFailure: ReadingPlace? = null
 
-    /** Opens a document the user picked; once it shows, it is on the recent documents. */
-    fun openUri(uri: Uri) = open(UriRequest(uri, sources))
+    /** The copies the document shown was saved into. */
+    val copies: SavedCopies = SavedCopies()
 
     /**
      * Shows the document at [uri]: opens it, unless it is the document already open (the viewer screen asks again
-     * after it was recreated).
+     * after it was recreated). Once it shows, it is on the recent documents.
      */
     fun show(uri: Uri) {
-        if (uri.toString() != lastRequest?.uri) openUri(uri)
+        if (uri.toString() != lastRequest?.uri) open(UriRequest(uri, sources))
     }
 
     /**
@@ -290,6 +302,20 @@ class ViewerViewModel internal constructor(
         if (uri.toString() != lastRequest?.uri) return
         closeDocument()
         mutableState.value = ViewerUiState.Empty
+    }
+
+    /**
+     * Opens the signed version of the document shown, where the reader is in it: [copy], or its own file if null. Returns
+     * where that is, or null if there is no document any more.
+     */
+    fun showSigned(copy: Uri?): Uri? {
+        val uri = copy ?: lastRequest?.uri?.toUri() ?: return null
+        val place = (mutableState.value as? ViewerUiState.Showing)?.document?.place
+        val request = UriRequest(uri, sources)
+        lastRequest = request
+        placeAtFailure = place
+        open(request)
+        return uri
     }
 
     /** Opens a document where the reader left it. */
@@ -398,19 +424,19 @@ class ViewerViewModel internal constructor(
             val properties = DocumentProperties(ready.name, ready.fileSize, session.info)
             val file = ShownFile(properties, changes, viewModelScope, files, onEngineDied) { copy, name ->
                 // The copy is the shown document now, on the recent documents under its own name.
+                copies.saved(lastRequest?.uri, copy)
                 lastRequest = UriRequest(copy.toUri(), sources)
                 openHistory.record(copy, name, session, thumbnail = !passwordGiven)
                 (mutableState.value as? ViewerUiState.Showing)?.let { places.keep(copy, it.document.place) }
-            }
-            this.file = file
+            }.also { this.file = it }
             val print = printOf(ready.name, session, resources, changes)
             val annotations = DocumentAnnotationList(session, viewModelScope, renderer::awaitView, changes.pageVersions, onDiedReading)
             val fieldList = DocumentFieldList(session, viewModelScope, renderer::awaitView, changes.pageVersions, onDiedReading)
-            val asked = AskedContents(outline, search, annotations, fieldList)
+            val signatures = DocumentSignatures(changes, viewModelScope, runtime.settings.signatures, renderer::awaitView, onDiedReading)
+            val asked = AskedContents(outline, search, annotations, fieldList, signatures)
             val contents = DocumentContents(session, viewModelScope, workDispatcher, asked, print, changes.pageVersions)
             val document = ShownDocument(file, renderer, previews, sizes.estimated(), contents, ready.place)
-            document.repairUntold = session.info.repaired
-            document.formUntold = session.info.fillableWidgetCount > 0 || session.info.xfa == XfaForm.Dynamic
+            document.haveYetToTell(session.info)
             document.readSizes = sizes.known()
             places.has(ready.place)
             mutableState.value = ViewerUiState.Showing(document, bookmarks)
@@ -470,11 +496,12 @@ class ViewerViewModel internal constructor(
         renderer = null
         previews?.close()
         previews = null
-        file?.changes?.close()
+        file?.close()
         file = null
         resources?.close()
         resources = null
         if (!keepRequest) {
+            copies.clear()
             lastRequest = null
             placeAtFailure = null
         }
@@ -484,6 +511,14 @@ class ViewerViewModel internal constructor(
         /** Trace sections of opening a document (docs/adr/0010-startup.md). */
         const val TRACE_FIRST_VIEW = "Papricot.firstView"
     }
+}
+
+/** What the reader is told once of a document with this [info]: that it was repaired, what its signatures are, and that it is a form. */
+private fun ShownDocument.haveYetToTell(info: DocumentInfo) {
+    repairUntold = info.repaired
+    signaturesUntold = contents.signatures.hasAny
+    contents.signatures.start()
+    formUntold = info.fillableWidgetCount > 0 || info.xfa == XfaForm.Dynamic
 }
 
 /** The document's page labels; page numbers if they cannot be read, since they are only a convenience. */
@@ -519,9 +554,14 @@ private class UriRequest(private val document: Uri, private val sources: Documen
 
 /**
  * What the app gives the viewer: [imageBudgetBytes] bounds the rendered images it keeps (`PLAN.md` section 7: about 40% of
- * the app's memory class), and [formScripts] is whether the scripts of forms run (docs/adr/0053-form-scripts.md).
+ * the app's memory class), [formScripts] is whether the scripts of forms run (docs/adr/0053-form-scripts.md), and
+ * [signatures] checks signatures (docs/adr/0062-signature-validation.md), of which nothing is said without it.
  */
-class ViewerSettings(val imageBudgetBytes: Long, val formScripts: Flow<Boolean> = flowOf(true))
+class ViewerSettings(
+    val imageBudgetBytes: Long,
+    val formScripts: Flow<Boolean> = flowOf(true),
+    val signatures: SignatureChecks? = null,
+)
 
 /**
  * Prints the document [name] open in [session]: its original file, read through [opened], if it can go as it is, else

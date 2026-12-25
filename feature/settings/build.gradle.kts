@@ -6,6 +6,7 @@ plugins {
 }
 
 dependencies {
+    implementation(projects.core.signing)
     implementation(projects.core.storage)
     implementation(projects.core.settings)
     implementation(libs.androidx.activity.compose)

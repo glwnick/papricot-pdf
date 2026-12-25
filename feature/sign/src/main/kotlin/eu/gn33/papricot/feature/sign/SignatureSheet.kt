@@ -54,15 +54,16 @@ class SignatureDate(val on: Boolean, val onChange: (Boolean) -> Unit)
 /**
  * Choosing a signature to place in a document (docs/adr/0058-placing-signatures.md), given to [onChoose]: a saved one, or a
  * new one, which [onNew] shows the screen for and which is chosen as soon as it is made. [date] is the switch for the
- * day's date.
+ * day's date, and [onDigital] signs digitally instead (docs/adr/0061-signing-flow.md), each left out if null.
  */
 @Composable
 fun SignatureSheetRoute(
     viewModel: SignaturesViewModel,
-    date: SignatureDate,
+    date: SignatureDate?,
     onChoose: (picture: StampPicture, kind: SignatureKind) -> Unit,
     onNew: () -> Unit,
     onDismiss: () -> Unit,
+    onDigital: (() -> Unit)? = null,
 ) {
     val choose by rememberUpdatedState(onChoose)
     viewModel.made?.let { made ->
@@ -73,7 +74,7 @@ fun SignatureSheetRoute(
         return
     }
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val identity = rememberIdentityCheck()
+    val identity = rememberIdentityCheck(viewModel::answered)
     LifecycleStartEffect(viewModel) {
         viewModel.load(identity.isPossible)
         onStopOrDispose { viewModel.leave() }
@@ -85,18 +86,19 @@ fun SignatureSheetRoute(
         viewModel.startDraft(forDocument = true, keep = !incognito)
         onNew()
     }
-    SignatureSheet(state, date, { choose(it.picture, it.kind) }, onAdd, viewModel::unlock, onDismiss)
+    SignatureSheet(state, date, { choose(it.picture, it.kind) }, onAdd, viewModel::unlock, onDismiss, onDigital)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SignatureSheet(
     state: SignaturesUiState,
-    date: SignatureDate,
+    date: SignatureDate?,
     onChoose: (SavedSignature) -> Unit,
     onAdd: () -> Unit,
     onUnlock: () -> Unit,
     onDismiss: () -> Unit,
+    onDigital: (() -> Unit)? = null,
 ) {
     // Nothing for the moment until it is known what is saved, so the sheet comes up at its height.
     if (state == SignaturesUiState.Loading) return
@@ -116,7 +118,13 @@ internal fun SignatureSheet(
                     .semantics { heading() },
             )
             LazyColumn(Modifier.weight(1f, fill = false), contentPadding = PaddingValues(bottom = 16.dp)) {
-                choices(state, date, onChoose, onAdd, onUnlock)
+                choices(state, onChoose, onAdd, onUnlock)
+                if (date != null) item(key = "date") { SwitchRow(stringResource(R.string.sign_with_date), null, date.on, date.onChange) }
+                if (onDigital != null) {
+                    item(key = "digital") {
+                        LinkRow(stringResource(R.string.sign_digitally), stringResource(R.string.sign_digitally_summary), onDigital)
+                    }
+                }
             }
         }
     }
@@ -124,7 +132,6 @@ internal fun SignatureSheet(
 
 private fun LazyListScope.choices(
     state: SignaturesUiState,
-    date: SignatureDate,
     onChoose: (SavedSignature) -> Unit,
     onAdd: () -> Unit,
     onUnlock: () -> Unit,
@@ -140,7 +147,6 @@ private fun LazyListScope.choices(
     if (state is SignaturesUiState.Locked || signatures.isNotEmpty()) {
         item(key = "new") { LinkRow(stringResource(R.string.sign_new_title), null, onAdd) }
     }
-    item(key = "date") { SwitchRow(stringResource(R.string.sign_with_date), null, date.on, date.onChange) }
 }
 
 @Composable

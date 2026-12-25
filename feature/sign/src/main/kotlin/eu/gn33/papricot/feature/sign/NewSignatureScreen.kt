@@ -44,7 +44,7 @@ fun NewSignatureRoute(
 ) {
     val snackbars = remember { SnackbarHostState() }
     val context = LocalContext.current
-    SignaturesEvents(viewModel, rememberIdentityCheck(), snackbars, onMade)
+    SignaturesEvents(viewModel, rememberIdentityCheck(viewModel::answered), snackbars, onMade)
     NewSignatureScreen(viewModel.draft, onSave = { viewModel.save(context) }, onBack = onBack, modifier = modifier, snackbars = snackbars)
 }
 

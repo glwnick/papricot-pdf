@@ -48,8 +48,11 @@ internal fun rememberEditModes(
 
 /** What pointers do on the pages in the mode on: draw, select and erase, or in Fill & Sign mode move the signature selected. */
 @Composable
-internal fun EditModes.drawing(notes: NoteCommands): CanvasDrawing? {
-    if (fill.isOn) return fill.signing.drawing { AnnotationMenu(fill.signing.placed) {} }
+internal fun EditModes.drawing(notes: NoteCommands, screens: SigningScreens): CanvasDrawing? {
+    if (fill.isOn) {
+        return fill.signing.boxDrawing(screens.onDigital)
+            ?: fill.signing.drawing { AnnotationMenu(fill.signing.placed) {} }
+    }
     return annotate.drawing(LocalResources.current) {
         AnnotationMenu(annotate.select) { note ->
             notes.notes.ofPages.values.flatten().firstOrNull { it.id == note.id }?.let(notes::open)
@@ -59,23 +62,28 @@ internal fun EditModes.drawing(notes: NoteCommands): CanvasDrawing? {
 
 /**
  * What the edit modes show and take besides their top bars: annotate mode's tools, going through a form's fields and the
- * list of them ([onFieldList]), choosing a signature with [picker], and back in either.
+ * list of them ([onFieldList]), signing with [screens], and back in either.
  */
 @Composable
 internal fun BoxScope.EditControls(
     modes: EditModes,
+    canvas: DocumentCanvasState,
     annotating: AnnotatingSettings,
-    picker: @Composable (SignatureChoice) -> Unit,
+    screens: SigningScreens,
     onFieldList: () -> Unit,
 ) {
     AnnotateControls(modes.annotate)
-    FieldsBar(modes.tour) {
-        modes.fill.close()
-        onFieldList()
+    if (modes.fill.signing.drawing) {
+        SigningBoxBar(modes.fill.signing, canvas, screens.onDigital)
+    } else {
+        FieldsBar(modes.tour) {
+            modes.fill.close()
+            onFieldList()
+        }
     }
     FillBackHandler(modes.fill)
     FieldChoices(modes.fill)
-    ChooseSignature(modes.fill.signing, annotating, picker)
+    ChooseSignature(modes.fill.signing, annotating, screens)
 }
 
 /** The top bar of the mode on: annotate mode's, Fill & Sign mode's, search's, or else the reading one, [reading]. */

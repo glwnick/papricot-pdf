@@ -27,7 +27,7 @@ internal enum class SignatureQuestion {
  */
 @Stable
 internal class SignatureConsent(private val session: DocumentSession) {
-    private val signed = session.info.signatureCount > 0
+    private val signed = session.info.signedCount > 0
 
     /** Whether a save breaks the document's signatures: it has some, and a save writes it anew. */
     val breaksSignatures: Boolean = signed && session.info.savedInFull

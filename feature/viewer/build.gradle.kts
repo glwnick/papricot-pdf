@@ -7,6 +7,7 @@ plugins {
 
 dependencies {
     api(projects.core.engineApi)
+    api(projects.core.signing)
     api(projects.core.storage)
     api(projects.core.settings)
     implementation(libs.androidx.activity.compose)

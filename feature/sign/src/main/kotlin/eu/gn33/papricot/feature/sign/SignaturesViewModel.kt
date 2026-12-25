@@ -72,7 +72,6 @@ class SignaturesViewModel @Inject constructor(private val vault: SignatureVault)
     internal var made: MadeSignature? by mutableStateOf(null)
 
     private var waiting: (suspend () -> Unit)? = null
-    private var saving = false
 
     /** Shows what is saved, or that it is locked. With [canConfirm] false, the device's screen lock is gone, and so is the vault's. */
     internal fun load(canConfirm: Boolean) = attempt {
@@ -117,30 +116,41 @@ class SignaturesViewModel @Inject constructor(private val vault: SignatureVault)
 
     /** Finishes the signature being made: saves it, unless it is only for a document; [SignaturesEvent.Made] says when. */
     internal fun save(context: Context) {
-        if (saving) return
-        saving = true
-        val kind = draft.kind
-        val forDocument = draft.forDocument
-        val keep = draft.keep || !forDocument
+        val saved = draft
+        if (saved.isSaved) return
+        saved.isSaved = true
+        val kind = saved.kind
+        val keep = saved.keep || !saved.forDocument
         val _ = viewModelScope.launch {
             val picture = try {
-                draft.picture(context)
+                saved.picture(context)
             } catch (expected: IOException) {
                 null
-            } finally {
-                saving = false
             }
-            if (picture == null) sent.send(SignaturesEvent.NotSaved) else attempt { finish(picture, kind, forDocument, keep) }
+            if (picture == null) {
+                saved.isSaved = false
+                sent.send(SignaturesEvent.NotSaved)
+            } else {
+                attempt { finish(saved, picture, kind, keep) }
+            }
         }
     }
 
-    private suspend fun finish(picture: StampPicture, kind: SignatureKind, forDocument: Boolean, keep: Boolean) {
-        if (keep) {
-            val saved = vault.add(kind, picture)
-            val current = shown.value
-            if (current is SignaturesUiState.Open) shown.value = current.copy(signatures = listOf(saved) + current.signatures)
+    /** Keeps the [picture] of [draft], if it is to be; one the vault does not take can be saved again. */
+    private suspend fun finish(draft: SignatureDraft, picture: StampPicture, kind: SignatureKind, keep: Boolean) {
+        draft.isSaved = true
+        var isDone = false
+        try {
+            if (keep) {
+                val saved = vault.add(kind, picture)
+                val current = shown.value
+                if (current is SignaturesUiState.Open) shown.value = current.copy(signatures = listOf(saved) + current.signatures)
+            }
+            isDone = true
+        } finally {
+            draft.isSaved = isDone
         }
-        if (forDocument) made = MadeSignature(picture, kind)
+        if (draft.forDocument) made = MadeSignature(picture, kind)
         sent.send(SignaturesEvent.Made)
     }
 

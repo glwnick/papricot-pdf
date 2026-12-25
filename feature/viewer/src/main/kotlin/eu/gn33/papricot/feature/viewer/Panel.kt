@@ -19,6 +19,7 @@ internal enum class Panel(val isAtSide: Boolean = false) {
 
     /** Opens from Fill & Sign mode's bar, and goes with the mode. */
     FormFields(isAtSide = true),
+    Signatures(isAtSide = true),
     PageLayout,
     ReadingMode,
     ReadingOptions,
@@ -42,7 +43,8 @@ internal fun OpenPanel(
     onClose: () -> Unit,
 ) {
     when (panel) {
-        Panel.None, Panel.Outline, Panel.Bookmarks, Panel.Annotations, Panel.Thumbnails, Panel.SearchResults, Panel.FormFields -> Unit
+        Panel.None, Panel.Outline, Panel.Bookmarks, Panel.Annotations, Panel.Thumbnails -> Unit
+        Panel.SearchResults, Panel.FormFields, Panel.Signatures -> Unit
         Panel.GoToPage -> GoToPageDialog(document.pageLabels, onGo = { target -> onClose().also { goTo(target) } }, onDismiss = onClose)
         Panel.PageLayout -> PageLayoutSheet(mode, onChange = onLayout, onDismiss = onClose)
         Panel.ReadingMode -> ReadingModeSheet(reading.colors, onChange = reading.onChange, onDismiss = onClose)
@@ -70,5 +72,6 @@ internal fun rememberSidePanel(
     Panel.Annotations -> rememberAnnotationsPanel(document, canvas, onAnnotation)
     Panel.SearchResults -> rememberSearchResultsPanel(document, search)
     Panel.FormFields -> rememberFieldListPanel(document, canvas, tour)
+    Panel.Signatures -> rememberSignaturesPanel(document)
     else -> null
 }

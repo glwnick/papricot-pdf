@@ -57,7 +57,7 @@ fun SignaturesRoute(viewModel: SignaturesViewModel, onBack: () -> Unit, onAdd: (
     val snackbars = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
-    val identity = rememberIdentityCheck()
+    val identity = rememberIdentityCheck(viewModel::answered)
     LifecycleStartEffect(viewModel) {
         viewModel.load(identity.isPossible)
         onStopOrDispose { viewModel.leave() }
@@ -100,7 +100,7 @@ internal fun SignaturesEvents(
     LaunchedEffect(viewModel, identity) {
         viewModel.events.collect { event ->
             when (event) {
-                SignaturesEvent.Confirm -> identity.ask(resources.getString(R.string.sign_unlock_title), viewModel::answered)
+                SignaturesEvent.Confirm -> identity.ask(resources.getString(R.string.sign_unlock_title))
                 SignaturesEvent.Made -> onMade()
                 SignaturesEvent.NotSaved -> scope.launch { snackbars.showSnackbar(resources.getString(R.string.sign_not_saved)) }
             }

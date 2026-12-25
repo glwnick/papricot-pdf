@@ -15,6 +15,7 @@ import dagger.hilt.components.SingletonComponent
 import eu.gn33.papricot.core.engine.api.DocumentEngine
 import eu.gn33.papricot.core.engine.ipc.RemoteDocumentEngine
 import eu.gn33.papricot.core.settings.SettingsRepository
+import eu.gn33.papricot.core.signing.SignatureChecker
 import eu.gn33.papricot.core.storage.ContentDocumentAvailability
 import eu.gn33.papricot.core.storage.ContentDocumentFiles
 import eu.gn33.papricot.core.storage.ContentDocumentSources
@@ -76,9 +77,9 @@ abstract class AppModule {
 
         /** Rendered pages may take 40% of the memory Android gives the app (`PLAN.md` section 7). */
         @Provides
-        fun viewerSettings(@ApplicationContext context: Context, settings: SettingsRepository): ViewerSettings {
+        fun viewerSettings(@ApplicationContext context: Context, settings: SettingsRepository, checker: SignatureChecker): ViewerSettings {
             val memoryClassMb = context.getSystemService(ActivityManager::class.java).memoryClass
-            return ViewerSettings(memoryClassMb * BYTES_PER_MB * IMAGE_BUDGET_PERCENT / PERCENT, settings.formScripts)
+            return ViewerSettings(memoryClassMb * BYTES_PER_MB * IMAGE_BUDGET_PERCENT / PERCENT, settings.formScripts, checker)
         }
 
         @Provides

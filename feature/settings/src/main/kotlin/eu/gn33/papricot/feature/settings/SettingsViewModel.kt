@@ -16,6 +16,7 @@ import eu.gn33.papricot.core.settings.ReadingOptions
 import eu.gn33.papricot.core.settings.Settings
 import eu.gn33.papricot.core.settings.SettingsRepository
 import eu.gn33.papricot.core.settings.Theme
+import eu.gn33.papricot.core.signing.CertificateStore
 import eu.gn33.papricot.core.storage.CrashLog
 import eu.gn33.papricot.core.storage.RecentDocuments
 import eu.gn33.papricot.core.storage.SignatureVault
@@ -39,6 +40,9 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
 
+/** How many things to sign with are saved. */
+data class SigningCounts(val signatures: Int = 0, val certificates: Int = 0)
+
 /** What the settings screen shows, once the settings are read. */
 data class SettingsUiState(
     val appearance: Appearance,
@@ -50,8 +54,8 @@ data class SettingsUiState(
     val crashReports: Int,
     val annotating: Annotating = Annotating(),
     val formScripts: Boolean = true,
-    /** Handwritten signatures saved on the device. */
-    val signatures: Int = 0,
+    /** Handwritten signatures and certificates saved on the device. */
+    val signing: SigningCounts = SigningCounts(),
 )
 
 /** The settings screen's changes go straight to the settings; one that could not be stored is said with [notSaved]. */
@@ -62,7 +66,7 @@ class SettingsViewModel internal constructor(
     private val crashReports: suspend () -> Int,
     private val io: CoroutineDispatcher,
     private val clearAllData: () -> Boolean = { false },
-    private val signatures: Flow<Int> = flowOf(0),
+    private val signing: Flow<SigningCounts> = flowOf(SigningCounts()),
 ) : ViewModel() {
     @Inject
     constructor(
@@ -70,6 +74,7 @@ class SettingsViewModel internal constructor(
         recents: RecentDocuments,
         crashLog: CrashLog,
         vault: SignatureVault,
+        certificates: CertificateStore,
         @ApplicationContext context: Context,
     ) : this(
         settings,
@@ -82,7 +87,11 @@ class SettingsViewModel internal constructor(
         Dispatchers.IO,
         // Android deletes everything the app keeps and its access to files, then ends its processes.
         { context.getSystemService(ActivityManager::class.java).clearApplicationUserData() },
-        vault.count.onStart { val _ = vault.refresh() },
+        combine(
+            vault.count.onStart { val _ = vault.refresh() }.catch { emit(0) },
+            certificates.count.onStart { certificates.refresh() }.catch { emit(0) },
+            ::SigningCounts,
+        ),
     )
 
     /** The recent files as the settings use them: whether there are any, and clearing them. */
@@ -107,7 +116,7 @@ class SettingsViewModel internal constructor(
         settings.settings.catch { emit(Settings()) },
         recents.any,
         reports,
-        signatures.catch { emit(0) },
+        signing.catch { emit(SigningCounts()) },
     ) { current, any, count, saved ->
         SettingsUiState(
             current.appearance,

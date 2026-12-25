@@ -6,8 +6,10 @@ plugins {
 }
 
 dependencies {
+    api(projects.core.signing)
     api(projects.core.storage)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.ink.authoring)
     implementation(libs.androidx.ink.brush)
     implementation(libs.androidx.ink.geometry)

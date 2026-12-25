@@ -67,7 +67,7 @@ class OpenHistoryDeviceTest {
                 )
             }
         }
-        composeRule.runOnIdle { viewModel.openUri(URI) }
+        composeRule.runOnIdle { viewModel.show(URI) }
     }
 
     private fun waitForPageOne() = composeRule.waitUntilExactlyOneExists(

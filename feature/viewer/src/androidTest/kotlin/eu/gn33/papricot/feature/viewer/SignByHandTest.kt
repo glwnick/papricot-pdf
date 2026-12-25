@@ -99,7 +99,7 @@ class SignByHandTest {
                     onRetry = {},
                     annotating = annotating,
                     onAnnotatingChange = { change -> annotating = change(annotating) },
-                    signaturePicker = { choice = it },
+                    signingScreens = SigningScreens(picker = { choice = it }),
                 )
             }
         }

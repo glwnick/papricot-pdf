@@ -145,6 +145,23 @@ class NewSignatureTest {
     }
 
     @Test
+    fun aPictureStillBeingReadIsNotLostWhenTheStrengthChanges() {
+        composeRule.runOnUiThread { draft.usePicture(context.contentResolver, photo(withInk = true)) }
+        composeRule.waitUntil(TIMEOUT_MS) { !draft.reading }
+        assertThat(draft.found).isNotNull()
+
+        // What is read comes back on this thread, so the strength changes before it.
+        composeRule.runOnUiThread {
+            draft.usePicture(context.contentResolver, photo(withInk = false))
+            draft.changeStrength(0.7f)
+        }
+        composeRule.waitUntil(TIMEOUT_MS) { !draft.reading }
+        assertThat(draft.found).isNull()
+        assertThat(draft.problem).isEqualTo(R.string.sign_picture_empty)
+        assertThat(draft.strength).isEqualTo(0.7f)
+    }
+
+    @Test
     fun aPictureWithoutASignatureAndOneThatCannotBeReadSaySo() {
         show()
         composeRule.onNodeWithText(text(R.string.sign_picture)).performClick()

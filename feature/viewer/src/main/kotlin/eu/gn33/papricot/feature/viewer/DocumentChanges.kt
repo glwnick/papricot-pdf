@@ -146,11 +146,11 @@ internal class RefusedChanges {
  */
 @Stable
 internal class DocumentChanges(
-    private val session: DocumentSession,
+    val session: DocumentSession,
     private val redraw: (EditResult) -> Unit,
     private val files: DocumentFiles,
     uri: String?,
-    private val work: CoroutineDispatcher,
+    val work: CoroutineDispatcher,
     terms: EditTerms = EditTerms(),
 ) {
     val consent = SignatureConsent(session)
@@ -185,8 +185,8 @@ internal class DocumentChanges(
     /** Edits, undos and redos the document could not take, being damaged. */
     val refused = RefusedChanges()
 
-    /** Taken by each edit, undo, redo, save and restore while it runs. */
-    private val turns = Mutex()
+    /** Taken by each edit, undo, redo, save, restore and signing while it runs. */
+    val turns = Mutex()
 
     /** Required fields still empty, which the reader is told of before a save. */
     val missing = MissingFieldsCheck(session, prompts, turns)
@@ -210,7 +210,8 @@ internal class DocumentChanges(
     private val pending = PendingSave(session, files, work)
 
     /** What [uri] held when it was opened or last saved; null if unknown, which counts as changed. */
-    private var fingerprint: FileFingerprint? = null
+    var fingerprint: FileFingerprint? = null
+        private set
 
     /** The size of the reader's file after the last save, null before. */
     val fileSize: Long? get() = if (pending.file == null) savedSize else null
@@ -370,9 +371,15 @@ internal class DocumentChanges(
         return true
     }
 
-    /** Runs [then] now if the file has every change, otherwise once the reader saved or discarded them. */
-    fun leave(then: () -> Unit) {
-        if (hasUnsavedChanges) prompts.leave(then) else then()
+    /**
+     * A signed document with every change is in [target], which holds what [written] says, and is opened in this one's place:
+     * nothing is left to save or to keep (docs/adr/0061-signing-flow.md).
+     */
+    fun reached(target: String, written: FileFingerprint) {
+        fingerprint = written
+        keeper.saved(target, written)
+        pending.drop()
+        editState = EditState.Unchanged
     }
 
     /** Drops the changes the reader's file does not have, and leaves if the reader was leaving. */
@@ -391,6 +398,11 @@ internal class DocumentChanges(
         scripts.close()
         pending.drop()
     }
+}
+
+/** Runs [then] now if the file has every change, otherwise once the reader saved or discarded them. */
+internal fun DocumentChanges.leave(then: () -> Unit) {
+    if (hasUnsavedChanges) prompts.leave(then) else then()
 }
 
 /**

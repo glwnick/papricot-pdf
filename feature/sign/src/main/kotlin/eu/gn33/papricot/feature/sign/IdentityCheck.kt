@@ -12,9 +12,12 @@ import android.os.Build
 import android.os.CancellationSignal
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 
 /** Asks the user to confirm it is them with Android's own screen: a fingerprint, their face, or the screen lock. */
@@ -22,66 +25,69 @@ internal interface IdentityCheck {
     /** Whether the device has a screen lock, without which there is nothing to ask. */
     val isPossible: Boolean
 
-    /** Asks under [title]; [onResult] is told whether it was them. */
-    fun ask(title: String, onResult: (Boolean) -> Unit)
+    /** Asks under [title]. */
+    fun ask(title: String)
 }
 
 /**
- * Android's [IdentityCheck]. From Android 11 on it is the biometric prompt with the screen lock as the other way; before,
- * the screen lock's own confirmation, as the prompt there cannot offer the screen lock and unlock the vault's key.
+ * Android's [IdentityCheck], which tells [onAnswer] whether it was them. From Android 11 on it is the biometric prompt with the
+ * screen lock as the other way; before, the screen lock's own confirmation, as the prompt there cannot offer the screen lock
+ * and unlock the vault's key. That is a screen of its own, below which this one may be made anew before the answer comes.
  */
 @Composable
-internal fun rememberIdentityCheck(): IdentityCheck {
+internal fun rememberIdentityCheck(onAnswer: (Boolean) -> Unit): IdentityCheck {
     val context = LocalContext.current
-    val answers = remember { Answers() }
+    val answer by rememberUpdatedState(onAnswer)
     val confirm = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        answers.give(result.resultCode == Activity.RESULT_OK)
+        answer(result.resultCode == Activity.RESULT_OK)
     }
-    DisposableEffect(answers) { onDispose { answers.cancel.cancel() } }
-    return remember(context, confirm) {
+    val prompt = remember(context) { Prompt(context) { answer(it) } }
+    DisposableEffect(prompt) { onDispose { prompt.cancel() } }
+    return remember(prompt, confirm) {
         val keyguard = context.getSystemService(KeyguardManager::class.java)
         object : IdentityCheck {
             override val isPossible: Boolean get() = keyguard.isDeviceSecure
 
-            override fun ask(title: String, onResult: (Boolean) -> Unit) {
-                answers.waiting = onResult
+            override fun ask(title: String) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    prompt(context, title, answers)
+                    prompt.ask(title)
                 } else {
                     @Suppress("DEPRECATION")
                     val intent = keyguard.createConfirmDeviceCredentialIntent(title, null)
-                    if (intent == null) answers.give(false) else confirm.launch(intent)
+                    if (intent == null) answer(false) else confirm.launch(intent)
                 }
             }
         }
     }
 }
 
-/** Who waits for the answer, which comes at most once. */
-private class Answers {
-    var waiting: ((Boolean) -> Unit)? = null
-    var cancel = CancellationSignal()
+/** Android's biometric prompt over the screen of [context]; only the last one asked answers. */
+private class Prompt(private val context: Context, private val onAnswer: (Boolean) -> Unit) {
+    private var asked = CancellationSignal()
 
-    fun give(confirmed: Boolean) {
-        waiting.also { waiting = null }?.invoke(confirmed)
+    fun cancel() = asked.cancel()
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    fun ask(title: String) {
+        cancel()
+        val signal = CancellationSignal()
+        asked = signal
+        BiometricPrompt.Builder(context)
+            .setTitle(title)
+            .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
+            .build()
+            .authenticate(
+                signal,
+                context.mainExecutor,
+                object : BiometricPrompt.AuthenticationCallback() {
+                    override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = answer(true)
+
+                    override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = answer(false)
+
+                    private fun answer(confirmed: Boolean) {
+                        if (signal === asked) onAnswer(confirmed)
+                    }
+                },
+            )
     }
-}
-
-@androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
-private fun prompt(context: Context, title: String, answers: Answers) {
-    answers.cancel.cancel()
-    answers.cancel = CancellationSignal()
-    BiometricPrompt.Builder(context)
-        .setTitle(title)
-        .setAllowedAuthenticators(Authenticators.BIOMETRIC_STRONG or Authenticators.DEVICE_CREDENTIAL)
-        .build()
-        .authenticate(
-            answers.cancel,
-            context.mainExecutor,
-            object : BiometricPrompt.AuthenticationCallback() {
-                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) = answers.give(true)
-
-                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) = answers.give(false)
-            },
-        )
 }

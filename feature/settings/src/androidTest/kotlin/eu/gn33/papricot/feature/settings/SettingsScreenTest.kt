@@ -89,6 +89,7 @@ class SettingsScreenTest {
         SettingsNavigation(
             back = { calls += "back" },
             signatures = { calls += "signatures" },
+            certificates = { calls += "certificates" },
             crashReports = { calls += "crash reports" },
             about = { calls += "about" },
         )
@@ -141,12 +142,14 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun theSignaturesSavedAreCountedAndLeadToTheirScreen() {
-        show(STATE.copy(signatures = 2))
+    fun whatIsSavedToSignWithIsCountedAndLeadsToItsScreen() {
+        show(STATE.copy(signing = SigningCounts(signatures = 2, certificates = 1)))
 
         scrolledTo(hasText(context.resources.getQuantityString(R.plurals.settings_signatures_count, 2, 2))).performClick()
 
-        assertThat(calls).containsExactly("signatures")
+        scrolledTo(hasText(context.resources.getQuantityString(R.plurals.settings_certificates_count, 1, 1))).performClick()
+
+        assertThat(calls).containsExactly("signatures", "certificates").inOrder()
     }
 
     @Test

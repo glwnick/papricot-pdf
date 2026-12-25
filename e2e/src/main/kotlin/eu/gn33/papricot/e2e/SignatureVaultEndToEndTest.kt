@@ -69,9 +69,12 @@ class SignatureVaultEndToEndTest {
         app.find(By.text(app.string("sign_locked_title")))
         assertThat(app.shows(signature())).isFalse()
         app.find(By.text(app.string("sign_unlock"))).click()
+        // Android 9 asks on a screen of its own, below which turning the phone makes the app's screen anew.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) app.device.setOrientationLeft()
         enterPin()
         app.find(signature())
         assertNoFileHoldsAPicture()
+        app.device.setOrientationNatural()
 
         // Without the screen lock Android destroys the key: the signature is lost, and the app says so.
         app.forceStop()
