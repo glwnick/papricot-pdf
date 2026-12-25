@@ -234,6 +234,13 @@ maven = ["androidx.ink"]
 prebuilt = ["libink.so"]
 
 [[component]]
+name = "AndroidX Input"
+license = "Apache-2.0"
+website = "https://developer.android.com/jetpack/androidx/releases/input"
+texts = ["LICENSES/Apache-2.0.txt"]
+maven = ["androidx.input"]
+
+[[component]]
 name = "AndroidX Interpolator"
 license = "Apache-2.0"
 website = "https://developer.android.com/jetpack/androidx/releases/interpolator"
