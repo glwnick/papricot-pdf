@@ -70,7 +70,7 @@ class SignatureVaultEndToEndTest {
         assertThat(app.shows(signature())).isFalse()
         app.find(By.text(app.string("sign_unlock"))).click()
         // Android 9 asks on a screen of its own, below which turning the phone makes the app's screen anew.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) app.device.setOrientationLeft()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) turnOnceAsked()
         enterPin()
         app.find(signature())
         assertNoFileHoldsAPicture()
@@ -83,6 +83,10 @@ class SignatureVaultEndToEndTest {
         app.find(By.textStartsWith("1 signature can"))
         assertThat(app.shows(signature())).isFalse()
     }
+
+    /** The title of Android's own screen that asks for the PIN. */
+    private val prompt
+        get() = By.pkg(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) "com.android.systemui" else "com.android.settings").text(TITLE)
 
     private fun signature() = By.desc(app.string("sign_kind_signature"))
 
@@ -101,12 +105,21 @@ class SignatureVaultEndToEndTest {
         app.find(signature())
     }
 
+    /** Turns the phone once Android asks for the PIN: turned while its screen is only starting, Android 9 starts it twice. */
+    private fun turnOnceAsked() {
+        awaitPrompt()
+        app.device.setOrientationLeft()
+        // Android's screen is made anew as well, and what is typed before that is lost.
+        app.device.waitForIdle()
+    }
+
+    private fun awaitPrompt() {
+        checkNotNull(app.device.wait(Until.findObject(prompt), PROMPT_TIMEOUT_MS)) { "Android did not ask for the PIN" }
+    }
+
     /** Types the PIN into Android's own screen, once it has replaced the app's. */
     private fun enterPin() {
-        val prompt = By.pkg(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) "com.android.systemui" else "com.android.settings"
-        ).text(TITLE)
-        checkNotNull(app.device.wait(Until.findObject(prompt), PROMPT_TIMEOUT_MS)) { "Android did not ask for the PIN" }
+        awaitPrompt()
         app.shell("input text $PIN")
         app.device.pressKeyCode(KeyEvent.KEYCODE_ENTER)
         check(app.device.wait(Until.gone(prompt), PROMPT_TIMEOUT_MS)) { "The PIN was not taken" }

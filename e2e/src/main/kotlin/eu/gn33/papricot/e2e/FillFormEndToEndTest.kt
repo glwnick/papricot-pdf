@@ -88,12 +88,18 @@ class FillFormEndToEndTest {
 
     /** Presses Next from the first field of [INTENT_TO_FILE] to past its last, doing [atText] at each text field, by name. */
     private fun goThroughAll(atText: (String) -> Unit) {
+        val next = app.string("viewer_fields_next")
+        // Whether the keyboard came or went at the last stop, as it does between text fields and others: the button moves with it.
+        var moves = true
+        var typing = false
         for (stop in INTENT_TO_FILE_STOPS) {
-            app.find(By.desc(app.string("viewer_fields_next"))).click()
+            (if (moves) app.findStill(next) else app.find(By.desc(next))).click()
             // Checkboxes, radio buttons and signature fields are only marked, waiting for a tap.
-            if (stop != null) atText(stop)
+            if (stop != null) atText(stop) else app.device.wait(Until.gone(openField), TIMEOUT_MS)
+            moves = typing != (stop != null)
+            typing = stop != null
         }
-        app.find(By.desc(app.string("viewer_fields_next"))).click()
+        app.findStill(next).click()
         app.find(By.desc(app.string("viewer_fields_no_more")))
     }
 
@@ -147,7 +153,9 @@ class FillFormEndToEndTest {
     }
 
     /** The text field a form field is filled in with: the one with the keyboard's focus. */
-    private fun editor(): UiObject2 = app.find(By.focused(true).clazz("android.widget.EditText"))
+    private fun editor(): UiObject2 = app.find(openField)
+
+    private val openField get() = By.focused(true).clazz("android.widget.EditText")
 
     /** Waits until the save is done: the menu's Save has nothing left to save. */
     private fun awaitSaved() {

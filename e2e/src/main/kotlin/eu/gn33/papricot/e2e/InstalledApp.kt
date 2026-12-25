@@ -123,3 +123,21 @@ internal class InstalledApp(private val instrumentation: Instrumentation) {
  */
 internal fun InstalledApp.scrolledTo(selector: BySelector): UiObject2 =
     device.findObject(selector) ?: find(By.scrollable(true)).scrollUntil(Direction.DOWN, Until.findObject(selector)) ?: find(selector)
+
+/** The element described as [description] once it stands still, so a tap does not land where it was. */
+internal fun InstalledApp.findStill(description: String): UiObject2 {
+    val deadline = System.nanoTime() + STILL_TIMEOUT_NS
+    var place = find(By.desc(description)).visibleBounds
+    while (true) {
+        // Longer than a few frames, in which what is moving has moved.
+        Thread.sleep(STILL_MS)
+        val found = find(By.desc(description))
+        val now = found.visibleBounds
+        if (now == place) return found
+        check(System.nanoTime() < deadline) { "$description keeps moving" }
+        place = now
+    }
+}
+
+private const val STILL_MS = 100L
+private const val STILL_TIMEOUT_NS = 20_000_000_000L
