@@ -30,11 +30,15 @@ internal data class FieldCounts(
  * path, two to the power of the tree's depth: a 2 KB file took half a minute to open. This visits each field once, and
  * bounds depth and size, so a hostile tree can neither loop nor take long.
  */
-internal class FormFields private constructor() {
+internal class FormFields private constructor(document: PDFDocument) {
     private val seen = HashSet<Int>()
     private val objects = mutableListOf<PDFObject>()
     private var visited = 0
     private var counts = FieldCounts()
+
+    // Compared as MuPDF's own names, which takes a tenth of reading each field's names as text: forms have thousands.
+    private val types = listOf(TEXT, BUTTON, CHOICE, SIG).map { it to document.newName(it).also(objects::add) }
+    private val widget = document.newName(WIDGET).also(objects::add)
 
     private fun walk(fields: PDFObject, inherited: Inherited, depth: Int) {
         if (depth > MAX_DEPTH || !fields.isArray) return
@@ -51,19 +55,31 @@ internal class FormFields private constructor() {
         visited++
         val own = field.child("FT")
         val flags = field.child("Ff")
-        val value = field.child("V")
+        val type = typeOf(own) ?: inherited.type
+        // Only a signature's value counts, its own or that of a parent that leaves the type to its children.
+        val value = if (type == SIG || type == null) field.child("V").takeIf { it.isDictionary } else null
         val here = Inherited(
-            type = FormValues.nameOf(own) ?: inherited.type,
+            type = type,
             flags = if (flags.isNumber) flags.asInteger() else inherited.flags,
-            hasValue = value.isDictionary || inherited.hasValue,
+            hasValue = value != null || inherited.hasValue,
         )
-        if (here.type == SIG && value.isDictionary) {
+        if (type == SIG && value != null) {
             counts = counts.copy(signed = counts.signed + 1)
             certificationBy(value)?.let(::certify)
         }
-        if (field.child("Subtype").isNamed(WIDGET)) count(here, shown(field))
+        if (field.child("Subtype").isSame(widget)) count(here, shown(field))
         walk(field.child("Kids"), here, depth + 1)
     }
+
+    /** The field type [name] stands for, "" for one there is not, or null if it is no name. */
+    private fun typeOf(name: PDFObject): String? = when {
+        !name.isName -> null
+        else -> types.firstOrNull { (_, type) -> name.isSame(type) }?.first.orEmpty()
+    }
+
+    /** Whether this is the name [name], itself or through a reference. */
+    private fun PDFObject.isSame(name: PDFObject): Boolean =
+        equals(name) || isIndirect && resolve().also(objects::add).equals(name)
 
     /** Counts a widget of a field with [field]'s type and flags; one a reader can use only if it is [shown]. */
     private fun count(field: Inherited, shown: Boolean) {
@@ -140,7 +156,7 @@ internal class FormFields private constructor() {
          * with exclusive use of [document].
          */
         fun count(document: PDFDocument): FieldCounts {
-            val walk = FormFields()
+            val walk = FormFields(document)
             try {
                 val trailer = document.trailer.also(walk.objects::add)
                 val fields = with(walk) { trailer.child("Root").child("AcroForm").child("Fields") }
