@@ -327,9 +327,9 @@ internal fun rememberAnnotateMode(
     val scope = rememberCoroutineScope()
     val current by rememberUpdatedState(settings)
     val change by rememberUpdatedState(changeSettings)
-    val on = rememberSaveable(document) { mutableStateOf(false) }
+    val on = rememberModeOn(document) { editingAllowed }
     val tool = rememberSaveable(document) { mutableStateOf(AnnotateTool.Pen) }
-    val noteDraft = rememberSaveable(document, stateSaver = PlacedNoteSaver) { mutableStateOf<PlacedNote?>(null) }
+    val noteDraft = rememberSaveable(document, stateSaver = PlacedNoteSaver.whilePagesStay(document)) { mutableStateOf<PlacedNote?>(null) }
     val starting by rememberUpdatedState(onStart)
     val rightToLeft by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     return remember(document, scope) {
@@ -365,4 +365,12 @@ private fun annotateCommandOf(event: KeyEvent, mode: AnnotateMode): (() -> Unit)
 @Composable
 internal fun AnnotateBackHandler(mode: AnnotateMode) {
     BackHandler(enabled = mode.isOn, onBack = mode::done)
+}
+
+/** The pages moved: what is being written or selected goes with its page; a shape half drawn is let go. */
+internal fun AnnotateMode.pagesMoved(pages: MovedPages) {
+    shapes.draft.clear()
+    textBoxes.pagesMoved(pages)
+    notes.pagesMoved(pages)
+    select.pagesMoved(pages)
 }

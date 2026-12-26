@@ -13,15 +13,15 @@ import kotlinx.coroutines.launch
  * result until the pages on screen have their new images, which the next frame draws ([TRACE_EDIT_REDRAWN]); the undo
  * benchmark holds it to one frame. Called on the main thread; [scope] runs there.
  */
-internal fun PageRenderer<*>.redrawTraced(result: EditResult, scope: CoroutineScope) {
-    val cookie = OpenTrace.begin(TRACE_EDIT_REDRAWN)
+internal fun PageRenderer<*>.redrawTraced(result: EditResult, scope: CoroutineScope, trace: TraceSections) {
+    val cookie = trace.begin(TRACE_EDIT_REDRAWN)
     redraw(result.changes)
     scope.launch {
         try {
             awaitViewReady()
         } finally {
             // Also when the viewer is left first.
-            OpenTrace.end(TRACE_EDIT_REDRAWN, cookie)
+            trace.end(TRACE_EDIT_REDRAWN, cookie)
         }
     }
 }

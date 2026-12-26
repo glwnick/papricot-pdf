@@ -3,6 +3,8 @@
 
 package eu.gn33.papricot.core.testing.engine
 
+import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import java.io.IOException
@@ -13,6 +15,17 @@ import java.io.IOException
  */
 internal class FakeSavedDocuments {
     private val documents = mutableListOf<FakeDocument>()
+
+    /** The pages of the file [edit] puts in, which a fake session wrote. */
+    fun pagesOf(edit: DocumentEdit.InsertPages): FakePages {
+        val file = try {
+            read(edit.file)
+        } catch (e: IOException) {
+            throw DocumentDamagedException(null, e)
+        }
+        if (file == null || file.password != null || file.pages.size != edit.count) throw DocumentDamagedException(null)
+        return FakePages(file.pages, file.outline, emptyList())
+    }
 
     /** Writes [document] into [target]; throws [IOException] if [target] cannot be written. */
     fun write(document: FakeDocument, target: WritableDocumentFile) {

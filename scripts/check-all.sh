@@ -120,6 +120,14 @@ if $run_device_tests; then
   echo "==> Corpus files with changed pages on all connected devices (docs/adr/0064-page-changes.md)"
   python3 -I tools/corpus/check-pages.py
 
+  # CorpusForeignPagesTest copied pages of every corpus file into a file, and from that into another document.
+  echo "==> Copied corpus pages on all connected devices (docs/adr/0067-copying-pages-between-documents.md)"
+  python3 -I tools/corpus/check-copied.py
+
+  # OrganizePagesEndToEndTest moved, deleted and turned pages through the app's screens and saved them.
+  echo "==> Pages organized in the app on all connected devices (docs/adr/0066-organizing-pages.md)"
+  python3 -I tools/corpus/check-organized.py
+
   # CorpusTextMarkupTest saved files with text marked in each way; Poppler and Ghostscript must draw the marks alike.
   echo "==> Marked corpus files on all connected devices (docs/adr/0039-text-markup.md)"
   python3 -I tools/corpus/check-marked.py

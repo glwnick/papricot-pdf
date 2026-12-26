@@ -39,12 +39,13 @@ import kotlinx.coroutines.launch
  */
 @Stable
 internal class AnnotateSelect(private val document: ShownDocument, private val scope: CoroutineScope) : SelectionChanges {
-    private var chosen: AnnotationSelection? by mutableStateOf(null)
+    /** What was selected last, whether it is still there or not. */
+    internal var chosen: AnnotationSelection? by mutableStateOf(null)
 
     /** Edits of the selection being made: meanwhile it stays as the edit leaves it, not as the pages were read. */
     private var editing by mutableIntStateOf(0)
 
-    private val live = LiveSelecting()
+    internal val live = LiveSelecting()
 
     /** Whether the selection's color and opacity are being chosen. */
     var styling: Boolean by mutableStateOf(false)
@@ -234,4 +235,13 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
             }
         }
     }
+}
+
+/** The pages moved: the selection goes with its page, or away with it; what is drawn over the pages for a moment goes. */
+internal fun AnnotateSelect.pagesMoved(pages: MovedPages) {
+    live.clear()
+    live.moved.clear()
+    val selection = chosen ?: return
+    val page = pages.of(selection.page)
+    if (page == null) clear() else chosen = selection.copy(page = page)
 }

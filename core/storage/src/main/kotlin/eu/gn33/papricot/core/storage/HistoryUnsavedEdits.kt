@@ -3,6 +3,7 @@
 
 package eu.gn33.papricot.core.storage
 
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -43,14 +44,26 @@ internal class HistoryUnsavedEdits(
     }
 
     override fun start(uri: String, fingerprint: FileFingerprint, steps: List<EditStep>) {
-        queue.trySend { if (keeps(uri)) store.start(uri, fingerprint, steps) }
+        val files = steps.flatMap { it.shared() }
+        queue.trySend { files.closedAfter { if (keeps(uri)) store.start(uri, fingerprint, steps) } }
     }
 
     override fun add(uri: String, step: EditStep) {
-        queue.trySend { if (keeps(uri)) store.add(uri, step) }
+        val files = step.shared()
+        queue.trySend { files.closedAfter { if (keeps(uri)) store.add(uri, step) } }
     }
 
     override fun forget(uri: String) {
         queue.trySend { store.delete(uri) }
     }
+}
+
+/** The file this step puts in, kept open for the log until it is its turn to be written. */
+private fun EditStep.shared(): List<SharedFile> =
+    listOfNotNull((((this as? EditStep.Edit)?.edit as? DocumentEdit.InsertPages)?.file as? SharedFile)?.share())
+
+private suspend fun List<SharedFile>.closedAfter(write: suspend () -> Unit) = try {
+    write()
+} finally {
+    forEach { it.close() }
 }

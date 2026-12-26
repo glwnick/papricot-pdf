@@ -68,7 +68,6 @@ import eu.gn33.papricot.core.settings.ReadingOptions
 import eu.gn33.papricot.core.ui.FilledButton
 import eu.gn33.papricot.core.ui.PlainButton
 import eu.gn33.papricot.core.ui.rememberPdfPicker
-import eu.gn33.papricot.feature.viewer.canvas.CanvasLinks
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvas
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 import eu.gn33.papricot.feature.viewer.canvas.LayoutMode
@@ -284,7 +283,7 @@ private fun DocumentView(
     annotating: AnnotatingSettings,
     signingScreens: SigningScreens,
 ) {
-    val canvas = rememberDocumentCanvasState(document) { document.place.anchor }
+    val canvas = rememberDocumentCanvasState(document, DocumentCanvasState.Saver.whilePagesStay(document)) { document.place.anchor }
     val scope = rememberCoroutineScope()
     var barsShown by rememberSaveable(document) { mutableStateOf(true) }
     var panel by rememberSaveable(document) { mutableStateOf(Panel.None) }
@@ -303,27 +302,25 @@ private fun DocumentView(
     val selection = rememberSelectionMode(document, messages)
     val bookmarks = rememberBookmarkCommands(document, bookmarkList, messages)
     val modes = rememberEditModes(document, annotating, selection, canvas, search.canvasFocus, messages) { search.isOpen }
-    val annotate = modes.annotate
     val notes = rememberNoteCommands(document, messages, annotating.value)
     val wholeEdits = rememberWholeEditCommands(document, messages)
+    FollowPages(document, canvas, listOf(links.wayBack::pagesMoved, modes::pagesMoved, notes::pagesMoved, bookmarks::pagesMoved))
     WhileReading(reading.options, canvas) { barsShown = false }
     val closeSearch = {
         search.close()
         if (sidePanel == Panel.SearchResults) sidePanel = Panel.None
     }
     val controlsShown = barsShown || search.isOpen || modes.isOn
-    SystemBars(controlsShown)
     val side = rememberSidePanel(sidePanel, document, canvas, links, search, modes.tour, bookmarks, goToPage, goingTo(document, goTo))
     LaunchedEffect(modes.fill.isOn) { if (!modes.fill.isOn && sidePanel == Panel.FormFields) sidePanel = Panel.None }
     val togglePanel = { chosen: Panel -> sidePanel = if (sidePanel == chosen) Panel.None else chosen }
     val saveCopy = rememberSaving(document, changeActions, messages, modes.fill) { sidePanel = Panel.FormFields }
     // Keys go to the field being typed in first: search's, or a form's.
     val typing = { search.isTyping || modes.fill.open != null }
-    val keys = Modifier.selectionKeys(selection, canvas, typing).searchKeys(search, closeSearch).annotateKeys(annotate)
-        .fillKeys(modes.fill).fieldKeys(modes.tour).bookmarkKey(bookmarks) { canvas.currentPage }
-        .documentKeys(canvas, scope, typing) { barsShown = false }
+    val keys = Modifier.selectionKeys(selection, canvas, typing).searchKeys(search, closeSearch).modeKeys(modes)
+        .bookmarkKey(bookmarks) { canvas.currentPage }.documentKeys(canvas, scope, typing) { barsShown = false }
     // The thumbnails beside the document and the page scroller's previews show pages in the reading colors too.
-    CompositionLocalProvider(LocalPageColors provides PageColors.of(reading.colors), LocalInkLayer provides annotate.ink) {
+    CompositionLocalProvider(LocalPageColors provides PageColors.of(reading.colors), LocalInkLayer provides modes.annotate.ink) {
         WithSidePanel(side, onClose = { sidePanel = Panel.None }, keys) {
             TopBarOverDocument(controlsShown) {
                 ModeTopBar(modes, search, document, canvas, room.rowHeight, closeSearch) {
@@ -335,18 +332,19 @@ private fun DocumentView(
             Document(
                 document, canvas, layout, reading.colors, room, links, search, selection, modes, notes, signingScreens, barsShown, goToPage,
             ) { barsShown = it }
-            if (!search.isOpen && !modes.isOn) BackToPlace(links.wayBack, canvas, barsShown, document.pageLabels, goTo)
             SearchResultsBar(search, document.pageLabels) { togglePanel(Panel.SearchResults) }
             BackHandlers(search, closeSearch, selection)
             EditControls(modes, canvas, annotating, signingScreens) { togglePanel(Panel.FormFields) }
-            ViewerMessages(messages)
+            ReadingBottom(modes, document, reads = !search.isOpen && !modes.isOn, barsShown, messages) { cover ->
+                BackToPlace(links.wayBack, canvas, barsShown, document.pageLabels, cover, goTo)
+            }
         }
     }
-    // Over the document and a panel beside it alike, as the navigation bar is.
-    CompositionLocalProvider(LocalInkLayer provides annotate.ink) { NavigationBarBackdrop(controlsShown) }
+    OrganizerOver(modes.organize, document, canvas, reading.colors, OrganizerLook(messages, room.rowHeight) { sidePanel = Panel.None })
+    AndroidBars(controlsShown, modes.annotate.ink)
     OpenPanel(panel, document, { canvas.currentPage }, layout, { chosenLayout = it }, reading, goToPage) { panel = Panel.None }
     DocumentNotices(document, messages, busy = { modes.isOn || search.isOpen }, saveCopy) { sidePanel = Panel.Signatures }
-    DocumentDialogs(document, bookmarks, links, messages, notes, annotate, wholeEdits, modes.fill)
+    DocumentDialogs(document, bookmarks, links, messages, notes, modes.annotate, wholeEdits, modes.fill)
 }
 
 /**
@@ -373,7 +371,8 @@ private fun Document(
     val horizontalInsets = Modifier.windowInsetsPadding(ViewerBars.insets.only(WindowInsetsSides.Horizontal))
     val annotate = modes.annotate
     val fill = modes.fill
-    val toolBarCover = room.underAnnotating(annotate)
+    // Also while the bars are hidden, so the end of the document does not move as they come and go.
+    val toolBarCover = if (readingModes(modes, document).isEmpty() || modes.isOn) room.underAnnotating(annotate) else BOTTOM_BAR_COVER
     val editing = modes.isOn
     DocumentCanvas(
         pageSizes = document.pageSizes,
@@ -382,7 +381,8 @@ private fun Document(
         modifier = Modifier
             .fillMaxSize()
             .then(horizontalInsets)
-            .tellsFocus(fill),
+            .tellsFocus(fill)
+            .then(if (modes.organize.isOn) Modifier.covered() else Modifier),
         pageLabels = document.pageLabels,
         layoutMode = layout,
         textBlocks = document.contents.textBlocks,
@@ -390,8 +390,7 @@ private fun Document(
         bottomInset = room.bottom,
         tap = canvasTap(modes, selection, search, barsShown, showBars),
         onMove = { if (search.isOpen) search.leaveField() else showBars(false) },
-        links = remember(document, links) { CanvasLinks(document.contents.links) { links.follow(it, keepPlace = true) } }
-            .takeUnless { editing },
+        links = rememberCanvasLinks(document, links).takeUnless { editing },
         marks = remember(search, document) {
             val found = document.contents.annotations.marks
             PageMarks { page -> search.marks.on(page) + found.on(page) }

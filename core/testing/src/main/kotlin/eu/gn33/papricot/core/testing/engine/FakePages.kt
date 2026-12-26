@@ -27,9 +27,9 @@ import eu.gn33.papricot.core.model.WidgetId
 internal data class FakePages(val pages: List<FakePage>, val outline: List<OutlineItem>, val labels: List<PageLabelRange>) {
     /**
      * These with [edit] made as the real engine makes it (docs/adr/0064-page-changes.md); new annotations and widgets get ids
-     * from [newId].
+     * from [newId], and pages of another document are those of [foreign].
      */
-    fun after(edit: DocumentEdit.PagesEdit, plan: PagesPlan?, newId: () -> Int): FakePages {
+    fun after(edit: DocumentEdit.PagesEdit, plan: PagesPlan?, foreign: FakePages?, newId: () -> Int): FakePages {
         if (edit is DocumentEdit.RotatePages) {
             val turned = edit.pages.map { it.value }.toSet()
             return copy(
@@ -38,6 +38,7 @@ internal data class FakePages(val pages: List<FakePage>, val outline: List<Outli
                 },
             )
         }
+        if (foreign != null) return withInserted(foreign, checkNotNull(plan), newId)
         val order = checkNotNull(plan).order
         val made = plan.inserted.filter { it !is PagesPlan.Inserted.Moved }.map { inserted ->
             when (inserted) {
@@ -55,6 +56,15 @@ internal data class FakePages(val pages: List<FakePage>, val outline: List<Outli
             firsts.map { it.first.value }
         ).zip(firsts) { first, range -> first?.let { range.copy(first = PageIndex(it)) } }
         return FakePages(now, outline.mapNotNull { it.after(order) }, shifted.filterNotNull())
+    }
+
+    /** These with the pages of [foreign] put in as [plan] says. */
+    private fun withInserted(foreign: FakePages, plan: PagesPlan, newId: () -> Int): FakePages {
+        // As if empty pages were put in, which are then replaced by those copied.
+        val size = foreign.pages.size
+        val shifted = after(DocumentEdit.InsertBlankPage(plan.at, foreign.pages.first().size), plan, foreign = null, newId)
+        val without = shifted.copy(pages = shifted.pages.subList(0, plan.at) + shifted.pages.subList(plan.at + size, shifted.pages.size))
+        return FakeForeignPages(foreign, newId).insertedInto(without, plan.at)
     }
 
     private fun FakePage.withLinks(order: PageOrder) = copy(

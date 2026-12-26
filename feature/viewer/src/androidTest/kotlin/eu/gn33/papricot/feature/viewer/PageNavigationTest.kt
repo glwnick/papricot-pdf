@@ -34,7 +34,6 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.swipeUp
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -198,7 +197,7 @@ class PageNavigationTest {
         canvas.performTouchInput { click(center) }
         composeRule.waitUntil(TIMEOUT_MS) { !barsShown() }
         composeRule.waitUntilDoesNotExist(hasTestTag(PAGE_SCROLLER_TAG), TIMEOUT_MS)
-        canvas.performTouchInput { swipeUp(durationMillis = 800) }
+        canvas.performTouchInput { swipeUpThePage(durationMillis = 800) }
         scroller.assertExists()
         // And it fades a moment after the document stops.
         composeRule.waitUntilDoesNotExist(hasTestTag(PAGE_SCROLLER_TAG), TIMEOUT_MS)
@@ -216,7 +215,7 @@ class PageNavigationTest {
         counter.assertDoesNotExist()
 
         // While the document moves, with the current page; then it fades with the scroller, never apart from it.
-        canvas.performTouchInput { swipeUp(durationMillis = 800) }
+        canvas.performTouchInput { swipeUpThePage(durationMillis = 800) }
         scroller.assertExists()
         composeRule.waitUntil(TIMEOUT_MS) { counterText() != null }
         val page = scroller.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current.toInt()

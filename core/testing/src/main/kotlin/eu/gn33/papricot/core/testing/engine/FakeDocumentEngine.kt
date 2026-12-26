@@ -406,7 +406,8 @@ class FakeDocumentEngine : DocumentEngine {
                 now.copy(pages = now.pages.mapIndexed { i, page -> page.copy(boxes = page.boxes + flattenedByPage[i]) })
             }
             val copied = mutableListOf<Int>()
-            val after = before.after(edit, plan) { nextId++.also(copied::add) }
+            val foreign = if (edit is DocumentEdit.InsertPages) savedDocuments.pagesOf(edit) else null
+            val after = before.after(edit, plan, foreign) { nextId++.also(copied::add) }
             val change = PagesChange(
                 plan?.order ?: PageOrder.unchanged(pageCount),
                 if (plan == null) edit.pages.sorted() else emptyList(),
@@ -421,6 +422,20 @@ class FakeDocumentEngine : DocumentEngine {
             )
             take(step)
             return EditResult(emptyList(), state(), outlineChanged = plan != null, pages = change)
+        }
+
+        override suspend fun extractPages(pages: List<PageIndex>, target: WritableDocumentFile) {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            DocumentSession.requireExtractable(pages, pageCount)
+            var id = FIRST_NEW_ID
+            val now = written
+            val extracted = FakeForeignPages(FakePages(now.pages, now.outline, emptyList())) { id++ }.extracted(pages)
+            try {
+                savedDocuments.write(FakeDocument(extracted.pages, outline = extracted.outline), target)
+            } catch (e: IOException) {
+                throw DocumentDamagedException(null, e)
+            }
         }
 
         private fun show(now: FakePages) {

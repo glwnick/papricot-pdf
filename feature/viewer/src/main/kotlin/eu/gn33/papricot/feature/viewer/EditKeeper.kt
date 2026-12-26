@@ -71,6 +71,7 @@ internal class EditKeeper(private val edits: UnsavedEdits, private val prompts: 
                 return
             }
         }
+        found?.close()
         if (reason != null) {
             forget()
             prompts.show(ChangesPrompt.NotRestored(reason))
@@ -113,7 +114,7 @@ internal class EditKeeper(private val edits: UnsavedEdits, private val prompts: 
         val found = offered ?: return
         offered = null
         prompts.dismiss()
-        val complete = replay(found.inEffect(), edit, saveAside)
+        val complete = found.use { replay(it.inEffect(), edit, saveAside) }
         if (waiting.isNullOrEmpty()) forget()
         write()
         if (!complete) prompts.show(ChangesPrompt.NotRestored(NotRestoredReason.Incomplete))
@@ -121,7 +122,7 @@ internal class EditKeeper(private val edits: UnsavedEdits, private val prompts: 
 
     /** The reader does not want the edits offered: they go. */
     fun discardOffered() {
-        offered = null
+        letGo()
         prompts.dismiss()
         forget()
         write()
@@ -129,9 +130,17 @@ internal class EditKeeper(private val edits: UnsavedEdits, private val prompts: 
 
     /** The reader put the question off: the edits offered stay until the next open, or until the next edit replaces them. */
     fun keepOffered() {
-        offered = null
+        letGo()
         prompts.dismiss()
         write()
+    }
+
+    /** The document closes, perhaps while the reader is still asked. */
+    fun close() = letGo()
+
+    private fun letGo() {
+        offered?.close()
+        offered = null
     }
 
     /** Every change reached the file at [uri], which holds what [fingerprint] says now; the next edit starts a new log. */

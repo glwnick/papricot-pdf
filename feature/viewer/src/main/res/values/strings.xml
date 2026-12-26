@@ -303,6 +303,11 @@
     <string name="viewer_signatures_text">Saving changes to this document writes it anew, so its signatures will no longer be valid.</string>
     <string name="viewer_signatures_edit">Edit anyway</string>
     <string name="viewer_signatures_save">Save anyway</string>
+    <string name="viewer_signatures_pages_title">Change the pages of a signed document?</string>
+    <string name="viewer_signatures_pages_text">Other apps will no longer count its signatures as valid once its pages change.</string>
+    <string name="viewer_signatures_pages">Change anyway</string>
+    <string name="viewer_signatures_pages_forbidden_title">The pages can’t be changed</string>
+    <string name="viewer_signatures_pages_forbidden_text">Whoever certified this document doesn’t allow it.</string>
     <string name="viewer_restore_title">Restore unsaved changes?</string>
     <string name="viewer_restore_text">Changes made to this document last time weren’t saved. Restore them to go on editing, or discard them.</string>
     <string name="viewer_restore">Restore</string>
@@ -601,4 +606,52 @@
     <string name="viewer_certificate_trust_message">Every document signed with it will then show as signed by its owner. Only trust it if the signer confirmed this fingerprint to you, for example by phone:\n\n%1$s</string>
     <string name="viewer_certificate_trust_confirm">Trust</string>
     <string name="viewer_certificate_trust_lost">The certificate couldn’t be saved as trusted. Your storage may be full.</string>
+    <!-- Organizing pages (docs/adr/0066-organizing-pages.md). -->
+    <string name="viewer_organize">Organize</string>
+    <string name="viewer_organize_done">Done organizing</string>
+    <string name="viewer_organize_hint">Tap pages to select, hold to move</string>
+    <plurals name="viewer_pages_selected">
+        <item quantity="one">%1$,d page selected</item>
+        <item quantity="other">%1$,d pages selected</item>
+    </plurals>
+    <string name="viewer_pages_select_all">Select all</string>
+    <string name="viewer_pages_select_none">Clear selection</string>
+    <string name="viewer_pages_move">Move</string>
+    <string name="viewer_pages_left">Rotate left</string>
+    <string name="viewer_pages_right">Rotate right</string>
+    <string name="viewer_pages_duplicate">Duplicate</string>
+    <string name="viewer_pages_delete">Delete</string>
+    <plurals name="viewer_pages_move_title">
+        <item quantity="one">Move page</item>
+        <item quantity="other">Move %1$,d pages</item>
+    </plurals>
+    <string name="viewer_pages_before">Before page</string>
+    <string name="viewer_pages_after">After page</string>
+    <!-- What TalkBack offers on a page; the page named is the one beside it. -->
+    <string name="viewer_pages_move_before">Move before page %1$s</string>
+    <string name="viewer_pages_move_after">Move after page %1$s</string>
+    <string name="viewer_pages_move_here_before">Move selected pages before this page</string>
+    <string name="viewer_pages_move_here_after">Move selected pages after this page</string>
+    <!-- Said by TalkBack once done. -->
+    <plurals name="viewer_pages_moved">
+        <item quantity="one">Moved to page %2$,d</item>
+        <item quantity="other">%1$,d pages moved, starting at page %2$,d</item>
+    </plurals>
+    <plurals name="viewer_pages_turned">
+        <item quantity="one">Page rotated</item>
+        <item quantity="other">%1$,d pages rotated</item>
+    </plurals>
+    <plurals name="viewer_pages_duplicated">
+        <item quantity="one">Page duplicated</item>
+        <item quantity="other">%1$,d pages duplicated</item>
+    </plurals>
+    <plurals name="viewer_pages_deleted">
+        <item quantity="one">Page deleted</item>
+        <item quantity="other">%1$,d pages deleted</item>
+    </plurals>
+    <!-- How many pages the finger drags, on a small badge. -->
+    <plurals name="viewer_pages_dragged">
+        <item quantity="one">%1$,d</item>
+        <item quantity="other">%1$,d</item>
+    </plurals>
 </resources>

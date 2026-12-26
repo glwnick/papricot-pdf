@@ -251,14 +251,10 @@ internal object ObjectCopies {
         without: Set<String> = emptySet(),
         depth: Int = 0,
     ): PDFObject = document.newDictionary().also { copy ->
-        for (key in dictionary) {
-            key.using {
-                if (FormValues.nameOf(key) in without) return@using
-                dictionary.get(key).using { item ->
-                    val own = copyOf(document, item, renumbered, depth + 1)
-                    if (own == null) copy.put(key, item) else own.using { copy.put(key, it) }
-                }
-            }
+        dictionary.forEachEntry { key, item ->
+            if (FormValues.nameOf(key) in without) return@forEachEntry
+            val own = copyOf(document, item, renumbered, depth + 1)
+            if (own == null) copy.put(key, item) else own.using { copy.put(key, it) }
         }
     }
 }

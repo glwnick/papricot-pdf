@@ -100,13 +100,15 @@ internal object AskedDrawings {
      */
     fun writeIfAsked(document: PDFDocument, pageCount: Int, pageAt: (Int) -> PDFPage, changes: List<PageChange>): List<PageChange> {
         if (!isAsked(document)) return changes
-        val all = changes + write(document, pageCount, pageAt)
+        val drawn = draw(document, (0 until pageCount).filter(document::listsAnnotations), pageAt)
+        document.withForm { _, form -> form.delete(NEED_APPEARANCES) }
+        val all = changes + drawn
         return all.groupBy { it.page }.map { (page, of) -> PageChange(page, of.flatMap { it.areas }) }
     }
 
-    private fun write(document: PDFDocument, pageCount: Int, pageAt: (Int) -> PDFPage): List<PageChange> {
+    /** Draws every field on [pages], which [pageAt] loads; returns the areas that may look different. */
+    fun draw(document: PDFDocument, pages: List<Int>, pageAt: (Int) -> PDFPage): List<PageChange> {
         val drawing = FieldDrawing(document)
-        val pages = (0 until pageCount).filter(document::listsAnnotations)
         val changes = pages.inNestedOperations(document) { index ->
             val page = pageAt(index)
             val drawn = HashSet<Int>()
@@ -122,7 +124,6 @@ internal object AskedDrawings {
             )
             PageChange(PageIndex(index), coversOf(page, drawn))
         }
-        document.withForm { _, form -> form.delete(NEED_APPEARANCES) }
         return changes.filter { it.areas.isNotEmpty() }
     }
 }

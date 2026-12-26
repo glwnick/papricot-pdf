@@ -37,6 +37,7 @@ internal object DocumentEdits {
                 parcel.width = edit.size.width
                 parcel.height = edit.size.height
             }
+            is DocumentEdit.InsertPages -> throw IllegalArgumentException("An edit with a file of its own: $edit")
         }
     }
 

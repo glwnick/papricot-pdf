@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -41,7 +42,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * A 24 dp icon from a vector drawable, drawn from a small hardware bitmap with its color already applied.
+ * An icon from a vector drawable, drawn from a small hardware bitmap with its color already applied; 24 dp unless
+ * [iconSize] says otherwise, as a size on the modifier would only cut it.
  *
  * Material's `Icon` draws a vector through a cached bitmap and a color filter, a kind of drawing nothing else on a
  * document's first frame uses: compiling its GPU program cost 54 ms of opening a document on the phone emulator
@@ -58,9 +60,10 @@ fun BitmapIcon(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
+    iconSize: Dp = ICON_SIZE,
 ) {
     val context = LocalContext.current
-    val size = with(LocalDensity.current) { ICON_SIZE.roundToPx() }
+    val size = with(LocalDensity.current) { iconSize.roundToPx() }
     val direction = LocalLayoutDirection.current
     val key = IconKey(icon, tint, size, direction)
     var image by remember(key) { mutableStateOf(rendered[key]) }
@@ -79,7 +82,7 @@ fun BitmapIcon(
     }
     Box(
         modifier
-            .size(ICON_SIZE)
+            .size(iconSize)
             .then(described)
             .drawBehind {
                 // Pixel for pixel, so without filtering.

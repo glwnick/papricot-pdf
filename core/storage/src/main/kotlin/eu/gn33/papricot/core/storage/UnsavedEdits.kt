@@ -35,9 +35,14 @@ sealed interface EditStep {
 
 /**
  * The unsaved edits kept for a document: made to the file whose content had [fingerprint], by this version of the app
- * or not ([sameVersion]), as [steps] in the order they were made.
+ * or not ([sameVersion]), as [steps] in the order they were made. Holds the files the steps put in open until [close]d.
  */
-class KeptEdits(val fingerprint: FileFingerprint, val sameVersion: Boolean, val steps: List<EditStep>) {
+class KeptEdits(val fingerprint: FileFingerprint, val sameVersion: Boolean, val steps: List<EditStep>) :
+    AutoCloseable {
+    override fun close() {
+        for (step in steps) ((step as? EditStep.Edit)?.edit as? DocumentEdit.InsertPages)?.file?.close()
+    }
+
     /**
      * What restoring makes again: every [EditStep.Edit] and [EditStep.SavedAside] in effect, in order, with undo and
      * redo worked out. An undo never takes back a save, as the engine's never does.
@@ -71,7 +76,7 @@ class KeptEdits(val fingerprint: FileFingerprint, val sameVersion: Boolean, val 
  * nothing is written. Steps are written in the order they are given, after the calls return.
  */
 interface UnsavedEdits {
-    /** The edits kept for [uri], or null if there are none, or none that can be read. */
+    /** The edits kept for [uri], for the caller to close, or null if there are none, or none that can be read. */
     suspend fun kept(uri: String): KeptEdits?
 
     /**

@@ -56,7 +56,9 @@ class ScrollBenchmark {
     private fun MacrobenchmarkScope.canvas(): UiObject2 =
         checkNotNull(device.findObject(By.res(CANVAS_ID))) { "The document canvas is not on screen" }.apply {
             // Flings start away from the screen edges, where system gestures would take them.
-            setGestureMargin(device.displayWidth / GESTURE_MARGIN_FRACTION)
+            // Above the bar at the bottom, which takes the touches on it.
+            val side = device.displayWidth / GESTURE_MARGIN_FRACTION
+            setGestureMargins(side, side, side, device.displayHeight / GESTURE_MARGIN_FRACTION)
         }
 
     private companion object {

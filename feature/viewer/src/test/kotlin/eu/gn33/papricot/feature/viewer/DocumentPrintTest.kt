@@ -181,7 +181,7 @@ class DocumentPrintTest {
     fun aMistakeOfTheAppIsNotReportedAsTheDocumentsFault() = runTest {
         session = engine.openOrFail(FakeDocument(listOf(FakePage())).asSource())
         val failing = StripEncoder { error("Cannot encode") }
-        val print = DocumentPrint("fake.pdf", 1, session, original = null, failing)
+        val print = DocumentPrint("fake.pdf", session, original = null, failing)
         val failure = failureOf { print.write(listOf(0..0), null, null, ByteArrayOutputStream()) }
         assertThat(failure).isInstanceOf(IllegalStateException::class.java)
         assertThat(failure).isNotInstanceOf(PrintFailure::class.java)
@@ -205,7 +205,7 @@ class DocumentPrintTest {
 
     private suspend fun print(document: FakeDocument, original: OriginalFile?): DocumentPrint {
         session = engine.openOrFail(document.asSource())
-        return DocumentPrint("fake.pdf", document.pages.size, session, original, DescribingEncoder)
+        return DocumentPrint("fake.pdf", session, original, DescribingEncoder)
     }
 
     private fun read(bytes: ByteArray, position: Long, buffer: ByteArray): Int {

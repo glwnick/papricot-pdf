@@ -61,6 +61,11 @@ internal class AnnotateNotes(
         annotate(placed.page, content) { pending.remove(placed) }
     }
 
+    /** The pages moved: the note placed goes with its page, or away with it. */
+    fun pagesMoved(pages: MovedPages) {
+        draft = draft?.let { note -> pages.of(note.page)?.let { note.copy(page = it) } }
+    }
+
     /** Lets the note placed go, without text. */
     fun cancel() {
         draft = null

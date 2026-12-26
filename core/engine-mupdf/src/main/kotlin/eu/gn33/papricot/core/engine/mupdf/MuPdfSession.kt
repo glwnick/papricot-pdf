@@ -442,6 +442,20 @@ class MuPdfSession internal constructor(
         report
     }
 
+    override suspend fun extractPages(pages: List<PageIndex>, target: WritableDocumentFile) {
+        access(cancellable = true) { abort ->
+            DocumentSession.requireExtractable(pages, pageCount)
+            val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
+            try {
+                PagesFile.extract(current, pages.map { it.value }, target) { abort.requested }
+            } catch (e: IOException) {
+                throw DocumentDamagedException(null, e)
+            } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+                throw DocumentDamagedException(null, e)
+            }
+        }
+    }
+
     /**
      * Signs a copy of the document in [target], with a document of its own that reads it from there: this session's stays as
      * it is (docs/adr/0059-digital-signing.md).

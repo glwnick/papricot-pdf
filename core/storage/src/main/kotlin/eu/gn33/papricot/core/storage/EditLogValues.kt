@@ -4,6 +4,7 @@
 package eu.gn33.papricot.core.storage
 
 import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.Stamp
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
@@ -43,12 +44,16 @@ private const val EDIT_ROTATE_PAGES = 17
 private const val EDIT_DELETE_PAGES = 18
 private const val EDIT_DUPLICATE_PAGES = 19
 private const val EDIT_BLANK_PAGE = 20
+private const val EDIT_INSERT_PAGES = 21
 private const val STAMP_WORDS = 1
 private const val STAMP_PICTURE = 2
 private const val STAMP_SIGNATURE = 3
 
-/** Writes the values of a log record ([EditLogFormat]); [EditReader] reads them in the same order. */
-internal class EditWriter(private val output: DataOutput) : DataOutput by output {
+/**
+ * Writes the values of a log record ([EditLogFormat]); [EditReader] reads them in the same order. [hold] keeps a file whose
+ * pages an edit puts in, and says by what name.
+ */
+internal class EditWriter(private val output: DataOutput, private val hold: (DocumentSource) -> String) : DataOutput by output {
     // In the order EditReader reads them: page, box, stamp, author.
     private fun addStamp(edit: DocumentEdit.AddStamp) {
         writeByte(EDIT_STAMP)
@@ -120,6 +125,7 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
                 is DocumentEdit.DeletePages -> EDIT_DELETE_PAGES
                 is DocumentEdit.DuplicatePages -> EDIT_DUPLICATE_PAGES
                 is DocumentEdit.InsertBlankPage -> EDIT_BLANK_PAGE
+                is DocumentEdit.InsertPages -> EDIT_INSERT_PAGES
             }
         )
         list(edit.pages) { writeInt(it.value) }
@@ -130,6 +136,11 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
                 writeInt(edit.before)
                 writeFloat(edit.size.width)
                 writeFloat(edit.size.height)
+            }
+            is DocumentEdit.InsertPages -> {
+                text(hold(edit.file))
+                writeInt(edit.count)
+                writeInt(edit.before)
             }
             is DocumentEdit.DeletePages, is DocumentEdit.DuplicatePages -> Unit
         }
@@ -251,7 +262,7 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
  * Reads what [EditWriter] wrote. Throws [IOException] for values that cannot be, and [IllegalArgumentException] for
  * values the model refuses.
  */
-internal class EditReader(private val input: DataInput) : DataInput by input {
+internal class EditReader(private val input: DataInput, private val held: (name: String) -> DocumentSource) : DataInput by input {
     fun edit(): DocumentEdit = when (val kind = readByte().toInt()) {
         EDIT_ADD -> DocumentEdit.AddAnnotation(PageIndex(readInt()), content())
         // In the order written: page, box, stamp, author.
@@ -274,13 +285,14 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
     }
 
     private fun pages(kind: Int): DocumentEdit.PagesEdit {
-        if (kind !in EDIT_MOVE_PAGES..EDIT_BLANK_PAGE) throw IOException("Unknown edit $kind")
+        if (kind !in EDIT_MOVE_PAGES..EDIT_INSERT_PAGES) throw IOException("Unknown edit $kind")
         val pages = list { PageIndex(readInt()) }
         return when (kind) {
             EDIT_MOVE_PAGES -> DocumentEdit.MovePages(pages, before = readInt())
             EDIT_ROTATE_PAGES -> DocumentEdit.RotatePages(pages, quarterTurns = readInt())
             EDIT_DELETE_PAGES -> DocumentEdit.DeletePages(pages)
             EDIT_DUPLICATE_PAGES -> DocumentEdit.DuplicatePages(pages)
+            EDIT_INSERT_PAGES -> DocumentEdit.InsertPages(held(text()), count = readInt(), before = readInt())
             else -> DocumentEdit.InsertBlankPage(before = readInt(), PageSize(readFloat(), readFloat()))
         }
     }

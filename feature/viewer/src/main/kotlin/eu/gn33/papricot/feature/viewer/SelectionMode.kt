@@ -56,7 +56,7 @@ internal class SelectionMode(
     private val scope: CoroutineScope,
     private val messages: SnackbarHostState,
 ) {
-    private val reader = SelectedTextReader(document.contents.texts)
+    private val reader = SelectedTextReader(selection.source)
     private var working: Job? = null
 
     val isActive: Boolean get() = selection.selected != null
@@ -144,7 +144,9 @@ internal class SelectionMode(
 @Composable
 internal fun rememberSelectionMode(document: ShownDocument, messages: SnackbarHostState): SelectionMode {
     val source = document.contents.texts
-    val selection = rememberSaveable(document, saver = TextSelection.saver(source, document.pageCount)) { TextSelection(source) }
+    // Once pages moved, their texts are read anew, and nothing is selected in them.
+    val saver = TextSelection.saver(source, document.pageCount).whilePagesStay(document)
+    val selection = rememberSaveable(document, source, saver = saver) { TextSelection(source) }
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()

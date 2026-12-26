@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -111,7 +110,7 @@ private fun MissingFilter(list: DocumentFieldList, count: Int) {
         label = { Text(stringResource(R.string.viewer_fields_missing, count), maxLines = 1, overflow = TextOverflow.Ellipsis) },
         modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp).testTag(FIELD_LIST_MISSING_TAG),
         leadingIcon = if (list.onlyMissing) {
-            { BitmapIcon(UiR.drawable.ic_check_24, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
+            { BitmapIcon(UiR.drawable.ic_check_24, contentDescription = null, iconSize = FilterChipDefaults.IconSize) }
         } else {
             null
         },

@@ -161,11 +161,16 @@ internal class DocumentJournal(
         val plan = PagesPlan.of(edit, pageCount)
         if (plan == null && edit !is DocumentEdit.RotatePages) return EditResult(emptyList(), state())
         forgetForm()
-        val step = steps.make(operationName(edit), page = null) {
-            val pages = PageEdits(document, pageCount).make(edit, plan)
-            JournalSteps.Step(emptyList(), outline = plan != null, pages = pages, removesPages = edit is DocumentEdit.DeletePages)
+        val inserted = if (edit is DocumentEdit.InsertPages) PagesInsertion.open(edit.file, edit.count) else null
+        try {
+            val step = steps.make(operationName(edit), page = null) {
+                val pages = PageEdits(document, pageCount, inserted).make(edit, plan)
+                JournalSteps.Step(emptyList(), outline = plan != null, pages = pages, removesPages = edit is DocumentEdit.DeletePages)
+            }
+            return resultOf(step)
+        } finally {
+            inserted?.destroy()
         }
-        return resultOf(step)
     }
 
     /** Lets go of what was read of the form and the pages, which changed. */
@@ -189,14 +194,14 @@ internal class DocumentJournal(
     fun undo(): EditResult {
         check(steps.canUndo) { "There is nothing to undo" }
         forgetForm()
-        return resultOf(steps.undo()).run { copy(pages = pages?.let { it.copy(order = it.order.inverse()) }) }
+        return resultOf(steps.undo().readingLayersOf(document)).run { copy(pages = pages?.let { it.copy(order = it.order.inverse()) }) }
     }
 
     /** Makes the last step taken back again; throws [IllegalStateException] if there is none. */
     fun redo(): EditResult {
         check(steps.canRedo) { "There is nothing to redo" }
         forgetForm()
-        return resultOf(steps.redo())
+        return resultOf(steps.redo().readingLayersOf(document))
     }
 
     private fun resultOf(step: JournalSteps.Step?) = EditResult(
@@ -262,6 +267,7 @@ internal class DocumentJournal(
             is DocumentEdit.DeletePages -> "Delete pages"
             is DocumentEdit.DuplicatePages -> "Duplicate pages"
             is DocumentEdit.InsertBlankPage -> "Insert page"
+            is DocumentEdit.InsertPages -> "Insert pages"
         }
 
         fun pageOperationName(edit: DocumentEdit.PageEdit): String = when (edit) {
@@ -283,3 +289,6 @@ internal class DocumentJournal(
         }
     }
 }
+
+/** Pages inserted may bring layers along, which come and go with them. */
+private fun JournalSteps.Step?.readingLayersOf(document: PDFDocument) = also { if (it?.pages != null) document.readLayersAgain() }

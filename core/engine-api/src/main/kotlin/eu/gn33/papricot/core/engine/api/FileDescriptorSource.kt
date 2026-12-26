@@ -16,15 +16,15 @@ import java.nio.channels.FileChannel
  * Reads are positional (`pread`), so concurrent reads are safe.
  * [owner] owns the descriptor and is closed by [close], for example the `ParcelFileDescriptor` it came from.
  */
-class FileDescriptorSource(
-    override val name: String,
+open class FileDescriptorSource(
+    final override val name: String,
     val fileDescriptor: FileDescriptor,
     private val owner: AutoCloseable,
 ) : DocumentSource {
     // A stream built from a descriptor does not own it, so dropping the stream or its channel never closes it.
     private val channel: FileChannel = FileInputStream(fileDescriptor).channel
 
-    override val size: Long = channel.size()
+    final override val size: Long = channel.size()
 
     override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
         require(position >= 0) { "Negative position: $position" }

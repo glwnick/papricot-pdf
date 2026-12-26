@@ -276,7 +276,8 @@ private fun PlanRenders(renderer: PageRenderer<ImageBitmap>, state: DocumentCanv
     LaunchedEffect(renderer, state) {
         snapshotFlow {
             state.layout?.let { layout ->
-                Triple(layout, RenderView(state.camera, state.viewport, !state.isZooming, state.direction), renderer.damagedPages)
+                val view = RenderView(state.camera, state.viewport, !state.isZooming, state.direction)
+                PlanInputs(layout, view, renderer.damagedPages, renderer.pageMoves)
             }
         }.collect { inputs ->
             val (layout, view, damaged) = inputs ?: return@collect
@@ -284,6 +285,9 @@ private fun PlanRenders(renderer: PageRenderer<ImageBitmap>, state: DocumentCanv
         }
     }
 }
+
+/** What a plan is made of; once pages moved ([pageMoves]), an equal one is wanted again. */
+private data class PlanInputs(val layout: DocumentLayout, val view: RenderView, val damaged: Set<Int>, val pageMoves: Int)
 
 /** Lets TalkBack and other accessibility services scroll the document, know where it is, and tap it. */
 private fun Modifier.scrollSemantics(state: DocumentCanvasState, position: String, tap: CanvasTap?): Modifier = semantics {

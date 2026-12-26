@@ -4,11 +4,13 @@
 package eu.gn33.papricot.core.engine.mupdf
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import eu.gn33.papricot.core.engine.api.ByteArraySource
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.LaterChanges
 import eu.gn33.papricot.core.engine.api.SignatureFormat
 import eu.gn33.papricot.core.model.PageIndex
@@ -18,6 +20,8 @@ import eu.gn33.papricot.core.testing.engine.pdfOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
+import java.io.RandomAccessFile
 
 /**
  * Documents with names whose bytes are no UTF-8, as older software in German or French writes them, and hostile files do:
@@ -95,6 +99,44 @@ class UnusualNamesTest {
             val _ = session.annotations(PAGE)
             val _ = session.edit(DocumentEdit.AddOutlineEntries("Mine", listOf(DocumentEdit.OutlineEntry("Here", PAGE))))
             assertThat(session.outline().map { it.title }).containsExactly("There", "Mine").inOrder()
+        }
+    }
+
+    @Test
+    fun pagesWithSuchNamesAreCopied() = runTest {
+        // A font, a named place and the states of a button, and an entry of the page itself.
+        val button = "<< /Type /Annot /Subtype /Widget /FT /Btn /T (box) /F 4 /Rect [10 10 30 30] /V /gew#e4hlt /AS /gew#e4hlt " +
+            "/AP << /N << /gew#e4hlt 7 0 R /Off 8 0 R >> >> >>"
+        val link = "<< /Type /Annot /Subtype /Link /Rect [50 50 80 80] /Dest /Stra#dfe >>"
+        val source = pdfOf(
+            listOf(
+                "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> " +
+                    "/Dests << /Stra#dfe [3 0 R /Fit] /Stra#dee [3 0 R /Fit] >> >>",
+                "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R 5 0 R] /Contents 6 0 R /K#ff /L#fe " +
+                    "/Resources << /Font << /F#fc << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>",
+                button,
+                link,
+                drawing("BT /F#fc 20 Tf 20 100 Td (Hello) Tj ET"),
+                drawing("0 0 10 10 re f"),
+                drawing(""),
+            ),
+        )
+        val file = File.createTempFile("names", ".pdf", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
+        try {
+            opened(source) { session ->
+                RandomAccessFile(file, "rw").use { session.extractPages(listOf(PAGE), FileDescriptorFile(file.name, it.fd, it)) }
+                val _ = session.edit(DocumentEdit.DuplicatePages(listOf(PAGE)))
+                val _ = session.edit(DocumentEdit.InsertPages(ByteArraySource("copy.pdf", file.readBytes()), count = 1, before = 0))
+                for (page in 0..2) assertThat(session.text(PageIndex(page))).contains("Hello")
+            }
+            opened(file.readBytes()) { session ->
+                assertThat(session.text(PAGE)).contains("Hello")
+                assertThat(session.links(PAGE)).hasSize(1)
+                assertThat(session.formWidgets(PAGE).single().isOn).isTrue()
+            }
+        } finally {
+            val _ = file.delete()
         }
     }
 

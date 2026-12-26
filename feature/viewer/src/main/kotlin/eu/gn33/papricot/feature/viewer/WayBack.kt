@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.ui.BitmapIcon
@@ -58,6 +59,15 @@ internal class WayBack(places: List<Place> = emptyList()) {
         places = (places + Place(canvas.currentPage, canvas.anchor(), mode)).takeLast(MAX_PLACES)
     }
 
+    /** The pages moved: the places go with theirs, and those on pages that are gone are forgotten. */
+    fun pagesMoved(pages: MovedPages) {
+        places = places.mapNotNull { place ->
+            val page = pages.of(place.page)
+            val top = pages.of(place.anchor.page)
+            if (page == null || top == null) null else place.copy(page = page, anchor = place.anchor.copy(page = top))
+        }
+    }
+
     /** Forgets the last place, as the reader is back there. */
     fun arrive() {
         places = places.dropLast(1)
@@ -81,7 +91,8 @@ internal class WayBack(places: List<Place> = emptyList()) {
 }
 
 @Composable
-internal fun rememberWayBack(document: ShownDocument): WayBack = rememberSaveable(document, saver = WayBack.Saver) { WayBack() }
+internal fun rememberWayBack(document: ShownDocument): WayBack =
+    rememberSaveable(document, saver = WayBack.Saver.whilePagesStay(document)) { WayBack() }
 
 /**
  * Takes the reader back to where they followed a link: the system's back, and a button at the bottom that says where that
@@ -93,6 +104,7 @@ internal fun BoxScope.BackToPlace(
     canvas: DocumentCanvasState,
     barsShown: Boolean,
     labels: PageLabels,
+    cover: Dp,
     goTo: (page: Int, view: PageView) -> Unit,
 ) {
     val goBack: () -> Unit = {
@@ -110,6 +122,7 @@ internal fun BoxScope.BackToPlace(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .windowInsetsPadding(ViewerBars.insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .padding(bottom = cover)
             .padding(16.dp),
         enter = fadeIn(tween(FADE_MS)),
         exit = fadeOut(tween(FADE_MS)),

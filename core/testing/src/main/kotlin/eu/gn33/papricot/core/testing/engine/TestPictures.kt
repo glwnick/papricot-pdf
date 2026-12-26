@@ -14,15 +14,10 @@ object TestPictures {
     fun png(width: Int, height: Int, color: Int): ByteArray {
         val pixels = ByteArrayOutputStream()
         DeflaterOutputStream(pixels).use { deflated ->
-            repeat(height) {
-                // Each row starts with its filter: none.
-                deflated.write(0)
-                repeat(width) {
-                    deflated.write(color shr RED_SHIFT and BYTE)
-                    deflated.write(color shr GREEN_SHIFT and BYTE)
-                    deflated.write(color and BYTE)
-                }
-            }
+            // Whole rows, each starting with its filter: none. Written byte by byte, a large picture takes Android 9 a minute.
+            val channels = intArrayOf(color shr RED_SHIFT, color shr GREEN_SHIFT, color)
+            val row = ByteArray(1 + width * channels.size) { if (it == 0) 0 else channels[(it - 1) % channels.size].toByte() }
+            repeat(height) { deflated.write(row) }
         }
         val header = ByteArrayOutputStream().also { bytes ->
             DataOutputStream(bytes).use {
@@ -57,7 +52,6 @@ object TestPictures {
     private val SIGNATURE = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 0x0D, 0x0A, 0x1A, 0x0A)
     private const val BIT_DEPTH = 8
     private const val TRUE_COLOR = 2
-    private const val BYTE = 0xFF
     private const val RED_SHIFT = 16
     private const val GREEN_SHIFT = 8
 }

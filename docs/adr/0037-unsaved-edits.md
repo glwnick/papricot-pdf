@@ -21,6 +21,7 @@ MuPDF makes journal steps of its own only to repair a page tree as it loads, whi
   The log starts with the document's fingerprint (`FileFingerprint`, ADR 0036) and the app's version, and lives in `noBackupFilesDir/unsaved-edits/`, one file per document, named by a hash of its URI.
   Each step is written as soon as the engine made it, in order, on a thread of its own, and flushed to storage; a step cut short by a crash is recognized by its length and checksum and left out.
   An edit is small (an annotation's content, at most `AnnotationContent.MAX_POINTS` points), so this costs about as much as the edit, not as the document.
+  Pages inserted from another PDF are the exception: a copy of that file lies beside the log and goes with it (ADR 0067).
 - **Restoring replays the log on the original.**
   Undo and redo are worked out first, so only the edits in effect are made again, each as one step that undo takes back.
   An id the engine gave an annotation the first time is mapped to the one it gives now, for later edits of that annotation and for replies to it.

@@ -75,17 +75,27 @@ internal class BookmarkCommands(
 
     /** Bookmarks [page], or removes its bookmark. */
     fun toggle(page: Int) {
+        val asked = document.changes.pageIds
+        // By the page it is on now, wherever that is once the bookmark is made.
+        val name = name(page)
         scope.launch {
             val (removed, change) = bookmarks.toggle(page)
             when {
                 change != BookmarkChange.Done -> report(change)
                 removed == null -> {
-                    val added = resources.getString(R.string.viewer_bookmark_added, name(page))
-                    if (tell(added, R.string.viewer_bookmark_name_action)) naming = page
+                    val added = resources.getString(R.string.viewer_bookmark_added, name)
+                    if (tell(added, R.string.viewer_bookmark_name_action)) naming = document.changes.pageIds.follow(page, asked)
                 }
-                tell(resources.getString(R.string.viewer_bookmark_removed, name(page)), R.string.viewer_undo) -> restore(removed)
+                tell(resources.getString(R.string.viewer_bookmark_removed, name), R.string.viewer_undo) -> {
+                    document.changes.pageIds.follow(page, asked)?.let { restore(removed.copy(page = it)) }
+                }
             }
         }
+    }
+
+    /** The pages moved: the bookmark being named goes with its page, or away with it. */
+    fun pagesMoved(pages: MovedPages) {
+        naming = naming?.let(pages::of)
     }
 
     fun rename(page: Int, name: String) {

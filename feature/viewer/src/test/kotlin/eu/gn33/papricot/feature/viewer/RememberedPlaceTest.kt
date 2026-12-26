@@ -8,12 +8,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
+import eu.gn33.papricot.core.testing.engine.FakeTextRun
 import eu.gn33.papricot.feature.viewer.canvas.Camera
 import eu.gn33.papricot.feature.viewer.canvas.CameraAnchor
 import eu.gn33.papricot.feature.viewer.canvas.DocumentLayout
@@ -186,6 +190,47 @@ class RememberedPlaceTest {
     }
 
     @Test
+    fun aPlaceOnAMovedPageIsKeptByItsNumberInTheFile() = test {
+        open()
+        moveTo(PLACE)
+        val page = PLACE.anchor.page
+        val _ = shown.file.edit(DocumentEdit.MovePages(listOf(PageIndex(page)), before = 0))
+        // What the canvas does.
+        moveTo(PLACE.copy(anchor = PLACE.anchor.copy(page = 0)))
+        viewModel.closeDocument()
+        assertThat(history.places[URI]).isEqualTo(PLACE.toStored())
+    }
+
+    @Test
+    fun whatIsKnownOfPagesFollowsThem() = test {
+        val pages = List(5) { FakePage(size = if (it == 4) WIDE else FakePage.A4, text = listOf(FakeTextRun("page $it", LINE))) }
+        open(FakeDocument(pages))
+        val texts = shown.contents.texts
+        val moved = mutableListOf<Int?>()
+        shown.followers += PagesFollower { moved += it.of(4) }
+
+        val _ = shown.file.edit(DocumentEdit.MovePages(listOf(PageIndex(4)), before = 0))
+        assertThat(shown.pageSizes).isEqualTo(listOf(WIDE) + List(4) { FakePage.A4 })
+        assertThat(shown.contents.texts).isNotSameInstanceAs(texts)
+        assertThat(moved).containsExactly(0)
+
+        val _ = shown.file.edit(DocumentEdit.RotatePages(listOf(PageIndex(0)), quarterTurns = 1))
+        assertThat(shown.pageSizes.first()).isEqualTo(PageSize(WIDE.height, WIDE.width))
+        val _ = shown.file.edit(DocumentEdit.InsertBlankPage(before = 1, PageSize(200f, 300f)))
+        advanceUntilIdle()
+        assertThat(shown.pageCount).isEqualTo(6)
+        assertThat(shown.pageSizes[1]).isEqualTo(PageSize(200f, 300f))
+
+        val _ = shown.file.edit(DocumentEdit.DeletePages(listOf(PageIndex(0), PageIndex(1))))
+        advanceUntilIdle()
+        assertThat(shown.pageSizes).isEqualTo(List(4) { FakePage.A4 })
+        assertThat(shown.pageLabels.pageCount).isEqualTo(4)
+        repeat(4) { val _ = shown.file.undo() }
+        advanceUntilIdle()
+        assertThat(shown.pageSizes).isEqualTo(pages.map { it.size })
+    }
+
+    @Test
     fun aDocumentThatLostPagesOpensAtItsLastPage() = test {
         history.places[URI] = PLACE.toStored()
         open(FakeDocument(List(3) { FakePage() }))
@@ -230,6 +275,7 @@ class RememberedPlaceTest {
     }
 
     private companion object {
+        val LINE = Rect(20f, 20f, 200f, 32f)
         const val URI = "content://a"
         val ATLAS = FakeDocument(List(100) { FakePage() })
         val WIDE = PageSize(842f, 595f)

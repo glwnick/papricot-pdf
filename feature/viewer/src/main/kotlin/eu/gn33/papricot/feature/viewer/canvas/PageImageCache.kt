@@ -141,6 +141,24 @@ class PageImageCache<I : Any>(val budgetBytes: Long, private val onDropped: (I) 
         entry.changed = null
     }
 
+    /**
+     * Each image goes with its page to where [placeOf] says that is now; those of pages it gives no place are evicted. The
+     * order they were used in stays.
+     */
+    fun movePages(placeOf: (page: Int) -> Int?) {
+        val before = entries.entries.map { it.key to it.value }
+        entries.clear()
+        byPage.clear()
+        // Those of pages that are gone first, as others take their numbers.
+        val (staying, gone) = before.partition { (key, _) -> placeOf(key.page) != null }
+        for ((key, entry) in gone) forget(key, entry)
+        for ((key, entry) in staying) {
+            val moved = key.copy(page = checkNotNull(placeOf(key.page)))
+            entries[moved] = entry
+            byPage.getOrPut(moved.page, ::HashSet) += moved
+        }
+    }
+
     /** Evicts least recently used images other than [keep] until the cache fits [budgetBytes], or nothing else is left. */
     fun trim(keep: Set<PageImageKey>) {
         if (bytes <= budgetBytes) return
@@ -163,8 +181,6 @@ class PageImageCache<I : Any>(val budgetBytes: Long, private val onDropped: (I) 
             forget(key, entry)
         }
     }
-
-    fun clear() = retainOnly(emptySet())
 
     private fun remove(key: PageImageKey) {
         entries.remove(key)?.let { forget(key, it) }
@@ -209,3 +225,6 @@ sealed interface NextRender {
     /** Only [region] of the page (in pixels at the key's zoom) changed, to be drawn over it as a patch. */
     data class Patch(val region: PixelRegion) : NextRender
 }
+
+/** Evicts every image. */
+internal fun PageImageCache<*>.clear() = retainOnly(emptySet())

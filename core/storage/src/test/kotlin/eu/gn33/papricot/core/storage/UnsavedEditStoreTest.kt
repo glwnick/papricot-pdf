@@ -4,13 +4,16 @@
 package eu.gn33.papricot.core.storage
 
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.ByteArraySource
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.PageIndex
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import java.io.RandomAccessFile
 
 class UnsavedEditStoreTest {
@@ -103,6 +106,58 @@ class UnsavedEditStoreTest {
         store.add(URI, B)
         assertThat(store.read(URI)).isNull()
         assertThat(store.holds(URI)).isFalse()
+    }
+
+    private fun insert(bytes: String) =
+        EditStep.Edit(DocumentEdit.InsertPages(ByteArraySource("pages.pdf", bytes.encodeToByteArray()), count = 1, before = 0))
+
+    private fun insertedBy(step: EditStep): String {
+        val file = ((step as EditStep.Edit).edit as DocumentEdit.InsertPages).file
+        val bytes = ByteArray(file.size.toInt())
+        if (bytes.isNotEmpty()) assertThat(file.read(0, bytes, 0, bytes.size)).isEqualTo(bytes.size)
+        return bytes.decodeToString()
+    }
+
+    @Test
+    fun filesPutInAreHeldBesideTheLogAsLongAsIt() {
+        val store = store()
+        store.start(OTHER, FINGERPRINT, listOf(insert("other")))
+        store.start(URI, FINGERPRINT, listOf(insert("first")))
+        store.add(URI, insert("second"))
+        assertThat(folder.list()).hasLength(5)
+        val kept = store().read(URI)!!
+        assertThat(kept.steps.map(::insertedBy)).containsExactly("first", "second").inOrder()
+
+        // Started again with what was read from it, as after restoring: a new copy is made before the old ones go.
+        store.start(URI, FINGERPRINT, kept.steps.take(1))
+        store.add(URI, kept.steps[1])
+        kept.close()
+        store.read(URI)!!.use { again -> assertThat(again.steps.map(::insertedBy)).containsExactly("first", "second").inOrder() }
+        assertThat(folder.list()).hasLength(5)
+
+        store.delete(URI)
+        assertThat(folder.list()).hasLength(2)
+        store.read(OTHER)!!.use { assertThat(insertedBy(it.steps.single())).isEqualTo("other") }
+    }
+
+    @Test
+    fun aHeldFileThatIsGoneReadsAsEmpty() {
+        store().start(URI, FINGERPRINT, listOf(insert("first")))
+        folder.listFiles()!!.single { it.name.endsWith(".pdf") }.delete()
+        store().read(URI)!!.use { assertThat(insertedBy(it.steps.single())).isEmpty() }
+    }
+
+    @Test
+    fun aSharedFileStaysOpenUntilTheLastLetsGo() {
+        val file = File(temporary.root, "pages.pdf").apply { writeText("pages") }
+        val made = SharedFile(file)
+        val shared = made.share()
+        made.close()
+        assertThat(file.delete()).isTrue()
+        assertThat(shared.read(0, ByteArray(5), 0, 5)).isEqualTo(5)
+        shared.close()
+        assertThrows(IOException::class.java) { shared.read(0, ByteArray(5), 0, 5) }
+        assertThrows(IllegalStateException::class.java) { shared.share() }
     }
 
     @Test

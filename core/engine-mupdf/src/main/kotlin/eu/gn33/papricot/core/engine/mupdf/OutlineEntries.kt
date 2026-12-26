@@ -33,11 +33,11 @@ internal class OutlineEntries(private val document: PDFDocument) {
             val parent = lastTopLevel(root, heading) ?: newItem(root, heading, entries.first().page.value).also { appendChild(root, it) }
             parent.using {
                 for (entry in entries) newItem(parent, entry.title, entry.page.value).using { appendChild(parent, it) }
-                val children = countChildren(parent)
+                val children = OutlineItems.countChildren(parent)
                 // Closed, as the reader's bookmarks are a list of their own, not part of the document's contents.
                 parent.put(COUNT, -children)
             }
-            root.put(COUNT, visibleCount(root))
+            root.put(COUNT, OutlineItems.visibleCount(root))
         }
     }
 
@@ -46,7 +46,7 @@ internal class OutlineEntries(private val document: PDFDocument) {
      * written: a missing outline is made, and one written in the catalog itself becomes an object of its own. Without, it
      * is read as it is, as MuPDF takes no new object outside an operation.
      */
-    private fun <T> withRoot(create: Boolean, block: (PDFObject?) -> T): T {
+    fun <T> withRoot(create: Boolean, block: (PDFObject?) -> T): T {
         val catalog = document.trailer.using { it.get(ROOT) }
         return catalog.using { held ->
             val outlines = held.get(OUTLINES)
@@ -76,7 +76,7 @@ internal class OutlineEntries(private val document: PDFDocument) {
     /** The last top-level entry titled [title] that is an object of its own, or null. */
     private fun lastTopLevel(root: PDFObject, title: String): PDFObject? {
         var found: Int? = null
-        forEachChild(root) { item ->
+        OutlineItems.forEachChild(root) { item ->
             if (item.isIndirect && item.get(TITLE).using { it.isString && it.asString() == title }) found = item.asIndirect()
         }
         return found?.let { document.newIndirect(it, 0) }
@@ -85,7 +85,7 @@ internal class OutlineEntries(private val document: PDFDocument) {
     /** The titles of the entries under [item], with the number of the page object each goes to, if it says. */
     private fun childrenOf(item: PDFObject): List<Pair<String, Int?>> {
         val children = mutableListOf<Pair<String, Int?>>()
-        forEachChild(item) { child ->
+        OutlineItems.forEachChild(item) { child ->
             val title = child.get(TITLE).using { if (it.isString) it.asString() else null }
             if (title != null) children += title to destinationPage(child)
         }
@@ -106,42 +106,11 @@ internal class OutlineEntries(private val document: PDFDocument) {
         }
         return destination?.using {
             if (it.isArray && it.size() > 0) {
-                it.get(
-                    0
-                ).using { page -> if (page.isIndirect) page.asIndirect() else null }
+                it.get(0).using { page -> if (page.isIndirect) page.asIndirect() else null }
             } else {
                 null
             }
         }
-    }
-
-    /** Runs [block] with each entry directly under [item], going no further than [MAX_ENTRIES] or round in circles. */
-    private fun forEachChild(item: PDFObject, block: (PDFObject) -> Unit) {
-        val seen = mutableSetOf<Int>()
-        var child = item.get(FIRST)
-
-        // An entry that is no object of its own cannot be met again.
-        fun isNew(entry: PDFObject) = !entry.isIndirect || seen.add(entry.asIndirect())
-        while (child.isDictionary && seen.size < MAX_ENTRIES && isNew(child)) {
-            block(child)
-            val next = child.get(NEXT)
-            child.destroy()
-            child = next
-        }
-        child.destroy()
-    }
-
-    private fun countChildren(item: PDFObject): Int {
-        var count = 0
-        forEachChild(item) { count++ }
-        return count
-    }
-
-    /** How many entries the outline shows at first: each top-level one, and those an open one shows. */
-    private fun visibleCount(root: PDFObject): Int {
-        var count = 0
-        forEachChild(root) { item -> count += 1 + item.get(COUNT).using { if (it.isInteger) it.asInteger().coerceAtLeast(0) else 0 } }
-        return count
     }
 
     /** A new entry under [parent], titled [title], going to the top of page [page]; not yet linked to the others. */
@@ -204,12 +173,12 @@ internal class OutlineEntries(private val document: PDFDocument) {
         const val COUNT = "Count"
         const val DEST = "Dest"
         const val ACTION = "A"
+
         const val KIND = "S"
         const val GO_TO = "GoTo"
         const val DESTINATION = "D"
         const val XYZ = "XYZ"
         const val CROP_BOX = "CropBox"
         const val MEDIA_BOX = "MediaBox"
-        const val MAX_ENTRIES = 100_000
     }
 }

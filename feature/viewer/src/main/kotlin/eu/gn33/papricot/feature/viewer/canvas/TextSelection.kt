@@ -71,7 +71,7 @@ enum class SelectionEnd { Start, End }
  * document costs no more than selecting a word.
  */
 @Stable
-class TextSelection internal constructor(private val source: PageTextSource, selected: SelectedText? = null) {
+class TextSelection internal constructor(internal val source: PageTextSource, selected: SelectedText? = null) {
     var selected: SelectedText? by mutableStateOf(selected)
         private set
 

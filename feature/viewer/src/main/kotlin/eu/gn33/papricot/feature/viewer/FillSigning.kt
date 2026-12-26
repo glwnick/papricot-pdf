@@ -112,7 +112,7 @@ internal class SigningProgress(
 /** [SigningProgress] in [document] that stays when the screen turns. */
 @Composable
 internal fun rememberSigningProgress(document: ShownDocument): SigningProgress {
-    val asking = rememberSaveable(document, stateSaver = SigningPlace.Saver) { mutableStateOf(null) }
+    val asking = rememberSaveable(document, stateSaver = SigningPlace.Saver.whilePagesStay(document)) { mutableStateOf(null) }
     val drawing = rememberSaveable(document) { mutableStateOf(false) }
     return remember(asking, drawing) { SigningProgress(asking, drawing) }
 }
@@ -204,6 +204,12 @@ internal class FillSigning(
         if (!drawing) return null
         val tool = CanvasShaping(ShapeKind.Rectangle, ShapeStyle(BOX_COLOR, BOX_LINE, opacity = 1f), ShapeDraft()) { drawn(it, show) }
         return CanvasDrawing(NO_STROKES, stylusOnly = false, PendingDrawings(), onStroke = {}, tool)
+    }
+
+    /** The pages moved: the place asking for a signature goes with its page, or away with it. */
+    fun pagesMoved(pages: MovedPages) {
+        asking = asking?.let { place -> pages.of(place.page)?.let { place.copy(page = it) } }
+        placed.pagesMoved(pages)
     }
 
     /** Gives up the selection, leaving the signature where it is. */

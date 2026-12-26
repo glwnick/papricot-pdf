@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import eu.gn33.papricot.core.storage.DocumentHistory
+import eu.gn33.papricot.feature.viewer.canvas.CameraAnchor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 
@@ -36,7 +37,7 @@ internal class PlaceMemory(private val history: DocumentHistory) {
     }
 
     /** Keeps the place in [document] whenever the reader has stayed there for [SETTLED_MS], until cancelled. */
-    suspend fun keepSettled(uri: String, document: ShownDocument) = snapshotFlow { document.place }.collectLatest { place ->
+    suspend fun keepSettled(uri: String, document: ShownDocument) = snapshotFlow { document.filedPlace }.collectLatest { place ->
         delay(SETTLED_MS)
         keep(uri, place)
     }
@@ -52,6 +53,13 @@ internal class LivePlace(openedAt: ReadingPlace) {
     private var last = openedAt
 
     val now: ReadingPlace get() = screen?.invoke() ?: last
+
+    /** The pages moved while no screen shows the document: the place goes with its page. */
+    fun pagesMoved(pages: MovedPages) {
+        if (screen != null) return
+        val page = pages.of(last.anchor.page)
+        last = last.copy(anchor = if (page == null) CameraAnchor(pages.nearest(last.anchor.page), 0.0) else last.anchor.copy(page = page))
+    }
 
     /** Takes the place from [screen], which shows the document now. */
     fun follow(screen: () -> ReadingPlace) {

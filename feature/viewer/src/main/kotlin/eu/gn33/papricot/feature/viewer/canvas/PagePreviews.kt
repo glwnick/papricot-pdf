@@ -81,6 +81,13 @@ class PagePreviews<I : Any>(
         generation++
     }
 
+    /** The pages moved: what was rendered may be of others by its number now, and what is on its way is given up. */
+    fun forgetPages() {
+        stop()
+        damaged.clear()
+        clear()
+    }
+
     /** Stops all work; the session can be closed afterwards. */
     fun close() {
         closed = true
@@ -119,7 +126,7 @@ class PagePreviews<I : Any>(
     }
 
     private fun isWorthRendering(key: PreviewKey): Boolean =
-        key !in cache && key.page !in damaged && key.page in 0 until session.info.pageCount
+        key !in cache && key.page !in damaged && key.page in 0 until session.pageCount
 
     private suspend fun render(key: PreviewKey) {
         try {

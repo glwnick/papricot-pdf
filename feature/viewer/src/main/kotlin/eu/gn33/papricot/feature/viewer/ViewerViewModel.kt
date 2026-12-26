@@ -5,9 +5,7 @@ package eu.gn33.papricot.feature.viewer
 
 import android.content.ComponentCallbacks2
 import android.net.Uri
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.net.toUri
@@ -19,30 +17,18 @@ import eu.gn33.papricot.core.engine.api.DocumentEngine
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSource
-import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.model.DocumentInfo
-import eu.gn33.papricot.core.model.PageLabels
-import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.XfaForm
 import eu.gn33.papricot.core.signing.DocumentToSign
 import eu.gn33.papricot.core.signing.SignatureChecks
 import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
-import eu.gn33.papricot.feature.viewer.canvas.DocumentFields
-import eu.gn33.papricot.feature.viewer.canvas.DocumentNotes
 import eu.gn33.papricot.feature.viewer.canvas.ImageFactory
-import eu.gn33.papricot.feature.viewer.canvas.PageLinksSource
-import eu.gn33.papricot.feature.viewer.canvas.PagePicturesSource
+import eu.gn33.papricot.feature.viewer.canvas.PageIds
 import eu.gn33.papricot.feature.viewer.canvas.PagePreviews
 import eu.gn33.papricot.feature.viewer.canvas.PageRenderer
-import eu.gn33.papricot.feature.viewer.canvas.PageTextSource
-import eu.gn33.papricot.feature.viewer.canvas.SessionLinks
-import eu.gn33.papricot.feature.viewer.canvas.SessionPictures
-import eu.gn33.papricot.feature.viewer.canvas.SessionTexts
-import eu.gn33.papricot.feature.viewer.canvas.TextBlocks
-import eu.gn33.papricot.feature.viewer.canvas.TextBlocksSource
 import eu.gn33.papricot.feature.viewer.canvas.awaitView
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -82,122 +68,6 @@ sealed interface ViewerUiState {
     data class Failed(val reason: Reason) : ViewerUiState {
         enum class Reason { Unreadable, ReadError, EngineStopped }
     }
-}
-
-/**
- * An open document as the canvas sees it. [pageSizes] has an entry for every page from the start: pages whose size has
- * not been read yet (beyond the first 64, until the first view is drawn) count as the size of the last page read, and
- * pages too damaged to be loaded as the size of the page before them. [pageLabels] are page numbers until the
- * document's own labels are read, right after the first view is drawn. It opens at [openedAt]; from then on [place] is
- * where the reader is. Its [file] is what the properties sheet shows (ADR 0027), the edits made to the document and
- * how they are saved (docs/adr/0036-saving.md).
- */
-@Stable
-class ShownDocument internal constructor(
-    val file: ShownFile,
-    val renderer: PageRenderer<ImageBitmap>,
-    val previews: PagePreviews<ImageBitmap>,
-    pageSizes: List<PageSize>,
-    internal val contents: DocumentContents,
-    openedAt: ReadingPlace = ReadingPlace.START,
-) {
-    /** What the properties sheet shows; a save changes the file's size, a saved copy its name too. */
-    val properties: DocumentProperties get() = file.properties
-
-    internal val changes: DocumentChanges get() = file.changes
-
-    val pageCount: Int = pageSizes.size
-
-    /** The name of the document's file. */
-    val name: String get() = properties.name
-
-    /** Whether the document has fields to fill in: not once its form was flattened (docs/adr/0054-reset-flatten-xfa.md). */
-    internal val hasForm: Boolean get() = properties.info.fillableWidgetCount > 0 && !changes.editState.formFlattened
-
-    /** Whether the document has fields to fill in or sign. */
-    internal val hasFields: Boolean get() = hasForm || properties.info.signableWidgetCount > 0
-
-    internal val livePlace = LivePlace(openedAt)
-
-    /** The picture picked to stamp with, kept while the document is open, in memory only. */
-    internal val pickedStamp = PickedStampPicture()
-
-    /** Where the reader is, now or when the document was last on screen. */
-    val place: ReadingPlace get() = livePlace.now
-
-    var pageSizes: List<PageSize> by mutableStateOf(pageSizes)
-        internal set
-
-    var pageLabels: PageLabels by mutableStateOf(PageLabels.numbers(pageCount))
-        internal set
-
-    /**
-     * The page sizes read from the document so far, unlike the estimates in [pageSizes]: null for a page not read yet,
-     * or too damaged to be loaded. For telling the reader a page's size (ADR 0027), never for laying pages out.
-     */
-    var readSizes: List<PageSize?> by mutableStateOf(List(pageCount) { null })
-        internal set
-
-    /** Whether the reader still has to be told that the file is damaged and was repaired to open it ([RepairNotice]). */
-    var repairUntold: Boolean by mutableStateOf(false)
-        internal set
-
-    /** Whether the reader still has to be told what came of checking the document's signatures ([SignatureNotice]). */
-    var signaturesUntold: Boolean by mutableStateOf(false)
-        internal set
-
-    /** Whether the reader still has to be told that the file was only lent to the app ([LentNotice]). */
-    var lentUntold: Boolean by mutableStateOf(false)
-        internal set
-
-    /** Whether the reader still has to be told that the document has a form to fill in, or one not shown ([FormNotice]). */
-    var formUntold: Boolean by mutableStateOf(false)
-        internal set
-}
-
-/**
- * What is read of a document only when the reader asks for it: its table of contents, a search, the lists of its
- * annotations and of its form's fields; and its signatures, which are checked as it opens.
- */
-internal class AskedContents(
-    val outline: DocumentOutline,
-    val search: DocumentSearch,
-    val annotations: DocumentAnnotationList,
-    val fieldList: DocumentFieldList,
-    val signatures: DocumentSignatures,
-)
-
-/**
- * What the viewer reads of a document besides its pages' images, each when it is first needed, from [session] in
- * [scope] ([work] for reading text), and how it prints it.
- */
-internal class DocumentContents(
-    session: DocumentSession,
-    scope: CoroutineScope,
-    work: CoroutineDispatcher,
-    asked: AskedContents,
-    val print: DocumentPrint,
-    versions: PageVersions,
-) {
-    val outline: DocumentOutline = asked.outline
-    val search: DocumentSearch = asked.search
-    val annotations: DocumentAnnotationList = asked.annotations
-    val fieldList: DocumentFieldList = asked.fieldList
-    val signatures: DocumentSignatures = asked.signatures
-
-    val textBlocks: TextBlocksSource = TextBlocks(session, scope)
-    val links: PageLinksSource = SessionLinks(session)
-    val texts: PageTextSource = SessionTexts(session, scope, work)
-    val pictures: PagePicturesSource = SessionPictures(session, scope)
-    val notes: DocumentNotes = DocumentNotes(session)
-    val fields: DocumentFields = DocumentFields(session)
-
-    /** The form's fields in the order a reader goes through them, as the [versions] of their pages are. */
-    val formPages: FormPages =
-        FormPages(
-            session.info.pageCount,
-            session.info.run { fillableWidgetCount + signableWidgetCount }
-        ) { page -> fields.on(page, versions.of(page)) }
 }
 
 /**
@@ -377,7 +247,7 @@ class ViewerViewModel internal constructor(
 
     private fun keepPlace() {
         val document = (mutableState.value as? ViewerUiState.Showing)?.document ?: return
-        lastRequest?.uri?.let { places.keep(it, document.place) }
+        lastRequest?.uri?.let { places.keep(it, document.filedPlace) }
     }
 
     /**
@@ -414,17 +284,19 @@ class ViewerViewModel internal constructor(
         val session = ready.session
         try {
             val onEngineDied = { fail(ViewerUiState.Failed.Reason.EngineStopped) }
-            val renderer = PageRenderer(session, images, viewModelScope, runtime.settings.imageBudgetBytes, imageDispatcher, onEngineDied)
+            val shows = ShownChanges(viewModelScope, runtime.trace)
+            val reading = shows.settled(session)
+            val budget = runtime.settings.imageBudgetBytes
+            val renderer = PageRenderer(reading, images, viewModelScope, budget, imageDispatcher, onEngineDied)
             this.renderer = renderer
-            val previews = PagePreviews(session, images, viewModelScope, imageDispatcher).also { this.previews = it }
-            val sizes = PageSizeReader(session, renderer, ready.firstSizes)
+            val previews = PagePreviews(reading, images, viewModelScope, imageDispatcher).also { this.previews = it }
+            val sizes = PageSizeReader(reading, renderer, ready.firstSizes)
             // A document closed meanwhile has nothing left to fail.
-            val onDiedReading = { if (this.renderer === renderer) onEngineDied() }
-            val search = DocumentSearch(session, viewModelScope, renderer::awaitView, onDiedReading).also { this.search = it }
-            val bookmarks = DocumentBookmarks(lastRequest?.uri, history, viewModelScope, workDispatcher).also { this.bookmarks = it }
-            val redraw = { result: EditResult -> renderer.redrawTraced(result, viewModelScope) }
-            val changes = DocumentChanges(session, redraw, files, lastRequest?.uri, workDispatcher, editTerms)
-            val outline = DocumentOutline(session, workDispatcher, { changes.outlineVersion }, onDiedReading)
+            val late = LateReading(reading, viewModelScope, renderer::awaitView) { if (this.renderer === renderer) onEngineDied() }
+            val pages = PageIds.opened(session.pageCount)
+            val bookmarks = DocumentBookmarks(lastRequest?.uri, history, viewModelScope, workDispatcher, pages)
+            this.bookmarks = bookmarks
+            val changes = DocumentChanges(session, shows, files, lastRequest?.uri, workDispatcher, editTerms)
             val properties = DocumentProperties(ready.name, ready.fileSize, session.info)
             val file = ShownFile(properties, changes, viewModelScope, files, onEngineDied) { copy, name ->
                 // The copy is the shown document now, on the recent documents under its own name.
@@ -432,17 +304,15 @@ class ViewerViewModel internal constructor(
                 lastRequest = UriRequest(copy.toUri(), sources)
                 (mutableState.value as? ViewerUiState.Showing)?.document?.lentUntold = false
                 openHistory.record(copy, name, session, thumbnail = !passwordGiven)
-                (mutableState.value as? ViewerUiState.Showing)?.let { places.keep(copy, it.document.place) }
+                bookmarks.became(copy, changes.pageIds)
+                (mutableState.value as? ViewerUiState.Showing)?.let { places.keep(copy, it.document.filedPlace) }
             }.also { this.file = it }
-            val print = printOf(ready.name, session, resources, changes)
-            val annotations = DocumentAnnotationList(session, viewModelScope, renderer::awaitView, changes.pageVersions, onDiedReading)
-            val fieldList = DocumentFieldList(session, viewModelScope, renderer::awaitView, changes.pageVersions, onDiedReading)
-            val signatures = DocumentSignatures(changes, viewModelScope, runtime.settings.signatures, renderer::awaitView, onDiedReading)
-            val asked = AskedContents(outline, search, annotations, fieldList, signatures)
-            val contents = DocumentContents(session, viewModelScope, workDispatcher, asked, print, changes.pageVersions)
+            val asked = askedOf(late, changes, runtime).also { this.search = it.search }
+            val print = printOf(ready.name, reading, resources, changes)
+            val contents = DocumentContents(reading, viewModelScope, workDispatcher, asked, print, changes.pageVersions)
             val document = ShownDocument(file, renderer, previews, sizes.estimated(), contents, ready.place)
+            shows.start(ShownPages(document, renderer, previews, sizes, bookmarks))
             document.haveYetToTell(session.info)
-            document.readSizes = sizes.known()
             places.has(ready.place)
             mutableState.value = ViewerUiState.Showing(document, bookmarks)
             coroutineScope {
@@ -450,7 +320,7 @@ class ViewerViewModel internal constructor(
                 launch {
                     renderer.awaitSizesWanted()
                     sizes.readRest {
-                        document.pageSizes = it
+                        document.pageSizes = sizes.estimated()
                         document.readSizes = sizes.known()
                     }
                 }
@@ -465,7 +335,7 @@ class ViewerViewModel internal constructor(
                         places.keepSettled(uri, document)
                     }
                 }
-                document.pageLabels = session.pageLabelsOrNumbers()
+                shows.readLabels()
             }
         } catch (expected: DocumentDamagedException) {
             fail(ViewerUiState.Failed.Reason.Unreadable)
@@ -475,7 +345,7 @@ class ViewerViewModel internal constructor(
     }
 
     private fun fail(reason: ViewerUiState.Failed.Reason) {
-        val place = (mutableState.value as? ViewerUiState.Showing)?.document?.place
+        val place = (mutableState.value as? ViewerUiState.Showing)?.document?.filedPlace
         closeDocument(keepRequest = true)
         if (place != null) placeAtFailure = place
         mutableState.value = ViewerUiState.Failed(reason)
@@ -524,13 +394,6 @@ private fun ShownDocument.haveYetToTell(info: DocumentInfo) {
     formUntold = info.fillableWidgetCount > 0 || info.xfa == XfaForm.Dynamic
 }
 
-/** The document's page labels; page numbers if they cannot be read, since they are only a convenience. */
-private suspend fun DocumentSession.pageLabelsOrNumbers(): PageLabels = try {
-    pageLabels()
-} catch (expected: DocumentDamagedException) {
-    PageLabels.numbers(info.pageCount)
-}
-
 /**
  * How the viewer runs: [imageDispatcher] turns rendered pixels into images, [workDispatcher] opens documents, [trace]
  * names the steps in system traces, [thumbnails] encodes the recent documents' thumbnails, and [settings] is what the
@@ -573,5 +436,24 @@ class ViewerSettings(
 private fun printOf(name: String, session: DocumentSession, opened: OpenResources?, changes: DocumentChanges): DocumentPrint {
     val original = opened?.takeIf { PrintPlan.sendsOriginal(session.info) }?.let { OriginalFile(it::readSource) }
     // An edited document no longer is its original file (docs/adr/0036-saving.md).
-    return DocumentPrint(PrintPlan.jobName(name), session.info.pageCount, session, original, JpegStripEncoder) { !changes.everEdited }
+    return DocumentPrint(PrintPlan.jobName(name), session, original, JpegStripEncoder) { !changes.everEdited }
+}
+
+/** Reads [session] in [scope] once the pages on screen are drawn ([untilIdle]), telling [onDied] if the engine stops. */
+private class LateReading(
+    val session: DocumentSession,
+    val scope: CoroutineScope,
+    val untilIdle: suspend () -> Unit,
+    val onDied: () -> Unit,
+)
+
+/** What is read, by [late], of the document of [changes] only once it is asked for. */
+private fun askedOf(late: LateReading, changes: DocumentChanges, runtime: ViewerRuntime): AskedContents = with(late) {
+    AskedContents(
+        DocumentOutline(session, runtime.workDispatcher, { changes.outlineVersion }, onDied),
+        DocumentSearch(session, scope, untilIdle, onDied),
+        DocumentAnnotationList(session, scope, untilIdle, changes.pageVersions, onDied),
+        DocumentFieldList(session, scope, untilIdle, changes.pageVersions, onDied),
+        DocumentSignatures(changes, scope, runtime.settings.signatures, untilIdle, onDied),
+    )
 }

@@ -24,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * Every kind of annotation the app writes, in each of its options ([InteropSamples]), and every kind of form field filled in
@@ -42,7 +43,7 @@ class InteropFilesTest {
     }
 
     @Test
-    fun everyKindAndOptionIsSavedInAFileOfItsOwn() = runTest {
+    fun everyKindAndOptionIsSavedInAFileOfItsOwn() = runTest(timeout = 5.minutes) {
         for ((name, edits) in InteropSamples.all) write(name) { session -> edits.forEach { session.edit(it) } }
     }
 

@@ -4,15 +4,18 @@
 package eu.gn33.papricot.feature.viewer
 
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.SearchQuery
+import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
 import eu.gn33.papricot.core.testing.engine.FakeTextRun
 import eu.gn33.papricot.feature.viewer.SearchResults.Progress
+import eu.gn33.papricot.feature.viewer.canvas.PageIds
 import eu.gn33.papricot.feature.viewer.canvas.PagePoint
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -290,6 +293,26 @@ class DocumentSearchTest {
         assertThat(search.results).isNull()
         assertThat(engineDeaths).isEqualTo(1)
         session.close()
+    }
+
+    @Test
+    fun oncePagesMoveItLooksAgainAndLeavesTheReaderWhereTheyAre() = runTest {
+        open().use { session ->
+            val search = search(session)
+            search.search(SearchQuery("leaf"), PagePoint(5, 200f))
+            advanceUntilIdle()
+            search.toShow = null
+            assertThat(search.results?.place()).isEqualTo(5 to 1)
+
+            val opened = PageIds.opened(PAGES)
+            val change = checkNotNull(session.edit(DocumentEdit.MovePages(listOf(PageIndex(5)), before = 0)).pages)
+            search.pagesMoved(MovedPages(opened, opened.moved(change.order)))
+            advanceUntilIdle()
+            val results = checkNotNull(search.results)
+            assertThat(results.places()).containsExactly(0 to 0, 0 to 1, 3 to 0, 7 to 0).inOrder()
+            assertThat(results.place()?.first).isEqualTo(0)
+            assertThat(search.toShow).isNull()
+        }
     }
 
     private companion object {

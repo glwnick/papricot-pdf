@@ -96,6 +96,13 @@ interface DocumentSession :
         /** Most page sizes one [pageSizes] call returns. */
         const val MAX_PAGE_SIZES: Int = 1024
 
+        /** Throws [IllegalArgumentException] unless [pages] can be extracted from a document of [pageCount]. */
+        fun requireExtractable(pages: List<PageIndex>, pageCount: Int) {
+            require(pages.size in 1..DocumentEdit.MAX_PAGES) { "1 to ${DocumentEdit.MAX_PAGES} pages are extracted: ${pages.size}" }
+            require(pages.toSet().size == pages.size) { "A page is extracted once" }
+            require(pages.all { it.value < pageCount }) { "A page outside the document ($pageCount pages)" }
+        }
+
         /** Throws [IllegalArgumentException] unless [first] and [count] describe pages of a document with [pageCount] pages. */
         fun requirePageRange(first: PageIndex, count: Int, pageCount: Int) {
             require(count in 1..MAX_PAGE_SIZES) { "Count must be in 1..$MAX_PAGE_SIZES: $count" }

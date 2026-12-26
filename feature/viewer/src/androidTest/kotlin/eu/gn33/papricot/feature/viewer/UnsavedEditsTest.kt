@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.SaveReport
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
@@ -20,6 +21,8 @@ import eu.gn33.papricot.core.model.WidgetId
 import eu.gn33.papricot.core.storage.EditStep
 import eu.gn33.papricot.core.storage.FileFingerprint
 import eu.gn33.papricot.core.storage.KeptEdits
+import eu.gn33.papricot.core.storage.SharedFile
+import eu.gn33.papricot.core.storage.UnsavedEditStore
 import eu.gn33.papricot.core.storage.UnsavedEdits
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FormsDocument
@@ -32,6 +35,7 @@ import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.RandomAccessFile
 
 /** How the viewer keeps unsaved edits and offers them back (docs/adr/0037-unsaved-edits.md). */
 @RunWith(AndroidJUnit4::class)
@@ -39,7 +43,7 @@ class UnsavedEditsTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val engine = FakeDocumentEngine()
     private val files = MemoryFiles(File(context.cacheDir, "unsaved-edits-test")).apply { documents[REPORT] = ORIGINAL }
-    private val kept = MemoryUnsavedEdits()
+    private val kept = StoredUnsavedEdits(File(context.cacheDir, "unsaved-edits-test-log"))
     private val opened = mutableListOf<Pair<DocumentChanges, DocumentSession>>()
 
     @After
@@ -49,6 +53,7 @@ class UnsavedEditsTest {
             session.close()
         }
         files.directory.deleteRecursively()
+        kept.clear()
         engine.assertNoLeaks()
     }
 
@@ -136,6 +141,57 @@ class UnsavedEditsTest {
         second.undo()
         assertThat(second.annotations()).containsExactly("A note", "A reply").inOrder()
         assertThat(kept.kept(REPORT)!!.steps.last()).isEqualTo(EditStep.Undo)
+    }
+
+    @Test
+    fun changedPagesAreRestoredInOrderWithTheOtherEdits() = runBlocking<Unit> {
+        val first = open()
+        val note = first.edit(DocumentEdit.AddAnnotation(PAGE, NOTE)).added!!
+        first.edit(DocumentEdit.DuplicatePages(listOf(PAGE)))
+        first.edit(DocumentEdit.MovePages(listOf(PAGE), before = first.session.pageCount))
+        val last = PageIndex(first.session.pageCount - 1)
+        // The copy is first now, and its note is one of its own.
+        val copy = first.session.annotations(PAGE).single { it.content.text == NOTE.text }.id
+        assertThat(copy).isNotEqualTo(note)
+        first.edit(DocumentEdit.ChangeAnnotation(PAGE, copy, NOTE.copy(text = "On the copy")))
+        first.edit(DocumentEdit.ChangeAnnotation(last, note, NOTE.copy(text = "On the original")))
+        val pageCount = first.session.pageCount
+        stop(first)
+
+        val second = open()
+        assertThat(second.prompt).isEqualTo(ChangesPrompt.Restore)
+        second.restore()
+        assertThat(second.session.pageCount).isEqualTo(pageCount)
+        assertThat(second.annotations()).contains("On the copy")
+        assertThat(second.annotations(page = last.value)).contains("On the original")
+        assertThat(second.pageIds.inFile(0)).isNull()
+        assertThat(second.pageIds.inFile(last.value)).isEqualTo(0)
+    }
+
+    @Test
+    fun pagesOfAnotherFileAreRestoredWithWhatWasDoneOnThem() = runBlocking<Unit> {
+        val first = open()
+        val file = files.newSaveFile()
+        RandomAccessFile(file, "rw").use { access ->
+            first.session.extractPages(listOf(PAGE), FileDescriptorFile(file.name, access.fd, access))
+        }
+        val pageCount = first.session.pageCount
+        SharedFile(file).use { first.edit(DocumentEdit.InsertPages(it, count = 1, before = 0)) }
+        // The file may go: what was put in is kept.
+        assertThat(file.delete()).isTrue()
+        val email = first.session.formWidgets(PAGE).single { it.name.startsWith(FormsDocument.EMAIL.name) }
+        assertThat(email.id).isNotEqualTo(FormsDocument.EMAIL.id)
+        first.edit(DocumentEdit.FillField(PAGE, email.id, "dana@example.org"))
+        stop(first)
+
+        val second = open()
+        assertThat(second.prompt).isEqualTo(ChangesPrompt.Restore)
+        second.restore()
+        assertThat(second.prompt).isNull()
+        assertThat(second.session.pageCount).isEqualTo(pageCount + 1)
+        assertThat(second.session.formWidgets(PAGE).single { it.name == email.name }.value).isEqualTo("dana@example.org")
+        val own = second.session.formWidgets(PageIndex(1)).single { it.id == FormsDocument.EMAIL.id }
+        assertThat(own.value).isEqualTo(FormsDocument.EMAIL.value)
     }
 
     @Test
@@ -308,26 +364,21 @@ class UnsavedEditsTest {
         assertThat(kept.kept(REPORT)!!.steps).containsExactly(EditStep.Edit(late, added))
     }
 
-    /** Edits kept in memory, as [UnsavedEdits] keeps them for a document the history keeps. */
-    private class MemoryUnsavedEdits : UnsavedEdits {
+    /** Edits kept as [UnsavedEdits] keeps them for a document the history keeps, but written at once. */
+    private class StoredUnsavedEdits(private val folder: File) : UnsavedEdits {
         var sameVersion = true
-        private val logs = mutableMapOf<String, Pair<FileFingerprint, MutableList<EditStep>>>()
+        private val store = UnsavedEditStore(folder) { 1 }
 
-        override suspend fun kept(uri: String): KeptEdits? {
-            val (fingerprint, steps) = logs[uri] ?: return null
-            return KeptEdits(fingerprint, sameVersion, steps.toList())
-        }
+        override suspend fun kept(uri: String): KeptEdits? = store.read(uri)?.let { KeptEdits(it.fingerprint, sameVersion, it.steps) }
 
-        override fun start(uri: String, fingerprint: FileFingerprint, steps: List<EditStep>) {
-            logs[uri] = fingerprint to steps.toMutableList()
-        }
+        override fun start(uri: String, fingerprint: FileFingerprint, steps: List<EditStep>) = store.start(uri, fingerprint, steps)
 
-        override fun add(uri: String, step: EditStep) {
-            logs[uri]?.second?.add(step)
-        }
+        override fun add(uri: String, step: EditStep) = store.add(uri, step)
 
-        override fun forget(uri: String) {
-            logs.remove(uri)
+        override fun forget(uri: String) = store.delete(uri)
+
+        fun clear() {
+            val _ = folder.deleteRecursively()
         }
     }
 

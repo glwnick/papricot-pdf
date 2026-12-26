@@ -125,6 +125,14 @@ internal class DocumentFieldList(
         }
     }
 
+    /** The pages moved: what was read of them is of others by now, and is read again. */
+    fun forgetPages() {
+        byPage.clear()
+        readAt.clear()
+        rows = emptyList()
+        isRead = false
+    }
+
     /** Stops reading; what was read stays, and [open] goes on from there. */
     fun close() {
         job?.cancel()
@@ -132,13 +140,15 @@ internal class DocumentFieldList(
     }
 
     private suspend fun readOutdated(from: Int) {
-        val count = session.info.pageCount
+        val count = session.pageCount
         val start = from.coerceIn(0, maxOf(0, count - 1))
         for (page in (start until count).asSequence() + (0 until start)) {
             val version = versions.of(page)
             if (readAt[page] == version) continue
             untilIdle()
             val read = fieldsOn(page)
+            // Changed or moved while it was read: it is read again with the rest.
+            if (versions.of(page) != version) return
             readAt[page] = version
             val before = byPage[page]
             if (read.isEmpty()) byPage.remove(page) else byPage[page] = read

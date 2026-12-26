@@ -25,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -78,7 +79,11 @@ const val FORM_FIELD_EDITOR_TAG: String = "form_field_editor"
  * the reader writes in it, starting from the field's value.
  */
 @Stable
-class FieldDraft(val page: Int, val widget: FormWidget) {
+class FieldDraft(page: Int, val widget: FormWidget) {
+    /** Its page now, which moves as pages do. */
+    var page: Int by mutableIntStateOf(page)
+        internal set
+
     val text: TextFieldState = TextFieldState(widget.value)
 
     /** What the field holds now. */

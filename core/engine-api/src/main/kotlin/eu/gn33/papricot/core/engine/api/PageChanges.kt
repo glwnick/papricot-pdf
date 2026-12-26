@@ -38,6 +38,9 @@ class PagesPlan private constructor(
         data class Copy(val index: Int) : Inserted
 
         data object Blank : Inserted
+
+        /** The page at [index] of another document. */
+        data class Foreign(val index: Int) : Inserted
     }
 
     val order: PageOrder by lazy {
@@ -75,7 +78,12 @@ class PagesPlan private constructor(
          */
         fun of(edit: DocumentEdit.PagesEdit, pageCount: Int): PagesPlan? {
             requireInside(edit, pageCount)
-            val added = if (edit is DocumentEdit.DuplicatePages) edit.pages.size else if (edit is DocumentEdit.InsertBlankPage) 1 else 0
+            val added = when (edit) {
+                is DocumentEdit.DuplicatePages -> edit.pages.size
+                is DocumentEdit.InsertPages -> edit.count
+                is DocumentEdit.InsertBlankPage -> 1
+                else -> 0
+            }
             require(pageCount + added <= DocumentEdit.MAX_PAGES) { "A document of too many pages to change them: $pageCount" }
             val plan = when (edit) {
                 is DocumentEdit.MovePages -> {
@@ -88,6 +96,8 @@ class PagesPlan private constructor(
                     PagesPlan(emptyList(), copied.last() + 1, copied.map(Inserted::Copy), pageCount)
                 }
                 is DocumentEdit.InsertBlankPage -> PagesPlan(emptyList(), edit.before, listOf(Inserted.Blank), pageCount)
+                is DocumentEdit.InsertPages ->
+                    PagesPlan(emptyList(), edit.before, List(edit.count) { Inserted.Foreign(it) }, pageCount)
                 is DocumentEdit.RotatePages -> return null
             }
             return plan.takeUnless { it.order.isUnchanged }
@@ -99,6 +109,7 @@ class PagesPlan private constructor(
                 is DocumentEdit.DeletePages -> require(edit.pages.size < pageCount) { "A document keeps at least one page" }
                 is DocumentEdit.MovePages -> require(edit.before <= pageCount) { "A place outside the document: ${edit.before}" }
                 is DocumentEdit.InsertBlankPage -> require(edit.before <= pageCount) { "A place outside the document: ${edit.before}" }
+                is DocumentEdit.InsertPages -> require(edit.before <= pageCount) { "A place outside the document: ${edit.before}" }
                 is DocumentEdit.DuplicatePages, is DocumentEdit.RotatePages -> Unit
             }
         }

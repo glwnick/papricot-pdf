@@ -40,6 +40,7 @@ It also counted annotations without looking at them: a save that changed an anno
   MuPDF numbers new objects from the end of the file's cross-reference table, and some files refer to numbers past it, which mean nothing (PDF 2.0, 7.3.10).
   In the corpus's `pdfium/launch_action.pdf` a link's appearance is `8 0 R` while its objects end at 6: after a square was added, its appearance became object 8, and Poppler drew it over the whole page as the link's.
   Before the first operation that may add objects, the journal reads every object reachable from the trailer once and reserves free entries up to the highest number referred to beyond the table (within 10,000 of its end).
+  MuPDF takes a reserved entry for a written object once an edit is made again after an undo, and could not save the document then: `reserved_numbers.c` keeps it free.
   Only reachable objects, as only they lead a reader anywhere: reading every number also loaded objects nothing uses, and one listed at a wrong place made MuPDF repair the whole file in the middle of the first edit (`DanglingReferencesTest`).
   That costs at most about 17 µs per object, once per document at its first edit (35 ms for the 2,004 objects of the 1,000-page benchmark document), objects that the save that follows loads anyway.
 

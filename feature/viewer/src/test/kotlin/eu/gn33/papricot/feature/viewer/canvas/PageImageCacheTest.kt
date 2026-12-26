@@ -36,6 +36,23 @@ class PageImageCacheTest {
     }
 
     @Test
+    fun imagesGoWithTheirPages() {
+        val dropped = mutableListOf<String>()
+        val cache = PageImageCache<String>(budgetBytes = 100, dropped::add)
+        for (page in 0..2) cache.put(key(page), "page $page", 10, PixelRegion(0, 0, 100, 100))
+        val _ = cache.markStale(2, Rect(0f, 0f, 10f, 10f))
+        cache.movePages { page -> listOf(1, null, 0)[page] }
+        assertThat(cache[key(0)]).isEqualTo("page 2")
+        assertThat(cache[key(1)]).isEqualTo("page 0")
+        assertThat(key(2) in cache).isFalse()
+        assertThat(cache.isFresh(key(0))).isFalse()
+        assertThat(cache.isFresh(key(1))).isTrue()
+        assertThat(cache.keysOf(1)).containsExactly(key(1))
+        assertThat(dropped).containsExactly("page 1")
+        assertThat(cache.bytes).isEqualTo(20)
+    }
+
+    @Test
     fun aSmallChangeIsRenderedAgainAsAPatchOverItsImage() {
         val dropped = mutableListOf<String>()
         val cache = PageImageCache<String>(budgetBytes = 100_000, dropped::add)

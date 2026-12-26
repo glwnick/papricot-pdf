@@ -56,7 +56,7 @@ data class LayoutFrame(val readingWidth: Int, val margin: Int, val gap: Int, val
 class DocumentLayout private constructor(
     private val sizes: List<PageSize>,
     val mode: LayoutMode,
-    private val frame: LayoutFrame,
+    internal val frame: LayoutFrame,
     private val rects: Rects,
     private val rows: Rows,
 ) {
@@ -378,3 +378,6 @@ internal fun Density.defaultLayoutMode(size: IntSize): LayoutMode {
 
 /** The shorter side of a tablet: Material's medium width class starts here (docs/design.md section 2.2). */
 private val TABLET_MIN_SIDE = 600.dp
+
+/** Pages of these [sizes] laid out as these are. */
+internal fun DocumentLayout.withSizes(sizes: List<PageSize>): DocumentLayout = DocumentLayout.arrange(sizes, mode, frame)

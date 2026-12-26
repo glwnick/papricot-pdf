@@ -20,13 +20,19 @@ import eu.gn33.papricot.core.model.PageSize
  * ([PageTree]), and then what refers to pages. Called under the document lock, inside a journal operation, with no page
  * loaded.
  */
-internal class PageEdits(private val document: PDFDocument, private val pageCount: Int) {
+internal class PageEdits(
+    private val document: PDFDocument,
+    private val pageCount: Int,
+    /** The document whose pages an edit that inserts some puts in. */
+    private val inserted: PDFDocument? = null,
+) {
     /** Makes [edit], as [plan] says for one that does not only turn pages. */
     fun make(edit: DocumentEdit.PagesEdit, plan: PagesPlan?): PagesChange = PageTree(document).use { tree ->
         check(tree.numbers.size == pageCount) { "The page tree has ${tree.numbers.size} pages, not $pageCount" }
         tree.giveOwnObjects()
         when {
             edit is DocumentEdit.RotatePages -> rotate(tree, edit)
+            inserted != null -> insert(tree, checkNotNull(plan) { "No plan for $edit" }, inserted)
             else -> change(tree, edit, checkNotNull(plan) { "No plan for $edit" })
         }
     }
@@ -46,27 +52,40 @@ internal class PageEdits(private val document: PDFDocument, private val pageCoun
         return PagesChange(PageOrder.unchanged(pageCount), turned.sorted().map(::PageIndex))
     }
 
+    private fun insert(tree: PageTree, plan: PagesPlan, source: PDFDocument): PagesChange =
+        PagesInsertion(document, source).use { insertion ->
+            change(tree, plan) { page -> document.newIndirect(insertion.pages[(page as PagesPlan.Inserted.Foreign).index], 0) }
+            insertion.finish(tree, plan.at)
+            PagesChange(plan.order, copiedIds = reported(insertion.annotations))
+        }
+
     private fun change(tree: PageTree, edit: DocumentEdit.PagesEdit, plan: PagesPlan): PagesChange {
-        val before = tree.numbers
-        val labels = labelsAfter(plan)
         val copies = PageCopies(document)
         if (edit is DocumentEdit.DeletePages || edit is DocumentEdit.DuplicatePages) {
             FieldParents(document).complete(edit.pages.map { tree.page(it.value) })
         }
-        tree.make(plan) { inserted ->
-            when (inserted) {
-                is PagesPlan.Inserted.Copy -> copies.copyOf(tree.page(inserted.index))
-                PagesPlan.Inserted.Blank -> blank((edit as DocumentEdit.InsertBlankPage).size)
-                is PagesPlan.Inserted.Moved -> error("A page moved is not made")
+        change(tree, plan) { page ->
+            when (page) {
+                is PagesPlan.Inserted.Copy -> copies.copyOf(tree.page(page.index))
+                else -> blank((edit as DocumentEdit.InsertBlankPage).size)
             }
         }
+        if (edit is DocumentEdit.DeletePages || edit is DocumentEdit.DuplicatePages) XfaForms.dropUnlessSigned(document)
+        return PagesChange(plan.order, copiedIds = reported(copies.ids))
+    }
+
+    private fun reported(ids: List<Int>) = ids.takeIf { it.size <= PagesChange.MAX_COPIED_IDS }.orEmpty()
+
+    /** Changes [tree] as [plan] says, with the new pages [made] gives, and what leads to its pages. */
+    private fun change(tree: PageTree, plan: PagesPlan, made: (PagesPlan.Inserted) -> PDFObject) {
+        val before = tree.numbers
+        val labels = labelsAfter(plan)
+        tree.make(plan, made)
         val after = tree.numbers.toHashSet()
         val gone = before.filterTo(HashSet()) { it !in after }
         PageReferences(document, before, plan.order, gone).update(tree)
         if (gone.isNotEmpty()) RemovedPages(document, gone, left = after).clear()
         labels?.let(::writeLabels)
-        if (edit is DocumentEdit.DeletePages || edit is DocumentEdit.DuplicatePages) XfaForms.dropUnlessSigned(document)
-        return PagesChange(plan.order, copiedIds = copies.ids.takeIf { it.size <= PagesChange.MAX_COPIED_IDS }.orEmpty())
     }
 
     private fun blank(size: PageSize): PDFObject = document.newDictionary().using { page ->

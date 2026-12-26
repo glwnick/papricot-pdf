@@ -45,6 +45,19 @@ internal object WrittenDocumentCheck {
         return opened as PDFDocument
     }
 
+    /** Opens what [target] holds, which was written without a password, and throws [IOException] unless it has [count] pages in order. */
+    fun requirePages(target: WritableDocumentFile, count: Int) {
+        val opened = open(target)
+        try {
+            val isWhole = opened is PDFDocument && !opened.needsPassword() && !opened.wasRepaired() && pagesOf(opened).size == count
+            if (!isWhole) throw IOException("The written document does not have its pages")
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+            throw IOException("The written document cannot be read", e)
+        } finally {
+            opened.destroy()
+        }
+    }
+
     private fun open(target: WritableDocumentFile): Document = try {
         Document.openDocument(SourceInputStream(target), PDF_MAGIC)
     } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {

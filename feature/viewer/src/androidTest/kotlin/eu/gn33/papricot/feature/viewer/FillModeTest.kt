@@ -30,12 +30,12 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentEngine
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
@@ -44,6 +44,7 @@ import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.model.FieldFlags
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.WidgetId
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
@@ -54,6 +55,7 @@ import eu.gn33.papricot.core.ui.theme.PapricotTheme
 import eu.gn33.papricot.feature.viewer.canvas.DOCUMENT_CANVAS_TAG
 import eu.gn33.papricot.feature.viewer.canvas.FORM_FIELD_EDITOR_TAG
 import eu.gn33.papricot.feature.viewer.canvas.formFieldTag
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
@@ -189,12 +191,31 @@ class FillModeTest {
     }
 
     @Test
+    fun anOpenFieldGoesWithItsPageAndIsWrittenThere() {
+        start()
+        open(FormsDocument.NAME)
+        editor.performTextReplacement("Ana")
+        val document = (viewModel.state.value as ViewerUiState.Showing).document
+        composeRule.runOnIdle {
+            document.changes.consent.startChangingPages {}
+            document.changes.consent.allow()
+        }
+        runBlocking(Dispatchers.Main) {
+            val _ = document.file.edit(DocumentEdit.InsertBlankPage(before = 0, PageSize(595f, 842f)))
+        }
+        composeRule.waitForIdle()
+        assertThat(editorText()).isEqualTo("Ana")
+        close()
+        awaitValue(1, FormsDocument.NAME, "Ana")
+    }
+
+    @Test
     fun aFieldWhoseTextIsTurnedIsFilledInAlongIt() {
         start()
         val up = FormsDocument.UP
         composeRule.waitUntil(TIMEOUT_MS) {
             exists(hasTestTag(formFieldTag(up.id))).also { found ->
-                if (!found) composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).performTouchInput { swipeUp() }
+                if (!found) composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).performTouchInput { swipeUpThePage() }
             }
         }
         val field = open(up).fetchSemanticsNode().boundsInRoot

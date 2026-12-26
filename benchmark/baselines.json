@@ -33,6 +33,7 @@
   },
   "realDeviceTargets": {
     "startup ScrollBenchmark\\.flingThroughTextDocument frameOverrunMs P99": 0,
+    "startup OrganizeBenchmark\\.dragAPage frameOverrunMs P99": 0,
     "startup ThumbnailsBenchmark\\.flingThroughThumbnails frameOverrunMs P99": 0,
     "startup InkBenchmark\\.drawStrokes frameOverrunMs P99": 0,
     "startup UndoBenchmark\\.undoAndRedo frameOverrunMs P99": 0,

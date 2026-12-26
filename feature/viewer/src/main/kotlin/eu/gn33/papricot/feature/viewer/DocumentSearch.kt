@@ -171,6 +171,22 @@ internal class DocumentSearch(
         }
     }
 
+    /**
+     * The pages moved, and what was found on them is elsewhere: looks for the same again, from the match the reader is at,
+     * and leaves the document where it is.
+     */
+    fun pagesMoved(pages: MovedPages) {
+        val query = query ?: return
+        val from = results?.current?.let { PagePoint(it.page, it.hit.bounds.top) } ?: start?.from ?: PagePoint(0, 0f)
+        start = start?.let { SearchStart(it.from.following(pages), it.at.following(pages)) }
+        job?.cancel()
+        toShow = null
+        unseen = null
+        results = null
+        val again = from.following(pages)
+        job = scope.launch { search(SearchResults(query, again), again.page, show = false) }
+    }
+
     /** The match to go to from the current one, or the current one itself if the reader has not seen it. */
     fun step(forward: Boolean): FoundHit? = unseen ?: results?.run { if (forward) next else previous }
 
@@ -186,7 +202,7 @@ internal class DocumentSearch(
         start = null
     }
 
-    private suspend fun search(found: SearchResults, start: Int) {
+    private suspend fun search(found: SearchResults, start: Int, show: Boolean = true) {
         try {
             coroutineScope {
                 // What the last query found stays until there is something to see instead.
@@ -194,17 +210,17 @@ internal class DocumentSearch(
                     delay(PROGRESS_MS)
                     results = found
                 }
-                val pages = (start until session.info.pageCount).asSequence() + (0 until start)
+                val pages = (start until session.pageCount).asSequence() + (0 until start)
                 for (page in pages) {
                     val foundFirst = found.add(page, hitsOn(page, found.query).take(MAX_HITS - found.count))
                     if (found.count > 0) results = found
-                    if (foundFirst) showFirst(found)
+                    if (foundFirst && show) showFirst(found)
                     if (found.count >= MAX_HITS) break
                 }
                 showEmpty.cancel()
                 val foundFirst = found.finish(if (found.count >= MAX_HITS) Progress.TooMany else Progress.Done)
                 results = found
-                if (foundFirst) showFirst(found)
+                if (foundFirst && show) showFirst(found)
             }
         } catch (e: CancellationException) {
             throw e
@@ -227,6 +243,11 @@ internal class DocumentSearch(
         } catch (expected: DocumentDamagedException) {
             emptyList()
         }
+    }
+
+    private fun PagePoint.following(pages: MovedPages): PagePoint {
+        val now = pages.of(page) ?: return PagePoint(pages.nearest(page), 0f)
+        return copy(page = now)
     }
 
     companion object {

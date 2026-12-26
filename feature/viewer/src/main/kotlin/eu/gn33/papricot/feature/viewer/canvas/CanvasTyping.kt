@@ -66,13 +66,17 @@ data class TextBoxRoom(val leftToRight: Rect, val rightToLeft: Rect = leftToRigh
  */
 @Stable
 class TextBoxDraft(
-    val page: Int,
+    page: Int,
     val kind: TextBoxKind,
     style: TextBoxStyle,
     private val rooms: TextBoxRoom,
     val callout: Point? = null,
     val layoutRightToLeft: Boolean = false,
 ) {
+    /** Its page now, which moves as pages do. */
+    var page: Int by mutableIntStateOf(page)
+        internal set
+
     val text = TextFieldState()
     var shown: Rect? by mutableStateOf(null)
     var style: TextBoxStyle by mutableStateOf(style)

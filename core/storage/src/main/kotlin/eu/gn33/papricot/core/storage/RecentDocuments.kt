@@ -72,6 +72,11 @@ interface DocumentHistory {
 
     suspend fun removeBookmark(uri: String, page: Int): BookmarkChange = BookmarkChange.NotKept
 
+    /**
+     * Has [uri] keep these [bookmarks] and no others, as when a save moved its pages (docs/adr/0065-following-pages.md).
+     */
+    suspend fun setBookmarks(uri: String, bookmarks: List<Bookmark>): BookmarkChange = BookmarkChange.NotKept
+
     /** Where the unsaved edits of documents on the list are kept (docs/adr/0037-unsaved-edits.md). */
     val unsavedEdits: UnsavedEdits get() = UnsavedEdits.None
 
@@ -298,10 +303,7 @@ class RecentDocuments(
 
     /** One at a time with documents getting on and off the list, so a bookmark never outlives its document's entry. */
     override suspend fun addBookmark(uri: String, bookmark: Bookmark): BookmarkChange = list.withLock {
-        bookmarkChange(uri) {
-            val created = if (bookmark.createdAt > 0) bookmark.createdAt else clock()
-            bookmarkDao.add(BookmarkEntity(uri, bookmark.page, Bookmark.nameOf(bookmark.name), created)) != NOT_ADDED
-        }
+        bookmarkChange(uri) { bookmarkDao.add(entityOf(uri, bookmark)) != NOT_ADDED }
     }
 
     override suspend fun renameBookmark(uri: String, page: Int, name: String?): BookmarkChange = list.withLock {
@@ -310,6 +312,18 @@ class RecentDocuments(
 
     override suspend fun removeBookmark(uri: String, page: Int): BookmarkChange = list.withLock {
         bookmarkChange(uri) { bookmarkDao.remove(uri, page) > 0 }
+    }
+
+    override suspend fun setBookmarks(uri: String, bookmarks: List<Bookmark>): BookmarkChange = list.withLock {
+        bookmarkChange(uri) {
+            bookmarkDao.replace(uri, bookmarks.map { entityOf(uri, it) })
+            true
+        }
+    }
+
+    private fun entityOf(uri: String, bookmark: Bookmark): BookmarkEntity {
+        val created = if (bookmark.createdAt > 0) bookmark.createdAt else clock()
+        return BookmarkEntity(uri, bookmark.page, Bookmark.nameOf(bookmark.name), created)
     }
 
     /** Makes [change], which says whether it changed anything, to a bookmark of [uri]. */

@@ -99,7 +99,7 @@ private fun <T : Any> FilterMenu(label: String, all: String, choices: List<Choic
             leadingIcon = if (chosen == null) {
                 null
             } else {
-                { BitmapIcon(UiR.drawable.ic_check_24, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
+                { BitmapIcon(UiR.drawable.ic_check_24, contentDescription = null, iconSize = FilterChipDefaults.IconSize) }
             },
         )
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {

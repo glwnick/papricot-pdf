@@ -157,11 +157,11 @@ class WholeFormTest {
         chooseInMenu(R.string.viewer_flatten_form_menu)
         click(R.string.viewer_flatten_confirm)
         composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_flatten_form_done)), TIMEOUT_MS)
-        composeRule.waitUntilDoesNotExist(hasTestTag(FILL_BUTTON_TAG), TIMEOUT_MS)
-        assertThat(composeRule.runOnIdle { shown.hasForm }).isFalse()
+        // The way into the mode stays, as any document can be signed by hand.
+        composeRule.waitUntil(TIMEOUT_MS) { composeRule.runOnIdle { !shown.hasForm } }
 
         click(R.string.viewer_undo)
-        composeRule.waitUntilExactlyOneExists(hasTestTag(FILL_BUTTON_TAG), TIMEOUT_MS)
+        composeRule.waitUntil(TIMEOUT_MS) { composeRule.runOnIdle { shown.hasForm } }
         awaitName(FILLED)
     }
 

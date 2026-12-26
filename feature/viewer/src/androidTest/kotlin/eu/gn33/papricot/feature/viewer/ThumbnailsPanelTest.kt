@@ -310,7 +310,9 @@ class ThumbnailsPanelTest {
         const val PAGES = 200
         const val TARGET = 150
         const val DAMAGED = 2
-        const val BESIDE = 1000
+
+        /** Wide enough for the panel beside the document, with no button of the top bar cut by the phone's edge. */
+        const val BESIDE = 980
 
         const val SCROLL_PX = 5_000f
 

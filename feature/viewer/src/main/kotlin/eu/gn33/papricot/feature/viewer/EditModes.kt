@@ -6,7 +6,12 @@ package eu.gn33.papricot.feature.viewer
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.Dp
@@ -14,15 +19,21 @@ import eu.gn33.papricot.feature.viewer.canvas.CanvasDrawing
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 
 /**
- * The modes a document is changed in, one at a time: annotating it (docs/adr/0038-annotate-mode.md) and filling in its
- * form (docs/adr/0050-fill-mode.md), going through its fields with a [tour] of them.
+ * The modes a document is changed in, one at a time: annotating it (docs/adr/0038-annotate-mode.md), filling in its
+ * form (docs/adr/0050-fill-mode.md), going through its fields with a [tour] of them, and organizing its pages
+ * (docs/adr/0066-organizing-pages.md).
  */
 @Stable
-internal class EditModes(val annotate: AnnotateMode, val tour: FieldTour) {
+internal class EditModes(val annotate: AnnotateMode, val tour: FieldTour, val organize: OrganizeMode) {
     val fill: FillMode get() = tour.mode
 
     /** Whether one of them is on, which keeps the bars and turns links and text selection off. */
-    val isOn: Boolean get() = annotate.isOn || fill.isOn
+    val isOn: Boolean get() = annotate.isOn || fill.isOn || organize.isOn
+
+    fun pagesMoved(pages: MovedPages) {
+        annotate.pagesMoved(pages)
+        fill.pagesMoved(pages)
+    }
 }
 
 /**
@@ -42,9 +53,25 @@ internal fun rememberEditModes(
 ): EditModes {
     val annotate = rememberAnnotateMode(document, annotating.value, annotating.change, onStart = selection::clear)
     val fill = rememberFillMode(document, onStart = selection::clear)
-    FormNotice(document, fill, messages) { annotate.isOn || fill.isOn || searching() }
-    return EditModes(annotate, rememberFieldTour(document, fill, canvas, canvasFocus))
+    val organize = rememberOrganizeMode(document, messages, onStart = selection::clear)
+    FormNotice(document, fill, messages) { annotate.isOn || fill.isOn || organize.isOn || searching() }
+    return EditModes(annotate, rememberFieldTour(document, fill, canvas, canvasFocus), organize)
 }
+
+/**
+ * Whether a mode of [document] is on, kept as the activity is recreated; [allowed] says what the mode needs. After Android
+ * stopped the app, the reader of a signed document has not accepted yet that changing it breaks its signatures, so the
+ * mode is off rather than on without doing anything.
+ */
+@Composable
+internal fun rememberModeOn(document: ShownDocument, allowed: SignatureConsent.() -> Boolean): MutableState<Boolean> {
+    val on = rememberSaveable(document) { mutableStateOf(false) }
+    return remember(on) { on.also { if (!document.changes.consent.allowed()) it.value = false } }
+}
+
+/** The keys of the modes drawn over the pages. */
+internal fun Modifier.modeKeys(modes: EditModes): Modifier =
+    annotateKeys(modes.annotate).fillKeys(modes.fill).fieldKeys(modes.tour)
 
 /** What pointers do on the pages in the mode on: draw, select and erase, or in Fill & Sign mode move the signature selected. */
 @Composable
@@ -100,6 +127,8 @@ internal fun ModeTopBar(
     when {
         modes.annotate.isOn -> AnnotateTopBar(modes.annotate, document, canvas, height)
         modes.fill.isOn -> FillTopBar(modes.tour, document, canvas, height)
+        // The organizer covers it with its own.
+        modes.organize.isOn -> Unit
         search.isOpen -> SearchBar(search, height, closeSearch)
         else -> reading()
     }

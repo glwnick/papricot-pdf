@@ -84,22 +84,16 @@ internal class PageCopies(private val document: PDFDocument) {
 
     /** A copy of [appearances] with streams of its own, which MuPDF writes again in place if they are new in this session. */
     private fun appearancesOf(appearances: PDFObject): PDFObject = document.newDictionary().also { copy ->
-        for (key in appearances) {
-            key.using {
-                appearances.get(key).using { look ->
-                    when {
-                        look.isStream -> streamOf(look).using { copy.put(key, it) }
-                        look.isDictionary -> statesOf(look).using { copy.put(key, it) }
-                    }
-                }
+        appearances.forEachEntry { key, look ->
+            when {
+                look.isStream -> streamOf(look).using { copy.put(key, it) }
+                look.isDictionary -> statesOf(look).using { copy.put(key, it) }
             }
         }
     }
 
     private fun statesOf(states: PDFObject): PDFObject = document.newDictionary().also { copy ->
-        for (state in states) {
-            state.using { states.get(state).using { look -> if (look.isStream) streamOf(look).using { copy.put(state, it) } } }
-        }
+        states.forEachEntry { state, look -> if (look.isStream) streamOf(look).using { copy.put(state, it) } }
     }
 
     private fun streamOf(stream: PDFObject): PDFObject = ObjectCopies.dictionaryOf(

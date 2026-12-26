@@ -75,6 +75,25 @@ class DocumentFieldListTest {
     }
 
     @Test
+    fun oncePagesMoveItIsReadAnew() = runTest {
+        val document = FakeDocument(listOf(FakePage(widgets = listOf(FormsDocument.EMAIL)), FakePage(widgets = listOf(FormsDocument.CITY))))
+        val session = (FakeDocumentEngine().open(document.asSource()) as OpenResult.Opened).session
+        val versions = PageVersions()
+        val list = DocumentFieldList(session, this, untilIdle = {}, versions) {}
+        list.open()
+        advanceUntilIdle()
+        val _ = session.edit(DocumentEdit.MovePages(listOf(PageIndex(1)), before = 0))
+        versions.changed(emptyList(), step = 1)
+        list.forgetPages()
+        Snapshot.sendApplyNotifications()
+        advanceUntilIdle()
+        assertThat(list.rows.map { it.page to it.name }).containsExactly(0 to "city", 1 to "email").inOrder()
+        assertThat(list.isRead).isTrue()
+        list.close()
+        session.close()
+    }
+
+    @Test
     fun aFieldWithoutALabelIsCalledByTheLastPartOfItsName() {
         assertThat(FieldSpeech.shortName("topmostSubform[0].Page1[0].f1_01[0]")).isEqualTo("f1_01")
         assertThat(FieldSpeech.shortName("form.child.2")).isEqualTo("child.2")

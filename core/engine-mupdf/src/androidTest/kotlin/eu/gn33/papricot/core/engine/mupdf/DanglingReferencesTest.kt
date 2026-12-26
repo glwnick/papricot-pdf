@@ -68,6 +68,30 @@ class DanglingReferencesTest {
         }
     }
 
+    /** The numbers kept free are objects that were never written, which MuPDF looks for in the file once an edit is made again. */
+    @Test
+    fun anEditTakenBackAndMadeAgainIsSaved() = runTest {
+        val saved = File.createTempFile("dangling-", ".pdf", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
+        try {
+            MuPdfDocumentEngine().openOrFail(ByteArraySource("dangling.pdf", danglingLinks())).use { session ->
+                val _ = session.edit(DocumentEdit.AddAnnotation(PAGE, SQUARE))
+                repeat(2) {
+                    val _ = session.undo()
+                    val _ = session.redo()
+                }
+                val access = RandomAccessFile(saved, "rw")
+                val _ = session.save(FileDescriptorFile(saved.name, access.fd, access))
+                assertThat(redPixels(session)).isNotEmpty()
+            }
+            MuPdfDocumentEngine().openOrFail(ByteArraySource(saved.name, saved.readBytes())).use { session ->
+                assertThat(session.info.repaired).isFalse()
+                assertThat(redPixels(session)).isNotEmpty()
+            }
+        } finally {
+            val _ = saved.delete()
+        }
+    }
+
     /**
      * Only objects a reader reaches are read: one nothing refers to, whose place in the table is wrong, would make MuPDF
      * repair the whole file in the middle of the first edit.

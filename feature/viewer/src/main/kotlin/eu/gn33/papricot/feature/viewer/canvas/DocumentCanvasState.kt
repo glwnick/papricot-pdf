@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Velocity
+import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
 import kotlinx.coroutines.CancellationException
@@ -111,15 +112,6 @@ class DocumentCanvasState internal constructor(anchor: CameraAnchor, openedOn: P
         layout.scrollEnds(camera, viewport).let { (start, end) -> end > start }
     }
 
-    /** The page [currentPage] would be with the camera at [progress] (0 to 1) of the way through the document. */
-    fun pageAtProgress(progress: Float): Int {
-        // Where the camera is, the reader is on the page they went to, even if another is across the middle.
-        val layout = layout?.takeIf { progress != this.progress } ?: return currentPage
-        val (start, end) = layout.scrollEnds(camera, viewport)
-        val fraction = progress.coerceIn(0f, 1f).let { if (layout.runsBackwards) 1f - it else it }
-        return layout.pageShownBy(camera.along(layout, start + (end - start) * fraction), viewport)
-    }
-
     /**
      * Shows [view] of [page], from its top if not said otherwise, at the same zoom and horizontal position; the end of the
      * document stops it as scrolling would. The gap above the page is centered on the edge of the top bars' room: the page
@@ -199,6 +191,37 @@ class DocumentCanvasState internal constructor(anchor: CameraAnchor, openedOn: P
         } else {
             camera = anchor.camera(layout, viewport)
             wentTo = stillOn
+        }
+    }
+
+    /**
+     * The pages moved, [placeOf] saying where each went, null for one that is gone, and are of these [sizes] now. What is on
+     * screen stays where it moved as one with the page the reader is on; else that page shows from its top, or if it is gone,
+     * the one [nearest] to it.
+     */
+    fun follow(sizes: List<PageSize>, placeOf: (page: Int) -> Int?, nearest: (page: Int) -> Int) {
+        stopAnimation()
+        val page = currentPage
+        val place = placeOf(page)
+        val gone = wentTo
+        val anchor = anchor()
+        val anchorPlace = placeOf(anchor.page)
+        val layout = layout
+        if (layout == null) {
+            pendingAnchor = if (anchorPlace == null) CameraAnchor(nearest(anchor.page), 0.0) else anchor.copy(page = anchorPlace)
+            wentTo = place?.let { gone?.copy(page = it) }
+            return
+        }
+        val moved = layout.withSizes(sizes)
+        this.layout = moved
+        val shift = place?.minus(page)
+        // In paged flow, a page that moved may have changed sides in its row, and the view with it.
+        val keepsView = shift != null && anchorPlace == anchor.page + shift && (shift == 0 || layout.axis == DocumentLayout.Axis.Vertical)
+        if (keepsView) {
+            camera = anchor.copy(page = anchorPlace).camera(moved, viewport)
+            wentTo = gone?.copy(page = page + shift)
+        } else {
+            goTo(place ?: nearest(page))
         }
     }
 
@@ -394,6 +417,15 @@ private suspend fun DocumentCanvasState.flingWithin(velocity: Velocity, decay: D
     }
 }
 
+/** The page [DocumentCanvasState.currentPage] would be with the camera at [progress] (0 to 1) of the way through the document. */
+fun DocumentCanvasState.pageAtProgress(progress: Float): Int {
+    // Where the camera is, the reader is on the page they went to, even if another is across the middle.
+    val layout = layout?.takeIf { progress != this@pageAtProgress.progress } ?: return currentPage
+    val (start, end) = layout.scrollEnds(camera, viewport)
+    val fraction = progress.coerceIn(0f, 1f).let { if (layout.runsBackwards) 1f - it else it }
+    return layout.pageShownBy(camera.along(layout, start + (end - start) * fraction), viewport)
+}
+
 /**
  * The page to go to when an adjustable control asks for [page], as TalkBack does for the one after or before the current
  * page: the first page of its row, or of the next row in that direction if the current page is in the same one, where the
@@ -455,7 +487,13 @@ private fun DocumentLayout.pageShownBy(camera: Camera, viewport: Viewport): Int 
     }
 }
 
-/** A canvas state that keeps its position across configuration changes; a new [key] (another document) starts at [start]. */
+/**
+ * A canvas state that keeps its position across configuration changes, as [saver] does; a new [key] (another document)
+ * starts at [start], and so does one that [saver] does not restore.
+ */
 @Composable
-fun rememberDocumentCanvasState(key: Any, start: () -> CameraAnchor): DocumentCanvasState =
-    rememberSaveable(key, saver = DocumentCanvasState.Saver) { DocumentCanvasState(start()) }
+fun rememberDocumentCanvasState(
+    key: Any,
+    saver: Saver<DocumentCanvasState, List<Any>> = DocumentCanvasState.Saver,
+    start: () -> CameraAnchor,
+): DocumentCanvasState = rememberSaveable(key, saver = saver) { DocumentCanvasState(start()) }

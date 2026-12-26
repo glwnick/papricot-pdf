@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Papricot Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package eu.gn33.papricot.feature.viewer
+package eu.gn33.papricot.core.storage
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertThrows
@@ -19,8 +19,8 @@ class ImagePdfWriterTest {
     fun theCrossReferenceTablePointsAtEveryObject() {
         val pdf = write {
             beginPage(612f, 792f)
-            image(JpegImage(byteArrayOf(-1, -40, 1, 2, -1, -39), 10, 20), 0f, 0f, 612f, 396.5f)
-            image(JpegImage(byteArrayOf(-1, -40, 3, -1, -39), 10, 20), 0f, 396f, 612f, 396f)
+            image(PdfImage(byteArrayOf(-1, -40, 1, 2, -1, -39), 10, 20), 0f, 0f, 612f, 396.5f)
+            image(PdfImage(byteArrayOf(-1, -40, 3, -1, -39), 10, 20), 0f, 396f, 612f, 396f)
             endPage()
             beginPage(842f, 595.276f)
             endPage()
@@ -41,8 +41,8 @@ class ImagePdfWriterTest {
     fun imagesArePlacedFromTheTopOfThePage() {
         val pdf = write {
             beginPage(612f, 792f)
-            image(JpegImage(byteArrayOf(-1, -40, -1, -39), 2550, 1569), 0f, 0f, 612f, 376.56f)
-            image(JpegImage(byteArrayOf(-1, -40, -1, -39), 2550, 164), 0f, 752.64f, 612f, 39.36f)
+            image(PdfImage(byteArrayOf(-1, -40, -1, -39), 2550, 1569), 0f, 0f, 612f, 376.56f)
+            image(PdfImage(byteArrayOf(-1, -40, -1, -39), 2550, 164), 0f, 752.64f, 612f, 39.36f)
             endPage()
         }
         assertThat(pdf).contains(
@@ -51,6 +51,19 @@ class ImagePdfWriterTest {
         )
         assertThat(pdf).contains("q 612 0 0 376.56 0 415.44 cm /Im3 Do Q\nq 612 0 0 39.36 0 0 cm /Im4 Do Q\n")
         assertThat(pdf).contains("/MediaBox [0 0 612 792] /Resources << /XObject << /Im3 3 0 R /Im4 4 0 R >> >> /Contents 5 0 R")
+    }
+
+    @Test
+    fun anImageKeepsItsColorsAndIsDrawnTurned() {
+        val gray = PdfImage(byteArrayOf(7), 30, 20, colors = ImageColors(1, byteArrayOf(9, 9)), turn = PictureTurn.Right)
+        val pdf = write {
+            beginPage(100f, 200f)
+            image(gray, 10f, 20f, 40f, 60f)
+            endPage()
+        }
+        assertThat(pdf).contains("3 0 obj\n<< /N 1 /Alternate /DeviceGray /Length 2 >>")
+        assertThat(pdf).contains("4 0 obj\n<< /Type /XObject /Subtype /Image /Width 30 /Height 20 /ColorSpace [/ICCBased 3 0 R] ")
+        assertThat(pdf).contains("q 0 -60 40 0 10 180 cm /Im4 Do Q\n")
     }
 
     @Test

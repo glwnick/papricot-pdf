@@ -74,6 +74,23 @@ class BookmarksTest {
     }
 
     @Test
+    fun aSaveThatMovedPagesSetsThemAnew() = runTest {
+        recents.record(A, "a.pdf")
+        recents.record(B, "b.pdf")
+        recents.addBookmark(A, Bookmark(page = 1, name = "Map"))
+        recents.addBookmark(A, Bookmark(page = 2))
+        recents.addBookmark(B, Bookmark(page = 2))
+        val made = now
+        now++
+        // The two change places, which would clash one at a time.
+        val moved = listOf(Bookmark(1, null, made), Bookmark(2, "Map", made))
+        assertThat(recents.setBookmarks(A, moved)).isEqualTo(BookmarkChange.Done)
+        assertThat(bookmarks()).isEqualTo(moved)
+        assertThat(bookmarks(B)).hasSize(1)
+        assertThat(recents.setBookmarks("content://unknown", moved)).isEqualTo(BookmarkChange.NotKept)
+    }
+
+    @Test
     fun aPageHasOneBookmarkAndKeepsTheOneItHas() = runTest {
         recents.record(A, "a.pdf")
         recents.addBookmark(A, Bookmark(page = 4, name = "First"))

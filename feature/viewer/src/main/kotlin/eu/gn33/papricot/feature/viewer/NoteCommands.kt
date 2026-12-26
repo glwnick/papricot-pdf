@@ -95,6 +95,15 @@ internal class NoteCommands(
         lastShown = null
     }
 
+    /** The pages moved: the open note and what is written for it go with theirs, or close if it is gone. */
+    fun pagesMoved(pages: MovedPages) {
+        val note = open ?: return
+        val page = pages.of(note.page) ?: return close()
+        open = note.copy(page = page)
+        writing = writing?.copy(page = page)
+        lastShown = lastShown?.copy(page = page)
+    }
+
     fun startReply(thread: NoteThread) {
         writing = NoteWriting(NoteWriting.Kind.Reply, thread.page, thread.id.value)
     }
@@ -217,8 +226,8 @@ internal fun rememberNoteCommands(document: ShownDocument, messages: SnackbarHos
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
     val current by rememberUpdatedState(annotating)
-    val open = rememberSaveable(document, stateSaver = OpenNoteSaver) { mutableStateOf<OpenNote?>(null) }
-    val writing = rememberSaveable(document, stateSaver = NoteWritingSaver) { mutableStateOf<NoteWriting?>(null) }
+    val open = rememberSaveable(document, stateSaver = OpenNoteSaver.whilePagesStay(document)) { mutableStateOf<OpenNote?>(null) }
+    val writing = rememberSaveable(document, stateSaver = NoteWritingSaver.whilePagesStay(document)) { mutableStateOf<NoteWriting?>(null) }
     return remember(document, messages, resources) {
         NoteCommands(document, scope, messages, resources, { current }, KeptNotes(open, writing))
     }
@@ -228,9 +237,10 @@ internal fun rememberNoteCommands(document: ShownDocument, messages: SnackbarHos
 @Composable
 internal fun rememberCanvasNotes(commands: NoteCommands): CanvasNotes {
     val resources = LocalResources.current
-    return remember(commands, resources) {
+    val notes = commands.notes
+    return remember(commands, notes, resources) {
         CanvasNotes(
-            commands.notes,
+            notes,
             version = commands::version,
             describe = { thread -> describe(thread, resources) },
             onNote = commands::open

@@ -12,6 +12,7 @@ import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSignature
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
+import eu.gn33.papricot.core.engine.api.FileDescriptorSource
 import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.PixelRegion
@@ -329,6 +330,14 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
             made(DocumentEdits.decode(edit, session.pageCount), scripts)
         }
 
+    override fun insertPages(file: ParcelFileDescriptor?, memory: SharedMemory?, count: Int, before: Int): EditReply {
+        val source = when {
+            file != null -> FileDescriptorSource("pages", file.fileDescriptor, file)
+            else -> SharedMemorySource(requireNotNull(memory) { "No pages to insert" })
+        }
+        return source.use { editReply { session.edit(DocumentEdit.InsertPages(it, count, before)) } }
+    }
+
     override fun undo(): EditReply = stepReply { session.undo() }
 
     override fun redo(): EditReply = stepReply { session.redo() }
@@ -376,6 +385,12 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
         }
         return reply
     }
+
+    /** The caller owns the file [target] refers to, and this process its descriptor, which is closed here. */
+    override fun extractPages(requestId: Long, pages: IntArray, target: ParcelFileDescriptor): Int =
+        FileDescriptorFile("pages", target.fileDescriptor, target).use { file ->
+            call { cancellableCall(requestId) { session.extractPages(pages.map(::PageIndex), file) } }
+        }
 
     /** The caller owns the file [target] refers to, and this process its descriptor, which is closed here either way. */
     override fun sign(

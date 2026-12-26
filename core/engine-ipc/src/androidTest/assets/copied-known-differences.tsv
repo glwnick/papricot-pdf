@@ -1,0 +1,41 @@
+# SPDX-FileCopyrightText: 2026 The Papricot Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Corpus files whose pages come out different when CorpusForeignPagesTest copies them, with the reason.
+# path<TAB>difference<TAB>reason
+forms/doi-ibc-pcs-200-worksheet.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+forms/gpo-public-law-118-1.pdf	looks different	The signature stays behind, as it would vouch for another document (ADR 0067).
+forms/gpo-public-law-118-2.pdf	looks different	The signature stays behind, as it would vouch for another document (ADR 0067).
+forms/opm-sf2823.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+pdf20examples/pdf20-utf8-test.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+pdfium/rectangles_object_zero.pdf	looks different	The page's crop box refers to nothing: MuPDF takes a Letter page for it, the copy the page's own size, as Poppler does with both.
+pdfium/tagged_actual_text.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+qpdf/qpdf/button-set-broken-out.pdf	looks different	Buttons that the form lists below fields of their own: MuPDF draws them off in the original and on in the copy, as they are and as Poppler draws both.
+qpdf/qpdf/button-set-out.pdf	looks different	Buttons that the form lists below fields of their own: MuPDF draws them off in the original and on in the copy, as they are and as Poppler draws both.
+qpdf/qpdf/choice-huge-bbox.pdf	looks different	The form leaves drawing its fields to the reader, which the app does when they come into a document that does not (ADR 0067); MuPDF draws what the file has.
+qpdf/qpdf/default-da-q.pdf	looks different	A field that leaves its text's place in line to the form: MuPDF does not look there, the copy says it in the field itself, and Poppler draws both alike.
+qpdf/qpdf/digitally-signed.pdf	looks different	The signature stays behind, as it would vouch for another document (ADR 0067).
+qpdf/qpdf/form-document-defaults.pdf	looks different	A field that leaves its text's place in line to the form: MuPDF does not look there, the copy says it in the field itself, and Poppler draws both alike.
+qpdf/qpdf/json-changed-need-appearances.pdf	looks different	The form leaves drawing its fields to the reader, which the app does when they come into a document that does not (ADR 0067); MuPDF draws what the file has.
+qpdf/qpdf/more-choices.pdf	looks different	The form leaves drawing its fields to the reader, which the app does when they come into a document that does not (ADR 0067); MuPDF draws what the file has.
+qpdf/qpdf/need-appearances-more-out.pdf	looks different	The form leaves drawing its fields to the reader, which the app does when they come into a document that does not (ADR 0067); MuPDF draws what the file has.
+qpdf/qpdf/need-appearances-more.pdf	looks different	The form leaves drawing its fields to the reader, which the app does when they come into a document that does not (ADR 0067); MuPDF draws what the file has.
+qpdf/qpdf/need-appearances-more2.pdf	looks different	The form leaves drawing its fields to the reader, which the app does when they come into a document that does not (ADR 0067); MuPDF draws what the file has.
+qpdf/qpdf/need-appearances-more3.pdf	looks different	The form leaves drawing its fields to the reader, which the app does when they come into a document that does not (ADR 0067); MuPDF draws what the file has.
+qpdf/qpdf/need-appearances-out.pdf	looks different	The form leaves drawing its fields to the reader, which the app does when they come into a document that does not (ADR 0067); MuPDF draws what the file has.
+qpdf/qpdf/need-appearances-utf8.pdf	looks different	The form leaves drawing its fields to the reader, which the app does when they come into a document that does not (ADR 0067); MuPDF draws what the file has.
+qpdf/qpdf/need-appearances.pdf	looks different	The form leaves drawing its fields to the reader, which the app does when they come into a document that does not (ADR 0067); MuPDF draws what the file has.
+qpdf/qpdf/resource-from-dr.pdf	looks different	The form leaves drawing its fields to the reader, which the app does when they come into a document that does not (ADR 0067); MuPDF draws what the file has.
+verapdf/Isartor test files/doc/Isartor test suite manual.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+verapdf/PDF_A-2a/6.2 Graphics/6.2.11 Fonts/6.2.11.7 Unicode character maps/6.2.11.7.3 Level A conformance/veraPDF test suite 6-2-11-7-3-t01-fail-c.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+verapdf/PDF_A-2a/6.2 Graphics/6.2.11 Fonts/6.2.11.7 Unicode character maps/6.2.11.7.3 Level A conformance/veraPDF test suite 6-2-11-7-3-t01-pass-b.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+verapdf/PDF_A-2a/6.2 Graphics/6.2.11 Fonts/6.2.11.7 Unicode character maps/6.2.11.7.3 Level A conformance/veraPDF test suite 6-2-11-7-3-t01-pass-c.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+verapdf/PDF_UA-1/7.2 Text/7.2-t21-fail-a.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+verapdf/PDF_UA-1/7.2 Text/7.2-t21-pass-a.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+verapdf/PDF_UA-1/7.2 Text/7.2-t21-pass-b.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+verapdf/PDF_UA-1/7.2 Text/7.2-t21-pass-c.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+verapdf/PDF_UA-1/7.2 Text/7.2-t30-fail-a.pdf	the engine stopped	Debug builds only, as in corpus-known-differences.tsv: an assertion in MuPDF on an ActualText that ends before the text it replaces.
+verapdf/PDF_UA-1/7.2 Text/7.2-t30-pass-a.pdf	the engine stopped	Debug builds only, as in corpus-known-differences.tsv: an assertion in MuPDF on an ActualText that ends before the text it replaces.
+verapdf/PDF_UA-1/7.3 Graphics/7.3-t01-pass-b.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+verapdf/PDF_UA-1/7.7 Mathematical expressions/7.7-t01-pass-b.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+verapdf/PDF_UA-1/7.7 Mathematical expressions/7.7-t01-pass-c.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.
+verapdf/PDF_UA-2/8.2 Logical structure/8.2.5 Additional requirements for specific structure types/8.2.5.28 Figure/8.2.5.28.2 Figure properties/8.2.5.28.2-t01-pass-b.pdf	reads differently	The tags give another text for what is drawn (ActualText or Alt), and tags do not come along (ADR 0067); what is drawn is the same.

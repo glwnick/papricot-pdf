@@ -37,9 +37,10 @@ internal class PageReferences(
 
     private fun updateNames(catalog: PDFObject) {
         catalog.get("Dests").using { names ->
-            if (names.isDictionary) {
-                for (key in names.keyList()) key.using { if (names.get(key).using { isDead(it, 0) }) names.delete(key.also(::markDead)) }
-            }
+            val keys = names.keyList()
+            val dead = keys.filterIndexed { place, _ -> names.valueAt(place).using { isDead(it, 0) } }
+            for (key in dead) names.delete(key.also(::markDead))
+            keys.forEach { it.destroy() }
         }
         catalog.get("Names").using { names ->
             names.get("Dests").using { tree ->
@@ -110,7 +111,7 @@ internal class PageReferences(
         private const val MAX_DEPTH = 8
 
         /** The bytes of a name or string, as text of one character each, as either may name a destination. */
-        private fun nameIn(value: PDFObject): String? = when {
+        fun nameIn(value: PDFObject): String? = when {
             value.isName -> FormValues.nameOf(value)?.let { String(it.toByteArray(), Charsets.ISO_8859_1) }
             value.isString -> value.asByteString()?.let { String(it, Charsets.ISO_8859_1) }
             else -> null

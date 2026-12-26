@@ -19,6 +19,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.ImageBitmap
 import eu.gn33.papricot.core.model.LinkTarget
 import eu.gn33.papricot.core.ui.ExternalLinkDialog
+import eu.gn33.papricot.feature.viewer.canvas.CanvasLinks
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 import eu.gn33.papricot.feature.viewer.canvas.PageRenderer
 import eu.gn33.papricot.feature.viewer.canvas.PageView
@@ -112,4 +113,11 @@ internal fun LinkAddressDialog(links: LinkFollower, messages: SnackbarHostState)
     links.address?.let { address ->
         ExternalLinkDialog(address, onMessage = { scope.launch { messages.showSnackbar(it) } }, onClose = links::forgetAddress)
     }
+}
+
+/** The links of the pages of [document], a tap on which [follower] follows. */
+@Composable
+internal fun rememberCanvasLinks(document: ShownDocument, follower: LinkFollower): CanvasLinks {
+    val source = document.contents.links
+    return remember(source, follower) { CanvasLinks(source) { follower.follow(it, keepPlace = true) } }
 }

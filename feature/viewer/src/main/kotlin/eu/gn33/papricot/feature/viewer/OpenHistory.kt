@@ -56,7 +56,7 @@ internal class OpenHistory(
     /** Records [uri], named [name]; with [thumbnail] false (a document that needed a password), nothing of its content. */
     suspend fun record(uri: String, name: String, session: DocumentSession, thumbnail: Boolean) {
         val kept = withContext(io) { history.record(uri, name) }
-        if (!kept || !thumbnail || session.info.pageCount == 0) return
+        if (!kept || !thumbnail || session.pageCount == 0) return
         val encoded = try {
             firstPage(session)
         } catch (expected: DocumentDamagedException) {

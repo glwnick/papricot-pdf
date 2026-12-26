@@ -14,13 +14,11 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -127,14 +125,7 @@ class SignDigitallyTest {
             }
         }
         await(hasContentDescription(string(R.string.viewer_page_of, 1, 2)))
-        if (form.pages.any { it.widgets.isNotEmpty() }) {
-            composeRule.onNodeWithTag(FILL_BUTTON_TAG).performClick()
-        } else {
-            // A document that is no form has it in the menu.
-            composeRule.onNodeWithContentDescription(string(R.string.viewer_more_options)).performClick()
-            await(hasText(string(R.string.viewer_fill)))
-            composeRule.onNodeWithText(string(R.string.viewer_fill)).performClick()
-        }
+        composeRule.onNodeWithTag(FILL_BUTTON_TAG).performClick()
         await(hasTestTag(FILL_TOP_BAR_TAG))
         composeRule.waitUntil(TIMEOUT_MS) { composeRule.runOnUiThread<Boolean> { showing().file.canSave } }
     }

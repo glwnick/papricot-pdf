@@ -64,6 +64,10 @@ Layouts follow the Material window size classes.
   A screen that does so turns Android's scrim off with `WithoutNavigationBarScrim` (`:core:ui`); `MainActivity` applies it to the window.
 - The viewer is immersive: its bars and the system bars float over the document and hide together, and the canvas keeps a fixed room for them, measured with insets that ignore visibility (`systemBarsIgnoringVisibility` and the display cutout), so the page never moves when they come or go (ADR 0013).
 - The page scroller sits on the end edge of the canvas, between the bars' room, in the page margin; it shows with the bars and while the document moves, and its thumb is excluded from the system back gesture (ADR 0014).
+- While reading, a bar along the bottom edge below 600 dp leads to the modes (Annotate, Fill & Sign, Organize): 64 dp high with a hairline above it, each item an icon over a `labelMedium` label, at most 120 dp wide, centered.
+  If any label does not fit on one line, all items are icons alone.
+  From 600 dp the modes are buttons in the top bar (ADR 0066).
+- The organizer's grid has 96 dp cells at least below 600 dp and 136 dp from there, 8 dp apart; a selected page has a `secondaryContainer` cell, a `primary` frame and a check in its top start corner, and a 4 dp `primary` line with round ends shows where dragged pages go (ADR 0066).
 - Annotate mode's tool bar runs along the bottom edge below 600 dp, 64 dp high with a hairline above it, and floats as a rounded rail at the start edge from 600 dp; the bottom bar is a cover the document's end scrolls clear of, never a change of the canvas's room (ADR 0038).
 
 ## 3. Color

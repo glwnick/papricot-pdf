@@ -23,15 +23,16 @@ object ThumbnailPlanner {
     /**
      * The thumbnails for a panel showing the pages [visible], most important first: those on screen, then as many beyond
      * them in the scroll [direction] (1 towards the end of the document, -1 towards the start), then half as many behind.
-     * Those on screen are the required ones.
+     * Those on screen are the required ones, with the page [held] over them, if there is one.
      */
-    fun plan(visible: IntRange, direction: Int, sizes: List<PageSize>, box: IntSize): RenderPlan {
+    fun plan(visible: IntRange, direction: Int, sizes: List<PageSize>, box: IntSize, held: Int? = null): RenderPlan {
         if (visible.isEmpty() || box.width <= 0 || box.height <= 0) return RenderPlan.EMPTY
         val count = visible.last - visible.first + 1
         val after = visible.last + 1..visible.last + (if (direction > 0) count else count / 2)
         val before = visible.first - 1 downTo visible.first - (if (direction > 0) count / 2 else count)
         val beyond = if (direction > 0) after + before else before + after
-        val images = (visible + beyond).filter { it in sizes.indices }.map { thumbnail(it, sizes[it], box) }
-        return RenderPlan(images, requiredCount = visible.count { it in sizes.indices })
+        val required = (listOfNotNull(held) + visible).distinct().filter { it in sizes.indices }
+        val images = (required + beyond).distinct().filter { it in sizes.indices }.map { thumbnail(it, sizes[it], box) }
+        return RenderPlan(images, required.size)
     }
 }

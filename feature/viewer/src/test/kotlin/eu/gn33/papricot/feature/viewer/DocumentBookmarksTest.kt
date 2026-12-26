@@ -4,11 +4,13 @@
 package eu.gn33.papricot.feature.viewer
 
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.model.PageOrder
 import eu.gn33.papricot.core.storage.Bookmark
 import eu.gn33.papricot.core.storage.BookmarkChange
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentPlace
 import eu.gn33.papricot.core.storage.StoredBookmarks
+import eu.gn33.papricot.feature.viewer.canvas.PageIds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -27,10 +29,11 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class DocumentBookmarksTest {
     private val history = KeptHistory()
+    private val opened = PageIds.opened(6)
 
     /** Like the viewer's: changes run in a scope that outlives the screen, here the test's background. */
     private fun TestScope.bookmarks(uri: String? = URI): DocumentBookmarks =
-        DocumentBookmarks(uri, history, backgroundScope, StandardTestDispatcher(testScheduler))
+        DocumentBookmarks(uri, history, backgroundScope, StandardTestDispatcher(testScheduler), opened)
 
     @Test
     fun theyAreReadThenFollowTheHistory() = runTest {
@@ -146,6 +149,87 @@ class DocumentBookmarksTest {
         assertThat(history.followers).isEqualTo(0)
     }
 
+    @Test
+    fun theyGoWithTheirPagesAndComeBackWithThem() = runTest {
+        history.kept.value = mapOf(URI to listOf(Bookmark(1, "Map"), Bookmark(4, "Index")))
+        val bookmarks = bookmarks()
+        runCurrent()
+        val fewer = opened.to(4, 0, 2, 3)
+        bookmarks.follow(opened, fewer)
+        assertThat(bookmarks.all).containsExactly(Bookmark(0, "Index"))
+        // The file has its pages as they were, so the history does too.
+        assertThat(history.kept.value[URI]).containsExactly(Bookmark(1, "Map"), Bookmark(4, "Index"))
+        assertThat(bookmarks.rename(0, "Words")).isEqualTo(BookmarkChange.Done)
+        runCurrent()
+        assertThat(history.kept.value[URI]).containsExactly(Bookmark(1, "Map"), Bookmark(4, "Words"))
+
+        bookmarks.follow(fewer, opened)
+        assertThat(bookmarks.all).containsExactly(Bookmark(1, "Map"), Bookmark(4, "Words")).inOrder()
+        bookmarks.close()
+    }
+
+    @Test
+    fun aSaveBringsThemToTheHistoryByTheNewNumbers() = runTest {
+        history.kept.value = mapOf(URI to listOf(Bookmark(1, "Map"), Bookmark(4, "Index")))
+        val bookmarks = bookmarks()
+        runCurrent()
+        val moved = opened.to(4, PageOrder.NEW, 0, 2, 3)
+        bookmarks.follow(opened, moved)
+        // One on a page the file does not have yet is only kept here.
+        assertThat(bookmarks.toggle(1).change).isEqualTo(BookmarkChange.Done)
+        runCurrent()
+        assertThat(history.kept.value[URI]).hasSize(2)
+        assertThat(bookmarks.all.map { it.page }).containsExactly(0, 1).inOrder()
+
+        bookmarks.saved(URI, moved.saved())
+        runCurrent()
+        assertThat(history.kept.value[URI]?.map { it.page to it.name }).containsExactly(0 to "Index", 1 to null).inOrder()
+        assertThat(bookmarks.all).isEqualTo(history.kept.value[URI])
+        assertThat(bookmarks.toggle(3)).isEqualTo(Toggled(null, BookmarkChange.Done))
+        runCurrent()
+        assertThat(history.kept.value[URI]?.map { it.page }).containsExactly(0, 1, 3).inOrder()
+        assertThat(history.followers).isEqualTo(1)
+        bookmarks.close()
+    }
+
+    @Test
+    fun aCopyTakesThemAlongAndLeavesTheOriginalsAsTheyWere() = runTest {
+        history.kept.value = mapOf(URI to listOf(Bookmark(1, "Map")), COPY to emptyList())
+        val bookmarks = bookmarks()
+        runCurrent()
+        val moved = opened.to(1, 0, 2, 3, 4)
+        bookmarks.follow(opened, moved)
+        // Another move after the copy was saved, which the copy does not have.
+        val saved = moved.saved()
+        val later = saved.to(2, 0, 1, 3, 4)
+        bookmarks.follow(moved, later)
+        bookmarks.became(COPY, later)
+        runCurrent()
+        assertThat(history.kept.value).containsExactly(URI, listOf(Bookmark(1, "Map")), COPY, listOf(Bookmark(0, "Map")))
+        assertThat(bookmarks.all).containsExactly(Bookmark(1, "Map"))
+        bookmarks.close()
+    }
+
+    @Test
+    fun aToggleThatWaitedGoesToThePageItWasMeantFor() = runTest {
+        history.kept.value = mapOf(URI to emptyList())
+        history.read = CompletableDeferred()
+        val bookmarks = bookmarks()
+        val toggled = async { bookmarks.toggle(4) }
+        runCurrent()
+        bookmarks.follow(opened, opened.to(4, 0, 1, 2, 3))
+        history.read?.complete(Unit)
+        runCurrent()
+        assertThat(toggled.await().change).isEqualTo(BookmarkChange.Done)
+        assertThat(bookmarks.all.map { it.page }).containsExactly(0)
+        assertThat(history.kept.value[URI]?.map { it.page }).containsExactly(4)
+        bookmarks.close()
+    }
+
+    private fun PageIds.to(vararg origins: Int) = moved(PageOrder.of(origins, pageCount))
+
+    private fun DocumentBookmarks.follow(before: PageIds, now: PageIds) = pagesMoved(MovedPages(before, now), now)
+
     /** Keeps bookmarks of the documents in [kept], by page, like the real history; others have none. */
     private class KeptHistory : DocumentHistory {
         val kept = MutableStateFlow(emptyMap<String, List<Bookmark>>())
@@ -198,6 +282,11 @@ class DocumentBookmarksTest {
 
         override suspend fun removeBookmark(uri: String, page: Int) = change(uri) { list -> list.filterNot { it.page == page } }
 
+        override suspend fun setBookmarks(uri: String, bookmarks: List<Bookmark>): BookmarkChange {
+            val _ = change(uri) { bookmarks }
+            return if (kept.value[uri] == null) BookmarkChange.NotKept else BookmarkChange.Done
+        }
+
         /** Like the real history: a change that changes nothing is [BookmarkChange.Unchanged]. */
         private suspend fun change(uri: String, edit: (List<Bookmark>) -> List<Bookmark>): BookmarkChange {
             changes++
@@ -212,5 +301,6 @@ class DocumentBookmarksTest {
 
     private companion object {
         const val URI = "content://a"
+        const val COPY = "content://b"
     }
 }

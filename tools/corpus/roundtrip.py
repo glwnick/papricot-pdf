@@ -119,11 +119,13 @@ def page_count(path):
 def messages(result, path, moved=False):
     """
     What qpdf --check said in [result] about [path], without the file's name or where in it; with [moved] pages, also without
-    the numbers of pages and objects, as the same fault then has others.
+    the numbers of pages and objects, as the same fault then has others, and the version, as a new file has its own.
     """
     text = result.stdout.replace(path, "")
     lines = {re.sub(r"offset \d+", "offset", line) for line in text.splitlines()}
-    return {re.sub(r"\b(page|object) \d+( 0)?", r"\1", line) for line in lines} if moved else lines
+    if not moved:
+        return lines
+    return {re.sub(r"\b(page|object) \d+( 0)?", r"\1", line) for line in lines if not line.startswith("PDF Version: ")}
 
 
 def qpdf_json(path, key, *objects):

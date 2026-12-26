@@ -18,7 +18,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
@@ -72,21 +71,21 @@ internal class FillMode(
 
     /** The text field being filled in. */
     var open: FieldDraft? by mutableStateOf(null)
-        private set
+        internal set
 
     /** The combo box, list box or date field whose value is being chosen. */
     var choosing: FieldChoice? by mutableStateOf(null)
-        private set
+        internal set
 
     /** The field the reader is at, open or not: the last one they filled in, or went to (docs/adr/0052-field-navigation.md). */
     var at: FieldAt? by mutableStateOf(null)
-        private set
+        internal set
 
     /** Whether the keyboard's focus is on the pages, a field on them included, where Tab goes from field to field. */
     var isOnPages: Boolean by mutableStateOf(false)
 
     /** Fields filled in that the page images do not show yet. */
-    private val pending = mutableStateListOf<FieldDraft>()
+    internal val pending = mutableStateListOf<FieldDraft>()
 
     /** Whether there is something to take back: a change to the field being filled in, or an edit. */
     val canUndo: Boolean get() = open?.text?.undoState?.canUndo == true || document.changes.editState.canUndo
@@ -252,6 +251,21 @@ internal class FillMode(
     }
 }
 
+/** The pages moved: the field being filled in or chosen in goes with its page, or away with it. */
+internal fun FillMode.pagesMoved(pages: MovedPages) {
+    for (draft in pending + listOfNotNull(open)) {
+        val page = pages.of(draft.page)
+        when {
+            page != null -> draft.page = page
+            draft === open -> open = null
+            else -> pending.remove(draft)
+        }
+    }
+    choosing = choosing?.let { choice -> pages.of(choice.page)?.let { choice.copy(page = it) } }
+    at = at?.let { field -> pages.of(field.page)?.let { FieldAt(it, field.widget) } }
+    signing.pagesMoved(pages)
+}
+
 /** How TalkBack names a field and says what it holds. */
 internal object FieldSpeech {
     fun describe(widget: FormWidget, resources: Resources): String {
@@ -320,7 +334,7 @@ internal fun FormWidget.shownOf(value: String): String = options.firstOrNull { i
 @Composable
 internal fun rememberFillMode(document: ShownDocument, onStart: () -> Unit = {}): FillMode {
     val scope = rememberCoroutineScope()
-    val on = rememberSaveable(document) { mutableStateOf(false) }
+    val on = rememberModeOn(document) { editingAllowed }
     val signing = rememberSigningProgress(document)
     val starting by rememberUpdatedState(onStart)
     val mode = remember(document, scope) { FillMode(document, scope, on, signing) { starting() } }

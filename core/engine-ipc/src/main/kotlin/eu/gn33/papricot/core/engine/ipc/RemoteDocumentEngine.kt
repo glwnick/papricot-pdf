@@ -6,10 +6,7 @@ package eu.gn33.papricot.core.engine.ipc
 import android.content.Context
 import android.content.Intent
 import android.os.Build
-import android.os.ParcelFileDescriptor
 import android.os.RemoteException
-import android.os.SharedMemory
-import android.system.ErrnoException
 import android.system.OsConstants
 import android.util.Log
 import eu.gn33.papricot.core.engine.api.DocumentEngine
@@ -36,7 +33,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.nio.ByteBuffer
 
 /**
  * [DocumentEngine] that runs MuPDF in the isolated `:engine` process ([EngineService]).
@@ -112,7 +108,12 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
      */
     internal fun openBlocking(service: IEngineService, source: DocumentSource, password: DocumentPassword?): OpenResult {
         val reply = try {
-            send(service, source, password) ?: return OpenResult.Failed(OpenFailure.Unreadable)
+            SourceTransfer.send(
+                source,
+                service.asBinder(),
+                file = { service.openFile(it, password?.value) },
+                memory = { service.openMemory(it, password?.value) },
+            ) ?: return OpenResult.Failed(OpenFailure.Unreadable)
         } catch (expected: IOException) {
             return OpenResult.Failed(OpenFailure.ReadError)
         } catch (expected: RemoteException) {
@@ -141,60 +142,6 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
             return OpenResult.Failed(OpenFailure.Unreadable)
         }
         return OpenResult.Opened(RemoteSession(remote, reply.toInfo(), memoryPool))
-    }
-
-    /** Hands [source] to the engine; null for an empty source, which no engine can read. */
-    private fun send(service: IEngineService, source: DocumentSource, password: DocumentPassword?): OpenReply? = when {
-        source is FileDescriptorSource -> sendDescriptor(service, source, password)
-        source.size == 0L -> null
-        else -> copyToSharedMemory(source).use { service.openMemory(it, password?.value) }
-    }
-
-    /**
-     * Hands the descriptor itself to the engine (binder sends a duplicate, which the engine keeps while the document is
-     * open). SELinux may forbid the isolated engine from receiving a descriptor with the file's label, and binder then
-     * reports the refused transfer exactly like a dead process. If the engine still answers, the file is copied into
-     * shared memory instead, as for sources without a descriptor.
-     */
-    private fun sendDescriptor(service: IEngineService, source: FileDescriptorSource, password: DocumentPassword?): OpenReply? = try {
-        ParcelFileDescriptor.dup(source.fileDescriptor).use { service.openFile(it, password?.value) }
-    } catch (e: RemoteException) {
-        if (!service.asBinder().pingBinder()) throw e
-        Log.i(TAG, "The engine may not receive this file's descriptor; copying it instead")
-        if (source.size == 0L) null else copyToSharedMemory(source).use { service.openMemory(it, password?.value) }
-    }
-
-    /** Copies [source] into memory the engine can read; an [IOException] if there is not enough for it. */
-    private fun copyToSharedMemory(source: DocumentSource): SharedMemory {
-        if (source.size > Int.MAX_VALUE) throw IOException("${source.name} is too large to copy into memory")
-        var memory: SharedMemory? = null
-        var copied = false
-        try {
-            memory = SharedMemory.create("papricot-document", source.size.toInt())
-            val mapping = memory.mapReadWrite()
-            try {
-                copyInto(source, mapping)
-            } finally {
-                SharedMemory.unmap(mapping)
-            }
-            copied = true
-            return memory
-        } catch (e: ErrnoException) {
-            throw IOException("No memory to copy ${source.name} into", e)
-        } finally {
-            if (!copied) memory?.close()
-        }
-    }
-
-    private fun copyInto(source: DocumentSource, target: ByteBuffer) {
-        val chunk = ByteArray(COPY_CHUNK_BYTES)
-        var position = 0L
-        while (position < source.size) {
-            val count = source.read(position, chunk, 0, minOf(chunk.size.toLong(), source.size - position).toInt())
-            if (count <= 0) throw IOException("${source.name} ended early")
-            target.put(chunk, 0, count)
-            position += count
-        }
     }
 
     /**
@@ -231,7 +178,6 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
 
     private companion object {
         const val TAG = "PapricotEngine"
-        const val COPY_CHUNK_BYTES = 64 * 1024
 
         /** Shared memory kept for reuse: a screenful of tiles, or a phone-width page or two. */
         const val SHARED_MEMORY_POOL_BYTES = 32L * 1024 * 1024

@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.SaverScope
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.model.LinkTarget
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageOrder
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.feature.viewer.canvas.CameraAnchor
@@ -16,6 +17,7 @@ import eu.gn33.papricot.feature.viewer.canvas.DocumentLayout
 import eu.gn33.papricot.feature.viewer.canvas.Flow
 import eu.gn33.papricot.feature.viewer.canvas.LayoutFrame
 import eu.gn33.papricot.feature.viewer.canvas.LayoutMode
+import eu.gn33.papricot.feature.viewer.canvas.PageIds
 import eu.gn33.papricot.feature.viewer.canvas.Viewport
 import org.junit.Test
 
@@ -53,6 +55,19 @@ class WayBackTest {
         goBack()
         assertThat(canvas.camera.scrollY).isWithin(0.01).of(first.scrollY)
         assertThat(canvas.currentPage).isEqualTo(firstPage)
+        assertThat(way.last).isNull()
+    }
+
+    @Test
+    fun placesGoWithTheirPagesAndThoseOfPagesThatAreGoneAreForgotten() {
+        links.follow(LinkTarget.Page(PageIndex(50)), keepPlace = true)
+        links.follow(LinkTarget.Page(PageIndex(9)), keepPlace = true)
+        val opened = PageIds.opened(100)
+        // Page 51 goes, and the first page behind the second: the view kept of page 51 started on page 50, which stays.
+        val origins = (listOf(1, 0) + (2..49) + (51..99)).toIntArray()
+        way.pagesMoved(MovedPages(opened, opened.moved(PageOrder.of(origins, 100))))
+        assertThat(way.last?.page).isEqualTo(1)
+        way.arrive()
         assertThat(way.last).isNull()
     }
 

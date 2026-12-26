@@ -3,34 +3,21 @@
 
 package eu.gn33.papricot.feature.viewer
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
-import androidx.compose.foundation.layout.tappableElementIgnoringVisibility
 import androidx.compose.foundation.layout.union
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -46,44 +33,32 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.zIndex
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.ui.BitmapIcon
 import eu.gn33.papricot.core.ui.IncognitoIndicator
-import eu.gn33.papricot.core.ui.WithoutNavigationBarScrim
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 import eu.gn33.papricot.feature.viewer.canvas.PageCaption
 import eu.gn33.papricot.feature.viewer.canvas.PageCaptionText
 import eu.gn33.papricot.feature.viewer.canvas.ZOOM_STEP
-import eu.gn33.papricot.feature.viewer.canvas.coversInk
 import eu.gn33.papricot.feature.viewer.canvas.pageCaptions
 import eu.gn33.papricot.feature.viewer.canvas.zoomStep
 import eu.gn33.papricot.core.ui.R as UiR
@@ -128,10 +103,10 @@ internal const val FILL_BUTTON_TAG: String = "fill_button"
 internal const val BOOKMARK_BUTTON_TAG: String = "bookmark_button"
 
 /**
- * The viewer's top bar: back, the document's [name] and [page], annotating it ([onAnnotate], for documents that can
- * have annotations), filling it in ([fill]: a button for a document with a form, else in the menu), searching it,
- * bookmarking the page ([bookmarked] says whether it is), and the overflow menu with everything else. It draws under the
- * status bar, and its [height] (with the status bar and the hairline below it) is what the canvas leaves free.
+ * The viewer's top bar: back, the document's [name] and [page], on wide windows the [modes] it can be changed in, which
+ * narrow ones have in the [ModeBar], searching it, bookmarking the page ([bookmarked] says whether it is), and the
+ * overflow menu with everything else. It draws under the status bar, and its [height] (with the status bar and the
+ * hairline below it) is what the canvas leaves free.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -149,10 +124,9 @@ internal fun ViewerTopBar(
     onZoom: (zoomIn: Boolean) -> Unit = {},
     onPrint: (() -> Unit)? = null,
     save: SaveMenu? = null,
-    onAnnotate: (() -> Unit)? = null,
+    modes: List<BarItem> = emptyList(),
     wholeEdits: List<WholeEdit> = emptyList(),
     onWholeEdit: (WholeEdit) -> Unit = {},
-    fill: FillAction? = null,
     signed: Boolean = false,
 ) {
     Column(modifier.testTag(VIEWER_TOP_BAR_TAG)) {
@@ -174,22 +148,7 @@ internal fun ViewerTopBar(
             },
             actions = {
                 IncognitoIndicator()
-                if (onAnnotate != null) {
-                    BarButton(
-                        UiR.drawable.ic_draw_24,
-                        stringResource(R.string.viewer_annotate),
-                        onAnnotate,
-                        Modifier.testTag(ANNOTATE_BUTTON_TAG)
-                    )
-                }
-                if (fill != null && fill.hasForm) {
-                    BarButton(
-                        UiR.drawable.ic_signature_24,
-                        stringResource(R.string.viewer_fill),
-                        fill.onFill,
-                        Modifier.testTag(FILL_BUTTON_TAG)
-                    )
-                }
+                for (mode in modes) BarButton(mode.icon, stringResource(mode.label), mode.onClick, Modifier.testTag(mode.tag))
                 BarButton(R.drawable.ic_search_24, stringResource(R.string.viewer_search), onSearch)
                 BarButton(
                     if (bookmarked) R.drawable.ic_bookmark_filled_24 else R.drawable.ic_bookmark_24,
@@ -197,7 +156,7 @@ internal fun ViewerTopBar(
                     onBookmark,
                     modifier = Modifier.testTag(BOOKMARK_BUTTON_TAG),
                 )
-                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, fill?.takeUnless { it.hasForm }?.onFill, signed) { closing ->
+                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, signed) { closing ->
                     for (edit in wholeEdits) {
                         DropdownMenuItem(text = { Text(stringResource(edit.menu)) }, onClick = closing { onWholeEdit(edit) })
                     }
@@ -219,7 +178,6 @@ private fun OverflowMenu(
     onZoom: (zoomIn: Boolean) -> Unit,
     onPrint: (() -> Unit)?,
     save: SaveMenu?,
-    onFill: (() -> Unit)?,
     signed: Boolean,
     edits: @Composable (closing: (() -> Unit) -> () -> Unit) -> Unit,
 ) {
@@ -253,7 +211,6 @@ private fun OverflowMenu(
                     onClick = closing { onPanel(Panel.Signatures) }
                 )
             }
-            if (onFill != null) DropdownMenuItem(text = { Text(stringResource(R.string.viewer_fill)) }, onClick = closing(onFill))
             DropdownMenuItem(text = { Text(stringResource(R.string.viewer_zoom_in)) }, onClick = { onZoom(true) })
             DropdownMenuItem(text = { Text(stringResource(R.string.viewer_zoom_out)) }, onClick = { onZoom(false) })
             if (save?.onSave != null) {
@@ -299,11 +256,8 @@ internal class DocumentBarActions(
     val entries: EditEntries,
 )
 
-/** The ways into the edit modes: annotating ([onAnnotate], for a PDF) and filling in ([fill], for a PDF). */
-internal class EditEntries(val onAnnotate: (() -> Unit)?, val fill: FillAction?)
-
-/** Into Fill & Sign mode ([onFill]); [hasForm] says the document has fields to fill in or sign, so it has a button of its own. */
-internal class FillAction(val hasForm: Boolean, val onFill: () -> Unit)
+/** The ways into the edit modes: annotating, filling in and signing, and organizing the pages; none for what is no PDF. */
+internal class EditEntries(val onAnnotate: (() -> Unit)? = null, val onFill: (() -> Unit)? = null, val onOrganize: (() -> Unit)? = null)
 
 /**
  * The top bar's actions, zooming [canvas], printing [document], and starting its edit [modes]; remembered, so the bar
@@ -320,18 +274,18 @@ internal fun rememberDocumentBarActions(
 ): DocumentBarActions {
     val scope = rememberCoroutineScope()
     val print = rememberPrint(document)
-    val info = document.properties.info
-    val hasForm = document.hasFields
-    return remember(onBack, onOpenClick, onSearch, canvas, scope, print, modes, info, hasForm) {
+    return remember(onBack, onOpenClick, onSearch, canvas, scope, print, modes, document) {
         val zoom: (Boolean) -> Unit = { zoomIn -> canvas.zoomStep(scope, if (zoomIn) ZOOM_STEP else 1 / ZOOM_STEP) }
-        // Only a PDF has annotations and forms.
-        val entries = if (info.version == null) {
-            EditEntries(null, null)
-        } else {
-            EditEntries(modes.annotate::start, FillAction(hasForm, modes.fill::start))
-        }
-        DocumentBarActions(onBack, onOpenClick, onSearch, zoom, print, entries)
+        DocumentBarActions(onBack, onOpenClick, onSearch, zoom, print, modes.entries(document))
     }
+}
+
+/** The ways into these modes for [document]: only a PDF has annotations, forms and pages to change. */
+internal fun EditModes.entries(document: ShownDocument): EditEntries = when {
+    document.properties.info.version == null -> EditEntries()
+    // The engine changes the pages of no document larger than this.
+    document.pageCount > DocumentEdit.MAX_PAGES -> EditEntries(annotate::start, fill::start)
+    else -> EditEntries(annotate::start, fill::start, organize::start)
 }
 
 /** The top bar of [document]: its name and the page [canvas] shows, back, searching, bookmarking it, and the menu. */
@@ -360,8 +314,7 @@ internal fun DocumentTopBar(
         onBookmark = { bookmarks.toggle(canvas.currentPage) },
         onZoom = actions.onZoom,
         onPrint = actions.onPrint,
-        onAnnotate = actions.entries.onAnnotate,
-        fill = actions.entries.fill,
+        modes = if (ToolBarPlace.current() == ToolBarPlace.Side) modeItems(actions.entries) else emptyList(),
         wholeEdits = wholeEdits?.offered.orEmpty(),
         onWholeEdit = { wholeEdits?.ask(it) },
         save = SaveMenu(
@@ -409,95 +362,5 @@ internal fun BarButton(
     }
 }
 
-/**
- * Shows or hides the status and navigation bars with the viewer's own bars. While hidden, a swipe from the edge shows
- * them for a moment, as Android does in other immersive apps; leaving the viewer shows them again.
- */
-@Composable
-internal fun SystemBars(shown: Boolean) {
-    val view = LocalView.current
-    val window = remember(view) { view.context.findActivity()?.window }
-    if (window == null) return
-    val controller = remember(window, view) { WindowInsetsControllerCompat(window, view) }
-    DisposableEffect(controller) {
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
-    }
-    LaunchedEffect(controller, shown) {
-        if (shown) controller.show(WindowInsetsCompat.Type.systemBars()) else controller.hide(WindowInsetsCompat.Type.systemBars())
-    }
-}
-
-/**
- * Behind 3-button navigation, the top bar's surface with a hairline toward the document, coming and going with the
- * bars, in place of the translucent scrim Android would draw over the pages there (docs/design.md section 2). Gesture
- * navigation has no buttons to back, so nothing is drawn under it. The navigation bar is at the bottom, or at a side
- * of a phone held sideways, so the sides here are the screen's own, whatever the layout direction.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun NavigationBarBackdrop(shown: Boolean) {
-    WithoutNavigationBarScrim()
-    val navigation = WindowInsets.navigationBarsIgnoringVisibility
-    val buttons = WindowInsets.tappableElementIgnoringVisibility
-    val density = LocalDensity.current
-    val direction = LocalLayoutDirection.current
-    val bottom = with(density) { minOf(navigation.getBottom(this), buttons.getBottom(this)).toDp() }
-    val left = with(density) { minOf(navigation.getLeft(this, direction), buttons.getLeft(this, direction)).toDp() }
-    val right = with(density) { minOf(navigation.getRight(this, direction), buttons.getRight(this, direction)).toDp() }
-    val surface = Modifier.background(MaterialTheme.colorScheme.surfaceContainer)
-    val hairline = MaterialTheme.colorScheme.outlineVariant
-    val slide = tween<IntOffset>(BAR_ANIMATION_MS)
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(Modifier.fillMaxSize()) {
-            if (bottom > 0.dp) {
-                AnimatedVisibility(
-                    shown,
-                    Modifier.align(Alignment.BottomCenter),
-                    slideInVertically(slide) { it },
-                    slideOutVertically(slide) { it }
-                ) {
-                    Column(Modifier.fillMaxWidth().coversInk()) {
-                        HorizontalDivider(thickness = DividerDefaults.Thickness, color = hairline)
-                        Box(surface.fillMaxWidth().height(bottom))
-                    }
-                }
-            }
-            if (left > 0.dp) {
-                AnimatedVisibility(
-                    shown,
-                    Modifier.align(Alignment.CenterStart),
-                    slideInHorizontally(slide) { -it },
-                    slideOutHorizontally(slide) { -it }
-                ) {
-                    Row(Modifier.fillMaxHeight().coversInk()) {
-                        Box(surface.fillMaxHeight().width(left))
-                        VerticalDivider(thickness = DividerDefaults.Thickness, color = hairline)
-                    }
-                }
-            }
-            if (right > 0.dp) {
-                AnimatedVisibility(
-                    shown,
-                    Modifier.align(Alignment.CenterEnd),
-                    slideInHorizontally(slide) { it },
-                    slideOutHorizontally(slide) { it }
-                ) {
-                    Row(Modifier.fillMaxHeight().coversInk()) {
-                        VerticalDivider(thickness = DividerDefaults.Thickness, color = hairline)
-                        Box(surface.fillMaxHeight().width(right))
-                    }
-                }
-            }
-        }
-    }
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
-}
-
 /** Short duration from docs/design.md section 6, for bars coming and going. */
-private const val BAR_ANIMATION_MS = 200
+internal const val BAR_ANIMATION_MS = 200

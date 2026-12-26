@@ -32,7 +32,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
@@ -144,7 +143,7 @@ class DocumentCanvasTest {
         assertPageDrawn(1)
         composeRule.onNodeWithText(pageLabel(1)).assertIsDisplayed()
 
-        repeat(3) { composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).performTouchInput { swipeUp(durationMillis = 800) } }
+        repeat(3) { composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).performTouchInput { swipeUpThePage(durationMillis = 800) } }
         val page = currentPage()
         assertThat(page).isGreaterThan(2)
         assertPageDrawn(page)
@@ -154,7 +153,7 @@ class DocumentCanvasTest {
     fun aFastFlingKeepsMovingAfterTheFingerLifts() {
         open()
         waitUntilShown(1)
-        composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).performTouchInput { swipeUp(durationMillis = 60) }
+        composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).performTouchInput { swipeUpThePage(durationMillis = 60) }
         composeRule.waitForIdle()
         val page = currentPage()
         // A slow drag over the same distance moves less than two pages; the fling carries it further.
@@ -239,7 +238,7 @@ class DocumentCanvasTest {
         waitUntilShown(1)
         val renderer = { (checkNotNull(viewModel).state.value as ViewerUiState.Showing).document.renderer }
         repeat(SCROLLS) {
-            composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).performTouchInput { swipeUp(durationMillis = 400) }
+            composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG).performTouchInput { swipeUpThePage(durationMillis = 400) }
             composeRule.waitForIdle()
             composeRule.waitUntil(TIMEOUT_MS) { composeRule.runOnIdle { renderer().isViewComplete } }
             composeRule.runOnIdle { assertThat(renderer().cache.bytes).isAtMost(budget) }

@@ -39,7 +39,7 @@ import kotlinx.coroutines.launch
 @Stable
 internal class FieldTour(
     val mode: FillMode,
-    private val pages: FormPages,
+    private val pages: () -> FormPages,
     private val canvas: DocumentCanvasState,
     private val scope: CoroutineScope,
     private val canvasFocus: FocusRequester,
@@ -67,7 +67,7 @@ internal class FieldTour(
                 // Back from past an end is the field at that end.
                 at != null && isPast(!forward) -> at
                 isPast(forward) -> null
-                else -> pages.next(at?.page ?: canvas.currentPage, at?.widget?.id, forward)
+                else -> pages().next(at?.page ?: canvas.currentPage, at?.widget?.id, forward)
             }
             if (!mode.isOn) return@launch
             if (next != null) arrive(next) else stop(forward, byKey)
@@ -77,7 +77,7 @@ internal class FieldTour(
     /** Goes to the field [id] on [page], as from the list of fields. */
     fun goTo(page: Int, id: WidgetId) {
         going?.cancel()
-        going = scope.launch { pages.field(page, id)?.let { if (mode.isOn) arrive(it) } }
+        going = scope.launch { pages().field(page, id)?.let { if (mode.isOn) arrive(it) } }
     }
 
     private fun arrive(field: FieldAt) {
@@ -110,7 +110,9 @@ internal fun rememberFieldTour(
     canvasFocus: FocusRequester,
 ): FieldTour {
     val scope = rememberCoroutineScope()
-    return remember(document, mode, canvas, scope, canvasFocus) { FieldTour(mode, document.contents.formPages, canvas, scope, canvasFocus) }
+    return remember(document, mode, canvas, scope, canvasFocus) {
+        FieldTour(mode, { document.contents.formPages }, canvas, scope, canvasFocus)
+    }
 }
 
 /**

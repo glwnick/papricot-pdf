@@ -3,15 +3,19 @@
 
 package eu.gn33.papricot.core.storage
 
+import eu.gn33.papricot.core.engine.api.ByteArraySource
+import eu.gn33.papricot.core.engine.api.DocumentSource
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The logs of unsaved edits (docs/adr/0037-unsaved-edits.md) in [directory], in app-private storage outside backups,
- * one per document, named after a hash of its URI (never its name), in [EditLogFormat]. [appVersion] tells the
+ * one per document, named after a hash of its URI (never its name), in [EditLogFormat], and beside each the files whose
+ * pages its steps put in, as the reader's may be gone when the steps are made again. [appVersion] tells the
  * installed app apart from any other, before or after an update: the engine of another may number new objects
  * otherwise, so its logs are not replayed. It is asked for once, when a log is first read or written, off the main
  * thread.
@@ -29,7 +33,7 @@ class UnsavedEditStore(private val directory: File, appVersion: () -> Long) {
     fun read(uri: String): KeptEdits? {
         val file = fileFor(uri)
         val log = try {
-            file.inputStream().use(EditLogFormat::read)
+            file.inputStream().use { input -> EditLogFormat.read(input, ::held) }
         } catch (expected: IOException) {
             null
         } ?: return null
@@ -48,15 +52,17 @@ class UnsavedEditStore(private val directory: File, appVersion: () -> Long) {
     fun start(uri: String, fingerprint: FileFingerprint, steps: List<EditStep>) {
         val target = fileFor(uri)
         val partial = File(directory, target.name + PARTIAL_SUFFIX)
+        val before = heldFor(uri)
         started += uri
         try {
             if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Cannot make $directory")
             FileOutputStream(partial).use { output ->
                 output.write(EditLogFormat.header(EditLogFormat.Header(uri, fingerprint, appVersion)))
-                for (step in steps) output.write(EditLogFormat.step(step))
+                for (step in steps) output.write(EditLogFormat.step(step) { hold(uri, it) })
                 output.fd.sync()
             }
             if (!partial.renameTo(target)) throw IOException("Cannot name $target")
+            before.forEach { it.delete() }
         } catch (expected: IOException) {
             partial.delete()
             delete(uri)
@@ -69,7 +75,7 @@ class UnsavedEditStore(private val directory: File, appVersion: () -> Long) {
         if (uri !in started || !file.isFile) return
         try {
             FileOutputStream(file, true).use { output ->
-                output.write(EditLogFormat.step(step))
+                output.write(EditLogFormat.step(step) { hold(uri, it) })
                 output.fd.sync()
             }
         } catch (expected: IOException) {
@@ -81,6 +87,7 @@ class UnsavedEditStore(private val directory: File, appVersion: () -> Long) {
     fun delete(uri: String) {
         started -= uri
         fileFor(uri).delete()
+        heldFor(uri).forEach { it.delete() }
     }
 
     fun clear() {
@@ -88,15 +95,46 @@ class UnsavedEditStore(private val directory: File, appVersion: () -> Long) {
         directory.listFiles()?.forEach { it.delete() }
     }
 
-    private fun fileFor(uri: String): File {
-        val hash = MessageDigest.getInstance("SHA-256").digest(uri.encodeToByteArray()).joinToString("") { "%02x".format(it) }
-        return File(directory, hash + EXTENSION)
+    /** Copies [source] beside the log of [uri], and returns the copy's name. */
+    private fun hold(uri: String, source: DocumentSource): String {
+        val copy = File(directory, "${hashOf(uri)}-${UUID.randomUUID()}$HELD_EXTENSION")
+        FileOutputStream(copy).use { output ->
+            val chunk = ByteArray(COPY_CHUNK_BYTES)
+            var position = 0L
+            while (position < source.size) {
+                val count = source.read(position, chunk, 0, chunk.size)
+                if (count <= 0) throw IOException("${source.name} ended early")
+                output.write(chunk, 0, count)
+                position += count
+            }
+            output.fd.sync()
+        }
+        return copy.name
     }
+
+    /** The file held as [name]; one that is gone is empty, so the step that needs it cannot be made again. */
+    private fun held(name: String): DocumentSource = try {
+        SharedFile(File(directory, name))
+    } catch (expected: IOException) {
+        ByteArraySource(name, ByteArray(0))
+    }
+
+    private fun heldFor(uri: String): List<File> {
+        val start = "${hashOf(uri)}-"
+        return directory.listFiles { file -> file.name.startsWith(start) }.orEmpty().toList()
+    }
+
+    private fun fileFor(uri: String): File = File(directory, hashOf(uri) + EXTENSION)
+
+    private fun hashOf(uri: String): String =
+        MessageDigest.getInstance("SHA-256").digest(uri.encodeToByteArray()).joinToString("") { "%02x".format(it) }
 
     companion object {
         /** The folder in no-backup storage that holds the logs. */
         const val FOLDER: String = "unsaved-edits"
         private const val EXTENSION = ".edits"
         private const val PARTIAL_SUFFIX = ".partial"
+        private const val HELD_EXTENSION = ".pdf"
+        private const val COPY_CHUNK_BYTES = 64 * 1024
     }
 }

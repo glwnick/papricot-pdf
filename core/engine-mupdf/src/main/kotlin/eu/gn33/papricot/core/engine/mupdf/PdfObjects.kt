@@ -63,6 +63,24 @@ internal fun <T, R> List<T>.inNestedOperations(document: PDFDocument, make: (T) 
     }
 }
 
+/**
+ * What this dictionary has for its key at [place], for the caller to let go. The binding's `get` ends the process on a key
+ * that is no UTF-8, so what a key from a file is for is found this way (`dictionary_entries.c`).
+ */
+internal fun PDFObject.valueAt(place: Int): PDFObject = get("$ENTRY_PLACE$place")
+
+/**
+ * Runs [block] with every key of this dictionary and what it has for it, both let go afterwards; not at all if it is none.
+ * [block] must not change this dictionary.
+ */
+internal inline fun PDFObject.forEachEntry(block: (key: PDFObject, value: PDFObject) -> Unit) {
+    if (!isDictionary) return
+    for ((place, key) in this.withIndex()) key.using { valueAt(place).using { value -> block(key, value) } }
+}
+
+/** What `dictionary_entries.c` takes for the place of an entry rather than its key. */
+private const val ENTRY_PLACE = '\u0001'
+
 /** The numbers of this array, [count] of them if given; null if it is not such an array, or holds anything else. */
 internal fun PDFObject.numbers(count: Int? = null): List<Float>? {
     if (!isArray || (count != null && size() != count)) return null

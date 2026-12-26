@@ -19,6 +19,7 @@ import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.Certification
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.testing.engine.FakeDocument
@@ -30,6 +31,7 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -103,6 +105,38 @@ class SignaturePromptTest {
         composeRule.onNodeWithText(string(R.string.viewer_signatures_edit)).performClick()
         composeRule.waitUntilDoesNotExist(hasText(string(R.string.viewer_signatures_edit_title)), TIMEOUT_MS)
         composeRule.runOnIdle { assertThat(started).isTrue() }
+    }
+
+    @Test
+    fun changingThePagesOfASignedDocumentAsksFirst() {
+        val file = shown(open(FakeDocument(listOf(FakePage(), FakePage()), signatureCount = 1)))
+        var started = 0
+        composeRule.runOnIdle { file.changes.consent.startChangingPages { started++ } }
+        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_signatures_pages_title)), TIMEOUT_MS)
+        val turn = DocumentEdit.RotatePages(listOf(PageIndex(0)), quarterTurns = 1)
+        assertThrows(IllegalStateException::class.java) { runBlocking { file.changes.edit(turn) } }
+
+        composeRule.onNodeWithText(string(R.string.viewer_signatures_pages)).performClick()
+        composeRule.waitUntilDoesNotExist(hasText(string(R.string.viewer_signatures_pages_title)), TIMEOUT_MS)
+        composeRule.runOnIdle {
+            file.changes.consent.startChangingPages { started++ }
+            assertThat(started).isEqualTo(2)
+        }
+        runBlocking { assertThat(file.changes.edit(turn).pages?.turned).containsExactly(PageIndex(0)) }
+    }
+
+    @Test
+    fun thePagesOfACertifiedDocumentAreNotChanged() {
+        val session = open(FakeDocument(listOf(FakePage()), signatureCount = 1))
+        val certified = object : DocumentSession by session {
+            override val info = session.info.copy(certification = Certification.Forms)
+        }
+        val file = shown(certified, edit = false)
+        composeRule.runOnIdle { file.changes.consent.startChangingPages { error("Not allowed") } }
+        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_signatures_pages_forbidden_title)), TIMEOUT_MS)
+        composeRule.onNodeWithText(string(R.string.viewer_signatures_pages)).assertDoesNotExist()
+        composeRule.onNodeWithText(string(eu.gn33.papricot.core.ui.R.string.ui_ok)).performClick()
+        composeRule.waitUntilDoesNotExist(hasText(string(R.string.viewer_signatures_pages_forbidden_title)), TIMEOUT_MS)
     }
 
     private fun open(document: FakeDocument): DocumentSession = runBlocking {

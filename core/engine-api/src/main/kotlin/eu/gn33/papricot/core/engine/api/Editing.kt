@@ -292,6 +292,22 @@ sealed interface DocumentEdit {
         }
     }
 
+    /**
+     * Puts the [count] pages of the PDF [file], which needs no password, such as one [DocumentSession.extractPages] wrote,
+     * before the page now at [before], or at the end if that is how many there are (docs/adr/0067-copying-pages-between-documents.md).
+     * Their annotations, form fields and outline entries come along; a field whose name is taken gets another. [file] is only
+     * read while the edit is made, and stays the caller's; one that cannot be read, needs a password or has another number of
+     * pages throws [DocumentDamagedException].
+     */
+    data class InsertPages(val file: DocumentSource, val count: Int, val before: Int) : PagesEdit {
+        override val pages: List<PageIndex> get() = emptyList()
+
+        init {
+            require(before >= 0) { "A place in the document: $before" }
+            require(count in 1..MAX_PAGES) { "An edit takes 1 to $MAX_PAGES pages: $count" }
+        }
+    }
+
     /** An entry of the outline to add: its [title] and the [page] it goes to. */
     data class OutlineEntry(val title: String, val page: PageIndex)
 

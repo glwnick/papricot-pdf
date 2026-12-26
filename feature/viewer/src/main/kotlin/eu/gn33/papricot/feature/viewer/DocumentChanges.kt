@@ -15,11 +15,14 @@ import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.PagesChange
 import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.EditStep
 import eu.gn33.papricot.core.storage.FileFingerprint
 import eu.gn33.papricot.core.storage.OriginalChangedException
+import eu.gn33.papricot.core.storage.SharedFile
 import eu.gn33.papricot.core.storage.UnsavedEdits
+import eu.gn33.papricot.feature.viewer.canvas.PageIds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -147,7 +150,7 @@ internal class RefusedChanges {
 @Stable
 internal class DocumentChanges(
     val session: DocumentSession,
-    private val redraw: (EditResult) -> Unit,
+    private val shows: ShowsChanges,
     private val files: DocumentFiles,
     uri: String?,
     val work: CoroutineDispatcher,
@@ -202,9 +205,16 @@ internal class DocumentChanges(
     /** The step at which each page last changed, so what was read of a page knows when to read it again. */
     val pageVersions: PageVersions = PageVersions()
 
+    /** Which page is which, as edits move, delete and add them (docs/adr/0065-following-pages.md). */
+    val pageMoves: PageMoves = PageMoves(session.pageCount, shows)
+    val pageIds: PageIds get() = pageMoves.ids
+
     /** Whether the document has ever been edited here, which printing needs to know (ADR 0028). */
     var everEdited: Boolean = false
         private set
+
+    /** Files whose pages were put in, open while an edit waits to be kept (docs/adr/0037-unsaved-edits.md). */
+    private val inserted = ArrayList<SharedFile>()
 
     /** A saved document that did not reach [uri] yet, kept in private storage. */
     private val pending = PendingSave(session, files, work)
@@ -237,18 +247,24 @@ internal class DocumentChanges(
      * [SignatureConsent.startEditing]. Throws as the [session] does; one the document cannot take, being damaged, is
      * also [refused].
      */
-    suspend fun edit(edit: DocumentEdit): EditResult = turns.withLock {
-        refused.told { editNow(edit) { scripts.make(edit) } }.also { scripts.tell(edit, it.scripts) }
+    suspend fun edit(edit: DocumentEdit): EditResult {
+        val asked = pageIds
+        return turns.withLock {
+            val now = edit.following(asked, pageIds) ?: return@withLock EditResult(emptyList(), editState)
+            val make: suspend () -> EditResult = { refused.told { editNow(now) { scripts.make(now) } } }
+            (if (now is DocumentEdit.PagesEdit) pageMoves.during(make) else make()).also { scripts.tell(now, it.scripts) }
+        }
     }
 
     private suspend fun editNow(edit: DocumentEdit, make: suspend () -> FormScriptTalk.Made): EditResult {
-        check(consent.editingAllowed) { "Edits would break the signatures, which the reader has not accepted" }
+        check(consent.allows(edit)) { "The edit would break the signatures, which the reader has not accepted" }
         val made = make()
         if (made.result.changedAnything) missing.made(edit)
         // An edit that changed nothing (an eraser that reached no ink, a value the form refused) is no step.
         return if (!made.result.changedAnything) {
             made.result
         } else {
+            ((edit as? DocumentEdit.InsertPages)?.file as? SharedFile)?.let { inserted += it.share() }
             changed(made.result) {
                 EditStep.Edit(edit, it.added, made.answers, it.pages?.copiedIds.orEmpty())
             }
@@ -262,11 +278,11 @@ internal class DocumentChanges(
      */
     suspend fun undo(ifLast: Int? = null): EditResult? = turns.withLock {
         if (ifLast != null && steps != ifLast) return@withLock null
-        refused.told { changed(session.undo()) { EditStep.Undo } }.also { missing.stepped() }
+        pageMoves.during { refused.told { changed(session.undo()) { EditStep.Undo } } }.also { missing.stepped() }
     }
 
     suspend fun redo(): EditResult = turns.withLock {
-        refused.told { changed(session.redo()) { EditStep.Redo } }.also { missing.stepped() }
+        pageMoves.during { refused.told { changed(session.redo()) { EditStep.Redo } } }.also { missing.stepped() }
     }
 
     /**
@@ -274,20 +290,27 @@ internal class DocumentChanges(
      * then, as it had to be. Throws [EngineDiedException] if the engine stopped.
      */
     suspend fun restore() = turns.withLock {
-        if (!consent.editingAllowed) consent.allow()
+        consent.allowAgain()
         val again: suspend (EditStep.Edit) -> EditResult = { step -> editNow(step.edit) { scripts.makeAgain(step) } }
-        keeper.restore(again) { savedDocument() != null }
+        pageMoves.during { keeper.restore(again) { savedDocument() != null } }
     }
 
     private fun changed(result: EditResult, step: (EditResult) -> EditStep): EditResult {
         keeper.record(step(result))
         steps++
-        // A step that names no page, but for one of the outline, is one MuPDF made itself: it may have changed any.
-        if (result.changes.isNotEmpty() || !result.outlineChanged) pageVersions.changed(result.changes.map { it.page.value }, steps)
-        if (result.outlineChanged) outlineVersion++
+        val moved = result.pages
+        when {
+            // Where the pages are, what was read by their numbers is of others.
+            moved != null -> pageVersions.changed(emptyList(), steps)
+            // A step that names no page, but for one of the outline, is one MuPDF made itself: it may have changed any.
+            result.changes.isNotEmpty() || !result.outlineChanged ->
+                pageVersions.changed(result.changes.map { it.page.value }, steps)
+        }
+        if (result.outlineChanged || moved != null) outlineVersion++
         everEdited = true
         editState = result.state
-        redraw(result)
+        moved?.let(pageMoves::moved)
+        shows.redraw(result)
         return result
     }
 
@@ -371,6 +394,7 @@ internal class DocumentChanges(
             SaveProblem.WriteFailed
         }
         if (problem != null) return prompts.failed(problem)
+        pageMoves.saved(target)
         saves++
         pending.drop()
         prompts.settled()
@@ -381,9 +405,10 @@ internal class DocumentChanges(
      * A signed document with every change is in [target], which holds what [written] says, and is opened in this one's place:
      * nothing is left to save or to keep (docs/adr/0061-signing-flow.md).
      */
-    fun reached(target: String, written: FileFingerprint) {
+    suspend fun reached(target: String, written: FileFingerprint) {
         fingerprint = written
         keeper.saved(target, written)
+        pageMoves.saved(target)
         pending.drop()
         editState = EditState.Unchanged
     }
@@ -403,7 +428,22 @@ internal class DocumentChanges(
     fun close() {
         scripts.close()
         pending.drop()
+        keeper.close()
+        inserted.forEach { it.close() }
+        inserted.clear()
     }
+}
+
+/** What shows the document, which is told of each change made to it, on the main thread and at once. */
+internal fun interface ShowsChanges {
+    /** Draws again what [result] changed. */
+    fun redraw(result: EditResult)
+
+    /** The pages [before] are the ones [now], as [change] says; told before [redraw]. */
+    fun pagesMoved(change: PagesChange, before: PageIds, now: PageIds) = Unit
+
+    /** The file [target] has every change now, and the pages [now]. */
+    suspend fun saved(target: String, now: PageIds) = Unit
 }
 
 /** Runs [then] now if the file has every change, otherwise once the reader saved or discarded them. */

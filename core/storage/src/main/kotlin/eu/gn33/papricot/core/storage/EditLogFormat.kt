@@ -3,6 +3,7 @@
 
 package eu.gn33.papricot.core.storage
 
+import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.ScriptButton
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
@@ -36,9 +37,9 @@ object EditLogFormat {
      * and status (2026-12-16). 6: deleting several, moving, restyling and erasing (2026-12-17). 7: flattening, outline
      * entries and stamps (2026-12-17). 8: answers to forms' scripts (2026-12-23).
      * 9: resetting and flattening the form (2026-12-24). 10: signatures drawn, typed or from a picture (2026-12-24).
-     * 11: moving, turning, deleting, copying and inserting pages (2026-12-26).
+     * 11: moving, turning, deleting, copying and inserting pages (2026-12-26). 12: inserting pages of another file (2026-12-26).
      */
-    private const val VERSION = 11
+    private const val VERSION = 12
 
     /** Far beyond the largest step ([AnnotationContent.MAX_TEXT] characters and [AnnotationContent.MAX_POINTS] points). */
     internal const val MAX_RECORD_BYTES = 8 * 1024 * 1024
@@ -58,7 +59,8 @@ object EditLogFormat {
         text(header.fingerprint.edges)
     }
 
-    fun step(step: EditStep): ByteArray = record {
+    /** [step] as written; [hold] keeps a file whose pages it puts in, and returns the name to find it by. */
+    fun step(step: EditStep, hold: (DocumentSource) -> String): ByteArray = record(hold) {
         when (step) {
             is EditStep.Edit -> {
                 writeByte(STEP_EDIT)
@@ -73,19 +75,22 @@ object EditLogFormat {
         }
     }
 
-    /** Reads a log from [input]; null if its header is not whole, or of another version of the format. */
-    fun read(input: InputStream): Log? {
+    /**
+     * Reads a log from [input], with the files its steps put in from [held], by name; null if its header is not whole, or of
+     * another version of the format.
+     */
+    fun read(input: InputStream, held: (name: String) -> DocumentSource): Log? {
         val records = DataInputStream(input.buffered())
-        val header = records.nextRecord()?.let { payload -> parse(payload) { readHeader() } } ?: return null
+        val header = records.nextRecord()?.let { payload -> parse(payload, held) { readHeader() } } ?: return null
         val steps = ArrayList<EditStep>()
         while (true) {
-            steps += records.nextRecord()?.let { payload -> parse(payload) { readStep() } } ?: break
+            steps += records.nextRecord()?.let { payload -> parse(payload, held) { readStep() } } ?: break
         }
         return Log(header, steps)
     }
 
-    private fun record(write: EditWriter.() -> Unit): ByteArray {
-        val payload = ByteArrayOutputStream().also { bytes -> DataOutputStream(bytes).use { EditWriter(it).write() } }.toByteArray()
+    private fun record(hold: (DocumentSource) -> String = { "" }, write: EditWriter.() -> Unit): ByteArray {
+        val payload = ByteArrayOutputStream().also { bytes -> DataOutputStream(bytes).use { EditWriter(it, hold).write() } }.toByteArray()
         val crc = CRC32().apply { update(payload) }.value
         return ByteArrayOutputStream(payload.size + Int.SIZE_BYTES * 2).also { bytes ->
             DataOutputStream(bytes).use {
@@ -111,8 +116,8 @@ object EditLogFormat {
     }
 
     /** [read] applied to [payload], or null if it does not hold what it should. */
-    private fun <T : Any> parse(payload: ByteArray, read: EditReader.() -> T?): T? = try {
-        DataInputStream(ByteArrayInputStream(payload)).use { EditReader(it).read() }
+    private fun <T : Any> parse(payload: ByteArray, held: (String) -> DocumentSource, read: EditReader.() -> T?): T? = try {
+        DataInputStream(ByteArrayInputStream(payload)).use { EditReader(it, held).read() }
     } catch (expected: IOException) {
         null
     } catch (expected: IllegalArgumentException) {

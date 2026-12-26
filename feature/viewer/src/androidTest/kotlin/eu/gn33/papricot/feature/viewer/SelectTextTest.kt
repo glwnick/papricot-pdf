@@ -23,7 +23,6 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.toSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -376,7 +375,7 @@ class SelectTextTest {
         composeRule.waitUntil(TIMEOUT_MS) { 0 in read }
         val isDrawn = CompletableDeferred<Unit>()
         engine.beforeRender = { isDrawn.await() }
-        repeat(FLINGS) { canvas.performTouchInput { swipeUp() } }
+        repeat(FLINGS) { canvas.performTouchInput { swipeUpThePage() } }
         Thread.sleep(READING_MS)
         composeRule.waitForIdle()
         assertThat(read).doesNotContain(DOCUMENT.pages.lastIndex)

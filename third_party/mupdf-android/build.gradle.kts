@@ -17,8 +17,16 @@ val mupdfFeatureFlags = listOf(
     "XPS", "SVG", "CBZ", "IMG", "HTML", "EPUB", "FB2", "MOBI", "TXT", "OFFICE", "MD",
     "OCR_OUTPUT", "DOCX_OUTPUT", "ODT_OUTPUT", "HYPHEN",
 ).joinToString(" ") { "-DFZ_ENABLE_$it=0" } + " -DFZ_ENABLE_HTML_ENGINE=1"
-val ownSources = listOf("growing_realloc.c", "signature_extras.c", "write_document.c")
-val wrappedFunctions = listOf("realloc", "pdf_xref_store_unsaved_signature", "pdf_write_document")
+val ownSources =
+    listOf("dictionary_entries.c", "growing_realloc.c", "layers.c", "reserved_numbers.c", "signature_extras.c", "write_document.c")
+val wrappedFunctions = listOf(
+    "realloc",
+    "pdf_dict_gets",
+    "pdf_redo",
+    "pdf_select_layer_config",
+    "pdf_xref_store_unsaved_signature",
+    "pdf_write_document",
+)
 val extraCompilerFlags = "-fstack-clash-protection -ffile-prefix-map=${rootDir.absolutePath}/= $mupdfFeatureFlags"
 
 android {
@@ -44,8 +52,9 @@ android {
                     "MUPDF_EXTRA_CFLAGS=$extraCompilerFlags",
                     "MUPDF_EXTRA_CPPFLAGS=$extraCompilerFlags",
                     // Large blocks grow with room to spare, so a new object does not copy a long document's whole table of
-                    // objects; the app adds to a digital signature while MuPDF makes it; and writing a document leaves it as
-                    // it was (see the files). Both variables are MuPDF's own ways to add to its library.
+                    // objects; an entry of a dictionary is found by its place; layers of inserted pages count; numbers kept
+                    // free stay so; the app adds to a digital signature while MuPDF makes it; and writing a document leaves
+                    // it as it was (see the files). Both variables are MuPDF's own ways to add to its library.
                     "ADD_SOURCE_FILES=${ownSources.joinToString(" ") { "${projectDir.absolutePath}/src/main/c/$it" }}",
                     "MUPDF_EXTRA_LDFLAGS=" + wrappedFunctions.joinToString(" ") { "-Wl,--wrap=$it" },
                 )

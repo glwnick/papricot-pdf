@@ -4,6 +4,7 @@
 package eu.gn33.papricot.core.storage
 
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.ByteArraySource
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.ScriptButton
 import eu.gn33.papricot.core.engine.api.Stamp
@@ -33,10 +34,18 @@ class EditLogFormatTest {
 
     private fun logOf(vararg steps: EditStep): ByteArray = ByteArrayOutputStream().apply {
         write(EditLogFormat.header(header))
-        for (step in steps) write(EditLogFormat.step(step))
+        for (step in steps) write(stepOf(step))
     }.toByteArray()
 
-    private fun read(bytes: ByteArray) = EditLogFormat.read(ByteArrayInputStream(bytes))
+    private fun stepOf(step: EditStep) = EditLogFormat.step(step) { source ->
+        assertThat(source).isSameInstanceAs(HELD)
+        "held.pdf"
+    }
+
+    private fun read(bytes: ByteArray) = EditLogFormat.read(ByteArrayInputStream(bytes)) { name ->
+        assertThat(name).isEqualTo("held.pdf")
+        HELD
+    }
 
     @Test
     fun everyStepAndEveryValueReadsBackAsWritten() {
@@ -48,7 +57,7 @@ class EditLogFormatTest {
     @Test
     fun aPasswordFieldsValueIsNeverWritten() {
         val password = EditStep.Edit(DocumentEdit.FillField(PageIndex(0), WidgetId(15), "4711", isPassword = true))
-        assertThrows(IllegalArgumentException::class.java) { EditLogFormat.step(password) }
+        assertThrows(IllegalArgumentException::class.java) { stepOf(password) }
     }
 
     @Test
@@ -74,7 +83,7 @@ class EditLogFormatTest {
     @Test
     fun aStepCutShortByACrashEndsTheLogBeforeIt() {
         val whole = logOf(FIRST, EditStep.Undo)
-        val withCut = whole + EditLogFormat.step(SECOND).let { it.copyOf(it.size - 3) }
+        val withCut = whole + stepOf(SECOND).let { it.copyOf(it.size - 3) }
         assertThat(read(withCut)!!.steps).containsExactly(FIRST, EditStep.Undo).inOrder()
         // Cut inside the length or checksum, too.
         assertThat(read(whole + byteArrayOf(0, 0))!!.steps).containsExactly(FIRST, EditStep.Undo).inOrder()
@@ -119,6 +128,9 @@ class EditLogFormatTest {
         const val VERSION_LAST_BYTE = 7
 
         val NOTE = AnnotationContent(AnnotationKind.Text, Rect(10f, 20f, 30f, 40f), color = 0xFFCC00, text = "A note", author = "Ana")
+
+        /** A file whose pages an edit puts in. */
+        val HELD = ByteArraySource("pages.pdf", ByteArray(3))
 
         val FIRST = EditStep.Edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE), added = AnnotationId(17))
         val SECOND = EditStep.Edit(DocumentEdit.DeleteAnnotations(PageIndex(3), listOf(AnnotationId(17))))
@@ -172,6 +184,7 @@ class EditLogFormatTest {
             EditStep.Edit(DocumentEdit.RotatePages(listOf(PageIndex(2)), quarterTurns = 3)),
             EditStep.Edit(DocumentEdit.DeletePages(listOf(PageIndex(0), PageIndex(5)))),
             EditStep.Edit(DocumentEdit.DuplicatePages(listOf(PageIndex(3))), copied = listOf(40, 41, 45)),
+            EditStep.Edit(DocumentEdit.InsertPages(HELD, count = 3, before = 2), copied = listOf(40, 41)),
             EditStep.Edit(DocumentEdit.InsertBlankPage(before = 2, PageSize(612f, 792.5f))),
             EditStep.Edit(
                 DocumentEdit.AddStamp(

@@ -41,7 +41,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.waitUntilAtLeastOneExists
 import androidx.compose.ui.test.waitUntilDoesNotExist
 import androidx.compose.ui.unit.dp
@@ -295,7 +294,7 @@ class SearchInDocumentTest {
         open()
         searchFor("leaf")
         waitUntilCounted(1, 4)
-        canvas.performTouchInput { swipeUp(durationMillis = 800) }
+        canvas.performTouchInput { swipeUpThePage(durationMillis = 800) }
         composeRule.waitForIdle()
         field.assertIsDisplayed().assertIsNotFocused()
         composeRule.onNodeWithTag(SEARCH_RESULTS_BAR_TAG).assertIsDisplayed()
@@ -409,7 +408,7 @@ class SearchInDocumentTest {
         open()
         searchFor("oak")
         composeRule.waitUntilAtLeastOneExists(hasText(context.getString(R.string.viewer_search_running)), TIMEOUT_MS)
-        canvas.performTouchInput { swipeUp(durationMillis = 800) }
+        canvas.performTouchInput { swipeUpThePage(durationMillis = 800) }
         composeRule.waitForIdle()
         val place = anchor()
         rest.complete(Unit)

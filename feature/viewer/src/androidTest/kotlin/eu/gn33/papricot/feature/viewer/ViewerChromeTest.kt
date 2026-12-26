@@ -27,7 +27,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.withKeyDown
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -132,14 +131,14 @@ class ViewerChromeTest {
 
     @Test
     fun movingTheDocumentHidesTheBars() {
-        canvas.performTouchInput { swipeUp(durationMillis = 800) }
+        canvas.performTouchInput { swipeUpThePage(durationMillis = 800) }
         waitUntilBars(shown = false)
     }
 
     @Test
     fun aTapThatStopsAFlingDoesNotShowTheBars() {
         composeRule.mainClock.autoAdvance = false
-        canvas.performTouchInput { swipeUp(durationMillis = 60) }
+        canvas.performTouchInput { swipeUpThePage(durationMillis = 60) }
         composeRule.mainClock.advanceTimeByFrame()
         composeRule.mainClock.advanceTimeByFrame()
         canvas.performTouchInput { click(center) }
@@ -173,8 +172,7 @@ class ViewerChromeTest {
             canvas.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
             waitUntilBars(shown = true)
 
-            // Focus goes back from the document into the bar: its last button (the menu), then the bookmark, search, annotate
-            // and back.
+            // Focus goes back from the document into the bar: its last button (the menu), then the bookmark, search and back.
             canvas.performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
             val menu = composeRule.onNodeWithContentDescription(context.getString(R.string.viewer_more_options))
             menu.assertIsFocused().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
@@ -182,9 +180,11 @@ class ViewerChromeTest {
             bookmark.assertIsFocused().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
             val search = composeRule.onNodeWithContentDescription(context.getString(R.string.viewer_search))
             search.assertIsFocused().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
-            val annotate = composeRule.onNodeWithTag(ANNOTATE_BUTTON_TAG)
-            annotate.assertIsFocused().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
             composeRule.onNodeWithContentDescription(context.getString(R.string.viewer_back)).assertIsFocused()
+
+            // And on from it to the bar below.
+            canvas.requestFocus().performKeyInput { pressKey(Key.Tab) }
+            composeRule.onNodeWithTag(ANNOTATE_BUTTON_TAG).assertIsFocused()
         } finally {
             instrumentation.setInTouchMode(true)
         }

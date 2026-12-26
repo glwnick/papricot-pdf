@@ -37,6 +37,37 @@ class DocumentCanvasStateTest {
     }
 
     @Test
+    fun theViewStaysOnItsPageAsPagesBeforeItGo() {
+        val state = state()
+        state.goTo(500)
+        state.scrollBy(0f, 321f)
+        val top = state.screenTopOf(500)
+        state.follow(List(990) { PageSize(595f, 842f) }, { page -> (page - 10).takeIf { it >= 0 } }, { it })
+        assertThat(state.currentPage).isEqualTo(490)
+        assertThat(state.screenTopOf(490)).isWithin(0.01).of(top)
+    }
+
+    @Test
+    fun aPageThatMovesAloneIsShownWhereItWent() {
+        val state = state()
+        state.goTo(500)
+        state.follow(
+            List(1000) { PageSize(595f, 842f) },
+            { page -> if (page == 500) 2 else if (page in 2..499) page + 1 else page },
+            { it }
+        )
+        assertThat(state.currentPage).isEqualTo(2)
+    }
+
+    @Test
+    fun whereThePageIsGoneTheNearestOneIsShownFromItsTop() {
+        val state = state()
+        state.goTo(999)
+        state.follow(List(999) { PageSize(595f, 842f) }, { page -> page.takeIf { it < 999 } }, { 998 })
+        assertThat(state.currentPage).isEqualTo(998)
+    }
+
+    @Test
     fun goingToTheFirstPageIsTheStartOfTheDocument() {
         val state = state()
         state.scrollBy(0f, 50_000f)

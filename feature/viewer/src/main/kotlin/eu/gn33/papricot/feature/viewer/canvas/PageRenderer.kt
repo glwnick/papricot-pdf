@@ -64,6 +64,9 @@ internal suspend fun <I : Any> ImageFactory<I>.createFrom(pixels: RenderedPixels
  * Thumbnails ([updateThumbnails], ADR 0020) come after all of that, and stop for a visible page that waits.
  * Images are made from the engine's pixels on [imageDispatcher].
  *
+ * Once an edit moved pages, [movePages] takes the images with them (docs/adr/0065-following-pages.md); while one is on its
+ * way, [session] holds back what it rendered, as it may show another page than its number said when it was asked for.
+ *
  * After an edit, [redraw] renders again the images it changed (ADR 0035), drawing the old ones until then.
  *
  * Every function is called on the main thread, and [scope] must run its coroutines there. Compose reads [generation],
@@ -87,6 +90,10 @@ class PageRenderer<I : Any>(
     var thumbnailGeneration: Int by mutableIntStateOf(0)
         private set
 
+    /** Changes whenever pages move ([movePages]), after which the renderer needs new plans, equal to the last ones or not. */
+    var pageMoves: Int by mutableIntStateOf(0)
+        private set
+
     /** Pages that could not be rendered because they are damaged. */
     var damagedPages: Set<Int> by mutableStateOf(emptySet())
         private set
@@ -105,7 +112,7 @@ class PageRenderer<I : Any>(
     /** Who waits in [awaitViewReady]; let go by [schedule] as the view is complete, at once rather than at a frame. */
     private val viewWaiters = Waiters()
     private val sizesWanted = CompletableDeferred<Unit>()
-    private val sizes = arrayOfNulls<PageSize>(session.info.pageCount)
+    private var sizes = arrayOfNulls<PageSize>(session.pageCount)
     private val inFlight = RenderJobs(scope, MAX_IN_FLIGHT) { key ->
         if (key.isThumbnail) thumbnailGeneration++ else generation++
         schedule()
@@ -207,6 +214,26 @@ class PageRenderer<I : Any>(
         schedule()
     }
 
+    /**
+     * The pages moved: each image goes to where [placeOf] says its page is now, or is let go of where that is null, and
+     * [sizes] are the pages' sizes now, null for those not known. Renders on their way are given up.
+     */
+    fun movePages(sizes: List<PageSize?>, placeOf: (page: Int) -> Int?) {
+        if (closed) return
+        inFlight.cancel { true }
+        cache.movePages(placeOf)
+        this.sizes = sizes.toTypedArray()
+        damagedPages = damagedPages.mapNotNullTo(HashSet(), placeOf)
+        // What was planned for the pages as they were; the canvas and the thumbnails plan again as they lay out the new ones.
+        plan = RenderPlan.EMPTY
+        thumbnails = RenderPlan.EMPTY
+        trimmedView = null
+        pageMoves++
+        generation++
+        thumbnailGeneration++
+        schedule()
+    }
+
     /** Stops all work; the session can be closed afterwards. */
     fun close() {
         closed = true
@@ -220,7 +247,11 @@ class PageRenderer<I : Any>(
 
     private fun schedule() {
         if (closed) return
-        val affordable = if (paused) emptyList() else affordable()
+        val affordable = when {
+            paused -> emptyList()
+            trimmedView != null -> plan.required + thumbnails.required
+            else -> affordable(plan, thumbnails, cache.budgetBytes)
+        }
         val wanted = affordable.mapTo(HashSet()) { it.key }
         // Until the pages on screen are drawn, they have the engine to themselves: nothing planned ahead competes.
         val viewPending = plan.required.any { !it.isDone }
@@ -249,16 +280,6 @@ class PageRenderer<I : Any>(
             else -> missing
         }
         inFlight.start(next.filter { sizes[it.key.page] == it.pageSize }, ::render)
-    }
-
-    /**
-     * What fits the cache's budget: the visible pages' base images always, then the thumbnails' share, then the rest of
-     * the plan. In the order to render them, which puts the thumbnails last.
-     */
-    private fun affordable(): List<PlannedImage> {
-        if (trimmedView != null) return plan.required + thumbnails.required
-        val shown = thumbnails.images.within(cache.budgetBytes / THUMBNAIL_SHARE)
-        return plan.images.within(cache.budgetBytes - shown.sumOf { it.bytes }, plan.requiredCount) + shown
     }
 
     private suspend fun render(image: PlannedImage) {
@@ -296,9 +317,6 @@ class PageRenderer<I : Any>(
     companion object {
         /** Renders running at once: enough to keep the engine's cores busy, few enough to cancel quickly on a fling. */
         const val MAX_IN_FLIGHT: Int = 4
-
-        /** The thumbnails wanted now may take this fraction of the memory budget: one in four bytes. */
-        private const val THUMBNAIL_SHARE = 4
     }
 }
 
@@ -314,4 +332,16 @@ private fun List<PlannedImage>.within(budget: Long, always: Int = 0): List<Plann
 /** Returns once the pages on screen are drawn, for work that goes on for long to let them go first. */
 internal suspend fun PageRenderer<*>.awaitView() {
     if (!isViewComplete) snapshotFlow { isViewComplete }.first { it }
+}
+
+/** The thumbnails wanted now may take this fraction of the memory budget: one in four bytes. */
+private const val THUMBNAIL_SHARE = 4
+
+/**
+ * What fits a cache of [budget] bytes: the visible pages' base images of [plan] always, then the [thumbnails]' share, then
+ * the rest of the plan. In the order to render them, which puts the thumbnails last.
+ */
+private fun affordable(plan: RenderPlan, thumbnails: RenderPlan, budget: Long): List<PlannedImage> {
+    val shown = thumbnails.images.within(budget / THUMBNAIL_SHARE)
+    return plan.images.within(budget - shown.sumOf { it.bytes }, plan.requiredCount) + shown
 }

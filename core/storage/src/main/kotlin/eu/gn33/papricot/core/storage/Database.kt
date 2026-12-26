@@ -16,6 +16,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -160,6 +161,18 @@ interface BookmarkDao {
     /** Returns 0 if the page has no bookmark. */
     @Query("DELETE FROM bookmarks WHERE uri = :uri AND page = :page")
     suspend fun remove(uri: String, page: Int): Int
+
+    @Query("DELETE FROM bookmarks WHERE uri = :uri")
+    suspend fun removeAll(uri: String)
+
+    /** Has [uri] keep [bookmarks] and no others: all of them or, if that fails, those it had. */
+    @Transaction
+    suspend fun replace(uri: String, bookmarks: List<BookmarkEntity>) {
+        removeAll(uri)
+        for (bookmark in bookmarks) {
+            val _ = add(bookmark)
+        }
+    }
 }
 
 /**

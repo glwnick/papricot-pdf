@@ -3,6 +3,7 @@
 
 package eu.gn33.papricot.core.engine.api
 
+import eu.gn33.papricot.core.model.PageIndex
 import java.io.FileDescriptor
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -26,6 +27,18 @@ interface DocumentSaving {
      * the caller still owns [target]. Cancelling the call does not stop a save once it has begun.
      */
     suspend fun save(target: WritableDocumentFile): SaveReport
+
+    /**
+     * Writes [pages], in the order given, with their unsaved edits, into [target], an empty private file, as a PDF of their
+     * own without a password (docs/adr/0067-copying-pages-between-documents.md): with their annotations, form fields, layers,
+     * the links and outline entries between them, and nothing of the other pages. The document itself, and what can be undone
+     * in it, stay as they are, and the caller keeps [target].
+     *
+     * Throws [DocumentDamagedException] if writing fails or what was written does not open again, [IllegalStateException] if
+     * the document is not a PDF, and [IllegalArgumentException] for a page outside it or named twice. Cancelling stops it,
+     * and leaves in [target] whatever was written.
+     */
+    suspend fun extractPages(pages: List<PageIndex>, target: WritableDocumentFile)
 }
 
 /** What a save wrote: only the changes after the original bytes ([incremental]), or the whole file again; [size] in bytes. */

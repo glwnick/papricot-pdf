@@ -12,6 +12,8 @@ import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.storage.ImagePdfWriter
+import eu.gn33.papricot.core.storage.PdfImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -27,7 +29,6 @@ import kotlin.math.min
  */
 internal class DocumentPrint(
     val name: String,
-    val pageCount: Int,
     private val session: DocumentSession,
     original: OriginalFile?,
     private val encoder: StripEncoder,
@@ -36,6 +37,9 @@ internal class DocumentPrint(
 ) {
     private val original = original
         get() = field?.takeIf { isOriginal() }
+
+    /** How many pages there are to print now. */
+    val pageCount: Int get() = session.pageCount
 
     /** Whether the original file is sent, whatever the paper; rendered pages depend on it. */
     val sendsOriginal: Boolean get() = original != null
@@ -86,7 +90,7 @@ internal class DocumentPrint(
             val jpeg = engineCall(page) { session.render(request) }.use(encoder::encode)
             // The pixels cover the page exactly, so each strip's place in points follows from its rows.
             val top = strip.top * size.height / height
-            writer.image(JpegImage(jpeg, width, strip.height), 0f, top, size.width, strip.height * size.height / height)
+            writer.image(PdfImage(jpeg, width, strip.height), 0f, top, size.width, strip.height * size.height / height)
         }
         writer.endPage()
     }

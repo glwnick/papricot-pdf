@@ -233,6 +233,37 @@ class PageRendererTest {
     }
 
     @Test
+    fun imagesMoveWithTheirPagesAndOnlyNewPagesAreRendered() = test { fixture ->
+        val renderer = fixture.renderer
+        renderer.update(fixture.planAt(0.0))
+        advanceUntilIdle()
+        val before = engine.renderRequests.size
+        val first = renderer.cache[PageImageKey.base(0, 1f)]
+        // A new page comes first.
+        renderer.movePages(List(20) { if (it == 0) null else pageSize }) { it + 1 }
+        renderer.learnSizes(0, listOf(pageSize))
+        assertThat(renderer.isViewComplete).isFalse()
+        renderer.update(fixture.planAt(0.0))
+        advanceUntilIdle()
+        assertThat(renderer.cache[PageImageKey.base(1, 1f)]).isSameInstanceAs(first)
+        assertThat(engine.renderRequests.drop(before).map { it.page.value }).containsExactly(0)
+        assertThat(renderer.isViewComplete).isTrue()
+    }
+
+    @Test
+    fun aRenderOnItsWayWhenPagesMovedIsGivenUp() = test { fixture ->
+        val gate = CompletableDeferred<Unit>()
+        engine.beforeRender = { gate.await() }
+        val renderer = fixture.renderer
+        renderer.update(fixture.planAt(0.0))
+        advanceUntilIdle()
+        renderer.movePages(List(20) { pageSize }) { 19 - it }
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(renderer.cache.size).isEqualTo(0)
+    }
+
+    @Test
     fun keepsAtMostFourRendersInFlight() = test { fixture ->
         val gate = CompletableDeferred<Unit>()
         var running = 0

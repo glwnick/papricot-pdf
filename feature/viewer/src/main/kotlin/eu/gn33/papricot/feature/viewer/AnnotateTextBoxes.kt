@@ -84,6 +84,13 @@ internal class AnnotateTextBoxes(
         annotate(open.page, content) { pending.remove(open) }
     }
 
+    /** The pages moved: the box being written goes with its page, or away with it. */
+    fun pagesMoved(pages: MovedPages) {
+        val open = draft ?: return
+        val page = pages.of(open.page)
+        if (page == null) draft = null else open.page = page
+    }
+
     /** The text being written, whose edits undo and redo take back and make again first. */
     val text: TextFieldState? get() = draft?.text
 

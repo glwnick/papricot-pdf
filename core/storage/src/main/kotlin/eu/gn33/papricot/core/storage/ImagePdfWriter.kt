@@ -1,19 +1,19 @@
 // SPDX-FileCopyrightText: 2026 The Papricot Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package eu.gn33.papricot.feature.viewer
+package eu.gn33.papricot.core.storage
 
 import java.io.OutputStream
 import java.math.BigDecimal
 import java.math.RoundingMode
 
 /**
- * Writes a PDF whose pages are JPEG images, for printing rendered pages (docs/adr/0028-print.md): each image goes to
- * [output] as soon as it is added, so a long document never collects in memory. Pages are added with [beginPage],
- * [image] and [endPage], in order; [finish] writes the page tree and the file's end, and does not close [output].
- * Not thread-safe.
+ * Writes a PDF whose pages are images, for printing rendered pages (docs/adr/0028-print.md) and for pages made of pictures
+ * (docs/adr/0068-inserting-pages.md): each image goes to [output] as soon as it is added, so a long document never collects
+ * in memory. Pages are added with [beginPage], [image] and [endPage], in order; [finish] writes the page tree and the
+ * file's end, and does not close [output]. Not thread-safe.
  */
-internal class ImagePdfWriter(output: OutputStream) {
+class ImagePdfWriter(output: OutputStream) {
     private val out = CountingStream(output)
 
     /** Each object's offset in the file, by object number - 1. Objects 1 and 2, the catalog and the page tree, come last. */
@@ -38,28 +38,34 @@ internal class ImagePdfWriter(output: OutputStream) {
      * Draws [image] on the open page in the rectangle of [width] by [height] points whose top left corner is [left],
      * [top] from the page's top left corner. Later images cover earlier ones.
      */
-    fun image(image: JpegImage, left: Float, top: Float, width: Float, height: Float) {
+    fun image(image: PdfImage, left: Float, top: Float, width: Float, height: Float) {
         val open = checkNotNull(page) { "No page is open" }
-        val id = startObject()
-        out.write(
-            "<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB " +
-                "/BitsPerComponent 8 /Filter /DCTDecode /Length ${image.bytes.size} >>\nstream\n",
+        val colors = image.colors
+        val plain = if (colors.components == 1) "/DeviceGray" else "/DeviceRGB"
+        val space = colors.profile?.let { "[/ICCBased ${stream("/N ${colors.components} /Alternate $plain", it)} 0 R]" } ?: plain
+        val id = stream(
+            "/Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace $space /BitsPerComponent 8 " +
+                image.encoding.entries(image),
+            image.bytes,
         )
-        out.write(image.bytes)
-        out.write("\nendstream\nendobj\n")
-        val bottom = open.height - top - height
         open.images += id
-        open.content.append("q ${number(width)} 0 0 ${number(height)} ${number(left)} ${number(bottom)} cm /Im$id Do Q\n")
+        val place = matrixOf(image.turn, left, open.height - top - height, width, height).joinToString(" ", transform = ::number)
+        open.content.append("q $place cm /Im$id Do Q\n")
+    }
+
+    /** Writes [bytes] as a stream with [entries] of its dictionary, and returns its number. */
+    private fun stream(entries: String, bytes: ByteArray): Int {
+        val number = startObject()
+        out.write("<< $entries /Length ${bytes.size} >>\nstream\n")
+        out.write(bytes)
+        out.write("\nendstream\nendobj\n")
+        return number
     }
 
     /** Ends the open page. */
     fun endPage() {
         val open = checkNotNull(page) { "No page is open" }
-        val content = open.content.toString().toByteArray(Charsets.US_ASCII)
-        val contentNumber = startObject()
-        out.write("<< /Length ${content.size} >>\nstream\n")
-        out.write(content)
-        out.write("\nendstream\nendobj\n")
+        val contentNumber = stream("", open.content.toString().toByteArray(Charsets.US_ASCII))
         val xObjects = open.images.joinToString(" ") { "/Im$it $it 0 R" }
         val pageNumber = startObject()
         out.write(
@@ -120,6 +126,25 @@ internal class ImagePdfWriter(output: OutputStream) {
         private const val DECIMALS = 4
         private val HEADER = "%PDF-1.4\n%".toByteArray(Charsets.US_ASCII) + byteArrayOf(-30, -29, -49, -45, '\n'.code.toByte())
 
+        /**
+         * What draws an image of one by one, [turn]ed, in the box of [width] by [height] whose lower left corner is at [x], [y]:
+         * the corner its first column and last row meet in, and the ways its rows and columns go, as EXIF has them.
+         */
+        internal fun matrixOf(turn: PictureTurn, x: Float, y: Float, width: Float, height: Float): List<Float> {
+            val right = x + width
+            val top = y + height
+            return when (turn) {
+                PictureTurn.None -> listOf(width, 0f, 0f, height, x, y)
+                PictureTurn.Mirrored -> listOf(-width, 0f, 0f, height, right, y)
+                PictureTurn.HalfTurn -> listOf(-width, 0f, 0f, -height, right, top)
+                PictureTurn.UpsideDownMirrored -> listOf(width, 0f, 0f, -height, x, top)
+                PictureTurn.MirroredLeft -> listOf(0f, -height, -width, 0f, right, top)
+                PictureTurn.Right -> listOf(0f, -height, width, 0f, x, top)
+                PictureTurn.MirroredRight -> listOf(0f, height, width, 0f, x, y)
+                PictureTurn.Left -> listOf(0f, height, -width, 0f, right, y)
+            }
+        }
+
         /** A PDF number: no exponent, at most [DECIMALS] decimals, no trailing zeros, the same in every locale. */
         internal fun number(value: Float): String {
             require(value.isFinite()) { "Not a number: $value" }
@@ -128,9 +153,31 @@ internal class ImagePdfWriter(output: OutputStream) {
     }
 }
 
-/** A JPEG file's [bytes], an image of [width] by [height] pixels in RGB. */
-internal class JpegImage(val bytes: ByteArray, val width: Int, val height: Int) {
+/**
+ * What the pixels of an image are: [components] of 8 bits (gray, or red, green and blue), and what they look like by
+ * [profile], if it says.
+ */
+class ImageColors(val components: Int, val profile: ByteArray? = null)
+
+/** An image of [width] by [height] pixels of [colors], whose [bytes] are [encoding]d; [turn] is how it is to be drawn. */
+class PdfImage(
+    val bytes: ByteArray,
+    val width: Int,
+    val height: Int,
+    val encoding: Encoding = Encoding.Jpeg,
+    val colors: ImageColors = ImageColors(components = 3),
+    val turn: PictureTurn = PictureTurn.None,
+) {
     init {
         require(width > 0 && height > 0) { "Empty image: $width x $height" }
+    }
+
+    enum class Encoding(internal val entries: (PdfImage) -> String) {
+        Jpeg({ "/Filter /DCTDecode" }),
+
+        /** Without loss, each row filtered first as PNG does it. */
+        Filtered({
+            "/Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors ${it.colors.components} /BitsPerComponent 8 /Columns ${it.width} >>"
+        }),
     }
 }

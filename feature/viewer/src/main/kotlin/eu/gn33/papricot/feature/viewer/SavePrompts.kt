@@ -255,6 +255,8 @@ private fun NotRestoredDialog(reason: NotRestoredReason, dismiss: () -> Unit) {
 @Composable
 private fun SignaturesDialog(question: SignatureQuestion, actions: ChangeActions) {
     val (title, accept) = when (question) {
+        SignatureQuestion.Pages -> R.string.viewer_signatures_pages_title to R.string.viewer_signatures_pages
+        SignatureQuestion.PagesForbidden -> R.string.viewer_signatures_pages_forbidden_title to null
         SignatureQuestion.Editing -> R.string.viewer_signatures_edit_title to R.string.viewer_signatures_edit
         SignatureQuestion.Saving -> R.string.viewer_signatures_save_title to R.string.viewer_signatures_save
     }
@@ -262,11 +264,22 @@ private fun SignaturesDialog(question: SignatureQuestion, actions: ChangeActions
         onDismissRequest = actions.keepSignatures,
         modifier = Modifier.testTag(SIGNATURES_DIALOG_TAG),
         title = { Text(stringResource(title)) },
-        text = { Text(stringResource(R.string.viewer_signatures_text)) },
+        text = {
+            Text(
+                stringResource(
+                    when (question) {
+                        SignatureQuestion.Pages -> R.string.viewer_signatures_pages_text
+                        SignatureQuestion.PagesForbidden -> R.string.viewer_signatures_pages_forbidden_text
+                        SignatureQuestion.Editing, SignatureQuestion.Saving -> R.string.viewer_signatures_text
+                    },
+                ),
+            )
+        },
         confirmButton = {
             DialogButtons {
-                PlainButton(onClick = actions.keepSignatures) { Text(stringResource(R.string.viewer_cancel)) }
-                PlainButton(onClick = actions.allowEditing) { Text(stringResource(accept)) }
+                val leave = if (accept == null) UiR.string.ui_ok else R.string.viewer_cancel
+                PlainButton(onClick = actions.keepSignatures) { Text(stringResource(leave)) }
+                if (accept != null) PlainButton(onClick = actions.allowEditing) { Text(stringResource(accept)) }
             }
         },
     )

@@ -7,12 +7,19 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
 
 /** What the reader is asked before signatures break. */
 internal enum class SignatureQuestion {
     /** Before the first edit of a document that is saved in full. */
     Editing,
+
+    /** Before the first change of the pages of a signed document, which readers count as breaking its signatures. */
+    Pages,
+
+    /** Told, not asked: whoever certified the document does not allow its pages to change. */
+    PagesForbidden,
 
     /** Before the first save of a document the engine repaired while reading it, so it is saved in full after all. */
     Saving,
@@ -42,12 +49,36 @@ internal class SignatureConsent(private val session: DocumentSession) {
 
     private var accepted = false
 
+    /** Whether the pages may be moved, deleted or added to, as with [editingAllowed]. */
+    private var pagesAllowed = !signed
+
+    val changingPagesAllowed: Boolean get() = editingAllowed && pagesAllowed
+
+    /** Whether [edit] may be made. */
+    fun allows(edit: DocumentEdit): Boolean = if (edit is DocumentEdit.PagesEdit) changingPagesAllowed else editingAllowed
+
     /** What to do once the reader accepted. */
     private var afterAllowing: (() -> Unit)? = null
 
     /** Runs [then], a way into editing, now if edits are allowed, otherwise once the reader accepted them. */
     fun startEditing(then: () -> Unit) {
         if (editingAllowed) then() else ask(SignatureQuestion.Editing, then)
+    }
+
+    /**
+     * Runs [then], a way into changing the pages, now if that is allowed, otherwise once the reader accepted that it breaks the
+     * signatures; never in a certified document, whose certificate allows other changes at most (docs/adr/0065-following-pages.md).
+     */
+    fun startChangingPages(then: () -> Unit) = when {
+        session.info.certification != null -> ask(SignatureQuestion.PagesForbidden) {}
+        changingPagesAllowed -> then()
+        else -> ask(SignatureQuestion.Pages, then)
+    }
+
+    /** Edits kept from last time are made again, which the reader allowed then. */
+    fun allowAgain() {
+        if (!editingAllowed) allow()
+        pagesAllowed = true
     }
 
     /**
@@ -70,6 +101,7 @@ internal class SignatureConsent(private val session: DocumentSession) {
     fun allow() {
         editingAllowed = true
         accepted = true
+        if (asking == SignatureQuestion.Pages) pagesAllowed = true
         asking = null
         afterAllowing?.let { start ->
             afterAllowing = null

@@ -95,6 +95,12 @@ interface IEngineSession {
     EditReply fillField(
         int page, int action, int widget, in @nullable String value, in @nullable String[] values, in @nullable int[] answers);
 
+    /**
+     * The count pages of the PDF in file, which needs no password, put before the page at before
+     * (docs/adr/0067-copying-pages-between-documents.md): read from its descriptor, or from memory for one that is not a file.
+     */
+    EditReply insertPages(in @nullable ParcelFileDescriptor file, in @nullable SharedMemory memory, int count, int before);
+
     EditReply undo();
 
     EditReply redo();
@@ -106,6 +112,12 @@ interface IEngineSession {
      * document from it from then on (docs/adr/0036-saving.md).
      */
     SaveReply save(in ParcelFileDescriptor target);
+
+    /**
+     * Writes these pages into target, an empty private file, as a PDF of their own, and returns an error code;
+     * cancel(requestId) aborts it.
+     */
+    int extractPages(long requestId, in int[] pages, in ParcelFileDescriptor target);
 
     /**
      * Writes the document and a digital signature on the page, which signer makes, into target, as save does, but goes on

@@ -78,7 +78,7 @@ internal fun AnnotateControls(mode: AnnotateMode) {
 }
 
 /** What the tool bar along the bottom edge covers of the document above the navigation bar: its row and hairline. */
-internal val TOOL_BAR_COVER: Dp = 64.dp + DividerDefaults.Thickness
+internal val TOOL_BAR_COVER: Dp = BOTTOM_BAR_COVER
 
 /**
  * Annotate mode's tools over the document, at their [place]: the tools, the current one's color and width, which

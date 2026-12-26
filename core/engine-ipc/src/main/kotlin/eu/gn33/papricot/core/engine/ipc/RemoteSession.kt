@@ -263,6 +263,7 @@ internal class RemoteSession(
             if (edit is DocumentEdit.AddOutlineEntries) {
                 require(edit.entries.all { it.page.value < pageCount }) { "An outline entry goes outside the document" }
             }
+            if (edit is DocumentEdit.InsertPages) return editResult(null) { SourceTransfer.insert(edit, remote) }
             val parcel = DocumentEdits.encode(edit).also { it.scripts = scripts != FormScripts.Off }
             return editResult(null) { remote.editDocument(parcel) }
         }
@@ -315,6 +316,18 @@ internal class RemoteSession(
         check(null, reply.error)
         target.close()
         return decoded(null) { SaveReport(reply.incremental, reply.size) }
+    }
+
+    /** The engine writes through its own copy of the file's descriptor. */
+    override suspend fun extractPages(pages: List<PageIndex>, target: WritableDocumentFile) {
+        require(target is FileDescriptorFile) { "The isolated engine writes only into a file descriptor" }
+        DocumentSession.requireExtractable(pages, pageCount)
+        val numbers = pages.map { it.value }.toIntArray()
+        val id = nextRequestId.incrementAndGet()
+        val error = call(onCancel = { remote.cancel(id) }) {
+            ParcelFileDescriptor.dup(target.fileDescriptor).use { remote.extractPages(id, numbers, it) }
+        }
+        check(null, error)
     }
 
     /** The engine writes through its own copy of the file's descriptor and has [signer] called here, once. */
