@@ -617,8 +617,8 @@
     <string name="viewer_pages_select_all">Select all</string>
     <string name="viewer_pages_select_none">Clear selection</string>
     <string name="viewer_pages_move">Move</string>
-    <string name="viewer_pages_left">Rotate left</string>
-    <string name="viewer_pages_right">Rotate right</string>
+    <string name="viewer_pages_rotate">Rotate</string>
+    <string name="viewer_pages_extract">Extract</string>
     <string name="viewer_pages_duplicate">Duplicate</string>
     <string name="viewer_pages_delete">Delete</string>
     <plurals name="viewer_pages_move_title">
@@ -682,4 +682,40 @@
     <string name="viewer_insert_picture_unreadable">Nothing was inserted. Couldn’t read picture %1$,d</string>
     <string name="viewer_insert_too_many">The document would have too many pages</string>
     <string name="viewer_insert_no_space">Your storage may be full, so nothing was inserted</string>
+    <!-- Extracting and splitting (docs/adr/0069-extracting-and-splitting.md). -->
+    <string name="viewer_split_menu">Split into files…</string>
+    <string name="viewer_split_title">Split into files</string>
+    <string name="viewer_split_every">Every so many pages</string>
+    <string name="viewer_split_ranges">Pages I choose</string>
+    <string name="viewer_split_chapters">Chapters of the table of contents</string>
+    <string name="viewer_split_every_label">Pages in each file</string>
+    <string name="viewer_split_every_hint">From 1 to %1$,d</string>
+    <string name="viewer_split_ranges_label">Pages</string>
+    <string name="viewer_split_ranges_hint">One file for each part, as in 1–3, 5. The last page is %1$,d</string>
+    <string name="viewer_split_no_password">The new files won’t have a password.</string>
+    <!-- How many files there will be, above their names. -->
+    <plurals name="viewer_split_files">
+        <item quantity="one">%1$,d file</item>
+        <item quantity="other">%1$,d files</item>
+    </plurals>
+    <string name="viewer_split_choose_folder">Choose folder</string>
+    <string name="viewer_export_one">Writing the file…</string>
+    <!-- Which file is being written, of how many. -->
+    <string name="viewer_export_progress">Writing file %1$,d of %2$,d…</string>
+    <string name="viewer_export_stop">Stop</string>
+    <string name="viewer_export_one_done">Pages saved to a new file</string>
+    <string name="viewer_export_one_done_unprotected">Pages saved to a new file, which has no password</string>
+    <string name="viewer_export_pages_lost">The pages changed, so no file was written. Select them again</string>
+    <string name="viewer_export_one_stopped">Stopped. No file was written</string>
+    <string name="viewer_export_one_damaged">These pages are damaged, so no file was written</string>
+    <string name="viewer_export_one_not_written">The file couldn’t be written. Your storage may be full</string>
+    <string name="viewer_export_own_file">This is the open document itself. Choose another file</string>
+    <plurals name="viewer_export_done">
+        <item quantity="one">%1$,d file saved</item>
+        <item quantity="other">%1$,d files saved</item>
+    </plurals>
+    <!-- How many files were written, of how many. -->
+    <string name="viewer_export_stopped">Stopped. Files saved: %1$,d of %2$,d</string>
+    <string name="viewer_export_damaged">A page is damaged. Files saved: %1$,d of %2$,d</string>
+    <string name="viewer_export_not_written">A file couldn’t be written. Files saved: %1$,d of %2$,d</string>
 </resources>

@@ -23,6 +23,7 @@ import eu.gn33.papricot.core.model.XfaForm
 import eu.gn33.papricot.core.signing.DocumentToSign
 import eu.gn33.papricot.core.signing.SignatureChecks
 import eu.gn33.papricot.core.storage.DocumentFiles
+import eu.gn33.papricot.core.storage.DocumentFolders
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.storage.PictureWriter
@@ -137,7 +138,7 @@ class ViewerViewModel internal constructor(
     private val places = PlaceMemory(history)
     private val openHistory = OpenHistory(history, runtime.thumbnails, workDispatcher, imageDispatcher)
 
-    private val tools = DocumentTools(engine, sources, files, runtime.settings.pictures, workDispatcher)
+    private val tools = DocumentTools(engine, sources, files, runtime.settings.pictures, runtime.settings.folders, workDispatcher)
     private val editTerms = EditTerms(history.unsavedEdits, runtime.settings.formScripts)
 
     /** Whether the open document needed a password: its content then stays out of the history (no thumbnail). */
@@ -424,14 +425,16 @@ private class UriRequest(private val document: Uri, private val sources: Documen
 /**
  * What the app gives the viewer: [imageBudgetBytes] bounds the rendered images it keeps (`PLAN.md` section 7: about 40% of
  * the app's memory class), [formScripts] is whether the scripts of forms run (docs/adr/0053-form-scripts.md),
- * [signatures] checks signatures (docs/adr/0062-signature-validation.md), of which nothing is said without it, and [pictures]
- * makes pages of pictures (docs/adr/0068-inserting-pages.md), none of which can be read without it.
+ * [signatures] checks signatures (docs/adr/0062-signature-validation.md), of which nothing is said without it, [pictures]
+ * makes pages of pictures (docs/adr/0068-inserting-pages.md), none of which can be read without it, and [folders] makes new
+ * files (docs/adr/0069-extracting-and-splitting.md), which nothing can without it.
  */
 class ViewerSettings(
     val imageBudgetBytes: Long,
     val formScripts: Flow<Boolean> = flowOf(true),
     val signatures: SignatureChecks? = null,
     val pictures: PictureWriter = PictureWriter { _, _, _, _ -> throw UnreadablePictureException(0) },
+    val folders: DocumentFolders = DocumentFolders.None,
 )
 
 /**

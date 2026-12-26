@@ -23,13 +23,14 @@ internal enum class Panel(val isAtSide: Boolean = false) {
     PageLayout,
     ReadingMode,
     ReadingOptions,
+    Split,
     Properties,
 }
 
 /**
  * Shows [panel] over [document]: the "Go to page" dialog ([goTo] a page), the page layout sheet ([mode], changed by
- * [onLayout]), the reading mode and reading options sheets ([reading]), or the properties sheet, which tells the
- * size of the [page] the reader is on.
+ * [onLayout]), the reading mode and reading options sheets ([reading]), the dialog that splits the document, or the
+ * properties sheet, which tells the size of the [page] the reader is on.
  */
 @Composable
 internal fun OpenPanel(
@@ -49,6 +50,7 @@ internal fun OpenPanel(
         Panel.PageLayout -> PageLayoutSheet(mode, onChange = onLayout, onDismiss = onClose)
         Panel.ReadingMode -> ReadingModeSheet(reading.colors, onChange = reading.onChange, onDismiss = onClose)
         Panel.ReadingOptions -> ReadingOptionsSheet(reading.options, onChange = reading.onOptionsChange, onDismiss = onClose)
+        Panel.Split -> SplitDialog(document, onDismiss = onClose)
         Panel.Properties -> PropertiesSheet(document, page, onDismiss = onClose)
     }
 }

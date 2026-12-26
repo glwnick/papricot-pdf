@@ -6,6 +6,7 @@ package eu.gn33.papricot.e2e
 import android.annotation.SuppressLint
 import android.app.Instrumentation
 import android.content.Intent
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.os.ParcelFileDescriptor
 import androidx.test.uiautomator.By
@@ -18,7 +19,9 @@ import androidx.test.uiautomator.Until
 /** The installed app, driven from outside its process as a user and Android do, so tests can stop and start it. */
 internal class InstalledApp(private val instrumentation: Instrumentation) {
     val device: UiDevice = UiDevice.getInstance(instrumentation)
-    private val resources = instrumentation.context.packageManager.getResourcesForApplication(PACKAGE)
+
+    /** The app's own words and pictures. */
+    val resources: Resources = instrumentation.context.packageManager.getResourcesForApplication(PACKAGE)
 
     /** As after installing: no recent documents, no permissions kept. Stops the app too. */
     fun clear() {
@@ -109,7 +112,7 @@ internal class InstalledApp(private val instrumentation: Instrumentation) {
         }
 
     private companion object {
-        const val PACKAGE = "eu.gn33.papricot"
+        const val PACKAGE = APP_PACKAGE
         const val TIMEOUT_MS = 20_000L
         const val POLL_MS = 200L
         const val DIALOG_TIMEOUT_MS = 2_000L
@@ -141,3 +144,13 @@ internal fun InstalledApp.findStill(description: String): UiObject2 {
 
 private const val STILL_MS = 100L
 private const val STILL_TIMEOUT_NS = 20_000_000_000L
+
+private const val APP_PACKAGE = "eu.gn33.papricot"
+
+/** The app's plural [name] for [count]. */
+@SuppressLint("DiscouragedApi")
+internal fun InstalledApp.plural(name: String, count: Int): String {
+    val id = resources.getIdentifier("$APP_PACKAGE:plurals/$name", null, null)
+    check(id != 0) { "The app has no plural $name" }
+    return resources.getQuantityString(id, count, count)
+}

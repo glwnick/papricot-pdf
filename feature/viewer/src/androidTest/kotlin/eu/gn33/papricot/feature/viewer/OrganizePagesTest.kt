@@ -189,8 +189,11 @@ class OrganizePagesTest {
         val upright = document.pageSizes[1]
         tap(ORGANIZE_RIGHT_TAG)
         composeRule.waitUntil(TIMEOUT_MS) { document.pageSizes[1].width == upright.height }
-        tap(ORGANIZE_LEFT_TAG)
-        composeRule.waitUntil(TIMEOUT_MS) { document.pageSizes[1] == upright }
+        repeat(3) { turn ->
+            tap(ORGANIZE_RIGHT_TAG)
+            composeRule.waitUntil(TIMEOUT_MS) { document.changes.steps == turn + 2 }
+        }
+        assertThat(document.pageSizes[1]).isEqualTo(upright)
 
         tap(ORGANIZE_DUPLICATE_TAG)
         assertOrder(1, 2, PAGES + 1, 3, 4, 5, 6, 7, 8)
@@ -205,7 +208,7 @@ class OrganizePagesTest {
         composeRule.onNodeWithText(context.getString(R.string.viewer_undo)).performClick()
         assertOrder(1, 2, BACK, 3, 4, 5, 6, 7, 8)
 
-        repeat(3) { tapNamed(R.string.viewer_undo) }
+        repeat(5) { tapNamed(R.string.viewer_undo) }
         assertOrder(1, 2, 3, 4, 5, 6, 7, 8)
         composeRule.waitUntil(TIMEOUT_MS) { !document.changes.editState.canUndo }
         tapNamed(R.string.viewer_organize_done)
@@ -220,7 +223,7 @@ class OrganizePagesTest {
         tapNamed(R.string.viewer_pages_select_all)
         composeRule.onNodeWithTag(ORGANIZE_DELETE_TAG).assertIsNotEnabled()
         composeRule.onNodeWithTag(ORGANIZE_MOVE_TAG).assertIsNotEnabled()
-        composeRule.onNodeWithTag(ORGANIZE_LEFT_TAG).assertIsEnabled()
+        composeRule.onNodeWithTag(ORGANIZE_EXTRACT_TAG).assertIsEnabled()
         tapNamed(R.string.viewer_pages_select_none)
         page(1).assertIsNotSelected()
     }
@@ -397,7 +400,7 @@ class OrganizePagesTest {
         restoration.emulateSavedInstanceStateRestore()
         composeRule.waitUntilExactlyOneExists(hasTestTag(ORGANIZE_GRID_TAG), TIMEOUT_MS)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(ORGANIZE_LEFT_TAG).assertDoesNotExist()
+        composeRule.onNodeWithTag(ORGANIZE_RIGHT_TAG).assertDoesNotExist()
     }
 
     @Test

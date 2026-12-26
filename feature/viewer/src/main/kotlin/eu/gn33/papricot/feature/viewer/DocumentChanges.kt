@@ -457,7 +457,8 @@ internal fun DocumentChanges.leave(then: () -> Unit) {
  */
 internal class EditTerms(val edits: UnsavedEdits = UnsavedEdits.None, val formScripts: Flow<Boolean> = flowOf(true))
 
-private suspend fun DocumentFiles.fingerprintOrNull(document: String): FileFingerprint? = try {
+/** What [document] holds now; null if it cannot be read. */
+internal suspend fun DocumentFiles.fingerprintOrNull(document: String): FileFingerprint? = try {
     fingerprint(document)
 } catch (expected: IOException) {
     null

@@ -18,6 +18,7 @@ import eu.gn33.papricot.core.settings.SettingsRepository
 import eu.gn33.papricot.core.signing.SignatureChecker
 import eu.gn33.papricot.core.storage.ContentDocumentAvailability
 import eu.gn33.papricot.core.storage.ContentDocumentFiles
+import eu.gn33.papricot.core.storage.ContentDocumentFolders
 import eu.gn33.papricot.core.storage.ContentDocumentSources
 import eu.gn33.papricot.core.storage.ContentPictureWriter
 import eu.gn33.papricot.core.storage.ContentUriPermissions
@@ -81,7 +82,7 @@ abstract class AppModule {
         fun viewerSettings(@ApplicationContext context: Context, settings: SettingsRepository, checker: SignatureChecker): ViewerSettings {
             val memoryClassMb = context.getSystemService(ActivityManager::class.java).memoryClass
             val budget = memoryClassMb * BYTES_PER_MB * IMAGE_BUDGET_PERCENT / PERCENT
-            return ViewerSettings(budget, settings.formScripts, checker, ContentPictureWriter(context))
+            return ViewerSettings(budget, settings.formScripts, checker, ContentPictureWriter(context), ContentDocumentFolders(context))
         }
 
         @Provides

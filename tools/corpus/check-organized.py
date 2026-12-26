@@ -4,7 +4,8 @@
 """Checks the file OrganizePagesEndToEndTest organized through the app on each connected device
 (docs/adr/0066-organizing-pages.md): qpdf finds nothing wrong with it, and Poppler finds each page where the test put it,
 turned as it left it. And the file InsertPagesEndToEndTest put pages into (docs/adr/0068-inserting-pages.md): Poppler,
-Ghostscript, PDFium and pdf.js draw a blue picture and an empty page where the test put them, and the others with something.
+Ghostscript, PDFium and pdf.js draw a blue picture and an empty page where the test put them, and the others with something. And the files SplitDocumentEndToEndTest had written
+(docs/adr/0069-extracting-and-splitting.md): each has its pages of the document and nothing of the others.
 
 Usage: check-organized.py   (devices from `adb devices`; run after the device tests)
 """
@@ -35,6 +36,13 @@ READERS = ("poppler", "ghostscript", "pdfium", "pdfjs")
 EXPECTED_INSERTED = ["Page one", "", "", "Papricot smoke test", "Page two", "Page two", "Page three", "Page four", "Page five",
                      "Page six", "Page seven"]
 BLANK, PICTURE = 1, 2
+
+
+SPLIT = "/data/local/tmp/papricot-split"
+WORDS = ["Page one", "Page two", "Page three", "Page four", "Page five", "Page six", "Page seven"]
+# Which pages of the fixture, from 1, each file has; the names begin with the document's, which is another in every run.
+EXPECTED_SPLIT = {"parts": {" - 1-3.pdf": (1, 2, 3), " - 4-6.pdf": (4, 5, 6), " - 7.pdf": (7,), " - 2.pdf": (2,), " - 5-7.pdf": (5, 6, 7)},
+                  "": {"extracted.pdf": (1, 3)}}
 
 
 def run(*command):
@@ -84,6 +92,41 @@ def problem_of_inserted(path):
     return None
 
 
+def problem_of_part(path, pages):
+    """What is wrong with a file that should have these [pages] of the fixture, or None."""
+    checked = run("qpdf", "--check", path)
+    if checked.returncode != 0:
+        return "qpdf: " + checked.stdout.strip().replace("\n", "; ")
+    said = [text for text, _ in pages_of(path)]
+    expected = [WORDS[page - 1] for page in pages]
+    if said != expected:
+        return f"the pages say {said}, not {expected}"
+    content = subprocess.run(["qpdf", "--qdf", "--object-streams=disable", path, "-"], stdout=subprocess.PIPE, check=True).stdout
+    # The words of a page stand in its content as they are.
+    left = [word for word in WORDS if word not in expected and word.encode() in content]
+    if any(word.encode() not in content for word in expected):
+        return "the words of its own pages are not found, so those of others would not be"
+    return f"it still holds {left}" if left else None
+
+
+def problem_of_split(serial, folder):
+    """What is wrong with the files the test had written, or None."""
+    pulled = os.path.join(folder, f"{serial}-split")
+    if run(ADB, "-s", serial, "pull", SPLIT, pulled).returncode != 0:
+        return "it left no files"
+    for place, files in EXPECTED_SPLIT.items():
+        here = os.path.join(pulled, place)
+        names = [name for name in os.listdir(here) if name.endswith(".pdf")] if os.path.isdir(here) else []
+        if len(names) != len(files):
+            return f"{place or 'the folder'} has {names}"
+        for end, pages in files.items():
+            path = next((os.path.join(pulled, place, name) for name in names if name.endswith(end)), None)
+            problem = f"no file{end}" if path is None else problem_of_part(path, pages)
+            if problem is not None:
+                return f"{place} {end}: {problem}"
+    return None
+
+
 def checked_file(serial, folder, on_device, problem_in, test):
     """What is wrong with the file [test] left [on_device], or None. The check itself must see a page in the wrong place."""
     path = os.path.join(folder, f"{serial}-{os.path.basename(on_device)}")
@@ -109,6 +152,10 @@ def main():
                 problem = checked_file(serial, folder, on_device, problem_in, test)
                 print(f"{'OK  ' if problem is None else 'FAIL'}  {serial}: {test}: {problem or 'every page is where it was put'}")
                 failed |= problem is not None
+            problem = problem_of_split(serial, folder)
+            print(f"{'OK  ' if problem is None else 'FAIL'}  {serial}: SplitDocumentEndToEndTest: "
+                  f"{problem or 'every file has its pages and nothing of the others'}")
+            failed |= problem is not None
     sys.exit(1 if failed else 0)
 
 

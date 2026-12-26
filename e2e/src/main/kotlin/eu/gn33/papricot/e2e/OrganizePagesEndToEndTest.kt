@@ -69,7 +69,7 @@ class OrganizePagesEndToEndTest {
         page("3", FOURTH, PAGES).click()
         tap("viewer_pages_delete")
         page("A-2", LEFT, LEFT).click()
-        tap("viewer_pages_right")
+        tap("viewer_pages_rotate")
         app.device.waitForIdle()
 
         app.leaveAndKill()

@@ -9,5 +9,11 @@
             android:name="eu.gn33.papricot.core.storage.WritableDocumentsProvider"
             android:authorities="eu.gn33.papricot.core.storage.test.writable"
             android:exported="false" />
+        <provider
+            android:name="eu.gn33.papricot.core.storage.FolderDocumentsProvider"
+            android:authorities="eu.gn33.papricot.core.storage.test.folders"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS" />
     </application>
 </manifest>

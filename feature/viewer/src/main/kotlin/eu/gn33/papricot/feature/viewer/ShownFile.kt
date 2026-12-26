@@ -92,6 +92,9 @@ class ShownFile internal constructor(
     /** New pages on their way into the document. */
     internal val insertion = PageInsertion(changes, tools, scope, ::edit)
 
+    /** Pages on their way into files of their own. */
+    internal val export = PageExport(changes, tools, scope, engineStopped)
+
     /** The document on its way to be signed digitally, for the screen that signs it. */
     internal var signing: DigitalSigning? = null
         private set
@@ -116,6 +119,7 @@ class ShownFile internal constructor(
     /** The document closes, and what it was signed into goes. */
     internal fun close() {
         insertion.close()
+        export.stop()
         signing?.forget()
         changes.close()
     }

@@ -3,7 +3,6 @@
 
 package eu.gn33.papricot.e2e
 
-import android.annotation.SuppressLint
 import android.content.pm.PackageManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -73,11 +72,7 @@ class CrashReportsEndToEndTest {
     private fun reports(): List<String> = app.shell("run-as $PACKAGE ls no_backup/crashes").lines().filter { it.startsWith("crash-") }
 
     /** The settings' words for one crash report. */
-    @SuppressLint("DiscouragedApi")
-    private fun oneReport(): String {
-        val resources = instrumentation.context.packageManager.getResourcesForApplication(PACKAGE)
-        return resources.getQuantityString(resources.getIdentifier("settings_crash_reports_count", "plurals", PACKAGE), 1, 1)
-    }
+    private fun oneReport() = app.plural("settings_crash_reports_count", 1)
 
     private companion object {
         const val PACKAGE = "eu.gn33.papricot"

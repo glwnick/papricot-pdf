@@ -82,8 +82,8 @@ internal const val ORGANIZE_GRID_TAG: String = "organize_grid"
 internal const val ORGANIZE_TOP_BAR_TAG: String = "organize_top_bar"
 
 internal const val ORGANIZE_MOVE_TAG: String = "organize_move"
-internal const val ORGANIZE_LEFT_TAG: String = "organize_left"
 internal const val ORGANIZE_RIGHT_TAG: String = "organize_right"
+internal const val ORGANIZE_EXTRACT_TAG: String = "organize_extract"
 internal const val ORGANIZE_DUPLICATE_TAG: String = "organize_duplicate"
 internal const val ORGANIZE_DELETE_TAG: String = "organize_delete"
 
@@ -99,6 +99,7 @@ internal class OrganizerContent(val document: ShownDocument, val currentPage: In
 internal fun Organizer(mode: OrganizeMode, content: OrganizerContent, messages: SnackbarHostState, barHeight: Dp) {
     val document = content.document
     val title = stringResource(R.string.viewer_organize)
+    val extract = rememberExtracting(document) { mode.selection.pages }
     val focus = remember { FocusRequester() }
     Surface(
         // It has the keyboard's focus itself at first, as a button takes none while the reader uses their fingers.
@@ -113,7 +114,7 @@ internal fun Organizer(mode: OrganizeMode, content: OrganizerContent, messages: 
                 ViewerMessages(messages, aboveBar = true)
             }
             // What can be done to the pages selected, or while there are none, what can come in.
-            BottomBar(if (mode.selection.isEmpty) insertActions(document.insertion) else pageActions(mode))
+            BottomBar(if (mode.selection.isEmpty) insertActions(document.insertion) else pageActions(mode, extract))
         }
     }
     LaunchedEffect(focus) { focus.requestFocus() }
@@ -161,12 +162,11 @@ private fun Said(words: String) {
 }
 
 /** What can be done to the pages selected. */
-private fun pageActions(mode: OrganizeMode): List<BarItem> {
+private fun pageActions(mode: OrganizeMode, extract: () -> Unit): List<BarItem> {
     val any = !mode.selection.isEmpty
     return listOf(
         BarItem(R.string.viewer_pages_move, UiR.drawable.ic_swap_vert_24, ORGANIZE_MOVE_TAG, mode.canMove, mode::askWhere),
-        BarItem(R.string.viewer_pages_left, UiR.drawable.ic_rotate_left_24, ORGANIZE_LEFT_TAG, any) { mode.rotate(TO_THE_LEFT) },
-        BarItem(R.string.viewer_pages_right, UiR.drawable.ic_rotate_right_24, ORGANIZE_RIGHT_TAG, any) { mode.rotate(TO_THE_RIGHT) },
+        BarItem(R.string.viewer_pages_rotate, UiR.drawable.ic_rotate_right_24, ORGANIZE_RIGHT_TAG, any) { mode.rotate(TO_THE_RIGHT) },
         BarItem(
             R.string.viewer_pages_duplicate,
             UiR.drawable.ic_content_copy_24,
@@ -174,6 +174,7 @@ private fun pageActions(mode: OrganizeMode): List<BarItem> {
             mode.canDuplicate,
             mode::duplicate
         ),
+        BarItem(R.string.viewer_pages_extract, UiR.drawable.ic_file_export_24, ORGANIZE_EXTRACT_TAG, any, extract),
         BarItem(R.string.viewer_pages_delete, UiR.drawable.ic_delete_24, ORGANIZE_DELETE_TAG, mode.canDelete, mode::delete),
     )
 }
@@ -314,7 +315,6 @@ private fun DraggedPages(drag: PageDrag, document: ShownDocument, box: IntSize) 
 }
 
 private const val TO_THE_RIGHT = 1
-private const val TO_THE_LEFT = 3
 
 /** Three columns on phones, and larger pages where there is room. */
 private val MIN_CELL_WIDTH = 96.dp

@@ -19,6 +19,7 @@ import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.storage.DocumentFiles
+import eu.gn33.papricot.core.storage.DocumentFolders
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.storage.PictureWriter
 import eu.gn33.papricot.core.storage.SharedFile
@@ -36,13 +37,15 @@ import java.io.RandomAccessFile
 
 /**
  * What the changes of a document need of the app: [engine] opens other documents, read through [sources], [files] writes
- * the reader's and has room for those on their way, and [pictures] makes pages of pictures; [work] is for all of that.
+ * the reader's and has room for those on their way, [pictures] makes pages of pictures, and [folders] makes new files; [work]
+ * is for all of that.
  */
 internal class DocumentTools(
     val engine: DocumentEngine,
     val sources: DocumentSources,
     val files: DocumentFiles,
     val pictures: PictureWriter,
+    val folders: DocumentFolders,
     val work: CoroutineDispatcher,
 )
 

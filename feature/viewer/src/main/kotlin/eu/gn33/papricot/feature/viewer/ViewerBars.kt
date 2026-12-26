@@ -127,7 +127,7 @@ internal fun ViewerTopBar(
     modes: List<BarItem> = emptyList(),
     wholeEdits: List<WholeEdit> = emptyList(),
     onWholeEdit: (WholeEdit) -> Unit = {},
-    signed: Boolean = false,
+    morePanels: List<Pair<Int, Panel>> = emptyList(),
 ) {
     Column(modifier.testTag(VIEWER_TOP_BAR_TAG)) {
         TopAppBar(
@@ -156,7 +156,7 @@ internal fun ViewerTopBar(
                     onBookmark,
                     modifier = Modifier.testTag(BOOKMARK_BUTTON_TAG),
                 )
-                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, signed) { closing ->
+                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, morePanels) { closing ->
                     for (edit in wholeEdits) {
                         DropdownMenuItem(text = { Text(stringResource(edit.menu)) }, onClick = closing { onWholeEdit(edit) })
                     }
@@ -178,7 +178,7 @@ private fun OverflowMenu(
     onZoom: (zoomIn: Boolean) -> Unit,
     onPrint: (() -> Unit)?,
     save: SaveMenu?,
-    signed: Boolean,
+    morePanels: List<Pair<Int, Panel>>,
     edits: @Composable (closing: (() -> Unit) -> () -> Unit) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -202,14 +202,8 @@ private fun OverflowMenu(
                 R.string.viewer_reading_mode_menu to Panel.ReadingMode,
                 R.string.viewer_reading_options_menu to Panel.ReadingOptions,
             )
-            for ((label, panel) in panels) {
+            for ((label, panel) in panels + morePanels) {
                 DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = closing { onPanel(panel) })
-            }
-            if (signed) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.viewer_signatures)) },
-                    onClick = closing { onPanel(Panel.Signatures) }
-                )
             }
             DropdownMenuItem(text = { Text(stringResource(R.string.viewer_zoom_in)) }, onClick = { onZoom(true) })
             DropdownMenuItem(text = { Text(stringResource(R.string.viewer_zoom_out)) }, onClick = { onZoom(false) })
@@ -323,7 +317,10 @@ internal fun DocumentTopBar(
             onSaveCopy = saveCopy,
             canSaveCopy = !changes.saving,
         ),
-        signed = document.contents.signatures.hasAny,
+        morePanels = listOfNotNull(
+            (R.string.viewer_signatures to Panel.Signatures).takeIf { document.contents.signatures.hasAny },
+            (R.string.viewer_split_menu to Panel.Split).takeIf { document.properties.info.version != null && document.pageCount > 1 },
+        ),
     )
 }
 
