@@ -6,8 +6,6 @@ package eu.gn33.papricot
 import android.app.UiModeManager
 import android.content.Intent
 import android.graphics.Color
-import android.net.Uri
-import android.os.BadParcelableException
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
@@ -25,9 +23,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.core.content.IntentCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import eu.gn33.papricot.core.engine.ipc.RemoteDocumentEngine
 import eu.gn33.papricot.core.settings.Appearance
@@ -39,6 +37,7 @@ import eu.gn33.papricot.core.ui.NavigationBarScrim
 import eu.gn33.papricot.core.ui.PrivateKeyboard
 import eu.gn33.papricot.core.ui.theme.PapricotTheme
 import eu.gn33.papricot.feature.home.HomeViewModel
+import eu.gn33.papricot.feature.organize.FileTools
 import eu.gn33.papricot.feature.settings.AppearanceViewModel
 import eu.gn33.papricot.feature.settings.CrashReportsViewModel
 import eu.gn33.papricot.feature.settings.PrivacyViewModel
@@ -60,7 +59,8 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * The app's only activity: the home screen, or the viewer when another app sends a PDF (to view, to edit, or shared).
+ * The app's only activity: the home screen, or, when another app sends a PDF (to view, to edit, or shared), the viewer, or the
+ * list of files to merge when it shares several.
  *
  * The viewer's ViewModel belongs to the activity rather than to its screen, so a document another app sent starts
  * opening here in [onCreate], before any screen is composed (docs/adr/0010-startup.md); leaving the viewer closes it.
@@ -69,6 +69,10 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
     @Inject
     lateinit var engine: RemoteDocumentEngine
+
+    /** For making documents of files; made once that is asked for. */
+    @Inject
+    lateinit var fileTools: Lazy<FileTools>
 
     private val viewer: ViewerViewModel by viewModels()
     private val home: HomeViewModel by viewModels()
@@ -89,15 +93,15 @@ class MainActivity : ComponentActivity() {
     /** Whether Android draws its scrim behind 3-button navigation: not while the viewer draws its own backdrop there. */
     private val navigationBarScrim = NavigationBarScrim()
 
-    /** Documents sent by other apps while the activity runs, for the navigation to show. */
-    private val sentDocuments = Channel<Uri>(Channel.CONFLATED)
+    /** What other apps send while the activity runs, for the navigation to show. */
+    private val arriving = Channel<Sent>(Channel.CONFLATED)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val sent = documentIn(intent)
+        val sent = Sent.of(intent)
         // After a configuration change the ViewModel still holds the document; only a fresh start opens it.
-        if (sent != null && savedInstanceState == null) openSent(sent)
+        if (sent != null && savedInstanceState == null) receive(sent)
         // Home reads the recent documents and settings off the main thread while the first frame is prepared, so the
         // list is usually ready when home first draws (docs/adr/0017-recents.md).
         if (sent == null) home.startLoading()
@@ -140,7 +144,7 @@ class MainActivity : ComponentActivity() {
                     // While incognito, no text field teaches the keyboard what is typed in it.
                     PrivateKeyboard(private = incognitoOn) {
                         PapricotNavigation(
-                            startsWithDocument = sent,
+                            startsWith = sent,
                             viewer = viewer,
                             viewerSettings = ViewerSettingsModels(reading, options, annotating),
                             // Created when home is first shown: a document another app sent needs no recents read.
@@ -148,7 +152,8 @@ class MainActivity : ComponentActivity() {
                             settingsViewModel = { settings },
                             crashReports = { crashReports },
                             signing = SigningViewModels({ signatures }, { certificates }, { signDocument }),
-                            sentDocuments = sentDocuments.receiveAsFlow(),
+                            fileTools = { fileTools.get() },
+                            sent = arriving.receiveAsFlow(),
                             onLeaveApp = ::finish,
                             warmUpEngine = ::warmUpEngine,
                         )
@@ -222,34 +227,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        documentIn(intent)?.let { uri ->
+        Sent.of(intent)?.let { sent ->
             // A document open with unsaved changes asks first whether to save them (docs/adr/0036-saving.md).
             viewer.leave {
-                openSent(uri)
-                val _ = sentDocuments.trySend(uri)
+                receive(sent)
+                val _ = arriving.trySend(sent)
             }
         }
     }
 
-    private fun openSent(uri: Uri) {
+    private fun receive(sent: Sent) {
         warmUpEngine()
-        viewer.show(uri)
+        if (sent is Sent.Document) viewer.show(sent.uri)
     }
 
     private fun warmUpEngine() {
         lifecycleScope.launch { engine.warmUp() }
-    }
-
-    /** The PDF another app asked to view or edit, or shared, if [intent] carries one. */
-    private fun documentIn(intent: Intent): Uri? = when (intent.action) {
-        Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data
-        Intent.ACTION_SEND -> try {
-            IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-        } catch (expected: BadParcelableException) {
-            // Extras only the sender can read; nothing to open in them.
-            null
-        }
-        else -> null
     }
 }
 

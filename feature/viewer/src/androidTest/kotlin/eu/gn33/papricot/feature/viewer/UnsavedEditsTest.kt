@@ -26,6 +26,7 @@ import eu.gn33.papricot.core.storage.UnsavedEditStore
 import eu.gn33.papricot.core.storage.UnsavedEdits
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FormsDocument
+import eu.gn33.papricot.core.testing.storage.MemoryFiles
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

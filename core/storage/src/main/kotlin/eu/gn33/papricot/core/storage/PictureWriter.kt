@@ -16,6 +16,12 @@ fun interface PictureWriter {
      * written, and [java.util.concurrent.CancellationException] once [isStopped].
      */
     fun write(pictures: List<Uri>, paper: PageSize, target: File, isStopped: () -> Boolean)
+
+    /**
+     * Whether what is at [uri] looks like a picture this device can read. Called off the main thread. Throws
+     * [java.io.IOException] or [SecurityException] if it cannot be read at all.
+     */
+    fun isPicture(uri: Uri): Boolean = false
 }
 
 /** Writes the pictures providers give this app. */
@@ -24,4 +30,6 @@ class ContentPictureWriter(context: Context) : PictureWriter {
 
     override fun write(pictures: List<Uri>, paper: PageSize, target: File, isStopped: () -> Boolean) =
         PicturePages.write(resolver, pictures, target, isStopped) { width, height -> PicturePage.fitted(width, height, paper) }
+
+    override fun isPicture(uri: Uri): Boolean = PicturePages.isPicture(resolver, uri)
 }

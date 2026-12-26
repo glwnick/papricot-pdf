@@ -25,6 +25,7 @@ dependencies {
     implementation(projects.core.settings)
     implementation(projects.feature.home)
     implementation(projects.feature.viewer)
+    implementation(projects.feature.organize)
     implementation(projects.feature.settings)
     implementation(projects.feature.sign)
     implementation(libs.androidx.navigation.compose)

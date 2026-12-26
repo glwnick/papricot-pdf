@@ -19,6 +19,7 @@ import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.FormScripts
+import eu.gn33.papricot.core.engine.api.NewDocument
 import eu.gn33.papricot.core.engine.api.NewSignature
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
@@ -113,6 +114,13 @@ class FakeDocumentEngine : DocumentEngine {
     @Volatile
     var beforeSearch: suspend (PageIndex) -> Unit = {}
 
+    /** Runs before each document added to a new one, given its title. */
+    @Volatile
+    var beforeAdding: suspend (title: String?) -> Unit = {}
+
+    /** How many new documents are not closed. */
+    private var newDocuments = 0
+
     /** Every render request received so far, in order, including failed and cancelled ones. */
     val renderRequests: List<RenderRequest> get() = synchronized(lock) { requests.toList() }
 
@@ -140,6 +148,38 @@ class FakeDocumentEngine : DocumentEngine {
         }
     }
 
+    override suspend fun create(target: WritableDocumentFile): NewDocument {
+        currentCoroutineContext().ensureActive()
+        val began = synchronized(lock) { generation }
+        val made = FakeNewDocument(target, savedDocuments)
+        synchronized(lock) { newDocuments++ }
+        return object : NewDocument {
+            private var closed = false
+
+            override suspend fun add(source: DocumentSession, title: String?) {
+                checkAlive()
+                beforeAdding(title)
+                made.add((source as FakeSession).pagesToCopy(), title)
+            }
+
+            override suspend fun finish() {
+                checkAlive()
+                made.finish()
+            }
+
+            private suspend fun checkAlive() {
+                currentCoroutineContext().ensureActive()
+                if (synchronized(lock) { generation } != began) throw EngineDiedException(null)
+            }
+
+            override fun close() {
+                made.close()
+                if (!closed) synchronized(lock) { newDocuments-- }
+                closed = true
+            }
+        }
+    }
+
     /** Opens a file a fake session saved, as a [FakeDocumentSource] of what it saved. */
     private suspend fun openSaved(source: DocumentSource, password: DocumentPassword?): OpenResult {
         val saved = try {
@@ -161,6 +201,8 @@ class FakeDocumentEngine : DocumentEngine {
     /** Throws [AssertionError] if any session or rendered pixels are still open. */
     fun assertNoLeaks() {
         val (sessions, pixels) = synchronized(lock) { openSessions.size to openPixels.size }
+        val made = synchronized(lock) { newDocuments }
+        if (made != 0) throw AssertionError("Leaked $made new document(s)")
         if (sessions != 0 || pixels != 0) {
             throw AssertionError("Leaked $sessions open session(s) and $pixels unclosed RenderedPixels")
         }
@@ -303,14 +345,6 @@ class FakeDocumentEngine : DocumentEngine {
 
         fun annotationsOn(page: PageIndex): List<Annotation> = synchronized(edits) { annotationsByPage[page.value] }
 
-        /** As the real engine: moved ink keeps its outline, and a resized text box the box it is given. */
-        private fun isShapedAgain(edit: DocumentEdit.PageEdit, content: AnnotationContent): Boolean = when (edit) {
-            is DocumentEdit.EraseInk -> true
-            is DocumentEdit.MoveAnnotations ->
-                edit.placement.resizes && content.kind != AnnotationKind.Ink && content.kind != AnnotationKind.FreeText
-            else -> false
-        }
-
         override suspend fun formWidgets(page: PageIndex): List<FormWidget> {
             contentOf(page)
             return synchronized(edits) { widgetsByPage[page.value] }.take(DocumentForms.MAX_WIDGETS)
@@ -429,13 +463,14 @@ class FakeDocumentEngine : DocumentEngine {
             checkUsable()
             DocumentSession.requireExtractable(pages, pageCount)
             var id = FIRST_NEW_ID
-            val now = written
-            val extracted = FakeForeignPages(FakePages(now.pages, now.outline, emptyList())) { id++ }.extracted(pages)
-            try {
-                savedDocuments.write(FakeDocument(extracted.pages, outline = extracted.outline), target)
-            } catch (e: IOException) {
-                throw DocumentDamagedException(null, e)
-            }
+            val extracted = FakeForeignPages(pagesToCopy()) { id++ }.extracted(pages)
+            savedDocuments.write(FakeDocument(extracted.pages, outline = extracted.outline), target)
+        }
+
+        /** The pages and outline as they are now. */
+        fun pagesToCopy(): FakePages {
+            checkUsable()
+            return written.let { FakePages(it.pages, it.outline, emptyList()) }
         }
 
         private fun show(now: FakePages) {
@@ -864,6 +899,14 @@ private fun flattenedBoxes(before: List<Annotation>, after: List<Annotation>): L
     return before.filter { it.id !in kept }.mapNotNull { annotation ->
         annotation.content.interiorColor?.let { FakeBox(annotation.content.bounds, OPAQUE or it) }
     }
+}
+
+/** As the real engine: moved ink keeps its outline, and a resized text box the box it is given. */
+private fun isShapedAgain(edit: DocumentEdit.PageEdit, content: AnnotationContent): Boolean = when (edit) {
+    is DocumentEdit.EraseInk -> true
+    is DocumentEdit.MoveAnnotations ->
+        edit.placement.resizes && content.kind != AnnotationKind.Ink && content.kind != AnnotationKind.FreeText
+    else -> false
 }
 
 private const val OPAQUE = 0xFF shl 24

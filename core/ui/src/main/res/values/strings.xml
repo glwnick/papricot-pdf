@@ -14,6 +14,11 @@
     <string name="ui_undo">Undo</string>
     <string name="ui_close">Close</string>
     <string name="ui_ok">OK</string>
+    <string name="ui_password_title">This PDF is protected</string>
+    <string name="ui_password_body">Enter the password for %1$s. It is used only to open the file and is never saved.</string>
+    <string name="ui_password_label">Password</string>
+    <string name="ui_password_wrong">That password is not correct. Try again.</string>
+    <string name="ui_password_open">Open</string>
     <string name="ui_incognito_on">Incognito is on</string>
     <string name="ui_incognito_explained">Files you open aren’t added to your recent files, and no places, thumbnails or bookmarks are kept. Your keyboard is asked not to learn what you type. Your recent files stay as they were.</string>
     <string name="ui_incognito_turn_off">Turn off</string>

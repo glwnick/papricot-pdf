@@ -10,13 +10,13 @@ import com.artifex.mupdf.fitz.PDFPage
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
+import java.io.IOException
 
 /**
- * Writes a new PDF into [target] made of pages of others, one after another (docs/adr/0067-copying-pages-between-documents.md),
- * which are read only while they are added. [finish] ends it. Used under the lock of the document being added; [stop] ends
- * it early.
+ * Writes a new PDF into a file made of pages of others, one after another (docs/adr/0067-copying-pages-between-documents.md),
+ * which are read only while they are added. [finish] ends it. Used under the lock of the document being added.
  */
-internal class PagesFile(private val target: WritableDocumentFile, private val stop: () -> Boolean) : AutoCloseable {
+internal class PagesFile(target: WritableDocumentFile) : AutoCloseable {
     private val sink = PdfFileSink(target)
     private val form = ForeignForm(sink, existing = null)
     private val layers = sink.values.newDictionary()
@@ -27,17 +27,33 @@ internal class PagesFile(private val target: WritableDocumentFile, private val s
     /** The nodes of the page tree over the pages, a few pages each. */
     private val nodes = mutableListOf<Int>()
 
-    /** Adds [chosen] of [source], in that order. */
-    fun add(source: PDFDocument, chosen: List<Int>) = ForeignPages(source, sink, onlyUsed = true, stop).use { from ->
-        val before = pages.size
-        pages += from.copy(chosen, form) { index ->
-            if ((before + index) % KIDS_OF_NODE == 0) nodes += sink.reserve()
-            nodes.last()
+    val pageCount: Int get() = pages.size
+
+    /** Adds [chosen] of [source], in that order, with its outline below an entry [title] if there is one, until [stop]. */
+    fun add(source: PDFDocument, chosen: List<Int>, title: String?, stop: () -> Boolean) {
+        ForeignPages(source, sink, onlyUsed = true, stop).use { from ->
+            val before = pages.size
+            pages += from.copy(chosen, form) { index ->
+                if ((before + index) % KIDS_OF_NODE == 0) nodes += sink.reserve()
+                nodes.last()
+            }
+            outline += if (title == null) from.outline() else listOf(heading(title, pages[before], from.outline()))
+            from.joinLayers(layers)
+            // What the document as a whole says of how its pages look and read aloud; of several, the first one's word counts.
+            if (before == 0) for (key in OF_DOCUMENT) from.catalogValue(key)?.using { catalog.put(key, it) }
         }
-        outline += from.outline()
-        from.joinLayers(layers)
-        // What the document as a whole says of how its pages look and read aloud; of several, the first one's word counts.
-        if (before == 0) for (key in OF_DOCUMENT) from.catalogValue(key)?.using { catalog.put(key, it) }
+    }
+
+    /** An entry [title] leading to the page [first], closed over the entries [below]. */
+    private fun heading(title: String, first: Int, below: List<ForeignEntry>): ForeignEntry {
+        val look = sink.values.newDictionary()
+        sink.values.newString(title).using { look.put("Title", it) }
+        sink.values.newArray().using { destination ->
+            sink.reference(first, destination::append)
+            sink.values.newName("Fit").using(destination::append)
+            look.put("Dest", destination)
+        }
+        return ForeignEntry(look, isOpen = false, below)
     }
 
     /** Ends the file. */
@@ -105,13 +121,23 @@ internal class PagesFile(private val target: WritableDocumentFile, private val s
         /** The language, and what the colors of a printing press are to look like. */
         private val OF_DOCUMENT = listOf("Lang", "OutputIntents")
 
-        /** Writes [pages] of [source] into [target] and checks what was written; throws if anything goes wrong, or on [stop]. */
+        /** Throws [DocumentDamagedException] unless [target] opens again and has [count] pages. */
+        fun check(target: WritableDocumentFile, count: Int) = try {
+            WrittenDocumentCheck.requirePages(target, count)
+        } catch (e: IOException) {
+            throw DocumentDamagedException(null, e)
+        }
+
+        /**
+         * Writes [pages] of [source] into [target] and checks what was written; throws [IOException] if it cannot be written,
+         * or as MuPDF does.
+         */
         fun extract(source: PDFDocument, pages: List<Int>, target: WritableDocumentFile, stop: () -> Boolean) {
-            PagesFile(target, stop).use { file ->
-                file.add(source, pages)
+            PagesFile(target).use { file ->
+                file.add(source, pages, title = null, stop)
                 file.finish()
             }
-            WrittenDocumentCheck.requirePages(target, pages.size)
+            check(target, pages.size)
         }
     }
 }

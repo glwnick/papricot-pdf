@@ -29,4 +29,37 @@ fun rememberPdfPicker(onLaunching: () -> Unit, onMissing: () -> Unit, onPicked: 
     }
 }
 
+/**
+ * As [rememberPdfPicker], for any number of files of [types] (MIME types, which may have a wildcard); [onPicked] receives them,
+ * if they chose any.
+ */
+@Composable
+fun rememberFilesPicker(types: List<String>, onMissing: () -> Unit, onPicked: (List<Uri>) -> Unit): () -> Unit {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) onPicked(uris)
+    }
+    return {
+        try {
+            picker.launch(types.toTypedArray())
+        } catch (expected: ActivityNotFoundException) {
+            onMissing()
+        }
+    }
+}
+
+/** Returns what has the reader say where a new PDF goes, called as they are asked; [onMade] receives the file they made. */
+@Composable
+fun rememberNewPdfPicker(onMissing: () -> Unit, onMade: (Uri) -> Unit): (name: String) -> Unit {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PDF_MIME_TYPE)) { uri: Uri? ->
+        if (uri != null) onMade(uri)
+    }
+    return { name ->
+        try {
+            picker.launch(name)
+        } catch (expected: ActivityNotFoundException) {
+            onMissing()
+        }
+    }
+}
+
 private const val PDF_MIME_TYPE = "application/pdf"

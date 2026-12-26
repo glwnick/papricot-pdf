@@ -29,6 +29,9 @@ internal object EngineProtocol {
     /** The app, asked for a signature, made none; only for sign. */
     const val ERROR_SIGNER = 5
 
+    /** The file given to write into cannot be written; for extracting pages and for a new document. */
+    const val ERROR_NOT_WRITTEN = 6
+
     // IEngineSession.edit actions
     const val EDIT_ADD = 0
     const val EDIT_CHANGE = 1

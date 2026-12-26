@@ -4,12 +4,15 @@
 """Checks the file OrganizePagesEndToEndTest organized through the app on each connected device
 (docs/adr/0066-organizing-pages.md): qpdf finds nothing wrong with it, and Poppler finds each page where the test put it,
 turned as it left it. And the file InsertPagesEndToEndTest put pages into (docs/adr/0068-inserting-pages.md): Poppler,
-Ghostscript, PDFium and pdf.js draw a blue picture and an empty page where the test put them, and the others with something. And the files SplitDocumentEndToEndTest had written
+Ghostscript, PDFium and pdf.js draw a blue picture and an empty page where the test put them, and the others with something.
+The same for the file MergeFilesEndToEndTest merged (docs/adr/0070-merging.md), whose outline has the name of each file it is made
+of. And the files SplitDocumentEndToEndTest had written
 (docs/adr/0069-extracting-and-splitting.md): each has its pages of the document and nothing of the others.
 
 Usage: check-organized.py   (devices from `adb devices`; run after the device tests)
 """
 
+import json
 import os
 import re
 import subprocess
@@ -37,6 +40,11 @@ EXPECTED_INSERTED = ["Page one", "", "", "Papricot smoke test", "Page two", "Pag
                      "Page six", "Page seven"]
 BLANK, PICTURE = 1, 2
 
+MERGED = "/data/local/tmp/papricot-merged/merged.pdf"
+# A document of two pages, one of seven, and a picture.
+EXPECTED_MERGED = ["Papricot smoke test", "Page two", "Page one", "Page two", "Page three", "Page four", "Page five", "Page six",
+                   "Page seven", ""]
+MERGED_TITLES = ["protected", "pages", "blue"]
 
 SPLIT = "/data/local/tmp/papricot-split"
 WORDS = ["Page one", "Page two", "Page three", "Page four", "Page five", "Page six", "Page seven"]
@@ -76,14 +84,25 @@ def shown(image):
 
 
 def problem_of_inserted(path):
+    return problem_of_pages(path, EXPECTED_INSERTED, {BLANK: "nothing", PICTURE: "blue"})
+
+
+def problem_of_merged(path):
+    problem = problem_of_pages(path, EXPECTED_MERGED, {len(EXPECTED_MERGED) - 1: "blue"})
+    outline = json.loads(run("qpdf", "--json", "--json-key=outlines", path).stdout).get("outlines", [])
+    titles = [entry["title"] for entry in outline]
+    return problem or (None if titles == MERGED_TITLES else f"the outline has {titles}, not {MERGED_TITLES}")
+
+
+def problem_of_pages(path, words, shows):
+    """What is wrong with a file whose pages should say [words], or None; [shows] what those that say nothing show, by place."""
     checked = run("qpdf", "--check", path)
     if checked.returncode != 0:
         return "qpdf: " + checked.stdout.strip().replace("\n", "; ")
     said = [text for text, _ in pages_of(path)]
-    if said != EXPECTED_INSERTED:
-        return f"the pages say {said}, not {EXPECTED_INSERTED}"
-    expected = ["something"] * len(said)
-    expected[BLANK], expected[PICTURE] = "nothing", "blue"
+    if said != words:
+        return f"the pages say {said}, not {words}"
+    expected = [shows.get(place, "something") for place in range(len(said))]
     with tempfile.TemporaryDirectory(prefix="inserted-") as folder:
         for reader in READERS:
             found = [shown(image) for image in render(reader, path, len(said), os.path.join(folder, reader), color=True)]
@@ -159,7 +178,8 @@ def main():
     sys.exit(1 if failed else 0)
 
 
-FILES = ((ON_DEVICE, problem_of, "OrganizePagesEndToEndTest"), (INSERTED, problem_of_inserted, "InsertPagesEndToEndTest"))
+FILES = ((ON_DEVICE, problem_of, "OrganizePagesEndToEndTest"), (INSERTED, problem_of_inserted, "InsertPagesEndToEndTest"),
+         (MERGED, problem_of_merged, "MergeFilesEndToEndTest"))
 
 if __name__ == "__main__":
     main()

@@ -34,9 +34,9 @@ interface DocumentSaving {
      * the links and outline entries between them, and nothing of the other pages. The document itself, and what can be undone
      * in it, stay as they are, and the caller keeps [target].
      *
-     * Throws [DocumentDamagedException] if writing fails or what was written does not open again, [IllegalStateException] if
-     * the document is not a PDF, and [IllegalArgumentException] for a page outside it or named twice. Cancelling stops it,
-     * and leaves in [target] whatever was written.
+     * Throws [IOException] if [target] cannot be written, [DocumentDamagedException] if the pages cannot be read or what
+     * was written does not open again, [IllegalStateException] if the document is not a PDF, and [IllegalArgumentException]
+     * for a page outside it or named twice. Cancelling stops it, and leaves in [target] whatever was written.
      */
     suspend fun extractPages(pages: List<PageIndex>, target: WritableDocumentFile)
 }

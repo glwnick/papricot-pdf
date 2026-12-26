@@ -115,11 +115,6 @@
     <string name="viewer_zoom_in">Zoom in</string>
     <string name="viewer_zoom_out">Zoom out</string>
     <string name="viewer_page_loading">Loading page %1$d…</string>
-    <string name="viewer_password_title">This PDF is protected</string>
-    <string name="viewer_password_body">Enter the password for %1$s. It is used only to open the file and is never saved.</string>
-    <string name="viewer_password_label">Password</string>
-    <string name="viewer_password_wrong">That password is not correct. Try again.</string>
-    <string name="viewer_password_open">Open</string>
     <string name="viewer_cancel">Cancel</string>
     <string name="viewer_error_unreadable">This file can’t be opened. It may not be a PDF, or it may be damaged.</string>
     <string name="viewer_error_read">The file couldn’t be read. Make sure it is still available, then try again.</string>

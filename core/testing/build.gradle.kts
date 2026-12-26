@@ -7,6 +7,8 @@ plugins {
 
 dependencies {
     api(projects.core.engineApi)
+    // What the storage doubles (`storage` package) stand in for.
+    implementation(projects.core.storage)
 
     // The engine contract tests live in main so every engine implementation can run them.
     api(libs.junit4)

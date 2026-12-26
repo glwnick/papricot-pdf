@@ -264,3 +264,12 @@ class ContentDocumentFiles(context: Context, private val io: CoroutineDispatcher
         }
     }
 }
+
+/** What [document] holds now; null if it cannot be read. */
+suspend fun DocumentFiles.fingerprintOrNull(document: String): FileFingerprint? = try {
+    fingerprint(document)
+} catch (expected: IOException) {
+    null
+} catch (expected: SecurityException) {
+    null
+}

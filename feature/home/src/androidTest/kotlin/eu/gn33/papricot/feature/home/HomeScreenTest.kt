@@ -69,6 +69,7 @@ class HomeScreenTest {
 
     private val actions = HomeActions(
         openPicker = { calls += "picker" },
+        merge = { calls += "merge" },
         search = { calls += "search $it" },
         history = HistoryActions(
             clear = { calls += "clear" },
@@ -109,6 +110,10 @@ class HomeScreenTest {
         assertThat(calls).containsExactly("picker")
         openMenu()
         composeRule.onNodeWithText(text(R.string.home_clear_recents)).assertIsNotEnabled()
+        // Merging needs no recent documents.
+        composeRule.onNodeWithText(text(R.string.home_merge)).performClick()
+        assertThat(calls).containsExactly("picker", "merge").inOrder()
+        composeRule.onNodeWithText(text(R.string.home_merge)).assertDoesNotExist()
     }
 
     /** The keyboard's focus is marked with a ring just outside the button (ADR 0024), in the theme's primary color. */

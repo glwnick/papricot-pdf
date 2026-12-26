@@ -22,7 +22,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -35,9 +34,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -51,8 +47,8 @@ import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.ui.DialogButtons
+import eu.gn33.papricot.core.ui.PasswordDialog
 import eu.gn33.papricot.core.ui.PlainButton
-import eu.gn33.papricot.core.ui.PrivateKeyboard
 import kotlinx.coroutines.delay
 import eu.gn33.papricot.core.ui.R as UiR
 
@@ -104,7 +100,9 @@ internal fun InsertionDialogs(document: ShownDocument, page: Int, messages: Snac
     when (val step = insertion.step) {
         null -> Unit
         is InsertionStep.Working -> WorkingDialog(step.canStop, insertion::cancel)
-        is InsertionStep.Locked -> LockedDialog(step.prompt, insertion::unlock, insertion::cancel)
+        is InsertionStep.Locked -> step.prompt.let { prompt ->
+            PasswordDialog(prompt.name, prompt.attempt, prompt.checking, insertion::unlock, insertion::cancel)
+        }
         is InsertionStep.Asking -> InsertPagesDialog(step.pages, page, document.pageLabels, insertion::cancel) { choice ->
             insertion.insert(choice, beside = document.pageSizes[(choice.before - 1).coerceIn(document.pageSizes.indices)])
         }
@@ -195,50 +193,6 @@ private fun RangeField(range: TextFieldState, count: Int, isWrong: Boolean) {
         lineLimits = TextFieldLineLimits.SingleLine,
         // A keyboard with digits and "-" and ",", which the one for numbers alone may lack.
         keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
-    )
-}
-
-/** Asks for the password of the document chosen, as [PasswordPrompt] does for one that is opened. */
-@Composable
-private fun LockedDialog(prompt: ViewerUiState.NeedsPassword, onSubmit: (String) -> Unit, onDismiss: () -> Unit) {
-    // Not saved, as saved state can be written to disk, and passwords must never be.
-    val password = remember(prompt.attempt) { TextFieldState() }
-    val focus = remember { FocusRequester() }
-    var placed by remember { mutableStateOf(false) }
-    LaunchedEffect(placed, prompt.attempt) { if (placed) focus.requestFocus() }
-    val submit = { if (password.text.isNotEmpty()) onSubmit(password.text.toString()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.viewer_password_title)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Text(stringResource(R.string.viewer_password_body, prompt.name))
-                PrivateKeyboard {
-                    OutlinedSecureTextField(
-                        state = password,
-                        modifier = Modifier.fillMaxWidth().padding(top = 16.dp).focusRequester(focus).onPlaced { placed = true },
-                        label = { Text(stringResource(R.string.viewer_password_label)) },
-                        supportingText = if (prompt.wrongPassword) {
-                            { Text(stringResource(R.string.viewer_password_wrong)) }
-                        } else {
-                            null
-                        },
-                        isError = prompt.wrongPassword,
-                        enabled = !prompt.checking,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                        onKeyboardAction = { submit() },
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            DialogButtons {
-                PlainButton(onClick = onDismiss) { Text(stringResource(R.string.viewer_cancel)) }
-                PlainButton(onClick = submit, enabled = password.text.isNotEmpty() && !prompt.checking) {
-                    Text(stringResource(R.string.viewer_password_open))
-                }
-            }
-        },
     )
 }
 

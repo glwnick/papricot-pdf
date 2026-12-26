@@ -22,6 +22,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import eu.gn33.papricot.feature.home.HomeRoute
 import eu.gn33.papricot.feature.home.HomeViewModel
+import eu.gn33.papricot.feature.organize.FileTools
+import eu.gn33.papricot.feature.organize.MergeRoute
 import eu.gn33.papricot.feature.settings.AboutNavigation
 import eu.gn33.papricot.feature.settings.AboutScreen
 import eu.gn33.papricot.feature.settings.AppLicenseScreen
@@ -66,6 +68,10 @@ data object HomeDestination
 /** The viewer, showing the document at [uri] (kept so the document opens again after Android stopped the app). */
 @Serializable
 data class ViewerDestination(val uri: String)
+
+/** Putting several files into one new PDF (docs/adr/0070-merging.md), beginning with those at [uris], if another app sent any. */
+@Serializable
+data class MergeDestination(val uris: List<String> = emptyList())
 
 /** The settings (docs/adr/0030-settings-about-licenses.md). */
 @Serializable
@@ -134,29 +140,40 @@ class ViewerSettingsModels(
 )
 
 /**
- * The app's screens. A document another app sent ([startsWithDocument]) starts in the viewer, so going back returns
- * to that app; otherwise the app starts at home, and the viewer goes back to home, closing the document.
+ * The app's screens. What another app sent ([startsWith]) starts in the viewer, or where several files are merged with
+ * [fileTools], so going back returns to that app; otherwise the app starts at home, and the viewer goes back to home, closing
+ * the document.
  */
 @Composable
 fun PapricotNavigation(
-    startsWithDocument: Uri?,
+    startsWith: Sent?,
     viewer: ViewerViewModel,
     viewerSettings: ViewerSettingsModels,
     home: () -> HomeViewModel,
     settingsViewModel: () -> SettingsViewModel,
     crashReports: () -> CrashReportsViewModel,
     signing: SigningViewModels,
-    sentDocuments: Flow<Uri>,
+    fileTools: () -> FileTools,
+    sent: Flow<Sent>,
     onLeaveApp: () -> Unit,
     warmUpEngine: () -> Unit,
 ) {
     val navigation = rememberNavController()
     LaunchedEffect(navigation) {
-        sentDocuments.collect { uri -> navigation.showDocument(uri) }
+        sent.collect { what ->
+            when (what) {
+                is Sent.Document -> navigation.showDocument(what.uri)
+                is Sent.Files -> navigation.navigate(what.destination) { popUpTo<ViewerDestination> { inclusive = true } }
+            }
+        }
     }
     NavHost(
         navController = navigation,
-        startDestination = startsWithDocument?.let { ViewerDestination(it.toString()) } ?: HomeDestination,
+        startDestination = when (startsWith) {
+            null -> HomeDestination
+            is Sent.Document -> ViewerDestination(startsWith.uri.toString())
+            is Sent.Files -> startsWith.destination
+        },
         enterTransition = { fadeIn(tween(SCREEN_FADE_MS)) },
         exitTransition = { fadeOut(tween(SCREEN_FADE_MS)) },
     ) {
@@ -169,13 +186,32 @@ fun PapricotNavigation(
                 },
                 onPickerLaunching = warmUpEngine,
                 onOpenSettings = { navigation.navigate(SettingsDestination) },
+                onMerge = { navigation.navigate(MergeDestination()) },
             )
+        }
+        merge(navigation, fileTools, onLeaveApp) { uri ->
+            viewer.show(uri)
+            navigation.navigate(ViewerDestination(uri.toString())) { popUpTo<MergeDestination> { inclusive = true } }
         }
         settings(navigation, settingsViewModel, crashReports)
         signatures(navigation, signing.signatures)
         certificates(navigation, signing.certificates)
         signDocument(navigation, viewer, signing)
         viewer(navigation, viewer, viewerSettings, signing, ViewerWays(onLeaveApp, warmUpEngine))
+    }
+}
+
+private val Sent.Files.destination get() = MergeDestination(uris.map(Uri::toString))
+
+/** Merging files with [tools]; [onMerged] shows the new document in its place. */
+private fun NavGraphBuilder.merge(navigation: NavController, tools: () -> FileTools, onLeaveApp: () -> Unit, onMerged: (Uri) -> Unit) {
+    composable<MergeDestination> { entry ->
+        MergeRoute(
+            tools = tools(),
+            uris = entry.toRoute<MergeDestination>().uris,
+            onBack = { if (!navigation.popBackStack()) onLeaveApp() },
+            onMerged = onMerged,
+        )
     }
 }
 

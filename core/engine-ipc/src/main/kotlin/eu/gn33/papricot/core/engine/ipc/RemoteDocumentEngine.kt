@@ -6,15 +6,20 @@ package eu.gn33.papricot.core.engine.ipc
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.system.OsConstants
 import android.util.Log
 import eu.gn33.papricot.core.engine.api.DocumentEngine
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FileDescriptorSource
+import eu.gn33.papricot.core.engine.api.NewDocument
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
+import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.engine.api.openUninterruptibly
 import eu.gn33.papricot.core.model.Certification
 import eu.gn33.papricot.core.model.DocumentInfo
@@ -62,6 +67,25 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
             } finally {
                 OpenTrace.end(TRACE_OPEN, cookie)
             }
+        }
+    }
+
+    override suspend fun create(target: WritableDocumentFile): NewDocument {
+        currentCoroutineContext().ensureActive()
+        require(target is FileDescriptorFile) { "The isolated engine writes only into a file descriptor" }
+        val service = try {
+            service()
+        } catch (e: EngineUnavailableException) {
+            throw EngineDiedException(e)
+        }
+        return openUninterruptibly(Dispatchers.IO, close = NewDocument::close) {
+            val reply = try {
+                ParcelFileDescriptor.dup(target.fileDescriptor).use(service::create)
+            } catch (e: RemoteException) {
+                throw EngineDiedException(e)
+            }
+            RemoteNewDocument.check(reply.error)
+            RemoteNewDocument(reply.document ?: throw EngineDiedException(null))
         }
     }
 

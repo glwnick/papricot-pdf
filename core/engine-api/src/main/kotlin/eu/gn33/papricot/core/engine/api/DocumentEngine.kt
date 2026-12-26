@@ -18,6 +18,13 @@ interface DocumentEngine {
      * The caller keeps ownership of [source] and must keep it open until every session opened from it is closed.
      */
     suspend fun open(source: DocumentSource, password: DocumentPassword? = null): OpenResult
+
+    /**
+     * Begins a new PDF in [target], an empty private file, to be made of whole documents (docs/adr/0070-merging.md). The
+     * caller keeps [target] and must keep it open until the [NewDocument] is closed. Throws [java.io.IOException] if
+     * [target] cannot be written, and [EngineDiedException].
+     */
+    suspend fun create(target: WritableDocumentFile): NewDocument
 }
 
 /** Outcome of [DocumentEngine.open]. */

@@ -9,10 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.storage.FileFingerprint
+import eu.gn33.papricot.core.storage.WholeFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -45,8 +46,8 @@ internal enum class ExportProblem {
     NoPicker,
 }
 
-/** A file with the [pages] of the document, from 0; [place] gives its address, where an empty one is if it [isMadeHere]. */
-private class NewFile(val pages: List<Int>, val isMadeHere: Boolean, val place: suspend () -> String)
+/** A file with the [pages] of the document, from 0; [write] puts what it is given a file to fill with into its place. */
+private class NewFile(val pages: List<Int>, val write: suspend (make: suspend (File) -> Unit) -> Unit)
 
 /** The document's own file was chosen to be written over. */
 private class OwnFileException : IOException("The document cannot be written over by some of its pages")
@@ -76,10 +77,13 @@ internal class PageExport(
     var result: ExportResult? by mutableStateOf(null)
         private set
 
+    private val whole = WholeFiles(tools.files, tools.folders)
     private var job: Job? = null
 
     /** Writes [pages] into [target], which the reader just made, or chose to have written over. Without any, the new file goes again. */
-    fun extract(pages: List<Int>, target: String) = write(listOf(NewFile(pages, isMadeHere = false) { target }))
+    fun extract(pages: List<Int>, target: String) = write(
+        listOf(NewFile(pages) { make -> whole.fill(target, { refuseOwn(target, it) }, make) }),
+    )
 
     /** There was nothing to pick a place with. */
     fun noPicker() {
@@ -88,7 +92,7 @@ internal class PageExport(
 
     /** Writes each of [parts] into a file in [folder], called as the one at its place in [names]. */
     fun split(parts: List<DocumentPart>, names: List<String>, folder: String) = write(
-        parts.zip(names) { part, name -> NewFile(part.pages, isMadeHere = true) { tools.folders.create(folder, name, PDF_TYPE) } },
+        parts.zip(names) { part, name -> NewFile(part.pages) { make -> whole.create(folder, name, PDF_TYPE, make) } },
     )
 
     /** Stops where it is: the file being written goes, those before it stay. */
@@ -136,33 +140,13 @@ internal class PageExport(
         }
     }
 
-    private suspend fun write(file: NewFile) {
-        // An address that got lost on its way here would leave an empty file.
-        val target = withContext(NonCancellable) { file.place() }
-        var isEmpty = file.isMadeHere
-        var isWhole = false
-        var saved: File? = null
-        try {
-            if (!file.isMadeHere) isEmpty = chosen(target)
-            if (file.pages.isEmpty()) throw PagesLostException()
-            saved = tools.files.newSaveFile()
-            changes.turns.withLock { withContext(tools.work) { changes.session.extractInto(saved, file.pages) } }
-            val _ = tools.files.copy(saved, target)
-            isWhole = true
-        } finally {
-            saved?.let(tools.files::remove)
-            if (!isWhole && isEmpty) withContext(NonCancellable) { tools.folders.discard(target) }
-        }
+    private suspend fun write(file: NewFile) = file.write { made ->
+        if (file.pages.isEmpty()) throw PagesLostException()
+        changes.turns.withLock { withContext(tools.work) { changes.session.extractInto(made, file.pages) } }
     }
 
-    /**
-     * Whether [target], which the reader chose, is empty. One that holds something is written over once its pages are ready,
-     * and never deleted; the document's own is refused.
-     */
-    private suspend fun chosen(target: String): Boolean {
-        val before = withContext(NonCancellable) { tools.files.fingerprintOrNull(target) }
-        if (before?.size == 0L) return true
+    /** Throws if [target], which holds [before], is the document's own file. */
+    private fun refuseOwn(target: String, before: FileFingerprint?) {
         if (target == changes.uri || before != null && before == changes.fingerprint) throw OwnFileException()
-        return false
     }
 }

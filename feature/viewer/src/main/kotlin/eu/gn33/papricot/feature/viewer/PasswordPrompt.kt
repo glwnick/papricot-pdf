@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.ui.FilledButton
 import eu.gn33.papricot.core.ui.PlainButton
 import eu.gn33.papricot.core.ui.PrivateKeyboard
+import eu.gn33.papricot.core.ui.R as UiR
 
 /** Asks for the password of a protected document. */
 @Composable
@@ -42,12 +43,12 @@ internal fun PasswordPrompt(state: ViewerUiState.NeedsPassword, onSubmit: (Strin
     Centered {
         Column(modifier = Modifier.widthIn(max = 400.dp)) {
             Text(
-                text = stringResource(R.string.viewer_password_title),
+                text = stringResource(UiR.string.ui_password_title),
                 style = MaterialTheme.typography.headlineSmall.copy(lineBreak = LineBreak.Heading),
                 color = MaterialTheme.colorScheme.onBackground,
             )
             Text(
-                text = stringResource(R.string.viewer_password_body, state.name),
+                text = stringResource(UiR.string.ui_password_body, state.name),
                 modifier = Modifier.padding(top = 8.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -60,9 +61,9 @@ internal fun PasswordPrompt(state: ViewerUiState.NeedsPassword, onSubmit: (Strin
                         .fillMaxWidth()
                         .padding(top = 24.dp)
                         .focusRequester(focus),
-                    label = { Text(stringResource(R.string.viewer_password_label)) },
+                    label = { Text(stringResource(UiR.string.ui_password_label)) },
                     supportingText = if (state.wrongPassword) {
-                        { Text(stringResource(R.string.viewer_password_wrong)) }
+                        { Text(stringResource(UiR.string.ui_password_wrong)) }
                     } else {
                         null
                     },
@@ -80,7 +81,7 @@ internal fun PasswordPrompt(state: ViewerUiState.NeedsPassword, onSubmit: (Strin
             ) {
                 PlainButton(onClick = onCancel, enabled = !state.checking) { Text(stringResource(R.string.viewer_cancel)) }
                 FilledButton(onClick = submit, enabled = password.text.isNotEmpty() && !state.checking) {
-                    Text(stringResource(R.string.viewer_password_open))
+                    Text(stringResource(UiR.string.ui_password_open))
                 }
             }
         }

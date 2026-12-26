@@ -240,29 +240,6 @@ class MuPdfSession internal constructor(
         }
     }
 
-    /** Interprets [page] into a new display list; null if the build was aborted, since a partial list must not be kept. */
-    private fun buildDisplayList(page: Page, abort: Abort): DisplayListCache.Entry? {
-        val bounds = page.bounds
-        // onPage reports this as damage of the page.
-        val size = sizeOf(page) ?: error("Unusable page bounds $bounds")
-        val list = DisplayList(bounds)
-        val device = DisplayListDevice(list)
-        try {
-            page.run(device, Matrix.Identity(), abort.cookie)
-            device.close()
-        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
-            list.destroy()
-            throw e
-        } finally {
-            device.destroy()
-        }
-        if (abort.requested) {
-            list.destroy()
-            return null
-        }
-        return DisplayListCache.Entry(list, DisplayListCache.Origin(bounds.x0, bounds.y0), size)
-    }
-
     override suspend fun text(page: PageIndex): String = onPage(page, damagedIsFatal = true) { loaded, _ ->
         val text = loaded.toStructuredText()
         try {
@@ -446,14 +423,14 @@ class MuPdfSession internal constructor(
         access(cancellable = true) { abort ->
             DocumentSession.requireExtractable(pages, pageCount)
             val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
-            try {
-                PagesFile.extract(current, pages.map { it.value }, target) { abort.requested }
-            } catch (e: IOException) {
-                throw DocumentDamagedException(null, e)
-            } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
-                throw DocumentDamagedException(null, e)
-            }
+            writing { PagesFile.extract(current, pages.map { it.value }, target) { abort.requested } }
         }
+    }
+
+    /** Runs [block] with the PDF, to copy from, until the function given with it says to stop. Throws as [writing] does. */
+    internal suspend fun <T> read(block: (document: PDFDocument, stop: () -> Boolean) -> T): T = access(cancellable = true) { abort ->
+        val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
+        writing { block(current) { abort.requested } }
     }
 
     /**
@@ -770,12 +747,6 @@ class MuPdfSession internal constructor(
         }
     }
 
-    /** A MuPDF cookie, and whether the caller asked to abort the work it belongs to. */
-    private class Abort(val cookie: Cookie) {
-        @Volatile
-        var requested = false
-    }
-
     private companion object {
         /** Closing a source only gives back its file or memory; if that fails, nothing is left to do about it. */
         fun closeQuietly(source: AutoCloseable) {
@@ -849,12 +820,6 @@ class MuPdfSession internal constructor(
                 page.destroy()
             }
         }
-
-        /** The displayed size of [page]; null if MuPDF reports bounds no page can have (for example an infinite UserUnit). */
-        fun sizeOf(page: Page): PageSize? {
-            val bounds = page.bounds
-            return PageSize.orNull(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0)
-        }
     }
 }
 
@@ -882,4 +847,39 @@ private fun isAskedToDraw(document: Document): Boolean = document is PDFDocument
 private fun MutableMap<Int, Page>.letGo() {
     values.forEach { it.destroy() }
     clear()
+}
+
+/** A MuPDF cookie, and whether the caller asked to abort the work it belongs to. */
+private class Abort(val cookie: Cookie) {
+    @Volatile
+    var requested = false
+}
+
+/** Interprets [page] into a new display list; null if the build was aborted, since a partial list must not be kept. */
+private fun buildDisplayList(page: Page, abort: Abort): DisplayListCache.Entry? {
+    val bounds = page.bounds
+    // onPage reports this as damage of the page.
+    val size = sizeOf(page) ?: error("Unusable page bounds $bounds")
+    val list = DisplayList(bounds)
+    val device = DisplayListDevice(list)
+    try {
+        page.run(device, Matrix.Identity(), abort.cookie)
+        device.close()
+    } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+        list.destroy()
+        throw e
+    } finally {
+        device.destroy()
+    }
+    if (abort.requested) {
+        list.destroy()
+        return null
+    }
+    return DisplayListCache.Entry(list, DisplayListCache.Origin(bounds.x0, bounds.y0), size)
+}
+
+/** The displayed size of [page]; null if MuPDF reports bounds no page can have (for example an infinite UserUnit). */
+private fun sizeOf(page: Page): PageSize? {
+    val bounds = page.bounds
+    return PageSize.orNull(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0)
 }

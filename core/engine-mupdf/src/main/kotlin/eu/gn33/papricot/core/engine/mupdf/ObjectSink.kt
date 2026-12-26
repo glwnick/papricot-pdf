@@ -70,6 +70,8 @@ internal class PdfFileSink(private val target: WritableDocumentFile) : ObjectSin
         put("%PDF-1.7\n%")
         put(BINARY)
         put("\n")
+        // At once, so a file that cannot be written is known before anything is read for it.
+        flush()
     }
 
     override fun reserve(): Int {

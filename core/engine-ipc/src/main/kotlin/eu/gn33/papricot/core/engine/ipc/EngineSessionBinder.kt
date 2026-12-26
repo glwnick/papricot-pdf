@@ -5,9 +5,7 @@ package eu.gn33.papricot.core.engine.ipc
 
 import android.os.ParcelFileDescriptor
 import android.os.SharedMemory
-import android.util.Log
 import eu.gn33.papricot.core.engine.api.DigestAlgorithm
-import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSignature
 import eu.gn33.papricot.core.engine.api.EditResult
@@ -30,25 +28,16 @@ import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
 import eu.gn33.papricot.core.model.WidgetId
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.runBlocking
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.min
 
 /**
  * Engine side of one open document. Owns [session] and [source] and closes both when the app closes the session
  * (the source only once nothing reads the document any more).
- *
- * Binder carries only a few exception types, so argument and state errors are thrown as they are and every other
- * failure becomes an error code in the reply. A bug in the engine therefore never crashes it with an exception binder
- * cannot carry.
+ * Failures reach the app as [EngineCalls] tells them.
  */
-internal class EngineSessionBinder(private val session: MuPdfSession, private val source: AutoCloseable) : IEngineSession.Stub() {
-    /** Calls the app may cancel, by request id. */
-    private val cancellable = ConcurrentHashMap<Long, Deferred<Unit>>()
+internal class EngineSessionBinder(val session: MuPdfSession, private val source: AutoCloseable) : IEngineSession.Stub() {
+    private val calls = EngineCalls()
 
     /** The outline while the app reads it in parts. */
     @Volatile
@@ -93,16 +82,14 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
 
     override fun pageSizes(requestId: Long, first: Int, count: Int): PageSizesReply {
         val reply = PageSizesReply()
-        reply.error = call {
-            cancellableCall(requestId) {
-                val sizes = session.pageSizes(PageIndex(first), count)
-                reply.sizes = FloatArray(sizes.size * 2) { index ->
-                    val size = sizes[index / 2]
-                    when {
-                        size == null -> Float.NaN
-                        index % 2 == 0 -> size.width
-                        else -> size.height
-                    }
+        reply.error = calls.run(requestId) {
+            val sizes = session.pageSizes(PageIndex(first), count)
+            reply.sizes = FloatArray(sizes.size * 2) { index ->
+                val size = sizes[index / 2]
+                when {
+                    size == null -> Float.NaN
+                    index % 2 == 0 -> size.width
+                    else -> size.height
                 }
             }
         }
@@ -114,25 +101,14 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
             val request = RenderRequest(PageIndex(page), zoom, PixelRegion(left, top, width, height))
             val buffer = memory.mapReadWrite()
             try {
-                call { cancellableCall(requestId) { session.renderInto(request, buffer) } }
+                calls.run(requestId) { session.renderInto(request, buffer) }
             } finally {
                 SharedMemory.unmap(buffer)
             }
         }
 
     override fun cancel(requestId: Long) {
-        cancellable[requestId]?.cancel()
-    }
-
-    /** Runs [block] so that cancel([requestId]) aborts it. */
-    private suspend fun CoroutineScope.cancellableCall(requestId: Long, block: suspend () -> Unit) {
-        val work = async { block() }
-        cancellable[requestId] = work
-        try {
-            work.await()
-        } finally {
-            cancellable.remove(requestId)
-        }
+        calls.cancel(requestId)
     }
 
     override fun text(page: Int): TextReply {
@@ -162,36 +138,32 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
 
     override fun textLayout(requestId: Long, page: Int, first: Int): TextLayoutReply {
         val reply = TextLayoutReply()
-        reply.error = call {
-            cancellableCall(requestId) {
-                val known = layout?.takeIf { first > 0 && it.page == page }
-                val text = known?.text ?: session.textLayout(PageIndex(page))
-                require(first in 0..text.length) { "Character $first of ${text.length}" }
-                val end = min(text.length, first + MAX_LAYOUT_CHARS)
-                reply.text = text.text.substring(first, end)
-                reply.corners = text.corners(first, end)
-                reply.more = end < text.length
-                layout = if (reply.more) known ?: PageLayout(page, text) else null
-            }
+        reply.error = calls.run(requestId) {
+            val known = layout?.takeIf { first > 0 && it.page == page }
+            val text = known?.text ?: session.textLayout(PageIndex(page))
+            require(first in 0..text.length) { "Character $first of ${text.length}" }
+            val end = min(text.length, first + MAX_LAYOUT_CHARS)
+            reply.text = text.text.substring(first, end)
+            reply.corners = text.corners(first, end)
+            reply.more = end < text.length
+            layout = if (reply.more) known ?: PageLayout(page, text) else null
         }
         return reply
     }
 
     override fun search(requestId: Long, page: Int, text: String, matchCase: Boolean, wholeWords: Boolean, first: Int): SearchReply {
         val reply = SearchReply()
-        reply.error = call {
-            cancellableCall(requestId) {
-                val query = SearchQuery(text, matchCase, wholeWords)
-                val known = matches?.takeIf { first > 0 && it.page == page && it.query == query }
-                val hits = known?.hits ?: session.search(PageIndex(page), query).map(::parcelOf)
-                require(first in 0..hits.size) { "Match $first of ${hits.size}" }
-                val sent = fitting(hits.subList(first, hits.size)) {
-                    ENTRY_BYTES + it.quads.size * Float.SIZE_BYTES + textBytes(it.excerpt)
-                }
-                reply.hits = sent.toTypedArray()
-                reply.more = first + sent.size < hits.size
-                matches = if (reply.more) known ?: PageMatches(page, query, hits) else null
+        reply.error = calls.run(requestId) {
+            val query = SearchQuery(text, matchCase, wholeWords)
+            val known = matches?.takeIf { first > 0 && it.page == page && it.query == query }
+            val hits = known?.hits ?: session.search(PageIndex(page), query).map(::parcelOf)
+            require(first in 0..hits.size) { "Match $first of ${hits.size}" }
+            val sent = fitting(hits.subList(first, hits.size)) {
+                ENTRY_BYTES + it.quads.size * Float.SIZE_BYTES + textBytes(it.excerpt)
             }
+            reply.hits = sent.toTypedArray()
+            reply.more = first + sent.size < hits.size
+            matches = if (reply.more) known ?: PageMatches(page, query, hits) else null
         }
         return reply
     }
@@ -219,34 +191,30 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
 
     override fun outline(requestId: Long, first: Int): OutlineReply {
         val reply = OutlineReply()
-        reply.error = call {
-            cancellableCall(requestId) {
-                val entries = outline ?: flattened(session.outline()).also { outline = it }
-                require(first in 0..entries.size) { "Outline entry $first of ${entries.size}" }
-                val sent = fitting(entries.subList(first, entries.size)) { ENTRY_BYTES + textBytes(it.title) + textBytes(it.uri) }
-                reply.entries = sent.toTypedArray()
-                reply.more = first + sent.size < entries.size
-                // Read again if it is ever asked for again, rather than kept for that.
-                if (!reply.more) outline = null
-            }
+        reply.error = calls.run(requestId) {
+            val entries = outline ?: flattened(session.outline()).also { outline = it }
+            require(first in 0..entries.size) { "Outline entry $first of ${entries.size}" }
+            val sent = fitting(entries.subList(first, entries.size)) { ENTRY_BYTES + textBytes(it.title) + textBytes(it.uri) }
+            reply.entries = sent.toTypedArray()
+            reply.more = first + sent.size < entries.size
+            // Read again if it is ever asked for again, rather than kept for that.
+            if (!reply.more) outline = null
         }
         return reply
     }
 
     override fun pageLabels(requestId: Long): PageLabelsReply {
         val reply = PageLabelsReply()
-        reply.error = call {
-            cancellableCall(requestId) {
-                // Binder transactions are limited to 1 MB for the whole process; labels too large to send are left
-                // out, so pages are numbered, rather than failing as if the engine had died.
-                val ranges = session.pageLabels().ranges.takeIf { ranges ->
-                    ranges.sumOf { it.prefix.length.toLong() * Char.SIZE_BYTES + LABEL_RANGE_BYTES } <= MAX_LABEL_BYTES
-                }.orEmpty()
-                reply.firsts = IntArray(ranges.size) { ranges[it].first.value }
-                reply.styles = IntArray(ranges.size) { EngineProtocol.encodeLabelStyle(ranges[it].style) }
-                reply.prefixes = Array(ranges.size) { ranges[it].prefix }
-                reply.starts = IntArray(ranges.size) { ranges[it].start }
-            }
+        reply.error = calls.run(requestId) {
+            // Binder transactions are limited to 1 MB for the whole process; labels too large to send are left
+            // out, so pages are numbered, rather than failing as if the engine had died.
+            val ranges = session.pageLabels().ranges.takeIf { ranges ->
+                ranges.sumOf { it.prefix.length.toLong() * Char.SIZE_BYTES + LABEL_RANGE_BYTES } <= MAX_LABEL_BYTES
+            }.orEmpty()
+            reply.firsts = IntArray(ranges.size) { ranges[it].first.value }
+            reply.styles = IntArray(ranges.size) { EngineProtocol.encodeLabelStyle(ranges[it].style) }
+            reply.prefixes = Array(ranges.size) { ranges[it].prefix }
+            reply.starts = IntArray(ranges.size) { ranges[it].start }
         }
         return reply
     }
@@ -389,7 +357,7 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
     /** The caller owns the file [target] refers to, and this process its descriptor, which is closed here. */
     override fun extractPages(requestId: Long, pages: IntArray, target: ParcelFileDescriptor): Int =
         FileDescriptorFile("pages", target.fileDescriptor, target).use { file ->
-            call { cancellableCall(requestId) { session.extractPages(pages.map(::PageIndex), file) } }
+            calls.run(requestId) { session.extractPages(pages.map(::PageIndex), file) }
         }
 
     /** The caller owns the file [target] refers to, and this process its descriptor, which is closed here either way. */
@@ -437,15 +405,13 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
 
     override fun signatures(requestId: Long, first: Int): SignaturesReply {
         val reply = SignaturesReply()
-        reply.error = call {
-            cancellableCall(requestId) {
-                if (first == 0) signatures = session.signatures()
-                val all = signatures
-                require(first in 0..all.size) { "Signature $first of ${all.size}" }
-                val sent = fitting(all.subList(first, all.size).map(ReadSignatures::encode), ReadSignatures::bytesOf)
-                reply.signatures = sent.toTypedArray()
-                reply.more = first + sent.size < all.size
-            }
+        reply.error = calls.run(requestId) {
+            if (first == 0) signatures = session.signatures()
+            val all = signatures
+            require(first in 0..all.size) { "Signature $first of ${all.size}" }
+            val sent = fitting(all.subList(first, all.size).map(ReadSignatures::encode), ReadSignatures::bytesOf)
+            reply.signatures = sent.toTypedArray()
+            reply.more = first + sent.size < all.size
         }
         return reply
     }
@@ -463,9 +429,7 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
     override fun digestOf(requestId: Long, firstEnd: Long, secondStart: Long, end: Long, algorithm: Int): BytesReply {
         val reply = BytesReply()
         val wanted = requireNotNull(DigestAlgorithm.entries.getOrNull(algorithm)) { "No algorithm $algorithm" }
-        reply.error = call {
-            cancellableCall(requestId) { reply.bytes = session.digestOf(SignedBytes(firstEnd, secondStart, end), wanted) }
-        }
+        reply.error = calls.run(requestId) { reply.bytes = session.digestOf(SignedBytes(firstEnd, secondStart, end), wanted) }
         return reply
     }
 
@@ -482,24 +446,7 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
     /** The source closes once the session's last running call or render has finished with the document. */
     override fun close() = session.closeAndRelease(source)
 
-    /** Runs [block] on this binder thread and returns an EngineProtocol error code. */
-    private fun call(block: suspend CoroutineScope.() -> Unit): Int = try {
-        runBlocking(block = block)
-        EngineProtocol.OK
-    } catch (expected: CancellationException) {
-        EngineProtocol.ERROR_CANCELLED
-    } catch (e: IllegalArgumentException) {
-        throw e
-    } catch (e: IllegalStateException) {
-        throw e
-    } catch (e: SignerRefusedException) {
-        throw e
-    } catch (expected: DocumentDamagedException) {
-        EngineProtocol.ERROR_DAMAGED
-    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-        Log.w(TAG, "Unexpected engine failure", e)
-        EngineProtocol.ERROR_INTERNAL
-    }
+    private fun call(block: suspend CoroutineScope.() -> Unit): Int = calls.run(block)
 
     /** A link target flattened into parcel fields: page -1 means none or external, NaN means no point. */
     private class Target(val page: Int, val x: Float, val y: Float, val uri: String?) {

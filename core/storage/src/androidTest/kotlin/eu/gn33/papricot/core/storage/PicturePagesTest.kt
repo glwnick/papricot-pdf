@@ -18,6 +18,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.CancellationException
 import kotlin.math.abs
 import kotlin.random.Random
@@ -179,6 +180,16 @@ class PicturePagesTest {
             val thrown = assertThrows(UnreadablePictureException::class.java) { write(good, Uri.fromFile(bad)) }
             assertThat(thrown.index).isEqualTo(1)
         }
+    }
+
+    @Test
+    fun aPictureIsToldFromOtherFilesByWhatIsInIt() {
+        val resolver = context.contentResolver
+        assertThat(PicturePages.isPicture(resolver, written("photo.pdf", quarters(20, 10), Bitmap.CompressFormat.JPEG))).isTrue()
+        val pdf = File(folder, "scan.jpg").apply { writeText("%PDF-1.7") }
+        val empty = File(folder, "empty.png").apply { writeBytes(ByteArray(0)) }
+        for (other in listOf(pdf, empty)) assertThat(PicturePages.isPicture(resolver, Uri.fromFile(other))).isFalse()
+        assertThrows(IOException::class.java) { PicturePages.isPicture(resolver, Uri.fromFile(File(folder, "gone.png"))) }
     }
 
     @Test

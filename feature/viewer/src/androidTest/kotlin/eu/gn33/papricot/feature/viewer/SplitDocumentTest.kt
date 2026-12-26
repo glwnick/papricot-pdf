@@ -40,6 +40,8 @@ import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
+import eu.gn33.papricot.core.testing.storage.MemoryFiles
+import eu.gn33.papricot.core.testing.storage.MemoryFolders
 import eu.gn33.papricot.core.ui.theme.PapricotTheme
 import org.junit.After
 import org.junit.Before

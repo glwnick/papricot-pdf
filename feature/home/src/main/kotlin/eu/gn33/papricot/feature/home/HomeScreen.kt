@@ -66,7 +66,7 @@ import eu.gn33.papricot.core.ui.R as UiR
  * The home screen (ADR 0017): recent documents, or without them what the app is; and "Open PDF", through the system
  * picker. [onPickerLaunching] runs as the picker opens, so the app can start the engine while the user chooses a file;
  * [onOpenDocument] receives the file the user picked or a recent one that can still be read. The menu leads to the
- * settings ([onOpenSettings]).
+ * settings ([onOpenSettings]) and to merging files ([onMerge]).
  */
 @Composable
 fun HomeRoute(
@@ -75,6 +75,7 @@ fun HomeRoute(
     modifier: Modifier = Modifier,
     onPickerLaunching: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
+    onMerge: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Complete once the list (or the welcome) is on screen, for Android and the startup benchmarks.
@@ -124,6 +125,7 @@ fun HomeRoute(
                 setIncognito = viewModel::setIncognito,
             ),
             openSettings = onOpenSettings,
+            merge = onMerge,
             recents = RecentActions(
                 open = viewModel::open,
                 setFavorite = viewModel::setFavorite,
@@ -142,6 +144,7 @@ internal class HomeActions(
     val search: (String) -> Unit = {},
     val history: HistoryActions = HistoryActions(),
     val openSettings: () -> Unit = {},
+    val merge: () -> Unit = {},
     val recents: RecentActions = RecentActions(),
 )
 
@@ -179,7 +182,7 @@ internal fun HomeScreen(
             .nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            HomeTopBar(showsList, ready, actions.history, scrollBehavior, confirm = { confirming = it }, onSettings = actions.openSettings)
+            HomeTopBar(showsList, ready, actions, scrollBehavior, confirm = { confirming = it })
         },
         floatingActionButton = {
             if (showsList) {
@@ -216,11 +219,11 @@ internal fun HomeScreen(
 private fun HomeTopBar(
     showsList: Boolean,
     ready: HomeUiState.Ready?,
-    history: HistoryActions,
+    actions: HomeActions,
     scrollBehavior: TopAppBarScrollBehavior,
     confirm: (Confirmation) -> Unit,
-    onSettings: () -> Unit,
 ) {
+    val history = actions.history
     TopAppBar(
         title = { if (showsList) Text(stringResource(R.string.home_title)) },
         actions = {
@@ -236,7 +239,8 @@ private fun HomeTopBar(
                     },
                     onIncognitoChange = history.setIncognito,
                     onClear = { confirm(Confirmation.Clear) },
-                    onSettings = onSettings,
+                    onMerge = actions.merge,
+                    onSettings = actions.openSettings,
                 )
             }
         },

@@ -21,6 +21,15 @@ internal class FakeForeignPages(private val from: FakePages, private val newId: 
         return FakePages(copies(chosen, places) { it }, from.outline.flatMap { it.leadingTo(places) }, emptyList())
     }
 
+    /** [into] with all pages after its own, and their outline below an entry [title] if there is one. */
+    fun addedTo(into: FakePages, title: String?): FakePages {
+        val at = into.pages.size
+        val added = insertedInto(into, at)
+        if (title == null) return added
+        val own = added.outline.drop(into.outline.size)
+        return added.copy(outline = into.outline + OutlineItem(title, LinkTarget.Page(PageIndex(at)), own))
+    }
+
     /** [into] with all pages put before the one at [at]. */
     fun insertedInto(into: FakePages, at: Int): FakePages {
         val places = from.pages.indices.associate { PageIndex(it) to PageIndex(at + it) }

@@ -16,6 +16,7 @@ import android.system.Os
 import android.util.Log
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FileDescriptorSource
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
@@ -37,6 +38,15 @@ class EngineService : Service() {
             open(FileDescriptorSource("document", document.fileDescriptor, document), password)
 
         override fun openMemory(document: SharedMemory, password: String?): OpenReply = open(SharedMemorySource(document), password)
+
+        override fun create(target: ParcelFileDescriptor): CreateReply {
+            load()
+            val reply = CreateReply()
+            val file = FileDescriptorFile("new", target.fileDescriptor, target)
+            reply.error = EngineCalls().run { reply.document = EngineNewDocumentBinder(engine.create(file), file) }
+            if (reply.document == null) target.close()
+            return reply
+        }
 
         override fun describeProcess(): EngineProcessInfo = EngineProcessInfo().apply {
             pid = Process.myPid()
@@ -77,13 +87,17 @@ class EngineService : Service() {
     private fun storeBytes(): Long =
         getSystemService(ActivityManager::class.java).memoryClass.toLong() * BYTES_PER_MB * STORE_PERCENT / PERCENT
 
-    private fun open(source: DocumentSource, password: String?): OpenReply {
+    private fun load() {
         Trace.beginSection(TRACE_LOAD)
         try {
             MuPdfDocumentEngine.loadNativeLibrary(storeBytes())
         } finally {
             Trace.endSection()
         }
+    }
+
+    private fun open(source: DocumentSource, password: String?): OpenReply {
+        load()
         Trace.beginSection(TRACE_OPEN)
         try {
             return reply(source, password)

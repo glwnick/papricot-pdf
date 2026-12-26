@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -54,6 +55,11 @@ class FollowingPagesTest {
 
     private val document get() = (viewModel.state.value as ViewerUiState.Showing).document
     private val canvas get() = composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG)
+
+    @Before
+    fun checkAccessibility() {
+        composeRule.enableAccessibilityChecks()
+    }
 
     @Before
     fun open() {

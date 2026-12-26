@@ -22,6 +22,7 @@ import eu.gn33.papricot.core.storage.FileFingerprint
 import eu.gn33.papricot.core.storage.OriginalChangedException
 import eu.gn33.papricot.core.storage.SharedFile
 import eu.gn33.papricot.core.storage.UnsavedEdits
+import eu.gn33.papricot.core.storage.fingerprintOrNull
 import eu.gn33.papricot.feature.viewer.canvas.PageIds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -456,15 +457,6 @@ internal fun DocumentChanges.leave(then: () -> Unit) {
  * filled in (docs/adr/0053-form-scripts.md).
  */
 internal class EditTerms(val edits: UnsavedEdits = UnsavedEdits.None, val formScripts: Flow<Boolean> = flowOf(true))
-
-/** What [document] holds now; null if it cannot be read. */
-internal suspend fun DocumentFiles.fingerprintOrNull(document: String): FileFingerprint? = try {
-    fingerprint(document)
-} catch (expected: IOException) {
-    null
-} catch (expected: SecurityException) {
-    null
-}
 
 /**
  * The step of [DocumentChanges] at which each page last changed (docs/adr/0045-annotation-list.md), 0 for one that has

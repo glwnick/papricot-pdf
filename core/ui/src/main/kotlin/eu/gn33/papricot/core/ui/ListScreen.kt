@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -54,7 +56,8 @@ import androidx.compose.ui.unit.dp
 
 /**
  * A screen that is a list, as the settings are: a top bar with the [title] and the way back, and [content] in a list at most 840 dp wide,
- * centered (docs/design.md section 2.2), that scrolls under the navigation bar.
+ * centered (docs/design.md section 2.2), that scrolls under the navigation bar, or above the [bottomBar] if there is one, which
+ * keeps clear of the system's bars itself.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +67,8 @@ fun ListScreen(
     modifier: Modifier = Modifier,
     snackbars: SnackbarHostState = remember { SnackbarHostState() },
     actions: @Composable RowScope.() -> Unit = {},
+    bottomBar: @Composable () -> Unit = {},
+    list: LazyListState = rememberLazyListState(),
     content: LazyListScope.() -> Unit,
 ) {
     // The bar takes the surface tone while content is scrolled under it, so cut-off rows never touch the title.
@@ -85,6 +90,7 @@ fun ListScreen(
                 scrollBehavior = scrollBehavior,
             )
         },
+        bottomBar = bottomBar,
         snackbarHost = { MessageHost(snackbars) },
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { padding ->
@@ -94,6 +100,7 @@ fun ListScreen(
                 modifier = Modifier
                     .widthIn(max = READING_WIDTH)
                     .fillMaxSize(),
+                state = list,
                 contentPadding = PaddingValues(
                     start = padding.calculateStartPadding(direction),
                     top = padding.calculateTopPadding(),

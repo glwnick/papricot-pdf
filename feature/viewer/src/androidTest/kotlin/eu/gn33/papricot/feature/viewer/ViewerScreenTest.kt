@@ -38,6 +38,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import eu.gn33.papricot.core.ui.R as UiR
 
 /** The screens around the document: password prompt and errors. The canvas has its own test. */
 @RunWith(AndroidJUnit4::class)
@@ -72,7 +73,7 @@ class ViewerScreenTest {
     @Test
     fun passwordCanBeSubmittedOnlyOnceTyped() {
         show(ViewerUiState.NeedsPassword("secret.pdf"))
-        val open = composeRule.onNodeWithText(text(R.string.viewer_password_open))
+        val open = composeRule.onNodeWithText(text(UiR.string.ui_password_open))
         open.assertIsNotEnabled()
 
         composeRule.onNode(hasSetTextAction()).performTextInput("hunter2")
@@ -85,9 +86,9 @@ class ViewerScreenTest {
     @Test
     fun wrongPasswordIsExplainedAndCheckingDisablesTheButtons() {
         show(ViewerUiState.NeedsPassword("secret.pdf", attempt = 1, checking = true))
-        composeRule.onNodeWithText(text(R.string.viewer_password_wrong)).assertIsDisplayed()
+        composeRule.onNodeWithText(text(UiR.string.ui_password_wrong)).assertIsDisplayed()
         composeRule.onNodeWithText(text(R.string.viewer_cancel)).assertIsNotEnabled()
-        composeRule.onNodeWithText(text(R.string.viewer_password_open)).assertIsNotEnabled()
+        composeRule.onNodeWithText(text(UiR.string.ui_password_open)).assertIsNotEnabled()
     }
 
     /** As in landscape with the keyboard open and large text. */
@@ -105,7 +106,7 @@ class ViewerScreenTest {
                 }
             }
         }
-        composeRule.onNodeWithText(text(R.string.viewer_password_open)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(text(UiR.string.ui_password_open)).performScrollTo().assertIsDisplayed()
 
         state = ViewerUiState.Failed(Reason.Unreadable)
         composeRule.onNodeWithText(text(R.string.viewer_open_another)).performScrollTo().assertIsDisplayed().performClick()

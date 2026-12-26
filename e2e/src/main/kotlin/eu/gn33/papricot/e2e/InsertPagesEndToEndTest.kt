@@ -87,7 +87,7 @@ class InsertPagesEndToEndTest {
 
         insert("viewer_insert_pdf", locked)
         app.find(By.clazz(EditText::class.java)).text = SmokeDocument.PASSWORD
-        app.find(By.text(app.string("viewer_password_open")).enabled(true)).click()
+        app.find(By.text(app.string("ui_password_open")).enabled(true)).click()
         pages += SmokeDocument.PAGE_COUNT
         confirm(pages)
         insert("viewer_insert_pictures", photo)

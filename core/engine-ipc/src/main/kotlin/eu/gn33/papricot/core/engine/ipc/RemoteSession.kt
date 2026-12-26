@@ -49,15 +49,11 @@ import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -65,7 +61,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /** App side of one document open in the engine process. */
 internal class RemoteSession(
-    private val remote: IEngineSession,
+    internal val remote: IEngineSession,
     override val info: DocumentInfo,
     private val memoryPool: SharedMemoryPool,
 ) : DocumentSession {
@@ -327,6 +323,7 @@ internal class RemoteSession(
         val error = call(onCancel = { remote.cancel(id) }) {
             ParcelFileDescriptor.dup(target.fileDescriptor).use { remote.extractPages(id, numbers, it) }
         }
+        if (error == EngineProtocol.ERROR_NOT_WRITTEN) throw IOException("The pages cannot be written")
         check(null, error)
     }
 
@@ -441,9 +438,7 @@ internal class RemoteSession(
     private fun checkOpen() = check(!closed.get()) { "The session is closed" }
 
     /**
-     * Makes a blocking binder call on the IO dispatcher and maps binder failures to the engine API's errors.
-     * With [onCancel], cancelling the caller asks the engine to abort, then waits for the call to return.
-     * Without, cancelling the caller waits for the call all the same: a binder call cannot be interrupted.
+     * Makes a [binderCall] and maps binder failures to the engine API's errors.
      * Unless it is an edit itself ([isStep]), what it asked for may have gone with one made meanwhile: that is reported as
      * damage, as the caller could not know.
      */
@@ -451,25 +446,7 @@ internal class RemoteSession(
         checkOpen()
         val before = steps.get()
         try {
-            val result = if (onCancel == null) {
-                withContext(Dispatchers.IO) { block() }
-            } else {
-                coroutineScope {
-                    val call = async(Dispatchers.IO) { block() }
-                    try {
-                        call.await()
-                    } catch (e: CancellationException) {
-                        try {
-                            onCancel()
-                        } catch (ignored: RemoteException) {
-                            // The engine is gone; nothing to abort.
-                        }
-                        throw e
-                    }
-                }
-            }
-            currentCoroutineContext().ensureActive()
-            return result
+            return binderCall(onCancel, block)
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             throw engineErrorOf(e, isOvertaken = !isStep && (before % 2 != 0 || steps.get() != before))
         }

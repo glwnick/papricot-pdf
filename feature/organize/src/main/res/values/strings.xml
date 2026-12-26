@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="merge_title">Merge files</string>
+    <string name="merge_empty">Put PDFs and pictures together into one new PDF. The files themselves stay as they are.</string>
+    <string name="merge_choose">Choose files</string>
+    <string name="merge_add">Add files</string>
+    <string name="merge_merge">Merge</string>
+    <string name="merge_new_name">Merged.pdf</string>
+    <plurals name="merge_files">
+        <item quantity="one">%1$d file</item>
+        <item quantity="other">%1$d files</item>
+    </plurals>
+    <plurals name="merge_pages">
+        <item quantity="one">%1$d page</item>
+        <item quantity="other">%1$d pages</item>
+    </plurals>
+    <string name="merge_about">%1$s, %2$s</string>
+    <string name="merge_reading">Reading…</string>
+    <string name="merge_picture">Picture</string>
+    <string name="merge_move">Move %1$s</string>
+    <string name="merge_move_top">Move to top</string>
+    <string name="merge_move_up">Move up</string>
+    <string name="merge_move_down">Move down</string>
+    <string name="merge_move_bottom">Move to bottom</string>
+    <string name="merge_remove">Remove %1$s</string>
+    <string name="merge_removed">Removed “%1$s”</string>
+    <plurals name="merge_left_out">
+        <item quantity="one">%1$d file was left out, as it can’t be opened.</item>
+        <item quantity="other">%1$d files were left out, as they can’t be opened.</item>
+    </plurals>
+    <string name="merge_left_out_locked">“%1$s” was left out, as it needs its password.</string>
+    <string name="merge_left_out_unreadable">“%1$s” was left out, as it can’t be read as a PDF or a picture.</string>
+    <string name="merge_progress">Adding file %1$d of %2$d…</string>
+    <string name="merge_finishing">Finishing the new PDF…</string>
+    <string name="merge_unreadable">“%1$s” can’t be read, so nothing was merged. Remove it and try again.</string>
+    <string name="merge_not_written">The new PDF could not be written. Your storage may be full.</string>
+    <string name="merge_files_lost">Some files can’t be read any more, so nothing was merged. Check the list and try again.</string>
+    <string name="merge_failed">The files could not be merged.</string>
+</resources>

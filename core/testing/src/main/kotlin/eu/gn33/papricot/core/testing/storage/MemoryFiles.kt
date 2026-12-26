@@ -1,31 +1,17 @@
 // SPDX-FileCopyrightText: 2026 The Papricot Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package eu.gn33.papricot.feature.viewer
+package eu.gn33.papricot.core.testing.storage
 
 import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentFolders
-import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.storage.FileFingerprint
 import eu.gn33.papricot.core.storage.OriginalChangedException
-import eu.gn33.papricot.core.storage.UnreadablePictureException
-import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
-import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.io.IOException
 
-/** What changing a document of [files] needs, but for other documents and pictures, of which there are none. */
-internal fun toolsOf(files: DocumentFiles, folders: DocumentFolders = DocumentFolders.None) = DocumentTools(
-    FakeDocumentEngine(),
-    DocumentSources { throw IOException("No $it") },
-    files,
-    { _, _, _, _ -> throw UnreadablePictureException(0) },
-    folders,
-    Dispatchers.IO,
-)
-
 /** Folders that take files into [files], but for those [refused]; a name taken gets a number, as Android's own give one. */
-internal class MemoryFolders(private val files: MemoryFiles, private val refused: String? = null) : DocumentFolders {
+class MemoryFolders(private val files: MemoryFiles, private val refused: String? = null) : DocumentFolders {
     override suspend fun create(folder: String, name: String, mimeType: String): String {
         if (name == refused) throw IOException("$name is refused")
         val address = (sequenceOf(name) + generateSequence(1) { it + 1 }.map { "${name.removeSuffix(".pdf")} ($it).pdf" })
@@ -43,7 +29,7 @@ internal class MemoryFolders(private val files: MemoryFiles, private val refused
  * Documents held in memory, with saves in [directory]; writes fail while [failWrites] and new files while [failNewFiles], and
  * writes wait for [beforeCopy].
  */
-internal class MemoryFiles(val directory: File) : DocumentFiles {
+class MemoryFiles(val directory: File) : DocumentFiles {
     val documents = mutableMapOf<String, ByteArray>()
     var failWrites = false
     var readOnly = false

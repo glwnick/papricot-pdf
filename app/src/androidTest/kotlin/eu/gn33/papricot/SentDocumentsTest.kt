@@ -51,6 +51,25 @@ class SentDocumentsTest {
     }
 
     @Test
+    fun otherAppsFindTheAppForSeveralPdfsAndPictures() {
+        val several = Intent(Intent.ACTION_SEND_MULTIPLE)
+        // What Android makes of files of both kinds is "*/*".
+        for (type in listOf(PDF, "image/jpeg", "image/*", "*/*")) assertWithMessage(type).that(isAnswered(several.setType(type))).isTrue()
+        assertThat(isAnswered(several.setType("text/plain"))).isFalse()
+    }
+
+    /** As some apps send even one file. */
+    @Test
+    fun onePdfSentAsSeveralFilesOpens() {
+        val file = instrumentation.context.copyAssetToFile(SmokeDocument.ASSET, context.cacheDir)
+        val request = Intent(Intent.ACTION_SEND_MULTIPLE).setType(PDF)
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(Uri.fromFile(file))).toTheApp()
+        ActivityScenario.launch<MainActivity>(request).use {
+            assertShown(By.desc(context.getString(ViewerR.string.viewer_page_of, 1, SmokeDocument.PAGE_COUNT)))
+        }
+    }
+
+    @Test
     fun aDocumentSentToBeEditedOpens() {
         val file = instrumentation.context.copyAssetToFile(SmokeDocument.ASSET, context.cacheDir)
         val request = Intent(Intent.ACTION_EDIT).setDataAndType(Uri.fromFile(file), PDF).toTheApp()
@@ -65,6 +84,9 @@ class SentDocumentsTest {
         val shares = listOf(
             Intent(Intent.ACTION_SEND).setType(PDF),
             Intent(Intent.ACTION_SEND).setType(PDF).putExtra(Intent.EXTRA_STREAM, "not a URI"),
+            Intent(Intent.ACTION_SEND_MULTIPLE).setType(PDF),
+            Intent(Intent.ACTION_SEND_MULTIPLE).setType(PDF).putExtra(Intent.EXTRA_STREAM, "not a list"),
+            Intent(Intent.ACTION_SEND_MULTIPLE).setType(PDF).putStringArrayListExtra(Intent.EXTRA_STREAM, arrayListOf("not a URI")),
         )
         for (share in shares) {
             ActivityScenario.launch<MainActivity>(share.toTheApp()).use {

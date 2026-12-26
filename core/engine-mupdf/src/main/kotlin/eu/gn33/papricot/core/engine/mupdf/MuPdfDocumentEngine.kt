@@ -10,8 +10,10 @@ import com.artifex.mupdf.fitz.PDFDocument
 import eu.gn33.papricot.core.engine.api.DocumentEngine
 import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.NewDocument
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
+import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.engine.api.openUninterruptibly
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.DocumentMetadata
@@ -36,6 +38,11 @@ class MuPdfDocumentEngine(
         currentCoroutineContext().ensureActive()
         // Parsing cannot be interrupted, and a session created after cancellation must not leak.
         return openUninterruptibly(dispatcher, close = { (it as? OpenResult.Opened)?.session?.close() }) { openBlocking(source, password) }
+    }
+
+    override suspend fun create(target: WritableDocumentFile): NewDocument {
+        currentCoroutineContext().ensureActive()
+        return openUninterruptibly(dispatcher, close = NewDocument::close) { writing { MuPdfNewDocument(target, dispatcher) } }
     }
 
     private fun openBlocking(source: DocumentSource, password: DocumentPassword?): OpenResult {

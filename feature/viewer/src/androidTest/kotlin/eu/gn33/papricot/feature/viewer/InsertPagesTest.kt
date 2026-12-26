@@ -49,6 +49,7 @@ import eu.gn33.papricot.core.storage.UnreadablePictureException
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
+import eu.gn33.papricot.core.testing.storage.MemoryFiles
 import eu.gn33.papricot.core.ui.theme.PapricotTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -60,6 +61,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import eu.gn33.papricot.core.ui.R as UiR
 
 /** Putting new pages in (docs/adr/0068-inserting-pages.md): blank ones, those of another PDF and pictures. */
 @OptIn(ExperimentalTestApi::class)
@@ -253,12 +255,12 @@ class InsertPagesTest {
         open()
         pickPdf(FakeDocument(listOf(FakePage()), password = "right"), "locked.pdf")
         composeRule.onNodeWithTag(INSERT_PDF_TAG).performClick()
-        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_password_body, "locked.pdf")), TIMEOUT_MS)
+        composeRule.waitUntilExactlyOneExists(hasText(string(UiR.string.ui_password_body, "locked.pdf")), TIMEOUT_MS)
         composeRule.onNode(hasSetTextAction()).performTextInput("wrong")
-        composeRule.onNodeWithText(string(R.string.viewer_password_open)).performClick()
-        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_password_wrong)), TIMEOUT_MS)
+        composeRule.onNodeWithText(string(UiR.string.ui_password_open)).performClick()
+        composeRule.waitUntilExactlyOneExists(hasText(string(UiR.string.ui_password_wrong)), TIMEOUT_MS)
         composeRule.onNode(hasSetTextAction()).performTextInput("right")
-        composeRule.onNodeWithText(string(R.string.viewer_password_open)).performClick()
+        composeRule.onNodeWithText(string(UiR.string.ui_password_open)).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(INSERT_CONFIRM_TAG), TIMEOUT_MS)
         // Only one page, so nothing to choose.
         composeRule.onNodeWithTag(INSERT_RANGE_TAG).assertDoesNotExist()

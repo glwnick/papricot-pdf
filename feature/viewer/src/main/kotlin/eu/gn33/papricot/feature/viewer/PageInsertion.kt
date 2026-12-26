@@ -21,6 +21,7 @@ import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentFolders
 import eu.gn33.papricot.core.storage.DocumentSources
+import eu.gn33.papricot.core.storage.PickedPdf
 import eu.gn33.papricot.core.storage.PictureWriter
 import eu.gn33.papricot.core.storage.SharedFile
 import eu.gn33.papricot.core.storage.UnreadablePictureException
@@ -138,7 +139,7 @@ internal class PageInsertion(
     var inserted: List<Int> by mutableStateOf(emptyList())
         private set
 
-    private var chosen: OtherPdf? = null
+    private var chosen: PickedPdf? = null
     private var job: Job? = null
 
     /** Asks where [pages], a blank one or pictures, go. */
@@ -146,7 +147,7 @@ internal class PageInsertion(
 
     /** Opens the PDF at [uri], asking for its password if it has one, and asks which of its pages go where. */
     fun startPdf(uri: Uri) = begin {
-        val pdf = OtherPdf(tools).also { chosen = it }
+        val pdf = PickedPdf(tools.engine, tools.sources, tools.work).also { chosen = it }
         run {
             pdf.read(uri)
             open(pdf, password = null, attempt = 0)
@@ -164,7 +165,7 @@ internal class PageInsertion(
         run { open(pdf, DocumentPassword(password), prompt.attempt + 1) }
     }
 
-    private suspend fun open(pdf: OtherPdf, password: DocumentPassword?, attempt: Int) {
+    private suspend fun open(pdf: PickedPdf, password: DocumentPassword?, attempt: Int) {
         step = if (pdf.open(password)) {
             InsertionStep.Asking(NewPages.OfPdf(pdf.name, checkNotNull(pdf.session).pageCount))
         } else {

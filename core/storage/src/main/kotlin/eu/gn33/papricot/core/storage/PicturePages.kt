@@ -5,6 +5,7 @@ package eu.gn33.papricot.core.storage
 
 import android.content.ContentResolver
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.net.Uri
@@ -94,6 +95,14 @@ object PicturePages {
             writer.endPage()
         }
         writer.finish()
+    }
+
+    /** Whether the start of what is at [uri], read through [resolver], is a picture's; throws as [write] does for one it cannot read. */
+    fun isPicture(resolver: ContentResolver, uri: Uri): Boolean = askProvider {
+        val stream = resolver.openInputStream(uri) ?: throw FileNotFoundException("No content for $uri")
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        stream.use { BitmapFactory.decodeStream(it, null, size) }
+        size.outWidth > 0 && size.outHeight > 0
     }
 
     /** The most pixels a picture decoded with [heapBytes] of memory for the app keeps. */
