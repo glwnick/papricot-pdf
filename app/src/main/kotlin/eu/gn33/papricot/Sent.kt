@@ -13,8 +13,8 @@ sealed interface Sent {
     /** The PDF at [uri], to view or edit, or shared. */
     data class Document(val uri: Uri) : Sent
 
-    /** Several files, shared together, to be put into one document. */
-    data class Files(val uris: List<Uri>) : Sent
+    /** Files to be put into one document: several, shared together, or [onlyPictures], which may be one. */
+    data class Files(val uris: List<Uri>, val onlyPictures: Boolean) : Sent
 
     companion object {
         /** What [intent] carries for this app; null if nothing. */
@@ -22,7 +22,7 @@ sealed interface Sent {
             Intent.ACTION_VIEW, Intent.ACTION_EDIT -> intent.data?.let(::Document)
             Intent.ACTION_SEND -> readable {
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-            }?.let(::Document)
+            }?.let { if (intent.isOfPictures) Files(listOf(it), onlyPictures = true) else Document(it) }
             Intent.ACTION_SEND_MULTIPLE -> severalOf(intent)
             else -> null
         }
@@ -36,9 +36,12 @@ sealed interface Sent {
             return when {
                 uris.isEmpty() -> null
                 only != null && intent.type == PDF_TYPE -> Document(only)
-                else -> Files(uris)
+                else -> Files(uris, intent.isOfPictures)
             }
         }
+
+        /** What several files have in common is the type of the whole. */
+        private val Intent.isOfPictures get() = type.orEmpty().startsWith("image/")
 
         /** Null for extras only the sender can read; there is nothing to open in them. */
         private fun <T> readable(read: () -> T?): T? = try {

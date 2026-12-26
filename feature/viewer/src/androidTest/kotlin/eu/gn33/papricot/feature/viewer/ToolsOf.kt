@@ -6,7 +6,7 @@ package eu.gn33.papricot.feature.viewer
 import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentFolders
 import eu.gn33.papricot.core.storage.DocumentSources
-import eu.gn33.papricot.core.storage.UnreadablePictureException
+import eu.gn33.papricot.core.storage.PictureWriter
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import kotlinx.coroutines.Dispatchers
 import java.io.IOException
@@ -16,7 +16,7 @@ internal fun toolsOf(files: DocumentFiles, folders: DocumentFolders = DocumentFo
     FakeDocumentEngine(),
     DocumentSources { throw IOException("No $it") },
     files,
-    { _, _, _, _ -> throw UnreadablePictureException(0) },
+    PictureWriter.None,
     folders,
     Dispatchers.IO,
 )

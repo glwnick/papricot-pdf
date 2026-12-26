@@ -111,6 +111,15 @@ def problem_of_pages(path, words, shows):
     return None
 
 
+def problem_of_pictures(path):
+    """What is wrong with a file of two blue pictures of 300 by 400 pixels that fill their pages, or None."""
+    problem = problem_of_pages(path, ["", ""], {0: "blue", 1: "blue"})
+    sizes = re.findall(r"size: +([\d.]+) x ([\d.]+)", run("pdfinfo", "-l", "-1", path).stdout)
+    if problem is None and (len(sizes) != 2 or any(abs(float(width) / float(height) - 0.75) > 0.001 for width, height in sizes)):
+        problem = f"the pages are {sizes}, not of the shape of the pictures"
+    return problem
+
+
 def problem_of_part(path, pages):
     """What is wrong with a file that should have these [pages] of the fixture, or None."""
     checked = run("qpdf", "--check", path)
@@ -171,6 +180,11 @@ def main():
                 problem = checked_file(serial, folder, on_device, problem_in, test)
                 print(f"{'OK  ' if problem is None else 'FAIL'}  {serial}: {test}: {problem or 'every page is where it was put'}")
                 failed |= problem is not None
+            pictures = os.path.join(folder, f"{serial}-pictures.pdf")
+            pulled = run(ADB, "-s", serial, "pull", PICTURES, pictures).returncode == 0
+            problem = problem_of_pictures(pictures) if pulled else "it left no file"
+            print(f"{'OK  ' if problem is None else 'FAIL'}  {serial}: MergeFilesEndToEndTest: {problem or 'the pictures fill their pages'}")
+            failed |= problem is not None
             problem = problem_of_split(serial, folder)
             print(f"{'OK  ' if problem is None else 'FAIL'}  {serial}: SplitDocumentEndToEndTest: "
                   f"{problem or 'every file has its pages and nothing of the others'}")
@@ -180,6 +194,7 @@ def main():
 
 FILES = ((ON_DEVICE, problem_of, "OrganizePagesEndToEndTest"), (INSERTED, problem_of_inserted, "InsertPagesEndToEndTest"),
          (MERGED, problem_of_merged, "MergeFilesEndToEndTest"))
+PICTURES = "/data/local/tmp/papricot-pictures/pictures.pdf"
 
 if __name__ == "__main__":
     main()

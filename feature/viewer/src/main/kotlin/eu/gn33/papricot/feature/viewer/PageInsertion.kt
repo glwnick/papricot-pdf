@@ -22,6 +22,7 @@ import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentFolders
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.storage.PickedPdf
+import eu.gn33.papricot.core.storage.PicturePage
 import eu.gn33.papricot.core.storage.PictureWriter
 import eu.gn33.papricot.core.storage.SharedFile
 import eu.gn33.papricot.core.storage.UnreadablePictureException
@@ -292,7 +293,9 @@ private class ReadyPages(private val tools: DocumentTools) : AutoCloseable {
         val target = tools.files.newSaveFile().also { written = it }
         when (pages) {
             NewPages.Blank -> error("A blank page needs no file")
-            is NewPages.Pictures -> tools.pictures.write(pages.uris, beside, target) { !isActive }
+            is NewPages.Pictures -> tools.pictures.write(pages.uris, target, goesOn = { isActive }) { width, height ->
+                PicturePage.fitted(width, height, beside)
+            }
             is NewPages.OfPdf -> checkNotNull(other) { "No document to take pages of" }.extractInto(target, choice.pages)
         }
         file = SharedFile(target)

@@ -38,20 +38,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.DocumentSource
-import eu.gn33.papricot.core.engine.api.FileDescriptorFile
-import eu.gn33.papricot.core.engine.api.OpenResult
-import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
-import eu.gn33.papricot.core.storage.PictureWriter
-import eu.gn33.papricot.core.storage.UnreadablePictureException
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
+import eu.gn33.papricot.core.testing.storage.FakePictures
 import eu.gn33.papricot.core.testing.storage.MemoryFiles
 import eu.gn33.papricot.core.ui.theme.PapricotTheme
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -60,7 +55,6 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
-import java.io.RandomAccessFile
 import eu.gn33.papricot.core.ui.R as UiR
 
 /** Putting new pages in (docs/adr/0068-inserting-pages.md): blank ones, those of another PDF and pictures. */
@@ -117,19 +111,8 @@ class InsertPagesTest {
         }
     }
 
-    /** Makes a page of [paper] for each picture, but for one whose address ends in "broken". */
-    private val pictures = PictureWriter { pictures, paper, target, _ ->
-        val broken = pictures.indexOfFirst { it.toString().endsWith("broken") }
-        if (broken >= 0) throw UnreadablePictureException(broken)
-        runBlocking {
-            val made = FakeDocument(pictures.map { FakePage(size = paper) })
-            val session = (engine.open(made.asSource(), null) as OpenResult.Opened).session
-            RandomAccessFile(target, "rw").use { file ->
-                session.extractPages(pictures.indices.map(::PageIndex), FileDescriptorFile(target.name, file.fd, file))
-            }
-            session.close()
-        }
-    }
+    /** Pictures of the shape of the document's pages. */
+    private val pictures = FakePictures(engine, SIZE.width.toInt(), SIZE.height.toInt())
 
     private fun open(shown: FakeDocument = FakeDocument(List(PAGES) { FakePage(size = SIZE) })) {
         saves = folder.newFolder()
@@ -293,6 +276,7 @@ class InsertPagesTest {
         composeRule.onNodeWithTag(INSERT_PDF_TAG).performClick()
         assertTold(string(R.string.viewer_insert_damaged, "book.epub"))
 
+        pictures.broken += "content://test/broken"
         picked = listOf(Uri.parse("content://test/one"), Uri.parse("content://test/broken"))
         choose(INSERT_PICTURES_TAG)
         insert()

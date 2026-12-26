@@ -69,9 +69,12 @@ data object HomeDestination
 @Serializable
 data class ViewerDestination(val uri: String)
 
-/** Putting several files into one new PDF (docs/adr/0070-merging.md), beginning with those at [uris], if another app sent any. */
+/**
+ * Putting several files into one new PDF (docs/adr/0070-merging.md), or [onlyPictures] (docs/adr/0071-pictures-to-pdf.md),
+ * beginning with those at [uris], if another app sent any.
+ */
 @Serializable
-data class MergeDestination(val uris: List<String> = emptyList())
+data class MergeDestination(val uris: List<String> = emptyList(), val onlyPictures: Boolean = false)
 
 /** The settings (docs/adr/0030-settings-about-licenses.md). */
 @Serializable
@@ -186,7 +189,7 @@ fun PapricotNavigation(
                 },
                 onPickerLaunching = warmUpEngine,
                 onOpenSettings = { navigation.navigate(SettingsDestination) },
-                onMerge = { navigation.navigate(MergeDestination()) },
+                onMerge = { onlyPictures -> navigation.navigate(MergeDestination(onlyPictures = onlyPictures)) },
             )
         }
         merge(navigation, fileTools, onLeaveApp) { uri ->
@@ -201,14 +204,16 @@ fun PapricotNavigation(
     }
 }
 
-private val Sent.Files.destination get() = MergeDestination(uris.map(Uri::toString))
+private val Sent.Files.destination get() = MergeDestination(uris.map(Uri::toString), onlyPictures)
 
 /** Merging files with [tools]; [onMerged] shows the new document in its place. */
 private fun NavGraphBuilder.merge(navigation: NavController, tools: () -> FileTools, onLeaveApp: () -> Unit, onMerged: (Uri) -> Unit) {
     composable<MergeDestination> { entry ->
+        val asked = entry.toRoute<MergeDestination>()
         MergeRoute(
             tools = tools(),
-            uris = entry.toRoute<MergeDestination>().uris,
+            uris = asked.uris,
+            onlyPictures = asked.onlyPictures,
             onBack = { if (!navigation.popBackStack()) onLeaveApp() },
             onMerged = onMerged,
         )

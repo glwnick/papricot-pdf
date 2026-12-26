@@ -36,7 +36,7 @@ import eu.gn33.papricot.core.ui.DialogButtons
 import eu.gn33.papricot.core.ui.PlainButton
 import eu.gn33.papricot.core.ui.R as UiR
 
-/** The home bar's menu: merging files, whether the app keeps recent files, incognito, clearing them, and the settings. */
+/** The home bar's menu: making a PDF of files or of pictures, the recent files and whether they are kept, and the settings. */
 @Composable
 internal fun HomeMenu(
     historyOn: Boolean,
@@ -45,20 +45,22 @@ internal fun HomeMenu(
     onHistoryChange: (on: Boolean) -> Unit,
     onIncognitoChange: (on: Boolean) -> Unit,
     onClear: () -> Unit,
-    onMerge: () -> Unit,
+    onMerge: (onlyPictures: Boolean) -> Unit,
     onSettings: () -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButtonWithTooltip(UiR.drawable.ic_more_vert_24, stringResource(R.string.home_more_options)) { expanded = true }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.home_merge)) },
-                onClick = {
-                    expanded = false
-                    onMerge()
-                },
-            )
+            for ((label, onlyPictures) in listOf(R.string.home_merge to false, R.string.home_pictures to true)) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    onClick = {
+                        expanded = false
+                        onMerge(onlyPictures)
+                    },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.home_keep_recents)) },
                 onClick = {

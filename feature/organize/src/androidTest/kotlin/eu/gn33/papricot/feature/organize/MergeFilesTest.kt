@@ -4,7 +4,6 @@
 package eu.gn33.papricot.feature.organize
 
 import android.content.Context
-import android.net.Uri
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsEnabled
@@ -17,6 +16,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
@@ -27,16 +27,15 @@ import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.ByteArraySource
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSource
-import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.model.LinkTarget
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.storage.DocumentSources
-import eu.gn33.papricot.core.storage.PictureWriter
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
 import eu.gn33.papricot.core.testing.engine.openOrFail
+import eu.gn33.papricot.core.testing.storage.FakePictures
 import eu.gn33.papricot.core.testing.storage.MemoryFiles
 import eu.gn33.papricot.core.testing.storage.MemoryFolders
 import eu.gn33.papricot.core.ui.theme.PapricotTheme
@@ -54,7 +53,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
-import java.io.RandomAccessFile
+import java.util.concurrent.CountDownLatch
 import eu.gn33.papricot.core.ui.R as UiR
 
 /** Merging files (docs/adr/0070-merging.md): the list, passwords, what cannot be read, and the new document. */
@@ -72,6 +71,7 @@ class MergeFilesTest {
     private val sources = HashMap<String, () -> DocumentSource>()
     private val saved = SavedStateHandle()
     private val scopes = mutableListOf<CoroutineScope>()
+    private var kind = OutputKind.Merged
     private lateinit var saves: File
     private lateinit var storage: MemoryFiles
     private lateinit var files: FilesToMerge
@@ -95,18 +95,7 @@ class MergeFilesTest {
         engine.assertNoLeaks()
     }
 
-    /** Pictures are those whose address ends in "jpg"; each becomes a page of the paper given. */
-    private val pictures = object : PictureWriter {
-        override fun isPicture(uri: Uri) = uri.toString().endsWith("jpg")
-
-        override fun write(pictures: List<Uri>, paper: PageSize, target: File, isStopped: () -> Boolean) = runBlocking {
-            engine.openOrFail(FakeDocument(pictures.map { FakePage(size = paper) }).asSource()).use { session ->
-                RandomAccessFile(target, "rw").use { file ->
-                    session.extractPages(pictures.indices.map(::PageIndex), FileDescriptorFile(target.name, file.fd, file))
-                }
-            }
-        }
-    }
+    private val pictures = FakePictures(engine, 300, 200)
 
     /** The list as the app has it when its screen is first shown, or shown again after Android stopped the app. */
     private fun newList(): FilesToMerge {
@@ -120,7 +109,7 @@ class MergeFilesTest {
         )
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also(scopes::add)
         lateinit var list: FilesToMerge
-        InstrumentationRegistry.getInstrumentation().runOnMainSync { list = FilesToMerge(tools, scope, saved) }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { list = FilesToMerge(tools, scope, saved, kind) }
         return list
     }
 
@@ -187,7 +176,7 @@ class MergeFilesTest {
         composeRule.onNodeWithText(string(R.string.merge_move_down)).performClick()
         waitForNames("two.pdf", "photo.jpg", "one.pdf")
 
-        click(R.string.merge_merge)
+        click(R.string.merge_action)
         composeRule.waitUntil(TIMEOUT_MS) { files.merged == TARGET }
         val (widths, outline) = merged()
         // The picture is on a page like the one before it.
@@ -221,11 +210,11 @@ class MergeFilesTest {
         show()
         add(pdf("one.pdf", 1, 101f), pdf("two.pdf", 1, 102f))
         waitForNames("one.pdf", "two.pdf")
-        composeRule.onNodeWithText(string(R.string.merge_merge)).assertIsEnabled()
+        composeRule.onNodeWithText(string(R.string.merge_action)).assertIsEnabled()
         composeRule.onNodeWithContentDescription(string(R.string.merge_remove, "one.pdf")).performClick()
         waitForNames("two.pdf")
         // One file alone is no merge.
-        composeRule.onNodeWithText(string(R.string.merge_merge)).assertIsNotEnabled()
+        composeRule.onNodeWithText(string(R.string.merge_action)).assertIsNotEnabled()
         waitFor(string(R.string.merge_removed, "one.pdf"))
         click(UiR.string.ui_undo)
         waitForNames("one.pdf", "two.pdf")
@@ -252,7 +241,7 @@ class MergeFilesTest {
         waitForNames("a.pdf", "c.pdf", "d.pdf")
         waitFor(string(R.string.merge_left_out_locked, "b.pdf"))
 
-        click(R.string.merge_merge)
+        click(R.string.merge_action)
         composeRule.waitUntil(TIMEOUT_MS) { files.merged == TARGET }
         assertThat(merged().first).containsExactly(101f, 103f, 104f).inOrder()
     }
@@ -290,7 +279,7 @@ class MergeFilesTest {
         show()
         add(pdf("one.pdf", 1, 101f), pdf("two.pdf", 1, 102f))
         waitForNames("one.pdf", "two.pdf")
-        click(R.string.merge_merge)
+        click(R.string.merge_action)
         waitFor(string(R.string.merge_progress, 2, 2))
         assertThat(reached.isCompleted).isTrue()
         click(UiR.string.ui_cancel)
@@ -299,7 +288,7 @@ class MergeFilesTest {
         assertThat(files.merged).isNull()
 
         engine.beforeAdding = {}
-        click(R.string.merge_merge)
+        click(R.string.merge_action)
         composeRule.waitUntil(TIMEOUT_MS) { files.merged == TARGET }
         assertThat(merged().first).containsExactly(101f, 102f).inOrder()
     }
@@ -310,14 +299,14 @@ class MergeFilesTest {
         add(pdf("one.pdf", 1, 101f), pdf("two.pdf", 1, 102f))
         waitForNames("one.pdf", "two.pdf")
         storage.failWrites = true
-        click(R.string.merge_merge)
+        click(R.string.merge_action)
         waitFor(string(R.string.merge_not_written))
         assertThat(storage.documents).isEmpty()
         storage.failWrites = false
         composeRule.runOnIdle { files.told() }
 
         engine.beforeAdding = { engine.simulateEngineDeath() }
-        click(R.string.merge_merge)
+        click(R.string.merge_action)
         waitFor(string(R.string.merge_failed))
         engine.beforeAdding = {}
         composeRule.runOnIdle { files.told() }
@@ -370,6 +359,71 @@ class MergeFilesTest {
         waitFor(said)
         assertThat(storage.documents).isEmpty()
         waitForNames("one.pdf", "three.pdf")
+    }
+
+    @Test
+    fun picturesBecomeAPageEachLaidOutAsAsked() {
+        kind = OutputKind.Pictures
+        files = newList()
+        show()
+        composeRule.onNodeWithText(string(R.string.pictures_choose)).assertIsEnabled()
+        add(address("a.jpg"), pdf("one.pdf", 1, 101f), address("b.jpg"))
+        // A PDF is no picture.
+        waitForNames("a.jpg", "b.jpg")
+        waitFor(string(R.string.merge_left_out_unreadable, "one.pdf"))
+        waitFor(context.resources.getQuantityString(R.plurals.pictures_count, 2, 2))
+
+        click(R.string.pictures_pages)
+        click(R.string.pictures_size_letter)
+        click(R.string.pictures_portrait)
+        composeRule.onNodeWithText(string(R.string.pictures_margin_large)).performScrollTo().performClick()
+        click(R.string.pictures_done)
+        val (size, portrait) = string(R.string.pictures_size_letter) to string(R.string.pictures_portrait)
+        waitFor(string(R.string.pictures_layout_turned, size, portrait, string(R.string.pictures_with_large_margin)))
+        click(R.string.pictures_action)
+        composeRule.waitUntil(TIMEOUT_MS) { files.merged == TARGET }
+        val (widths, outline) = merged()
+        assertThat(widths).containsExactly(612f, 612f).inOrder()
+        assertThat(outline).isEmpty()
+        // The pages are laid out the same once Android stopped the app.
+        composeRule.runOnIdle { scopes.last().cancel() }
+        assertThat(newList().layout).isEqualTo(files.layout)
+    }
+
+    @Test
+    fun onePictureIsEnoughAndOneThatIsGoneIsNamed() {
+        kind = OutputKind.Pictures
+        files = newList()
+        show()
+        add(address("a.jpg"), address("b.jpg"))
+        waitForNames("a.jpg", "b.jpg")
+        pictures.broken += address("b.jpg")
+        click(R.string.pictures_action)
+        waitFor(string(R.string.merge_unreadable, "b.jpg"))
+        assertThat(storage.documents).isEmpty()
+        composeRule.onNodeWithContentDescription(string(R.string.merge_remove, "b.jpg")).performClick()
+        waitForNames("a.jpg")
+        click(R.string.pictures_action)
+        composeRule.waitUntil(TIMEOUT_MS) { files.merged == TARGET }
+        assertThat(merged().first).hasSize(1)
+    }
+
+    @Test
+    fun makingPagesOfPicturesStopsWhenAsked() {
+        kind = OutputKind.Pictures
+        files = newList()
+        val hold = CountDownLatch(1)
+        pictures.beforeWriting = { done -> if (done == 1) hold.await() }
+        show()
+        add(address("a.jpg"), address("b.jpg"), address("c.jpg"))
+        waitForNames("a.jpg", "b.jpg", "c.jpg")
+        click(R.string.pictures_action)
+        waitFor(string(R.string.merge_progress, 1, 3))
+        click(UiR.string.ui_cancel)
+        hold.countDown()
+        composeRule.waitUntil(TIMEOUT_MS) { files.progress == null }
+        assertThat(storage.documents).isEmpty()
+        assertThat(files.merged).isNull()
     }
 
     private companion object {

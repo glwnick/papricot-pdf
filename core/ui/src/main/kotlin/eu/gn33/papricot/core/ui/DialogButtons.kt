@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
@@ -15,7 +16,7 @@ import androidx.compose.ui.unit.dp
  * longer language, each stands on its own line at the end, the main action on top, as Material's dialogs stack them.
  */
 @Composable
-fun DialogButtons(modifier: Modifier = Modifier, buttons: @Composable () -> Unit) {
+fun DialogButtons(modifier: Modifier = Modifier, stackedGap: Dp = 0.dp, buttons: @Composable () -> Unit) {
     Layout(buttons, modifier) { measurables, constraints ->
         val gap = BUTTON_GAP.roundToPx()
         val loose = Constraints(maxWidth = constraints.maxWidth)
@@ -32,12 +33,13 @@ fun DialogButtons(modifier: Modifier = Modifier, buttons: @Composable () -> Unit
             }
         } else {
             val width = placeables.maxOf { it.width }
-            // Stacked, the buttons' own 48 dp height spaces their labels.
-            layout(width, placeables.sumOf { it.height }) {
+            // Stacked, the 48 dp height of buttons of words alone spaces their labels; those with a shape need [stackedGap].
+            val gapBetween = stackedGap.roundToPx()
+            layout(width, placeables.sumOf { it.height } + gapBetween * (placeables.size - 1)) {
                 var y = 0
                 placeables.asReversed().forEach {
                     it.placeRelative(width - it.width, y)
-                    y += it.height
+                    y += it.height + gapBetween
                 }
             }
         }

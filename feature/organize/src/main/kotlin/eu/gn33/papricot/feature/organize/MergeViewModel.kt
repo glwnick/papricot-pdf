@@ -8,8 +8,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 
 /** Keeps the files to merge for as long as their screen is on the way back; leaving it stops what is under way. */
-internal class MergeViewModel(tools: FileTools, private val saved: SavedStateHandle) : ViewModel() {
-    val files = FilesToMerge(tools, viewModelScope, saved)
+internal class MergeViewModel(tools: FileTools, private val saved: SavedStateHandle, kind: OutputKind) : ViewModel() {
+    val files = FilesToMerge(tools, viewModelScope, saved, kind)
 
     /** Whether the reader was offered to choose files, or came with some. */
     private val isStarted: Boolean get() = saved.get<Boolean>(STARTED) == true

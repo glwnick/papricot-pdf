@@ -27,11 +27,11 @@ import kotlin.math.sqrt
 data class PicturePage(val size: PageSize, val left: Float, val top: Float, val width: Float, val height: Float) {
     companion object {
         /**
-         * A page of [paper], turned if a picture of [width] by [height] lies the other way, with the picture as large as it
-         * can be in its middle, [margin] away from the edges.
+         * A page of [paper], turned if a picture of [width] by [height] lies the other way unless the paper [stays] as it
+         * is, with the picture as large as it can be in its middle, [margin] away from the edges.
          */
-        fun fitted(width: Int, height: Int, paper: PageSize, margin: Float = 0f): PicturePage {
-            val isTurned = width != height && paper.width != paper.height && (width > height) != (paper.width > paper.height)
+        fun fitted(width: Int, height: Int, paper: PageSize, margin: Float = 0f, stays: Boolean = false): PicturePage {
+            val isTurned = !stays && width != height && paper.width != paper.height && (width > height) != (paper.width > paper.height)
             val size = if (isTurned) PageSize(paper.height, paper.width) else paper
             // A page smaller than its margins has none.
             val inset = if (minOf(size.width, size.height) > margin * 2) margin else 0f
@@ -69,18 +69,19 @@ object PicturePages {
     /**
      * Writes a PDF with a page for each of [pictures] into [target], read through [resolver]; [pageFor] says what the page of
      * one of so many pixels across and down is like. Throws [UnreadablePictureException] for one that is no picture or cannot
-     * be read, [IOException] if [target] cannot be written, and [CancellationException] once [isStopped]. Not on the main thread.
+     * be read, [IOException] if [target] cannot be written, and [CancellationException] once [goesOn], told before each how many
+     * are written, returns false. Not on the main thread.
      */
     fun write(
         resolver: ContentResolver,
         pictures: List<Uri>,
         target: File,
-        isStopped: () -> Boolean = { false },
+        goesOn: (done: Int) -> Boolean = { true },
         pageFor: (width: Int, height: Int) -> PicturePage,
     ) = BufferedOutputStream(FileOutputStream(target)).use { out ->
         val writer = ImagePdfWriter(out)
         pictures.forEachIndexed { index, picture ->
-            if (isStopped()) throw CancellationException("Stopped")
+            if (!goesOn(index)) throw CancellationException("Stopped")
             val image = try {
                 read(resolver, picture)
             } catch (e: IOException) {
@@ -103,6 +104,20 @@ object PicturePages {
         val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         stream.use { BitmapFactory.decodeStream(it, null, size) }
         size.outWidth > 0 && size.outHeight > 0
+    }
+
+    /** The picture at [uri] as it is seen, at most [side] pixels across and down; null if it cannot be read. */
+    fun thumbnail(resolver: ContentResolver, uri: Uri, side: Int): Bitmap? = try {
+        askProvider {
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+                val scale = side.toDouble() / maxOf(info.size.width, info.size.height)
+                if (scale < 1) decoder.setTargetSize(scaled(info.size.width, scale), scaled(info.size.height, scale))
+            }
+        }
+    } catch (expected: IOException) {
+        null
+    } catch (expected: SecurityException) {
+        null
     }
 
     /** The most pixels a picture decoded with [heapBytes] of memory for the app keeps. */

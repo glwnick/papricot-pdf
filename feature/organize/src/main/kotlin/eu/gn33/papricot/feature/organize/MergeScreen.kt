@@ -52,15 +52,24 @@ import eu.gn33.papricot.core.ui.screenMargin
 import eu.gn33.papricot.core.ui.R as UiR
 
 /**
- * Puts several PDFs and pictures into one new PDF (docs/adr/0070-merging.md), made with [tools]. It begins with the files at
- * [uris], which another app sent, or without any has the reader pick some. [onMerged] receives the new document.
+ * Puts several PDFs and pictures into one new PDF (docs/adr/0070-merging.md), or [onlyPictures] on a page each
+ * (docs/adr/0071-pictures-to-pdf.md), made with [tools]. It begins with the files at [uris], which another app sent, or without
+ * any has the reader pick some. [onMerged] receives the new document.
  */
 @Composable
-fun MergeRoute(tools: FileTools, uris: List<String>, onBack: () -> Unit, onMerged: (Uri) -> Unit, modifier: Modifier = Modifier) {
-    val viewModel = viewModel { MergeViewModel(tools, createSavedStateHandle()) }
+fun MergeRoute(
+    tools: FileTools,
+    uris: List<String>,
+    onlyPictures: Boolean,
+    onBack: () -> Unit,
+    onMerged: (Uri) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val kind = if (onlyPictures) OutputKind.Pictures else OutputKind.Merged
+    val viewModel = viewModel { MergeViewModel(tools, createSavedStateHandle(), kind) }
     val files = viewModel.files
-    val name = stringResource(R.string.merge_new_name)
-    val pickFiles = rememberFilesPicker(MERGED_TYPES, onMissing = files::noPicker) { picked -> files.add(picked.map(Uri::toString)) }
+    val name = stringResource(kind.newName)
+    val pickFiles = rememberFilesPicker(kind.types, onMissing = files::noPicker) { picked -> files.add(picked.map(Uri::toString)) }
     val pickTarget = rememberNewPdfPicker(onMissing = files::noPicker) { files.merge(it.toString()) }
     LaunchedEffect(viewModel) { viewModel.start(uris, pickFiles) }
     val merged = files.merged
@@ -78,9 +87,6 @@ fun MergeRoute(tools: FileTools, uris: List<String>, onBack: () -> Unit, onMerge
     )
 }
 
-/** What can be merged. */
-private val MERGED_TYPES = listOf("application/pdf", "image/*")
-
 @Composable
 internal fun MergeScreen(files: FilesToMerge, onAdd: () -> Unit, onMerge: () -> Unit, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val messages = remember { SnackbarHostState() }
@@ -91,22 +97,31 @@ internal fun MergeScreen(files: FilesToMerge, onAdd: () -> Unit, onMerge: () -> 
     MergeMessages(files, messages)
     MergeDialogs(files)
     ListScreen(
-        title = stringResource(R.string.merge_title),
+        title = stringResource(files.kind.title),
         onBack = onBack,
         modifier = modifier,
         snackbars = messages,
-        bottomBar = { if (shown.isNotEmpty()) MergeBar(canMerge = files.isReady, onAdd, onMerge) },
+        bottomBar = { if (shown.isNotEmpty()) MergeBar(files.kind, canMerge = files.isReady, onAdd, onMerge) },
         list = list,
     ) {
         if (shown.isEmpty()) {
-            item(key = "empty") { NoFiles(onAdd) }
+            item(key = "empty") { NoFiles(files.kind, onAdd) }
         } else {
-            item(key = "about") { AboutFiles(shown) }
+            if (files.kind == OutputKind.Pictures) item(key = "layout") { PictureLayoutRow(files.layout) { files.layout = it } }
+            item(key = "about") { AboutFiles(files.kind, shown) }
             itemsIndexed(shown, key = { _, file -> file.id }) { index, file ->
                 val moves = RowMoves(index, shown.size) { to -> files.move(file.id, to) }
                 // The row dragged follows the finger, and the others move out of its way.
                 val modifier = if (drag.dragged == file.id) Modifier else Modifier.animateItem()
-                MergeRow(file, moves, onRemove = { files.remove(file.id) }, drag, modifier)
+                MergeRow(
+                    file,
+                    moves,
+                    onRemove = { files.remove(file.id) },
+                    drag,
+                    files.thumbnails,
+                    showsKind = files.kind == OutputKind.Merged,
+                    modifier,
+                )
             }
         }
     }
@@ -114,7 +129,7 @@ internal fun MergeScreen(files: FilesToMerge, onAdd: () -> Unit, onMerge: () -> 
 
 /** What the screen is for, with the way to begin. */
 @Composable
-private fun LazyItemScope.NoFiles(onAdd: () -> Unit) {
+private fun LazyItemScope.NoFiles(kind: OutputKind, onAdd: () -> Unit) {
     Box(Modifier.fillParentMaxHeight(EMPTY_HEIGHT).fillMaxWidth(), contentAlignment = Alignment.Center) {
         Column(
             modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp).widthIn(max = 400.dp),
@@ -122,22 +137,24 @@ private fun LazyItemScope.NoFiles(onAdd: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             Text(
-                stringResource(R.string.merge_empty),
+                stringResource(kind.empty),
                 style = MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Heading),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            FilledButton(onClick = onAdd) { Text(stringResource(R.string.merge_choose)) }
+            FilledButton(onClick = onAdd) { Text(stringResource(kind.choose)) }
         }
     }
 }
 
 /** How many files there are, and how many pages they come to, once that is known. */
 @Composable
-private fun AboutFiles(files: List<MergeFile>) {
+private fun AboutFiles(kind: OutputKind, files: List<MergeFile>) {
     val count = pluralStringResource(R.plurals.merge_files, files.size, files.size)
     val pages = files.sumOf { (it.content as? MergeContent.Pdf)?.pageCount ?: 1 }
-    val text = if (files.any { it.content == null }) {
+    val text = if (kind == OutputKind.Pictures) {
+        pluralStringResource(R.plurals.pictures_count, files.size, files.size)
+    } else if (files.any { it.content == null }) {
         count
     } else {
         stringResource(R.string.merge_about, count, pluralStringResource(R.plurals.merge_pages, pages, pages))
@@ -151,7 +168,7 @@ private fun AboutFiles(files: List<MergeFile>) {
 }
 
 @Composable
-private fun MergeBar(canMerge: Boolean, onAdd: () -> Unit, onMerge: () -> Unit) {
+private fun MergeBar(kind: OutputKind, canMerge: Boolean, onAdd: () -> Unit, onMerge: () -> Unit) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Box(
             Modifier
@@ -163,9 +180,9 @@ private fun MergeBar(canMerge: Boolean, onAdd: () -> Unit, onMerge: () -> Unit) 
                 Modifier.widthIn(max = READING_WIDTH).fillMaxWidth().padding(horizontal = screenMargin(), vertical = 8.dp),
                 contentAlignment = Alignment.CenterEnd,
             ) {
-                DialogButtons {
-                    LinedButton(onClick = onAdd) { Text(stringResource(R.string.merge_add)) }
-                    FilledButton(onClick = onMerge, enabled = canMerge) { Text(stringResource(R.string.merge_merge)) }
+                DialogButtons(stackedGap = 8.dp) {
+                    LinedButton(onClick = onAdd) { Text(stringResource(kind.add)) }
+                    FilledButton(onClick = onMerge, enabled = canMerge) { Text(stringResource(kind.action)) }
                 }
             }
         }

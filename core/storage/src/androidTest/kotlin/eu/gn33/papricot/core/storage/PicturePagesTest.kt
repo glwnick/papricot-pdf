@@ -147,6 +147,34 @@ class PicturePagesTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
+    fun everyFormatOfPhonesIsReadAndNothingElseInItIsKept() {
+        val heic = File(folder, "phone.heic")
+        InstrumentationRegistry.getInstrumentation().context.assets.open("four-colors.heic").use { from ->
+            heic.outputStream().use { from.copyTo(it) }
+        }
+        assertThat(heic.readText(Charsets.ISO_8859_1)).contains("44 26 N")
+        val webp = written("picture.webp", quarters(256, 128), Bitmap.CompressFormat.WEBP)
+        for (picture in listOf(Uri.fromFile(heic), webp)) {
+            assertThat(PicturePages.isPicture(context.contentResolver, picture)).isTrue()
+            write(picture)
+            assertColors("$picture", drawn().single().quarterColors(400, 200), Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW)
+            assertThat(target.readText(Charsets.ISO_8859_1)).doesNotContain("44 26 N")
+        }
+    }
+
+    @Test
+    fun aThumbnailIsSmallAndTurnedAsThePictureIs() {
+        val resolver = context.contentResolver
+        val photo = photo("turned.jpg", quarters(300, 150), orientation = 6)
+        val small = checkNotNull(PicturePages.thumbnail(resolver, photo, 100))
+        assertThat(small.width to small.height).isEqualTo(50 to 100)
+        val tiny = checkNotNull(PicturePages.thumbnail(resolver, written("tiny.png", quarters(20, 10)), 100))
+        assertThat(tiny.width).isEqualTo(20)
+        assertThat(PicturePages.thumbnail(resolver, Uri.fromFile(File(folder, "gone.png")), 100)).isNull()
+    }
+
+    @Test
     fun aHugePictureIsMadeSmaller() {
         write(written("huge.png", Bitmap.createBitmap(6_000, 3_000, Bitmap.Config.RGB_565).apply { eraseColor(Color.BLUE) }))
         val (width, height) = Regex("/Width (\\d+) /Height (\\d+)").find(target.readText(Charsets.ISO_8859_1))!!.destructured
@@ -196,7 +224,7 @@ class PicturePagesTest {
     fun itStopsWhenAsked() {
         val picture = written("good.png", quarters(20, 10))
         assertThrows(CancellationException::class.java) {
-            PicturePages.write(context.contentResolver, listOf(picture), target, isStopped = { true }) { width, height ->
+            PicturePages.write(context.contentResolver, listOf(picture), target, goesOn = { false }) { width, height ->
                 PicturePage.fitted(width, height, PAPER)
             }
         }

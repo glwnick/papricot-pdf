@@ -5,6 +5,8 @@ package eu.gn33.papricot.e2e
 
 import android.content.ClipData
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.widget.EditText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -21,6 +23,7 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /**
  * Files another app shares together, merged through the share sheet and Android's own picker (docs/adr/0070-merging.md): a PDF, a
@@ -46,7 +49,8 @@ class MergeFilesEndToEndTest {
     /** Shares the files as another app does, and has the reader choose this one in Android's share sheet. */
     private fun share(vararg names: String) {
         val uris = names.map(LendingProvider::uri)
-        val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*")
+        val type = if (names.all { it.endsWith(LendingProvider.PICTURE) }) "image/*" else "*/*"
+        val send = Intent(Intent.ACTION_SEND_MULTIPLE).setType(type)
             .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList<Uri>(uris))
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         // As the compatibility library's ShareCompat does, so Android lends every one of them.
@@ -67,7 +71,7 @@ class MergeFilesEndToEndTest {
 
         app.find(By.desc(app.string("merge_move", LendingProvider.PROTECTED))).click()
         app.find(By.text(app.string("merge_move_top"))).click()
-        app.find(By.text(app.string("merge_merge")).enabled(true)).click()
+        app.find(By.text(app.string("merge_action")).enabled(true)).click()
         SystemPicker(app.device).create(name)
 
         // The new document opens in place of the list, and going back leaves for the app that shared the files.
@@ -83,6 +87,21 @@ class MergeFilesEndToEndTest {
     }
 
     @Test
+    fun sharedPicturesBecomePagesOfTheirShape() {
+        app.shell("rm -rf $PICTURES_FOR_HOST")
+        share("one${LendingProvider.PICTURE}", "two${LendingProvider.PICTURE}")
+        app.find(By.text(app.string("pictures_pages"))).click()
+        app.find(By.text(app.string("pictures_size_picture"))).click()
+        app.find(By.text(app.string("pictures_done"))).click()
+        app.find(By.text(app.string("pictures_action")).enabled(true)).click()
+        SystemPicker(app.device).create(name)
+        app.find(By.desc(app.string("viewer_page_of", 1, 2)))
+        app.shell("mkdir -p $PICTURES_FOR_HOST")
+        app.shell("cp $DOWNLOADS/$name $PICTURES_FOR_HOST/pictures.pdf")
+        assertWithMessage("The file is on its way to the host").that(app.shell("ls $PICTURES_FOR_HOST").lines()).contains("pictures.pdf")
+    }
+
+    @Test
     fun filesAreChosenFromHome() {
         val files = List(2) { DownloadsTestFile(instrumentation, SmokeDocument.ASSET) }
         try {
@@ -95,7 +114,7 @@ class MergeFilesEndToEndTest {
             app.find(By.text(app.string("merge_add"))).click()
             SystemPicker(app.device).pick(files.last().name)
             app.find(By.text(files.last().name))
-            app.find(By.text(app.string("merge_merge")).enabled(true)).click()
+            app.find(By.text(app.string("merge_action")).enabled(true)).click()
             SystemPicker(app.device).create(name)
             app.find(By.desc(app.string("viewer_page_of", 1, SmokeDocument.PAGE_COUNT * 2)))
             app.device.pressBack()
@@ -105,8 +124,32 @@ class MergeFilesEndToEndTest {
         }
     }
 
+    @Test
+    fun aPictureIsChosenFromHome() {
+        val picture = File(instrumentation.targetContext.externalCacheDir, "photo.jpg")
+        val drawn = Bitmap.createBitmap(PICTURE_SIDE, PICTURE_SIDE, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        picture.outputStream().use { check(drawn.compress(Bitmap.CompressFormat.JPEG, QUALITY, it)) }
+        val photo = DownloadsTestFile(instrumentation, picture)
+        try {
+            app.start()
+            app.find(By.desc(app.string("home_more_options"))).click()
+            app.find(By.text(app.string("home_pictures"))).click()
+            SystemPicker(app.device).pick(photo.name)
+            app.find(By.text(photo.name))
+            app.find(By.text(app.string("pictures_action")).enabled(true)).click()
+            SystemPicker(app.device).create(name)
+            app.find(By.desc(app.string("viewer_page_of", 1, 1)))
+        } finally {
+            photo.delete()
+            picture.delete()
+        }
+    }
+
     private companion object {
+        const val PICTURE_SIDE = 400
+        const val QUALITY = 90
         const val FOR_HOST = "/data/local/tmp/papricot-merged"
+        const val PICTURES_FOR_HOST = "/data/local/tmp/papricot-pictures"
         const val DOWNLOADS = "/storage/emulated/0/Download"
         const val APP_NAME = "Papricot PDF"
         const val PACKAGE = "eu.gn33.papricot"

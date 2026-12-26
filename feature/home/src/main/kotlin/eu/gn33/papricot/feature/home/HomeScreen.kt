@@ -66,7 +66,7 @@ import eu.gn33.papricot.core.ui.R as UiR
  * The home screen (ADR 0017): recent documents, or without them what the app is; and "Open PDF", through the system
  * picker. [onPickerLaunching] runs as the picker opens, so the app can start the engine while the user chooses a file;
  * [onOpenDocument] receives the file the user picked or a recent one that can still be read. The menu leads to the
- * settings ([onOpenSettings]) and to merging files ([onMerge]).
+ * settings ([onOpenSettings]) and to making a PDF of files or [onlyPictures][onMerge].
  */
 @Composable
 fun HomeRoute(
@@ -75,7 +75,7 @@ fun HomeRoute(
     modifier: Modifier = Modifier,
     onPickerLaunching: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onMerge: () -> Unit = {},
+    onMerge: (onlyPictures: Boolean) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Complete once the list (or the welcome) is on screen, for Android and the startup benchmarks.
@@ -144,7 +144,7 @@ internal class HomeActions(
     val search: (String) -> Unit = {},
     val history: HistoryActions = HistoryActions(),
     val openSettings: () -> Unit = {},
-    val merge: () -> Unit = {},
+    val merge: (onlyPictures: Boolean) -> Unit = {},
     val recents: RecentActions = RecentActions(),
 )
 

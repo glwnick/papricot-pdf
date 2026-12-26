@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import androidx.core.net.toUri
 import eu.gn33.papricot.core.ui.BitmapIcon
 import eu.gn33.papricot.core.ui.IconButtonWithTooltip
 import eu.gn33.papricot.core.ui.screenMargin
@@ -38,7 +39,15 @@ import eu.gn33.papricot.core.ui.R as UiR
  * A file to merge: its handle, which drags the row or, tapped, offers to move it, what it is, and the way to take it off.
  */
 @Composable
-internal fun MergeRow(file: MergeFile, moves: RowMoves, onRemove: () -> Unit, drag: RowDrag, modifier: Modifier = Modifier) {
+internal fun MergeRow(
+    file: MergeFile,
+    moves: RowMoves,
+    onRemove: () -> Unit,
+    drag: RowDrag,
+    thumbnails: Thumbnails,
+    showsKind: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val isDragged = drag.dragged == file.id
     val margin = screenMargin()
     val name = file.name.orEmpty()
@@ -56,12 +65,7 @@ internal fun MergeRow(file: MergeFile, moves: RowMoves, onRemove: () -> Unit, dr
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Handle(name, moves, Modifier.dragsRow(drag, file.id))
-        BitmapIcon(
-            if (file.content == MergeContent.Picture) UiR.drawable.ic_image_24 else UiR.drawable.ic_picture_as_pdf_24,
-            contentDescription = null,
-            modifier = Modifier.padding(end = 12.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        FileSign(file.content == MergeContent.Picture, file.uri.toUri(), thumbnails, Modifier.padding(end = 8.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 name,
@@ -70,7 +74,13 @@ internal fun MergeRow(file: MergeFile, moves: RowMoves, onRemove: () -> Unit, dr
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(summaryOf(file.content), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (showsKind) {
+                Text(
+                    summaryOf(file.content),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         IconButtonWithTooltip(UiR.drawable.ic_close_24, stringResource(R.string.merge_remove, name), onRemove)
     }

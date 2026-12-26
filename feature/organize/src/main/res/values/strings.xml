@@ -4,7 +4,7 @@
     <string name="merge_empty">Put PDFs and pictures together into one new PDF. The files themselves stay as they are.</string>
     <string name="merge_choose">Choose files</string>
     <string name="merge_add">Add files</string>
-    <string name="merge_merge">Merge</string>
+    <string name="merge_action">Merge</string>
     <string name="merge_new_name">Merged.pdf</string>
     <plurals name="merge_files">
         <item quantity="one">%1$d file</item>
@@ -29,11 +29,40 @@
         <item quantity="other">%1$d files were left out, as they can’t be opened.</item>
     </plurals>
     <string name="merge_left_out_locked">“%1$s” was left out, as it needs its password.</string>
-    <string name="merge_left_out_unreadable">“%1$s” was left out, as it can’t be read as a PDF or a picture.</string>
+    <string name="merge_left_out_unreadable">“%1$s” was left out, as it can’t be opened.</string>
     <string name="merge_progress">Adding file %1$d of %2$d…</string>
     <string name="merge_finishing">Finishing the new PDF…</string>
-    <string name="merge_unreadable">“%1$s” can’t be read, so nothing was merged. Remove it and try again.</string>
+    <string name="merge_unreadable">“%1$s” can’t be read, so no PDF was made. Remove it and try again.</string>
     <string name="merge_not_written">The new PDF could not be written. Your storage may be full.</string>
-    <string name="merge_files_lost">Some files can’t be read any more, so nothing was merged. Check the list and try again.</string>
-    <string name="merge_failed">The files could not be merged.</string>
+    <string name="merge_files_lost">Some files can’t be read any more, so no PDF was made. Check the list and try again.</string>
+    <string name="merge_failed">The PDF could not be made.</string>
+    <string name="pictures_title">Pictures to PDF</string>
+    <string name="pictures_empty">Put photos and scans into one new PDF, a page for each. Where and when they were taken stays out of it.</string>
+    <string name="pictures_choose">Choose pictures</string>
+    <string name="pictures_add">Add pictures</string>
+    <string name="pictures_action">Make PDF</string>
+    <string name="pictures_new_name">Pictures.pdf</string>
+    <plurals name="pictures_count">
+        <item quantity="one">%1$d picture</item>
+        <item quantity="other">%1$d pictures</item>
+    </plurals>
+    <string name="pictures_pages">Pages</string>
+    <string name="pictures_layout">%1$s, %2$s</string>
+    <string name="pictures_layout_turned">%1$s, %2$s, %3$s</string>
+    <string name="pictures_size">Size</string>
+    <string name="pictures_size_a4">A4</string>
+    <string name="pictures_size_letter">Letter</string>
+    <string name="pictures_size_picture">Same shape as the picture</string>
+    <string name="pictures_direction">Direction</string>
+    <string name="pictures_direction_picture">Same as the picture</string>
+    <string name="pictures_portrait">Portrait</string>
+    <string name="pictures_landscape">Landscape</string>
+    <string name="pictures_margin">Margin</string>
+    <string name="pictures_margin_none">None</string>
+    <string name="pictures_margin_small">Small</string>
+    <string name="pictures_margin_large">Large</string>
+    <string name="pictures_without_margin">no margin</string>
+    <string name="pictures_with_small_margin">small margin</string>
+    <string name="pictures_with_large_margin">large margin</string>
+    <string name="pictures_done">Done</string>
 </resources>

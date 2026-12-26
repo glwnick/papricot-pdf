@@ -64,7 +64,7 @@ class MergeStressTest {
     }
 
     private fun merge() {
-        find(By.text(context.getString(OrganizeR.string.merge_merge))).click()
+        find(By.text(context.getString(OrganizeR.string.merge_action))).click()
         SystemPicker(device).create(name)
     }
 

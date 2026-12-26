@@ -15,6 +15,8 @@ import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.storage.PickedPdf
+import eu.gn33.papricot.core.storage.PicturePage
+import eu.gn33.papricot.core.storage.UnreadablePictureException
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -41,12 +43,18 @@ internal class UnreadableFileException(val name: String, cause: Throwable) : IOE
  */
 internal class MergeWriter(private val tools: FileTools) {
     /**
-     * What is at [uri]; [askPassword] is asked for the password of a protected PDF, and again for each that is wrong, and gives
+     * What is at [uri], a PDF or a picture, or [onlyPictures].
+     * [askPassword] is asked for the password of a protected PDF, and again for each that is wrong, and gives
      * it back with what is there; null once it gives none. Throws [IOException], [SecurityException] or an
-     * [eu.gn33.papricot.core.engine.api.EngineException] for what is neither a PDF nor a picture, or cannot be read.
+     * [eu.gn33.papricot.core.engine.api.EngineException] for what is none of that, or cannot be read.
      */
-    suspend fun look(uri: Uri, askPassword: suspend (attempt: Int) -> DocumentPassword?): Pair<MergeContent, DocumentPassword?>? {
+    suspend fun look(
+        uri: Uri,
+        onlyPictures: Boolean,
+        askPassword: suspend (attempt: Int) -> DocumentPassword?,
+    ): Pair<MergeContent, DocumentPassword?>? {
         if (withContext(tools.work) { tools.pictures.isPicture(uri) }) return MergeContent.Picture to null
+        if (onlyPictures) throw IOException("Not a picture")
         return picked().use { pdf ->
             pdf.read(uri)
             var password: DocumentPassword? = null
@@ -81,6 +89,32 @@ internal class MergeWriter(private val tools: FileTools) {
         }
     }
 
+    /**
+     * Writes a document of a page for each of [parts], all pictures, into [target], laid out by [pageFor]; [onPart] is told as
+     * [write] tells it. Throws as that does.
+     */
+    suspend fun writePictures(parts: List<MergePart>, pageFor: (Int, Int) -> PicturePage, target: File, onPart: (done: Int) -> Unit) =
+        withContext(tools.work) {
+            val goesOn = { done: Int ->
+                onPart(done)
+                isActive
+            }
+            try {
+                tools.pictures.write(parts.map { it.uri.toUri() }, target, goesOn, pageFor)
+            } catch (e: UnreadablePictureException) {
+                throw UnreadableFileException(parts[e.index].name, e)
+            }
+            onPart(parts.size)
+            // As for everything the app writes: nobody gets a file that does not open.
+            picked(sourceOf(target)).use { pdf ->
+                pdf.read(Uri.EMPTY)
+                if (!pdf.open(null) || pdf.session?.pageCount != parts.size) throw DocumentDamagedException(null)
+            }
+        }
+
+    /** Reads the app's own [file], whatever address is asked for. */
+    private fun sourceOf(file: File) = DocumentSources { RandomAccessFile(file, "r").let { FileDescriptorSource(file.name, it.fd, it) } }
+
     private fun picked(sources: DocumentSources = tools.sources) = PickedPdf(tools.engine, sources, tools.work)
 
     /** Adds [part], which is what [pdf] finds at [uri]. */
@@ -100,9 +134,12 @@ internal class MergeWriter(private val tools: FileTools) {
     private suspend fun addPicture(new: NewDocument, part: MergePart, paper: PageSize) = withContext(tools.work) {
         val page = tools.files.newSaveFile()
         try {
-            reading(part) { tools.pictures.write(listOf(part.uri.toUri()), paper, page) { !isActive } }
-            val sources = DocumentSources { RandomAccessFile(page, "r").let { FileDescriptorSource(page.name, it.fd, it) } }
-            picked(sources).use { pdf -> new.addPart(part, pdf, Uri.EMPTY) }
+            reading(part) {
+                tools.pictures.write(listOf(part.uri.toUri()), page, goesOn = { isActive }) { width, height ->
+                    PicturePage.fitted(width, height, paper)
+                }
+            }
+            picked(sourceOf(page)).use { pdf -> new.addPart(part, pdf, Uri.EMPTY) }
         } finally {
             tools.files.remove(page)
         }

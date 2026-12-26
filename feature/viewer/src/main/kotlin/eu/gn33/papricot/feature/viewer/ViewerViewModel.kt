@@ -27,7 +27,6 @@ import eu.gn33.papricot.core.storage.DocumentFolders
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.storage.PictureWriter
-import eu.gn33.papricot.core.storage.UnreadablePictureException
 import eu.gn33.papricot.feature.viewer.canvas.ImageFactory
 import eu.gn33.papricot.feature.viewer.canvas.PageIds
 import eu.gn33.papricot.feature.viewer.canvas.PagePreviews
@@ -433,7 +432,7 @@ class ViewerSettings(
     val imageBudgetBytes: Long,
     val formScripts: Flow<Boolean> = flowOf(true),
     val signatures: SignatureChecks? = null,
-    val pictures: PictureWriter = PictureWriter { _, _, _, _ -> throw UnreadablePictureException(0) },
+    val pictures: PictureWriter = PictureWriter.None,
     val folders: DocumentFolders = DocumentFolders.None,
 )
 

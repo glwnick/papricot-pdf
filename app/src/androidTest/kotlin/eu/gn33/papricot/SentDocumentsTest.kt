@@ -34,7 +34,7 @@ class SentDocumentsTest {
     private val device = UiDevice.getInstance(instrumentation)
 
     @Test
-    fun otherAppsFindTheAppForPdfsOnly() {
+    fun otherAppsFindTheAppForPdfsAndToMakeThemOfPictures() {
         val content = Uri.parse("content://documents.example/1")
         val requests = listOf(
             Intent(Intent.ACTION_VIEW).setDataAndType(content, PDF),
@@ -43,8 +43,11 @@ class SentDocumentsTest {
         )
         for (request in requests) {
             assertWithMessage("$request").that(isAnswered(request)).isTrue()
+            // A picture is not opened, but becomes a PDF if it is shared (docs/adr/0071-pictures-to-pdf.md).
             val image = Intent(request).apply { if (data != null) setDataAndType(data, "image/png") else type = "image/png" }
-            assertWithMessage("$image").that(isAnswered(image)).isFalse()
+            assertWithMessage("$image").that(isAnswered(image)).isEqualTo(request.action == Intent.ACTION_SEND)
+            val text = Intent(request).apply { if (data != null) setDataAndType(data, "text/plain") else type = "text/plain" }
+            assertWithMessage("$text").that(isAnswered(text)).isFalse()
         }
         // Web pages must not be able to open the app (a link is a view request that is browsable).
         assertThat(isAnswered(Intent(requests.first()).addCategory(Intent.CATEGORY_BROWSABLE))).isFalse()

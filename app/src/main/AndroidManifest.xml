@@ -36,11 +36,13 @@
                 <data android:scheme="content" />
                 <data android:mimeType="application/pdf" />
             </intent-filter>
-            <!-- A PDF shared from another app: the app appears in the share sheet, and opens the file. -->
+            <!-- A PDF shared from another app: the app appears in the share sheet, and opens the file. A picture becomes a PDF
+                 (docs/adr/0071-pictures-to-pdf.md). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
+                <data android:mimeType="image/*" />
             </intent-filter>
             <!-- Several PDFs and pictures shared together, to be merged (docs/adr/0070-merging.md). -->
             <intent-filter>

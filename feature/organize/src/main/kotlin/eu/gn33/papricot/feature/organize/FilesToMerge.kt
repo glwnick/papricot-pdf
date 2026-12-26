@@ -55,12 +55,17 @@ private class FilesLostException : IOException("The files to merge are not the o
 /**
  * The files the reader puts into one new document, in order (docs/adr/0070-merging.md). They are looked at one after another as
  * they come, asking for passwords, which are kept in memory only; those that cannot be read are [leftOut]. Works in [scope]
- * with [tools], and keeps the addresses of the files in [saved], for when Android stops the app behind its pickers.
+ * with [tools], makes what [kind] says, and keeps the addresses of the files in [saved], for when Android stops the app behind its pickers.
  *
  * Only used on the main thread; its state is Compose state the screen reads.
  */
 @Stable
-internal class FilesToMerge(private val tools: FileTools, private val scope: CoroutineScope, private val saved: SavedStateHandle) {
+internal class FilesToMerge(
+    private val tools: FileTools,
+    private val scope: CoroutineScope,
+    private val saved: SavedStateHandle,
+    val kind: OutputKind,
+) {
     var files: List<MergeFile> by mutableStateOf(emptyList())
         private set
 
@@ -89,7 +94,18 @@ internal class FilesToMerge(private val tools: FileTools, private val scope: Cor
         private set
 
     /** Whether there is something to merge, all of it known. */
-    val isReady: Boolean get() = files.size > 1 && files.all { it.content != null } && progress == null
+    val isReady: Boolean get() = files.size >= kind.least && files.all { it.content != null } && progress == null
+
+    /** What the pages of pictures are like, where those are all there is. */
+    var layout: PictureLayout
+        get() = chosenLayout
+        set(value) {
+            chosenLayout = value
+            saved[LAYOUT] = value.toString()
+        }
+    private var chosenLayout by mutableStateOf(saved.get<String>(LAYOUT)?.let(PictureLayout::of) ?: PictureLayout.local())
+
+    val thumbnails = Thumbnails(tools.pictures, tools.work)
 
     private val writer = MergeWriter(tools)
     private val whole = WholeFiles(tools.files, tools.folders)
@@ -149,7 +165,13 @@ internal class FilesToMerge(private val tools: FileTools, private val scope: Cor
                     // They are looked at again if Android stopped the app behind its picker.
                     looking?.join()
                     if (files.size != saved.get<Int>(CHOSEN)) throw FilesLostException()
-                    writer.write(files.map { it.toPart(passwords[it.id]) }, made) { done -> progress = MergeProgress(done, files.size) }
+                    val parts = files.map { it.toPart(passwords[it.id]) }
+                    val onPart = { done: Int -> progress = MergeProgress(done, parts.size) }
+                    if (kind == OutputKind.Pictures) {
+                        writer.writePictures(parts, layout::pageFor, made, onPart)
+                    } else {
+                        writer.write(parts, made, onPart)
+                    }
                 }
                 merged = target
             } catch (e: UnreadableFileException) {
@@ -213,7 +235,8 @@ internal class FilesToMerge(private val tools: FileTools, private val scope: Cor
         val name = file.name.orEmpty()
         var isLocked = false
         val found = try {
-            writer.look(file.uri.toUri()) { attempt -> ask(name, attempt) }.also { isLocked = it == null }
+            writer.look(file.uri.toUri(), onlyPictures = kind == OutputKind.Pictures) { attempt -> ask(name, attempt) }
+                .also { isLocked = it == null }
         } catch (expected: IOException) {
             null
         } catch (expected: SecurityException) {
@@ -247,6 +270,7 @@ internal class FilesToMerge(private val tools: FileTools, private val scope: Cor
     private companion object {
         const val FILES = "files"
         const val CHOSEN = "chosen"
+        const val LAYOUT = "layout"
     }
 }
 

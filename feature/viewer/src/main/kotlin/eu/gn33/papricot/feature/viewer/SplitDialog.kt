@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.ui.DialogButtons
 import eu.gn33.papricot.core.ui.PlainButton
+import eu.gn33.papricot.core.ui.RadioChoice
 import eu.gn33.papricot.core.ui.R as UiR
 
 /** Test tag of the field with how many pages each file gets, or which. */
