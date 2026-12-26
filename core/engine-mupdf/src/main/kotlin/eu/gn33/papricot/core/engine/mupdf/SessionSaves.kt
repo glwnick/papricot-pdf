@@ -7,6 +7,7 @@ import com.artifex.mupdf.fitz.Document
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
+import eu.gn33.papricot.core.model.PageIndex
 
 /**
  * What a [MuPdfSession] keeps about saving (docs/adr/0036-saving.md): the pages edited since the document was opened or
@@ -34,13 +35,25 @@ internal class SessionSaves {
     var replacedLeft: Boolean = false
         private set
 
-    fun edited(page: Int) {
-        edited += page
-    }
+    /** Whether pages were moved, added or deleted since the document was opened or last saved. */
+    var pagesChanged: Boolean = false
+        private set
 
-    /** An undo or redo changed the pages in [result]. */
-    fun edited(result: EditResult) {
+    /**
+     * An edit, undo or redo made the changes in [result]; the pages edited before are now where it says. Returns how many
+     * pages there are now, if they changed.
+     */
+    fun edited(result: EditResult): Int? {
+        result.pages?.let { change ->
+            val moved = edited.mapNotNull { change.order.placeOf(PageIndex(it))?.value }
+            edited.clear()
+            edited += moved
+            edited += change.turned.map { it.value }
+            edited += (0 until change.order.pageCount).filter { change.order.originOf(PageIndex(it)) == null }
+            pagesChanged = pagesChanged || !change.order.isUnchanged
+        }
         result.changes.forEach { edited += it.page.value }
+        return result.pages?.order?.pageCount
     }
 
     /** A save replaced [document] by one reading [file]; nothing is edited since. */
@@ -49,6 +62,7 @@ internal class SessionSaves {
         current = file
         replacedLeft = true
         edited.clear()
+        pagesChanged = false
     }
 
     /**

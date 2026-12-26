@@ -1,0 +1,99 @@
+// SPDX-FileCopyrightText: 2026 The Papricot Authors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package eu.gn33.papricot.core.engine.mupdf
+
+import com.artifex.mupdf.fitz.PDFDocument
+import eu.gn33.papricot.core.engine.api.DocumentDamagedException
+import eu.gn33.papricot.core.engine.api.PageChange
+import eu.gn33.papricot.core.engine.api.PagesChange
+import eu.gn33.papricot.core.model.PageIndex
+
+/**
+ * The steps in MuPDF's journal of [document], switched on by the first, with what each changed on screen, which the journal
+ * does not say (ADR 0035). Used under the document lock only.
+ */
+internal class JournalSteps(private val document: PDFDocument) {
+    /**
+     * What one step changed: areas of pages, whether the outline, whether the form was flattened, and the pages themselves,
+     * and whether it took some out ([removesPages]).
+     */
+    class Step(
+        val changes: List<PageChange>,
+        val outline: Boolean = false,
+        val flattensForm: Boolean = false,
+        val pages: PagesChange? = null,
+        val removesPages: Boolean = false,
+    )
+
+    /** What each step of the journal changed: step `n` (from 1) at `n - 1`; null for a step MuPDF made itself. */
+    private val steps = mutableListOf<Step?>()
+    private var journaling = false
+    private val danglingReferences = DanglingReferences(document)
+
+    /** The steps made and not taken back. */
+    val inEffect: List<Step> get() = if (journaling) steps.take(document.undoRedoPosition()).filterNotNull() else emptyList()
+
+    val canUndo: Boolean get() = journaling && document.canUndo()
+
+    val canRedo: Boolean get() = journaling && document.canRedo()
+
+    /** The step an undo, or [redo], goes over next; null if there is none. */
+    fun next(redo: Boolean): Step? = if (journaling) steps.getOrNull(document.undoRedoPosition() - if (redo) 0 else 1) else null
+
+    fun undo(): Step? = next(redo = false).also { move(document::undo) }
+
+    fun redo(): Step? = next(redo = true).also { move(document::redo) }
+
+    /**
+     * Runs [make] as one operation named [name], keeping the step it returns; a failure takes the operation back, and is
+     * reported as damage to [page] (null for the document) unless it is a refusal ([IllegalArgumentException]).
+     */
+    fun make(name: String, page: PageIndex?, make: () -> Step): Step = checkNotNull(makeOrNothing(name, page, make))
+
+    /** Runs [make] as the other [make] does; one that returns null is taken back, and is no step. */
+    fun makeOrNothing(name: String, page: PageIndex?, make: () -> Step?): Step? {
+        if (!journaling) {
+            document.enableJournal()
+            journaling = true
+        }
+        val before = document.undoRedoPosition()
+        document.beginOperation(name)
+        val step = try {
+            danglingReferences.reserve()
+            make().also { if (it == null) abandon() else document.endOperation() } ?: return null
+        } catch (e: IllegalArgumentException) {
+            abandon()
+            throw e
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+            abandon()
+            throw DocumentDamagedException(page, e)
+        }
+        val after = document.undoRedoPosition()
+        if (after > before) {
+            // MuPDF dropped the steps that could have been redone.
+            while (steps.size >= after) steps.removeAt(steps.lastIndex)
+            while (steps.size < after - 1) steps += null
+            steps += step
+        }
+        return step
+    }
+
+    /** MuPDF brings the pages it has loaded up to date itself. */
+    private inline fun move(step: () -> Unit) {
+        try {
+            step()
+        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+            throw DocumentDamagedException(null, e)
+        }
+    }
+
+    /** Takes back a failed operation; if even that fails, the journal is in no state to say more. */
+    private fun abandon() {
+        try {
+            document.abandonOperation()
+        } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
+            // The edit's own failure is what the caller hears about.
+        }
+    }
+}

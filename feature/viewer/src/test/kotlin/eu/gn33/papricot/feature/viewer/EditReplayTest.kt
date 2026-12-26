@@ -9,11 +9,14 @@ import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.engine.api.PagesChange
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageOrder
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.WidgetId
 import eu.gn33.papricot.core.storage.EditStep
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -59,6 +62,43 @@ class EditReplayTest {
             DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationId(7))),
             DocumentEdit.DeleteAnnotations(PAGE, listOf(AnnotationId(101))),
         ).inOrder()
+    }
+
+    /** Annotations and fields on a copied page have ids of the copy, which may be others when the page is copied again. */
+    @Test
+    fun whatIsOnACopiedPageIsMappedToo() = runTest {
+        val made = mutableListOf<DocumentEdit>()
+        var copies = listOf(90, 91)
+        val edit: suspend (EditStep.Edit) -> EditResult = {
+            made += it.edit
+            val pages = if (it.edit is DocumentEdit.DuplicatePages) {
+                PagesChange(PageOrder.of(intArrayOf(0, PageOrder.NEW), 1), copiedIds = copies)
+            } else {
+                null
+            }
+            EditResult(emptyList(), EditState(canUndo = true, hasUnsavedChanges = true), pages = pages)
+        }
+        val copy = DocumentEdit.DuplicatePages(listOf(PAGE))
+        val next = PageIndex(1)
+        val steps = listOf(
+            EditStep.Edit(copy, copied = listOf(50, 51)),
+            EditStep.Edit(DocumentEdit.FillField(next, WidgetId(50), "Noa")),
+            EditStep.Edit(DocumentEdit.ToggleField(PAGE, WidgetId(7))),
+            EditStep.Edit(DocumentEdit.DeleteAnnotations(next, listOf(AnnotationId(51)))),
+        )
+        assertThat(replay(steps, edit) { true }).isTrue()
+        assertThat(made).containsExactly(
+            copy,
+            DocumentEdit.FillField(next, WidgetId(90), "Noa"),
+            DocumentEdit.ToggleField(PAGE, WidgetId(7)),
+            DocumentEdit.DeleteAnnotations(next, listOf(AnnotationId(91))),
+        ).inOrder()
+
+        // A copy that holds something else is not the one the later edits were made to.
+        copies = listOf(90)
+        made.clear()
+        assertThat(replay(steps, edit) { true }).isFalse()
+        assertThat(made).containsExactly(copy)
     }
 
     @Test

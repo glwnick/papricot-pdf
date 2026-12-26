@@ -116,6 +116,10 @@ if $run_device_tests; then
   echo "==> Flattened forms on all connected devices (docs/adr/0054-reset-flatten-xfa.md)"
   python3 -I tools/corpus/check-flattened.py
 
+  # CorpusPagesTest moved, copied, turned, inserted and deleted pages of every corpus file; each page must be where it went.
+  echo "==> Corpus files with changed pages on all connected devices (docs/adr/0064-page-changes.md)"
+  python3 -I tools/corpus/check-pages.py
+
   # CorpusTextMarkupTest saved files with text marked in each way; Poppler and Ghostscript must draw the marks alike.
   echo "==> Marked corpus files on all connected devices (docs/adr/0039-text-markup.md)"
   python3 -I tools/corpus/check-marked.py

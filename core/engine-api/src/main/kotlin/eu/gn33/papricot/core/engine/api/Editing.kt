@@ -9,6 +9,7 @@ import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
@@ -233,6 +234,64 @@ sealed interface DocumentEdit {
         }
     }
 
+    /**
+     * An edit of the pages themselves (docs/adr/0064-page-changes.md), of [pages], each named once. What belongs to a page goes
+     * with it: its annotations, form fields, links to it, the outline's entries for it and its part of the structure. Page
+     * labels stay with their place in the document. [EditResult.pages] says where every page is afterwards; an edit that
+     * leaves all as they are is no step to undo.
+     */
+    sealed interface PagesEdit : DocumentEdit {
+        val pages: List<PageIndex>
+    }
+
+    /** Moves [pages], in the order they have, before the page now at [before], or to the end if that is how many there are. */
+    data class MovePages(override val pages: List<PageIndex>, val before: Int) : PagesEdit {
+        init {
+            requirePages(pages)
+            require(before >= 0) { "A place in the document: $before" }
+        }
+    }
+
+    /** Turns [pages] by [quarterTurns] to the right, 1 to 3. */
+    data class RotatePages(override val pages: List<PageIndex>, val quarterTurns: Int) : PagesEdit {
+        init {
+            requirePages(pages)
+            require(quarterTurns in 1..MAX_QUARTER_TURNS) { "A page turns by one to three quarters: $quarterTurns" }
+        }
+    }
+
+    /**
+     * Deletes [pages], but not all there are. What leads to them goes too: links, entries of the outline with nothing below
+     * them, form fields shown nowhere else. Unless the document is signed, the next save writes it anew without them.
+     */
+    data class DeletePages(override val pages: List<PageIndex>) : PagesEdit {
+        init {
+            requirePages(pages)
+        }
+    }
+
+    /**
+     * Puts copies of [pages], in the order they have, after the last of them. Their annotations are copied; form fields get
+     * names of their own, so filling in the copy leaves the original as it is, and copied signature fields are not signed.
+     */
+    data class DuplicatePages(override val pages: List<PageIndex>) : PagesEdit {
+        init {
+            requirePages(pages)
+        }
+    }
+
+    /** Puts an empty page of [size] before the page now at [before], or at the end if that is how many there are. */
+    data class InsertBlankPage(val before: Int, val size: PageSize) : PagesEdit {
+        override val pages: List<PageIndex> get() = emptyList()
+
+        init {
+            require(before >= 0) { "A place in the document: $before" }
+            require(size.width in MIN_PAGE_SIDE..MAX_PAGE_SIDE && size.height in MIN_PAGE_SIDE..MAX_PAGE_SIDE) {
+                "A page's sides are $MIN_PAGE_SIDE to $MAX_PAGE_SIDE points: $size"
+            }
+        }
+    }
+
     /** An entry of the outline to add: its [title] and the [page] it goes to. */
     data class OutlineEntry(val title: String, val page: PageIndex)
 
@@ -252,10 +311,25 @@ sealed interface DocumentEdit {
         /** The widest an eraser reaches to either side, in points. */
         const val MAX_ERASER_RADIUS: Float = 200f
 
+        /** The shortest and longest side of a page to insert, in points: what every reader shows (PDF 2.0, annex C). */
+        const val MIN_PAGE_SIDE: Float = 3f
+        const val MAX_PAGE_SIDE: Float = 14_400f
+
+        /** Three quarters to the right are one to the left; four are none. */
+        const val MAX_QUARTER_TURNS: Int = 3
+
+        /** The most pages of a document whose pages can be changed, before and after. */
+        const val MAX_PAGES: Int = 100_000
+
         private const val RGB_MAX = 0xFFFFFF
 
         private fun Rect.isFiniteBox(): Boolean =
             listOf(left, top, right, bottom).all { it.isFinite() } && width >= 0f && height >= 0f
+
+        private fun requirePages(pages: List<PageIndex>) {
+            require(pages.size in 1..MAX_PAGES) { "An edit takes 1 to $MAX_PAGES pages: ${pages.size}" }
+            require(pages.toSet().size == pages.size) { "A page is named twice" }
+        }
 
         private fun requireIds(ids: List<AnnotationId>) {
             require(ids.size in 1..MAX_IDS) { "An edit takes 1 to $MAX_IDS annotations: ${ids.size}" }
@@ -319,7 +393,8 @@ data class EditState(
  * The outcome of [DocumentSession.edit], [DocumentSession.undo] or [DocumentSession.redo]: what changed on screen
  * ([changes]), whether the outline changed ([outlineChanged]), the [state] afterwards, and for an added annotation the id
  * it got ([added]). An edit that changed nothing has no [changes] and did not change the outline: it is no step.
- * [scripts] is what the form's scripts said and decided, if they ran.
+ * [scripts] is what the form's scripts said and decided, if they ran. [pages] is what became of the pages, if any was moved,
+ * turned, added or deleted; [changes] then count them as they are now.
  */
 data class EditResult(
     val changes: List<PageChange>,
@@ -327,7 +402,8 @@ data class EditResult(
     val added: AnnotationId? = null,
     val outlineChanged: Boolean = false,
     val scripts: ScriptOutcome = ScriptOutcome.Nothing,
+    val pages: PagesChange? = null,
 ) {
     /** Whether the edit, undo or redo changed anything. */
-    val changedAnything: Boolean get() = changes.isNotEmpty() || outlineChanged
+    val changedAnything: Boolean get() = changes.isNotEmpty() || outlineChanged || pages != null
 }

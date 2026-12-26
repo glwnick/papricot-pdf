@@ -116,10 +116,14 @@ def page_count(path):
     return int(result.stdout.strip()) if result.returncode in (0, 3) and result.stdout.strip().isdigit() else None
 
 
-def messages(result, path):
-    """What qpdf --check said in [result] about [path], without the file's name or where in it."""
+def messages(result, path, moved=False):
+    """
+    What qpdf --check said in [result] about [path], without the file's name or where in it; with [moved] pages, also without
+    the numbers of pages and objects, as the same fault then has others.
+    """
     text = result.stdout.replace(path, "")
-    return {re.sub(r"offset \d+", "offset", line) for line in text.splitlines()}
+    lines = {re.sub(r"offset \d+", "offset", line) for line in text.splitlines()}
+    return {re.sub(r"\b(page|object) \d+( 0)?", r"\1", line) for line in lines} if moved else lines
 
 
 def qpdf_json(path, key, *objects):
@@ -320,10 +324,10 @@ def difference(image_a, image_b):
         return ImageStat.Stat(ImageChops.difference(a.convert("L"), b.convert("L"))).mean[0]
 
 
-def no_worse(original, written, annotated=False):
+def no_worse(original, written, annotated=False, pages=None):
     """
-    Problems of [written] against [original] in qpdf: none when it is no worse and has as many pages; with the pages of
-    the original, None where qpdf cannot count them.
+    Problems of [written] against [original] in qpdf: none when it is no worse and has as many pages, or [pages] where its
+    pages were changed; with the pages of the original, None where qpdf cannot count them.
     """
     # The written file may not be worse than the original: a clean original must stay clean, and qpdf warnings already
     # in the original may remain, but errors may never appear.
@@ -332,13 +336,15 @@ def no_worse(original, written, annotated=False):
     result_written = run("qpdf", "--check", written, stderr=subprocess.STDOUT)
     check_original, check_written = result_original.returncode, result_written.returncode
     kept_errors = annotated and check_original == 2 and check_written == 2 and \
-        messages(result_written, written) <= messages(result_original, original)
+        messages(result_written, written, pages is not None) <= messages(result_original, original, pages is not None)
     if (check_written not in (0, 3) and not kept_errors) or (check_original == 0 and check_written != 0):
         return [f"qpdf --check reports problems in the written file (exit {check_written}, original {check_original})"], None
     pages_original, pages_written = page_count(original), page_count(written)
     # With --annotated, where qpdf cannot count the original's pages, there is nothing to compare them with.
-    if pages_written != pages_original and not (annotated and pages_original is None):
-        return [f"page count {pages_written}, original has {pages_original}"], None
+    pages_expected = pages_original if pages is None else pages
+    if pages_written != pages_expected and not (annotated and pages_original is None):
+        expected = f"original has {pages_original}" if pages is None else f"expected {pages}"
+        return [f"page count {pages_written}, {expected}"], None
     return [], pages_original
 
 

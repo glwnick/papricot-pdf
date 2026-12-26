@@ -8,6 +8,7 @@ import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.WidgetId
 import eu.gn33.papricot.core.storage.EditStep
 import eu.gn33.papricot.core.storage.FileFingerprint
 import eu.gn33.papricot.core.storage.KeptEdits
@@ -171,7 +172,7 @@ internal suspend fun replay(
     edit: suspend (EditStep.Edit) -> EditResult,
     saveAside: suspend () -> Boolean,
 ): Boolean {
-    val ids = HashMap<AnnotationId, AnnotationId>()
+    val ids = HashMap<Int, Int>()
     return try {
         for (step in steps) makeAgain(step, ids, edit, saveAside)
         true
@@ -184,27 +185,29 @@ internal suspend fun replay(
     }
 }
 
-/** Makes [step] again, noting in [ids] the id an annotation it adds has now; throws if it cannot. */
+/** Makes [step] again, noting in [ids] the ids the annotations and widgets it adds have now; throws if it cannot. */
 private suspend fun makeAgain(
     step: EditStep,
-    ids: MutableMap<AnnotationId, AnnotationId>,
+    ids: MutableMap<Int, Int>,
     edit: suspend (EditStep.Edit) -> EditResult,
     saveAside: suspend () -> Boolean,
 ) {
     when (step) {
         is EditStep.Edit -> {
-            val now = edit(step.copy(edit = step.edit.withIds(ids))).added
-            val before = step.added
-            if (before != null && now != null) ids[before] = now
+            val now = edit(step.copy(edit = step.edit.withIds(ids)))
+            step.added?.let { before -> now.added?.let { ids[before.value] = it.value } }
+            val copied = now.pages?.copiedIds.orEmpty()
+            check(copied.size == step.copied.size) { "The copied pages hold ${copied.size} annotations, not ${step.copied.size}" }
+            for ((before, id) in step.copied.zip(copied)) ids[before] = id
         }
         EditStep.SavedAside -> check(saveAside()) { "The document could not be saved into private storage" }
         EditStep.Undo, EditStep.Redo -> Unit
     }
 }
 
-/** This edit with the annotation ids in [ids] replaced by what they map to. */
-private fun DocumentEdit.withIds(ids: Map<AnnotationId, AnnotationId>): DocumentEdit {
-    fun AnnotationId.now() = ids[this] ?: this
+/** This edit with the ids of annotations and widgets in [ids] replaced by what they map to. */
+private fun DocumentEdit.withIds(ids: Map<Int, Int>): DocumentEdit {
+    fun AnnotationId.now() = ids[value]?.let(::AnnotationId) ?: this
     fun AnnotationContent.now() = copy(inReplyTo = inReplyTo?.now())
     return when (this) {
         is DocumentEdit.AddAnnotation -> copy(content = content.now())
@@ -213,9 +216,16 @@ private fun DocumentEdit.withIds(ids: Map<AnnotationId, AnnotationId>): Document
         is DocumentEdit.MoveAnnotations -> copy(ids = this.ids.map { it.now() })
         is DocumentEdit.RestyleAnnotations -> copy(ids = this.ids.map { it.now() })
         is DocumentEdit.FlattenAnnotations -> copy(ids = this.ids.map { it.now() })
+        is DocumentEdit.FieldEdit -> on(ids[widget.value]?.let(::WidgetId) ?: widget)
         is DocumentEdit.EraseInk, is DocumentEdit.AddStamp, is DocumentEdit.AddOutlineEntries, is DocumentEdit.FlattenAllAnnotations,
         is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm,
-        is DocumentEdit.FieldEdit,
+        is DocumentEdit.PagesEdit,
         -> this
     }
+}
+
+private fun DocumentEdit.FieldEdit.on(widget: WidgetId): DocumentEdit = when (this) {
+    is DocumentEdit.FillField -> copy(widget = widget)
+    is DocumentEdit.ToggleField -> copy(widget = widget)
+    is DocumentEdit.ChooseOptions -> copy(widget = widget)
 }

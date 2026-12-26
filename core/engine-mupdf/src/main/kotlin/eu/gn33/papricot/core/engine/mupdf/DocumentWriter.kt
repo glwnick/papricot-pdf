@@ -6,6 +6,7 @@ package eu.gn33.papricot.core.engine.mupdf
 import com.artifex.mupdf.fitz.PDFDocument
 import com.artifex.mupdf.fitz.SeekableInputOutputStream
 import com.artifex.mupdf.fitz.SeekableStream
+import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.SaveReport
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
@@ -43,16 +44,24 @@ internal object DocumentWriter {
 
     /**
      * Writes [document] into [target]: incrementally where MuPDF allows it and the file can be [appended] to, else in
-     * full, keeping its encryption. Throws [IOException] or MuPDF's [RuntimeException] if it cannot.
+     * full, keeping its encryption. One with pages taken out ([withoutRemains]) is written in full, and without the objects
+     * nothing refers to any more; the others keep their numbers, which are what annotations and fields are known by. Throws
+     * [IOException] or MuPDF's [RuntimeException] if it cannot.
      */
-    fun write(document: PDFDocument, target: WritableDocumentFile, appended: Boolean): SaveReport {
-        val incremental = appended && document.canBeSavedIncrementally()
+    fun write(document: PDFDocument, target: WritableDocumentFile, appended: Boolean, withoutRemains: Boolean): SaveReport {
+        val incremental = appended && !withoutRemains && document.canBeSavedIncrementally()
         val stream = WritableFileStream(target)
         target.truncate(0)
-        document.save(stream, if (incremental) "incremental" else "encrypt=keep")
+        document.save(stream, optionsFor(incremental, withoutRemains))
         if (stream.writeFailed) throw IOException("Cannot write ${target.name}")
         target.sync()
         return SaveReport(incremental, target.size)
+    }
+
+    private fun optionsFor(incremental: Boolean, withoutRemains: Boolean): String = when {
+        incremental -> "incremental"
+        withoutRemains -> "encrypt=keep,garbage"
+        else -> "encrypt=keep"
     }
 }
 
@@ -68,6 +77,23 @@ internal inline fun <T> DocumentJournal.writing(write: () -> T): T {
     } finally {
         unsavedThoughWritten = unsaved && !state().hasUnsavedChanges
     }
+}
+
+/**
+ * Writes [document], which has the edits [saves] knows of, into [target] and checks it there, opened with [password];
+ * returns the document read from it. Throws as [DocumentWriter.write] and [WrittenDocumentCheck.reopen] do.
+ */
+internal fun DocumentJournal.writeChecked(
+    document: PDFDocument,
+    target: WritableDocumentFile,
+    password: DocumentPassword?,
+    saves: SessionSaves,
+): Pair<PDFDocument, SaveReport> {
+    // Asked before, as MuPDF counts no steps while it writes.
+    val withoutRemains = removesPages
+    val report = writing { DocumentWriter.write(document, target, appendable, withoutRemains) }
+    if (!report.incremental) writtenInFull()
+    return WrittenDocumentCheck.reopen(target, password, document, saves.editedPages, saves.pagesChanged) to report
 }
 
 /**

@@ -44,6 +44,11 @@ internal object EngineProtocol {
     const val EDIT_CHOOSE = 11
     const val EDIT_RESET_FORM = 12
     const val EDIT_FLATTEN_FORM = 13
+    const val EDIT_MOVE_PAGES = 14
+    const val EDIT_ROTATE_PAGES = 15
+    const val EDIT_DELETE_PAGES = 16
+    const val EDIT_DUPLICATE_PAGES = 17
+    const val EDIT_BLANK_PAGE = 18
 
     /** Page label styles in PageLabelsReply: the names the PDF format uses, as characters. */
     private val LABEL_STYLES = mapOf(

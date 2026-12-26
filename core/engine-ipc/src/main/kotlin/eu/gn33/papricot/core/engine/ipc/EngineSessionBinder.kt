@@ -326,7 +326,7 @@ internal class EngineSessionBinder(private val session: MuPdfSession, private va
     override fun editDocument(edit: DocumentEditParcel): EditReply =
         editReply {
             val scripts = if (edit.scripts) FormScripts.On() else FormScripts.Off
-            made(DocumentEdits.decode(edit, session.info.pageCount), scripts)
+            made(DocumentEdits.decode(edit, session.pageCount), scripts)
         }
 
     override fun undo(): EditReply = stepReply { session.undo() }

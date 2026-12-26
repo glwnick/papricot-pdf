@@ -6,11 +6,13 @@ package eu.gn33.papricot.core.engine.ipc
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.PageChange
+import eu.gn33.papricot.core.engine.api.PagesChange
 import eu.gn33.papricot.core.engine.api.ScriptButtons
 import eu.gn33.papricot.core.engine.api.ScriptMessage
 import eu.gn33.papricot.core.engine.api.ScriptOutcome
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageOrder
 
 /** Edit outcomes as they cross binder (EditReply); one of the wrong shape throws [IllegalArgumentException]. */
 internal object EditReplies {
@@ -27,6 +29,12 @@ internal object EditReplies {
         reply.areas = result.changes.flatMap { it.areas }.flatMap { listOf(it.left, it.top, it.right, it.bottom) }.toFloatArray()
         reply.added = result.added?.value ?: NO_ID
         reply.outlineChanged = result.outlineChanged
+        result.pages?.let { change ->
+            reply.pageOrigins = change.order.toIntArray()
+            reply.previousPageCount = change.order.previousCount
+            reply.turnedPages = change.turned.map { it.value }.toIntArray()
+            reply.copiedIds = change.copiedIds.toIntArray()
+        }
         with(result.scripts) {
             reply.messages = messages.map { it.text }.toTypedArray()
             reply.question = question?.text
@@ -45,8 +53,21 @@ internal object EditReplies {
         reply.formFlattened = state.formFlattened
     }
 
-    /** The outcome [reply] carries; changes to pages outside [pageCount] throw. */
-    fun decodeResult(reply: EditReply, pageCount: Int): EditResult {
+    /** What [reply] says became of the pages of a document that had [pageCount]. */
+    private fun decodePages(reply: EditReply, pageCount: Int): PagesChange? {
+        val origins = reply.pageOrigins ?: return null
+        require(reply.previousPageCount == pageCount) { "A change of ${reply.previousPageCount} pages, not $pageCount" }
+        val turned = reply.turnedPages ?: IntArray(0)
+        require(turned.all { it in origins.indices }) { "Turned pages outside the document" }
+        val copied = reply.copiedIds ?: IntArray(0)
+        require(copied.size <= PagesChange.MAX_COPIED_IDS) { "The ids of ${copied.size} copies" }
+        return PagesChange(PageOrder.of(origins, pageCount), turned.map(::PageIndex), copied.toList())
+    }
+
+    /** The outcome [reply] carries for a document that had [countBefore] pages; changes to pages outside it throw. */
+    fun decodeResult(reply: EditReply, countBefore: Int): EditResult {
+        val pagesChange = decodePages(reply, countBefore)
+        val pageCount = pagesChange?.order?.pageCount ?: countBefore
         val pages = reply.changedPages ?: IntArray(0)
         val counts = reply.areaCounts ?: IntArray(0)
         val areas = reply.areas ?: FloatArray(0)
@@ -63,7 +84,7 @@ internal object EditReplies {
             PageChange(PageIndex(pages[index]), boxes)
         }
         val added = reply.added.takeIf { it != NO_ID }?.let(::AnnotationId)
-        return EditResult(changes, decodeState(reply), added, reply.outlineChanged, decodeScripts(reply))
+        return EditResult(changes, decodeState(reply), added, reply.outlineChanged, decodeScripts(reply), pagesChange)
     }
 
     private fun decodeScripts(reply: EditReply) = ScriptOutcome(

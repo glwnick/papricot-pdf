@@ -36,8 +36,9 @@ object EditLogFormat {
      * and status (2026-12-16). 6: deleting several, moving, restyling and erasing (2026-12-17). 7: flattening, outline
      * entries and stamps (2026-12-17). 8: answers to forms' scripts (2026-12-23).
      * 9: resetting and flattening the form (2026-12-24). 10: signatures drawn, typed or from a picture (2026-12-24).
+     * 11: moving, turning, deleting, copying and inserting pages (2026-12-26).
      */
-    private const val VERSION = 10
+    private const val VERSION = 11
 
     /** Far beyond the largest step ([AnnotationContent.MAX_TEXT] characters and [AnnotationContent.MAX_POINTS] points). */
     internal const val MAX_RECORD_BYTES = 8 * 1024 * 1024
@@ -64,6 +65,7 @@ object EditLogFormat {
                 edit(step.edit)
                 writeInt(step.added?.value ?: 0)
                 list(step.answers) { text(it.name) }
+                list(step.copied) { writeInt(it) }
             }
             EditStep.Undo -> writeByte(STEP_UNDO)
             EditStep.Redo -> writeByte(STEP_REDO)
@@ -130,6 +132,7 @@ object EditLogFormat {
             edit = edit(),
             added = readInt().takeIf { it != 0 }?.let(::AnnotationId),
             answers = list { ScriptButton.valueOf(text()) },
+            copied = list { readInt() },
         )
         STEP_UNDO -> EditStep.Undo
         STEP_REDO -> EditStep.Redo

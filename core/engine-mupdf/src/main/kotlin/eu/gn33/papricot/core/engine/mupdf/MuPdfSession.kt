@@ -120,10 +120,23 @@ class MuPdfSession internal constructor(
 
     /** Whether something outside the lock still needs the document, or the file it is read from. */
     private val inUse: Boolean get() = displayLists.inUse || fileReaders.get() > 0
+
+    /** Changed under [mutex] only, by an edit of the pages; then what was drawn or known of any page may be another's. */
+    @Volatile
+    private var currentPageCount = info.pageCount
+        set(value) {
+            field = value
+            displayLists.retireAll()
+            targets = LinkTargets(document, value)
+        }
+
+    override val pageCount: Int get() = currentPageCount
     private var targets = LinkTargets(document, info.pageCount)
 
     /** The edits of a PDF document (ADR 0035); only used under [mutex]. Other documents cannot be edited. */
-    private var journal = (document as? PDFDocument)?.let { DocumentJournal(it, appendable = !info.savedInFull) }
+    private var journal = (document as? PDFDocument)?.let {
+        DocumentJournal(it, appendable = !info.savedInFull, isSigned = info.signedCount > 0)
+    }
 
     /** Pages edited since the last save, and what earlier saves left. Only touched under [mutex]. */
     private val saves = SessionSaves()
@@ -147,8 +160,8 @@ class MuPdfSession internal constructor(
      * size and dropped again, so a long document does not push the visible pages out of [pages].
      */
     override suspend fun pageSizes(first: PageIndex, count: Int): List<PageSize?> {
-        DocumentSession.requirePageRange(first, count, info.pageCount)
         return access(cancellable = true) { abort ->
+            DocumentSession.requirePageRange(first, count, pageCount)
             val sizes = ArrayList<PageSize?>(count)
             for (index in first.value until first.value + count) {
                 // An abandoned call stops early; runAbortable then throws the cancellation instead of returning.
@@ -206,7 +219,7 @@ class MuPdfSession internal constructor(
 
     /** The display list of [page], counted as in use until [DisplayListCache.release]; built under the document lock. */
     private suspend fun displayListOf(page: PageIndex): DisplayListCache.Entry {
-        require(page.value < info.pageCount) { "$page is outside the document (${info.pageCount} pages)" }
+        requireInside(page, pageCount)
         check(!closed.get()) { "The session is closed" }
         displayLists.acquire(page.value)?.let { return it }
         // Kept here as well as returned: a call cancelled once its work is done, but before it hears of it, loses the result.
@@ -341,7 +354,7 @@ class MuPdfSession internal constructor(
     }
 
     override suspend fun pageLabels(): PageLabels = access(cancellable = true) { abort ->
-        PageLabels.of(PageLabelTree.read(document) { abort.requested }, info.pageCount)
+        PageLabels.of(PageLabelTree.read(document) { abort.requested }, pageCount)
     }
 
     override suspend fun annotations(page: PageIndex): List<Annotation> = onPage(page, damagedIsFatal = true) { loaded, _ ->
@@ -353,7 +366,7 @@ class MuPdfSession internal constructor(
     }
 
     override suspend fun countMissingFields(): Int = access(cancellable = true) { abort ->
-        (document as? PDFDocument)?.let { MissingFields(it).count(info.pageCount) { abort.requested } } ?: 0
+        (document as? PDFDocument)?.let { MissingFields(it).count(pageCount) { abort.requested } } ?: 0
     }
 
     /**
@@ -361,15 +374,13 @@ class MuPdfSession internal constructor(
      * [onPage] keeps pages.
      */
     override suspend fun edit(edit: DocumentEdit, scripts: FormScripts): EditResult {
-        when (edit) {
-            is DocumentEdit.PageEdit ->
-                require(edit.page.value < info.pageCount) { "${edit.page} is outside the document (${info.pageCount} pages)" }
-            is DocumentEdit.AddOutlineEntries ->
-                require(edit.entries.all { it.page.value < info.pageCount }) { "An outline entry goes outside the document" }
-            is DocumentEdit.FlattenAllAnnotations, is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm -> Unit
-        }
         return access(cancellable = false) {
+            if (edit is DocumentEdit.PageEdit) requireInside(edit.page, pageCount)
+            if (edit is DocumentEdit.AddOutlineEntries) {
+                require(edit.entries.all { it.page.value < pageCount }) { "An outline entry goes outside the document" }
+            }
             val journal = editableJournal
+            if (edit is DocumentEdit.PagesEdit) pages.letGo()
             // The pages an edit changes are loaded and kept as onPage keeps them.
             val pageAt = { index: Int ->
                 val loaded = try {
@@ -379,29 +390,29 @@ class MuPdfSession internal constructor(
                 }
                 checkNotNull(loaded as? PDFPage) { NOT_EDITABLE }
             }
-            val make = { journal.edit(edit, scripts, info.pageCount, pageAt) }
+            val make = { journal.edit(edit, scripts, pageCount, pageAt) }
             // Limited only now that the edit has the document to itself: what it waited for is not the scripts' time.
             (if (scripts == FormScripts.Off) make() else scriptLimit(make)).also { result ->
                 result.changes.forEach { displayLists.retire(it.page.value) }
                 // The pages loaded still list the fields that went.
                 if (edit is DocumentEdit.FlattenForm) pages.letGo()
-                saves.edited(result)
+                saves.edited(result)?.let { count -> currentPageCount = count }
             }
         }
     }
 
     /** MuPDF applies an undo or redo to the whole document, so every display list is built again. */
     override suspend fun undo(): EditResult = access(cancellable = false) {
-        pages.keptOverStep(document) { editableJournal.undo() }.also {
+        pages.stepped(document, editableJournal, redo = false).also {
             displayLists.retireAll()
-            saves.edited(it)
+            saves.edited(it)?.let { count -> currentPageCount = count }
         }
     }
 
     override suspend fun redo(): EditResult = access(cancellable = false) {
-        pages.keptOverStep(document) { editableJournal.redo() }.also {
+        pages.stepped(document, editableJournal, redo = true).also {
             displayLists.retireAll()
-            saves.edited(it)
+            saves.edited(it)?.let { count -> currentPageCount = count }
         }
     }
 
@@ -413,8 +424,7 @@ class MuPdfSession internal constructor(
         val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
         val formFlattened = editableJournal.state().formFlattened
         val (saved, report) = try {
-            val report = editableJournal.writing { DocumentWriter.write(current, target, editableJournal.appendable) }
-            WrittenDocumentCheck.reopen(target, password, current, saves.editedPages) to report
+            editableJournal.writeChecked(current, target, password, saves)
         } catch (e: IOException) {
             throw DocumentDamagedException(null, e)
         } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
@@ -425,9 +435,9 @@ class MuPdfSession internal constructor(
         displayLists.retireAll()
         saves.replaced(document, target)
         document = saved
-        targets = LinkTargets(saved, info.pageCount)
+        targets = LinkTargets(saved, pageCount)
         // MuPDF wrote it from its header on, or appended to a file it could append to.
-        journal = DocumentJournal(saved, appendable = true, editableJournal.scriptsGivenUp, formFlattened)
+        journal = DocumentJournal(saved, appendable = true, editableJournal.scriptsGivenUp, formFlattened, info.signedCount > 0)
         saves.destroyReplaced(inUse, ::closeQuietly)
         report
     }
@@ -439,12 +449,11 @@ class MuPdfSession internal constructor(
     override suspend fun sign(signature: NewSignature, signer: DocumentSigner, target: WritableDocumentFile): SignReport =
         access(cancellable = false) {
             val page = signature.place.page
-            require(page.value < info.pageCount) { "$page is outside the document (${info.pageCount} pages)" }
+            requireInside(page, pageCount)
             DocumentSigning.requireAllowed(info.certification, signature.place)
             val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
             try {
-                val _ = editableJournal.writing { DocumentWriter.write(current, target, editableJournal.appendable) }
-                val copy = WrittenDocumentCheck.reopen(target, password, current, saves.editedPages)
+                val (copy, _) = editableJournal.writeChecked(current, target, password, saves)
                 try {
                     val signedPage = setOf(page.value)
                     SignatureWriter(copy, target).sign(signature, signer) {
@@ -558,8 +567,8 @@ class MuPdfSession internal constructor(
         keep: Boolean = true,
         block: (Page, Abort) -> T,
     ): T {
-        require(index.value < info.pageCount) { "$index is outside the document (${info.pageCount} pages)" }
         return access(cancellable = true) { abort ->
+            requireInside(index, pageCount)
             var page: Page? = null
             try {
                 val loaded = pages[index.value] ?: document.loadPage(index.value).also { if (keep) pages[index.value] = it }
@@ -833,6 +842,15 @@ class MuPdfSession internal constructor(
             return PageSize.orNull(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0)
         }
     }
+}
+
+private fun requireInside(page: PageIndex, pageCount: Int) =
+    require(page.value < pageCount) { "$page is outside the document ($pageCount pages)" }
+
+/** Takes the last step of [journal] back, or makes it again ([redo]), with these pages loaded unless it changes the pages. */
+private fun MutableMap<Int, Page>.stepped(document: Document, journal: DocumentJournal, redo: Boolean): EditResult {
+    if (journal.nextChangesPages(redo)) letGo()
+    return keptOverStep(document) { if (redo) journal.redo() else journal.undo() }
 }
 
 /**

@@ -19,13 +19,21 @@ import java.io.IOException
 internal object WrittenDocumentCheck {
     /**
      * Opens what [target] holds, as [password] allows, and checks it against [document]: it needs no repair, has the
-     * same number of pages, and on each of [editedPages] the same annotations. Returns the opened document, or throws
+     * same number of pages, the same ones in the same order if [pagesChanged], and on each of [editedPages] the same
+     * annotations. Returns the opened document, or throws
      * [IOException] if it does not pass.
      */
-    fun reopen(target: WritableDocumentFile, password: DocumentPassword?, document: PDFDocument, editedPages: Set<Int>): PDFDocument {
+    fun reopen(
+        target: WritableDocumentFile,
+        password: DocumentPassword?,
+        document: PDFDocument,
+        editedPages: Set<Int>,
+        pagesChanged: Boolean = false,
+    ): PDFDocument {
         val opened = open(target)
         val problem = try {
             problemWith(opened, password, document, editedPages)
+                ?: "The written document has its pages in another order".takeIf { pagesChanged && pagesOf(document) != pagesOf(opened) }
         } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
             opened.destroy()
             throw IOException("The written document cannot be read", e)
@@ -56,6 +64,8 @@ internal object WrittenDocumentCheck {
                 ?.let { page -> "The written document lost edits on page ${page + 1}" }
         }
     }
+
+    private fun pagesOf(document: Document): List<Int> = PageTree(document as PDFDocument).use { it.numbers }
 
     private fun annotationsOf(document: PDFDocument, page: Int): List<Annotation> {
         val loaded = document.loadPage(page)

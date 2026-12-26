@@ -22,6 +22,12 @@ parcelable EditReply {
     int added;
     /** Whether the document's outline changed. */
     boolean outlineChanged;
+    /** For each page now, the page it was of previousPageCount, or PageOrder.NEW; null if no page was moved, turned, added or deleted. */
+    @nullable int[] pageOrigins;
+    int previousPageCount;
+    @nullable int[] turnedPages;
+    /** The ids of the annotations and widgets on copied pages. */
+    @nullable int[] copiedIds;
     /** What a form's scripts say to the reader, at most ScriptMessage.MAX_MESSAGES. */
     @nullable String[] messages;
     /** What a script asks, with its buttons as the ordinal of ScriptButtons; the edit was not made. Null for nothing. */

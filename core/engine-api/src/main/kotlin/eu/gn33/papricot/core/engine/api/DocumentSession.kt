@@ -20,9 +20,10 @@ import eu.gn33.papricot.core.model.TextLayout
  * Every suspending function is cancellable.
  *
  * Errors:
- * - A page outside `0 until info.pageCount`, or an invalid argument, throws [IllegalArgumentException].
+ * - A page outside `0 until pageCount`, or an invalid argument, throws [IllegalArgumentException].
  * - Any call after [close] throws [IllegalStateException].
- * - [DocumentDamagedException] when the content needed for the call is broken.
+ * - [DocumentDamagedException] when the content needed for the call is broken, or went with an edit made while the call was
+ *   on its way, such as the page it reads.
  * - [EngineDiedException] when the engine process stopped; the session is unusable and the document must be reopened.
  *
  * How a session reads annotations and edits the document is [DocumentEditing]; how it reads its form, [DocumentForms];
@@ -38,6 +39,9 @@ interface DocumentSession :
     AutoCloseable {
     /** Read when the document was opened; available without suspending. */
     val info: DocumentInfo
+
+    /** How many pages the document has now: as many as when it was opened, until an edit adds or deletes some. */
+    val pageCount: Int
 
     /** Size of [page] as displayed (rotation and crop box applied), in points. */
     suspend fun pageSize(page: PageIndex): PageSize

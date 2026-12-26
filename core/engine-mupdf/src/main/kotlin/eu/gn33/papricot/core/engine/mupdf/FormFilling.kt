@@ -301,7 +301,7 @@ internal fun headOf(widget: PDFObject): PDFObject {
 /** More parents than any field has; a field tree with a loop stops here. */
 private const val MAX_PARENTS = 32
 
-/** Which page each page object is, read once, as no edit adds or moves pages. Used under the document lock. */
+/** Which page each page object is, read once, until an edit adds, moves or deletes pages ([forget]). Used under the document lock. */
 internal class PageObjects(private val document: PDFDocument) {
     private var numbers: Map<Int, Int>? = null
 
@@ -314,5 +314,9 @@ internal class PageObjects(private val document: PDFDocument) {
             emptyMap()
         }.also { numbers = it }
         return pages[number]
+    }
+
+    fun forget() {
+        numbers = null
     }
 }

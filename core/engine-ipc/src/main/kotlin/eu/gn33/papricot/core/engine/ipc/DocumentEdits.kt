@@ -5,6 +5,7 @@ package eu.gn33.papricot.core.engine.ipc
 
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageSize
 
 /** Edits of the whole document as [DocumentEditParcel]s, each way across the binder. */
 internal object DocumentEdits {
@@ -19,9 +20,40 @@ internal object DocumentEdits {
                 titles = edit.entries.map { it.title }.toTypedArray()
                 pages = edit.entries.map { it.page.value }.toIntArray()
             }
+            is DocumentEdit.PagesEdit -> encodePages(edit, this)
             is DocumentEdit.PageEdit -> throw IllegalArgumentException("An edit of a page: $edit")
         }
     }
+
+    private fun encodePages(edit: DocumentEdit.PagesEdit, parcel: DocumentEditParcel) {
+        parcel.pages = edit.pages.map { it.value }.toIntArray()
+        parcel.action = when (edit) {
+            is DocumentEdit.MovePages -> EngineProtocol.EDIT_MOVE_PAGES.also { parcel.before = edit.before }
+            is DocumentEdit.RotatePages -> EngineProtocol.EDIT_ROTATE_PAGES.also { parcel.quarterTurns = edit.quarterTurns }
+            is DocumentEdit.DeletePages -> EngineProtocol.EDIT_DELETE_PAGES
+            is DocumentEdit.DuplicatePages -> EngineProtocol.EDIT_DUPLICATE_PAGES
+            is DocumentEdit.InsertBlankPage -> EngineProtocol.EDIT_BLANK_PAGE.also {
+                parcel.before = edit.before
+                parcel.width = edit.size.width
+                parcel.height = edit.size.height
+            }
+        }
+    }
+
+    /** An edit of the pages themselves; the engine checks it against the pages the document has once the edit's turn comes. */
+    private fun decodePages(parcel: DocumentEditParcel): DocumentEdit.PagesEdit {
+        val pages = parcel.pages.orEmpty().map(::PageIndex)
+        return when (parcel.action) {
+            EngineProtocol.EDIT_MOVE_PAGES -> DocumentEdit.MovePages(pages, parcel.before)
+            EngineProtocol.EDIT_ROTATE_PAGES -> DocumentEdit.RotatePages(pages, parcel.quarterTurns)
+            EngineProtocol.EDIT_DELETE_PAGES -> DocumentEdit.DeletePages(pages)
+            EngineProtocol.EDIT_DUPLICATE_PAGES -> DocumentEdit.DuplicatePages(pages)
+            EngineProtocol.EDIT_BLANK_PAGE -> DocumentEdit.InsertBlankPage(parcel.before, PageSize(parcel.width, parcel.height))
+            else -> throw IllegalArgumentException("Unknown edit: ${parcel.action}")
+        }
+    }
+
+    private fun IntArray?.orEmpty() = this ?: IntArray(0)
 
     /** The edit [parcel] says, in a document of [pageCount] pages; one of the wrong shape throws [IllegalArgumentException]. */
     fun decode(parcel: DocumentEditParcel, pageCount: Int): DocumentEdit = when (parcel.action) {
@@ -37,6 +69,6 @@ internal object DocumentEdits {
                 titles.zip(pages.toList()) { title, page -> DocumentEdit.OutlineEntry(requireNotNull(title), PageIndex(page)) },
             )
         }
-        else -> throw IllegalArgumentException("Unknown edit: ${parcel.action}")
+        else -> decodePages(parcel)
     }
 }

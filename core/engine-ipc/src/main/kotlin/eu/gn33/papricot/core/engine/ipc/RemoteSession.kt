@@ -55,9 +55,12 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /** App side of one document open in the engine process. */
@@ -66,6 +69,17 @@ internal class RemoteSession(
     override val info: DocumentInfo,
     private val memoryPool: SharedMemoryPool,
 ) : DocumentSession {
+    /** Follows what edits, undos and redos say became of the pages. */
+    @Volatile
+    override var pageCount: Int = info.pageCount
+        private set
+
+    /** Edits, undos and redos are sent one at a time, so each reply is about the pages the last one left. */
+    private val editing = Mutex()
+
+    /** Goes up as an edit, undo or redo is sent and again once its reply is taken in, so it is odd while one is on its way. */
+    private val steps = AtomicInteger()
+
     private val closed = AtomicBoolean(false)
     private val nextRequestId = AtomicLong()
 
@@ -75,7 +89,7 @@ internal class RemoteSession(
     }
 
     override suspend fun pageSizes(first: PageIndex, count: Int): List<PageSize?> {
-        DocumentSession.requirePageRange(first, count, info.pageCount)
+        DocumentSession.requirePageRange(first, count, pageCount)
         val id = nextRequestId.incrementAndGet()
         val reply = call(onCancel = { remote.cancel(id) }) { remote.pageSizes(id, first.value, count).also { check(null, it.error) } }
         val sizes = reply.sizes
@@ -247,12 +261,12 @@ internal class RemoteSession(
     override suspend fun edit(edit: DocumentEdit, scripts: FormScripts): EditResult {
         if (edit !is DocumentEdit.PageEdit) {
             if (edit is DocumentEdit.AddOutlineEntries) {
-                require(edit.entries.all { it.page.value < info.pageCount }) { "An outline entry goes outside the document" }
+                require(edit.entries.all { it.page.value < pageCount }) { "An outline entry goes outside the document" }
             }
             val parcel = DocumentEdits.encode(edit).also { it.scripts = scripts != FormScripts.Off }
             return editResult(null) { remote.editDocument(parcel) }
         }
-        require(edit.page.value < info.pageCount) { "${edit.page} is outside the document (${info.pageCount} pages)" }
+        require(edit.page.value < pageCount) { "${edit.page} is outside the document ($pageCount pages)" }
         val page = edit.page.value
         return editResult(edit.page) {
             when (edit) {
@@ -359,11 +373,19 @@ internal class RemoteSession(
     }
 
     /** Sends an edit, undo or redo, which the engine makes whole or not at all, so it is not cancelled once sent. */
-    private suspend fun editResult(page: PageIndex?, send: () -> EditReply): EditResult {
-        val reply = withContext(NonCancellable) { call { send() } }
-        check(reply.error != EngineProtocol.ERROR_NO_STEP) { "There is nothing to undo or redo" }
-        check(page, reply.error)
-        return decoded(page) { EditReplies.decodeResult(reply, info.pageCount) }
+    private suspend fun editResult(page: PageIndex?, send: () -> EditReply): EditResult = withContext(NonCancellable) {
+        editing.withLock {
+            val _ = steps.incrementAndGet()
+            try {
+                val reply = call(isStep = true) { send() }
+                check(reply.error != EngineProtocol.ERROR_NO_STEP) { "There is nothing to undo or redo" }
+                check(page, reply.error)
+                decoded(page) { EditReplies.decodeResult(reply, pageCount) }
+                    .also { result -> result.pages?.let { pageCount = it.order.pageCount } }
+            } finally {
+                val _ = steps.incrementAndGet()
+            }
+        }
     }
 
     /** The engine is the untrusted side: what does not decode counts as damage. */
@@ -391,7 +413,7 @@ internal class RemoteSession(
                 starts[index]
             )
         }
-        return PageLabels.of(ranges, info.pageCount)
+        return PageLabels.of(ranges, pageCount)
     }
 
     override fun close() {
@@ -409,9 +431,12 @@ internal class RemoteSession(
      * Makes a blocking binder call on the IO dispatcher and maps binder failures to the engine API's errors.
      * With [onCancel], cancelling the caller asks the engine to abort, then waits for the call to return.
      * Without, cancelling the caller waits for the call all the same: a binder call cannot be interrupted.
+     * Unless it is an edit itself ([isStep]), what it asked for may have gone with one made meanwhile: that is reported as
+     * damage, as the caller could not know.
      */
-    private suspend fun <T> call(onCancel: (() -> Unit)? = null, block: () -> T): T {
+    private suspend fun <T> call(onCancel: (() -> Unit)? = null, isStep: Boolean = false, block: () -> T): T {
         checkOpen()
+        val before = steps.get()
         try {
             val result = if (onCancel == null) {
                 withContext(Dispatchers.IO) { block() }
@@ -433,13 +458,14 @@ internal class RemoteSession(
             currentCoroutineContext().ensureActive()
             return result
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            throw engineErrorOf(e)
+            throw engineErrorOf(e, isOvertaken = !isStep && (before % 2 != 0 || steps.get() != before))
         }
     }
 
-    /** What a call that ended with [e] reports. */
-    private fun engineErrorOf(e: Exception): Exception = when {
+    /** What a call that ended with [e] reports; [isOvertaken] says that the document was edited meanwhile. */
+    private fun engineErrorOf(e: Exception, isOvertaken: Boolean): Exception = when {
         e is RemoteException -> EngineDiedException(e)
+        isOvertaken && e is IllegalArgumentException -> DocumentDamagedException(null, e)
         // An illegal argument is the caller's: the engine checks what only it knows, such as whether a region is on its
         // page. The other two are the API's own.
         e is CancellationException || e is EngineException || e is IllegalArgumentException -> e
@@ -460,7 +486,7 @@ internal class RemoteSession(
 
     private fun targetOf(page: Int, x: Float, y: Float, uri: String?): LinkTarget? = when {
         uri != null -> LinkTarget.External(uri)
-        page in 0 until info.pageCount -> LinkTarget.Page(PageIndex(page), if (x.isFinite() && y.isFinite()) Point(x, y) else null)
+        page in 0 until pageCount -> LinkTarget.Page(PageIndex(page), if (x.isFinite() && y.isFinite()) Point(x, y) else null)
         else -> null
     }
 

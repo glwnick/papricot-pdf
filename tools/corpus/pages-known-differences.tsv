@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 The Papricot Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Corpus files with changed pages that check-pages.py rejects, with the reason.
+# path<TAB>problem<TAB>reason
+pdfium/bug_455199.pdf	qpdf --check reports problems in the written file (exit 2, original 3)	the original has the same fault, an entry of the page's contents that is no stream; qpdf calls it a warning while it repairs a file and an error in one that needs no repair
+qpdf/qpdf/direct-pages.pdf	page 1 is (792, 612), not (1, 1) turned	its pages are written into the page tree itself, which Poppler draws as one pixel; changed pages get objects of their own, which it draws

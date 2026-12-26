@@ -67,6 +67,7 @@ internal object FakeSigning {
 
     /** What the edits that made [after] of [before] count as to its signatures. */
     fun changesBetween(before: FakeDocument, after: FakeDocument): LaterChanges {
+        if (after.pages.size != before.pages.size) return LaterChanges.Other
         val fieldsAlone = after.copy(pages = after.pages.mapIndexed { i, page -> page.copy(widgets = before.pages[i].widgets) })
         return when (before) {
             after -> LaterChanges.None

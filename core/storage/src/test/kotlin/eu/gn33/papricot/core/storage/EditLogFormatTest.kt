@@ -15,6 +15,7 @@ import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.NoteIcon
 import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
@@ -167,6 +168,11 @@ class EditLogFormatTest {
             EditStep.Edit(DocumentEdit.FlattenAllAnnotations),
             EditStep.Edit(DocumentEdit.ResetForm),
             EditStep.Edit(DocumentEdit.FlattenForm),
+            EditStep.Edit(DocumentEdit.MovePages(listOf(PageIndex(4), PageIndex(1)), before = 7)),
+            EditStep.Edit(DocumentEdit.RotatePages(listOf(PageIndex(2)), quarterTurns = 3)),
+            EditStep.Edit(DocumentEdit.DeletePages(listOf(PageIndex(0), PageIndex(5)))),
+            EditStep.Edit(DocumentEdit.DuplicatePages(listOf(PageIndex(3))), copied = listOf(40, 41, 45)),
+            EditStep.Edit(DocumentEdit.InsertBlankPage(before = 2, PageSize(612f, 792.5f))),
             EditStep.Edit(
                 DocumentEdit.AddStamp(
                     PageIndex(1),

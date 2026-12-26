@@ -11,41 +11,55 @@ import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.PageChange
+import eu.gn33.papricot.core.engine.api.PagesPlan
 import eu.gn33.papricot.core.engine.api.ScriptOutcome
 import eu.gn33.papricot.core.model.AnnotationId
-import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
 import java.util.Date
 
 /**
  * The edits of one PDF document through MuPDF's journal (ADR 0035): one named operation per edit, switched on by the
- * first edit. The journal does not say what an operation changed on screen, so [steps] keeps that alongside it.
+ * first edit. [JournalSteps] keeps what each changed.
  * Used under the document lock only.
  */
 internal class DocumentJournal(
     private val document: PDFDocument,
-    /** Whether a save may append to the file the document is read from (ADR 0036). */
-    val appendable: Boolean,
+    appendable: Boolean,
     /** Whether the form's scripts were given up already, before a save (docs/adr/0053-form-scripts.md). */
     scriptsGivenUp: Boolean = false,
     /** Whether the form was flattened already, before a save. */
     private val formFlattenedBefore: Boolean = false,
+    /** Whether the document has signatures, which only a save that appends keeps whole. */
+    private val isSigned: Boolean = false,
 ) {
-    /** What each step of the journal changed: step `n` (from 1) at `n - 1`; null for a step MuPDF made itself. */
-    private val steps = mutableListOf<Step?>()
-    private var journaling = false
+    /**
+     * Whether a save may append to the file the document is read from (ADR 0036): not once the document was written in full,
+     * as MuPDF then no longer knows what changed since it was opened ([writtenInFull]).
+     */
+    var appendable = appendable
+        private set
+
+    fun writtenInFull() {
+        appendable = false
+    }
 
     /** Whether MuPDF takes the document for saved, though it was only written ([writing]). */
     var unsavedThoughWritten = false
-    private val danglingReferences = DanglingReferences(document)
+    private val steps = JournalSteps(document)
     private val pageObjects = PageObjects(document)
     private val scriptRunner = ScriptRunner(document, scriptsGivenUp)
 
     /** Whether the scripts of this document's form no longer run. */
     val scriptsGivenUp: Boolean get() = scriptRunner.givenUp
 
-    /** What one step changed: areas of pages, whether the outline, and whether the form was flattened. */
-    private class Step(val changes: List<PageChange>, val outline: Boolean = false, val flattensForm: Boolean = false)
+    /**
+     * Whether the document has edits that took pages out, so a save must write it anew without what they held. A signed
+     * document is only ever appended to: its earlier version is what was signed.
+     */
+    val removesPages: Boolean get() = !isSigned && steps.inEffect.any { it.removesPages }
+
+    /** Whether the next undo, or redo, changes the pages themselves, which must not be loaded then. */
+    fun nextChangesPages(redo: Boolean): Boolean = steps.next(redo)?.pages != null
 
     /** Makes [edit] on [page], the edit's page, loaded, as one operation; one that fails is taken back whole. */
     fun edit(page: PDFPage, edit: DocumentEdit.PageEdit): EditResult {
@@ -67,9 +81,9 @@ internal class DocumentJournal(
         val flattening = Flattening(document, page, annotations)
         if (edit is DocumentEdit.FlattenAnnotations && flattening.count(edit.ids) == 0) return EditResult(emptyList(), state())
         var added: AnnotationId? = null
-        val step = operation(operationName(edit), edit.page) {
+        val step = steps.make(operationName(edit), edit.page) {
             added = make(edit, annotations, changes, flattening, areas)
-            Step(listOf(PageChange(edit.page, areas)))
+            JournalSteps.Step(listOf(PageChange(edit.page, areas)))
         }
         return EditResult(step.changes, state(), added)
     }
@@ -82,6 +96,7 @@ internal class DocumentJournal(
         is DocumentEdit.FieldEdit -> fill(edit, scripts, pageCount, pageAt)
         is DocumentEdit.PageEdit -> edit(pageAt(edit.page.value), edit)
         is DocumentEdit.AddOutlineEntries -> addToOutline(edit)
+        is DocumentEdit.PagesEdit -> editPages(edit, pageCount)
         is DocumentEdit.FlattenAllAnnotations, is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm ->
             editAll(edit, scripts, pageCount, pageAt)
     }
@@ -97,11 +112,11 @@ internal class DocumentJournal(
         var run: ScriptRunner.Run? = null
         val drawsAll = AskedDrawings.isAsked(document)
         val step = try {
-            operationOrNothing(operationName(edit), edit.page) {
+            steps.makeOrNothing(operationName(edit), edit.page) {
                 run = scriptRunner.start(scripts, edit.widget.value)
                 filling.fill(edit, run)?.let {
                     XfaForms.dropUnlessSigned(document)
-                    Step(AskedDrawings.writeIfAsked(document, pageCount, pageAt, it))
+                    JournalSteps.Step(AskedDrawings.writeIfAsked(document, pageCount, pageAt, it))
                 }
             }
         } catch (e: DocumentDamagedException) {
@@ -128,9 +143,9 @@ internal class DocumentJournal(
         var run: ScriptRunner.Run? = null
         scriptRunner.forget()
         val step = try {
-            operation(operationName(edit), page = null) {
+            steps.make(operationName(edit), page = null) {
                 if (edit is DocumentEdit.ResetForm) run = scriptRunner.start(scripts, widget = null)
-                Step(run?.quietly(make) ?: make(), flattensForm = edit is DocumentEdit.FlattenForm)
+                JournalSteps.Step(run?.quietly(make) ?: make(), flattensForm = edit is DocumentEdit.FlattenForm)
             }
         } catch (e: DocumentDamagedException) {
             if (run == null) throw e
@@ -141,75 +156,62 @@ internal class DocumentJournal(
         return EditResult(step.changes, state(), scripts = ScriptOutcome(stopped = stopped))
     }
 
+    /** Makes [edit] of the pages themselves as one operation; no page may be loaded. One that leaves all as they are is no step. */
+    private fun editPages(edit: DocumentEdit.PagesEdit, pageCount: Int): EditResult {
+        val plan = PagesPlan.of(edit, pageCount)
+        if (plan == null && edit !is DocumentEdit.RotatePages) return EditResult(emptyList(), state())
+        forgetForm()
+        val step = steps.make(operationName(edit), page = null) {
+            val pages = PageEdits(document, pageCount).make(edit, plan)
+            JournalSteps.Step(emptyList(), outline = plan != null, pages = pages, removesPages = edit is DocumentEdit.DeletePages)
+        }
+        return resultOf(step)
+    }
+
+    /** Lets go of what was read of the form and the pages, which changed. */
+    private fun forgetForm() {
+        scriptRunner.forget()
+        pageObjects.forget()
+    }
+
     private fun addToOutline(edit: DocumentEdit.AddOutlineEntries): EditResult {
         val outline = OutlineEntries(document)
         val missing = outline.missing(edit)
         if (missing.isEmpty()) return EditResult(emptyList(), state())
-        operation(operationName(edit), page = null) {
+        steps.make(operationName(edit), page = null) {
             outline.add(edit.heading, missing)
-            Step(emptyList(), outline = true)
+            JournalSteps.Step(emptyList(), outline = true)
         }
         return EditResult(emptyList(), state(), outlineChanged = true)
     }
 
-    /**
-     * Runs [make] as one operation named [name], keeping the step it returns; a failure takes the operation back, and is
-     * reported as damage to [page] (null for the document) unless it is a refusal ([IllegalArgumentException]).
-     */
-    private fun operation(name: String, page: PageIndex?, make: () -> Step): Step = checkNotNull(operationOrNothing(name, page, make))
-
-    /** Runs [make] as [operation] does; one that returns null is taken back, and is no step. */
-    private fun operationOrNothing(name: String, page: PageIndex?, make: () -> Step?): Step? {
-        if (!journaling) {
-            document.enableJournal()
-            journaling = true
-        }
-        val before = document.undoRedoPosition()
-        document.beginOperation(name)
-        val step = try {
-            danglingReferences.reserve()
-            make().also { if (it == null) abandon() else document.endOperation() } ?: return null
-        } catch (e: IllegalArgumentException) {
-            abandon()
-            throw e
-        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
-            abandon()
-            throw DocumentDamagedException(page, e)
-        }
-        val after = document.undoRedoPosition()
-        if (after > before) {
-            // MuPDF dropped the steps that could have been redone.
-            while (steps.size >= after) steps.removeAt(steps.lastIndex)
-            while (steps.size < after - 1) steps += null
-            steps += step
-        }
-        return step
-    }
-
     /** Takes back the last step; throws [IllegalStateException] if there is none. */
     fun undo(): EditResult {
-        check(journaling && document.canUndo()) { "There is nothing to undo" }
-        val step = steps.getOrNull(document.undoRedoPosition() - 1)
-        move { document.undo() }
-        return resultOf(step)
+        check(steps.canUndo) { "There is nothing to undo" }
+        forgetForm()
+        return resultOf(steps.undo()).run { copy(pages = pages?.let { it.copy(order = it.order.inverse()) }) }
     }
 
     /** Makes the last step taken back again; throws [IllegalStateException] if there is none. */
     fun redo(): EditResult {
-        check(journaling && document.canRedo()) { "There is nothing to redo" }
-        val step = steps.getOrNull(document.undoRedoPosition())
-        move { document.redo() }
-        return resultOf(step)
+        check(steps.canRedo) { "There is nothing to redo" }
+        forgetForm()
+        return resultOf(steps.redo())
     }
 
-    private fun resultOf(step: Step?) = EditResult(step?.changes.orEmpty(), state(), outlineChanged = step?.outline == true)
+    private fun resultOf(step: JournalSteps.Step?) = EditResult(
+        step?.changes.orEmpty(),
+        state(),
+        outlineChanged = step?.outline == true,
+        pages = step?.pages,
+    )
 
     fun state(): EditState = EditState(
-        canUndo = journaling && document.canUndo(),
-        canRedo = journaling && document.canRedo(),
+        canUndo = steps.canUndo,
+        canRedo = steps.canRedo,
         hasUnsavedChanges = unsavedThoughWritten || document.hasUnsavedChanges(),
-        savesInFull = !appendable || !document.canBeSavedIncrementally(),
-        formFlattened = formFlattenedBefore || journaling && steps.take(document.undoRedoPosition()).any { it?.flattensForm == true },
+        savesInFull = !appendable || removesPages || !document.canBeSavedIncrementally(),
+        formFlattened = formFlattenedBefore || steps.inEffect.any { it.flattensForm },
     )
 
     /** Makes [edit] inside its operation, adding the areas it changes to [areas]; returns the id of an added annotation. */
@@ -247,25 +249,6 @@ internal class DocumentJournal(
         return null
     }
 
-    /** MuPDF brings the pages it has loaded up to date itself. */
-    private inline fun move(step: () -> Unit) {
-        scriptRunner.forget()
-        try {
-            step()
-        } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
-            throw DocumentDamagedException(null, e)
-        }
-    }
-
-    /** Takes back a failed operation; if even that fails, the journal is in no state to say more. */
-    private fun abandon() {
-        try {
-            document.abandonOperation()
-        } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
-            // The edit's own failure is what the caller hears about.
-        }
-    }
-
     private companion object {
         /** The name of [edit]'s step in the journal, which a saved journal keeps. */
         fun operationName(edit: DocumentEdit): String = when (edit) {
@@ -274,6 +257,11 @@ internal class DocumentJournal(
             is DocumentEdit.AddOutlineEntries -> "Add outline entries"
             is DocumentEdit.ResetForm -> "Reset form"
             is DocumentEdit.FlattenForm -> "Flatten form"
+            is DocumentEdit.MovePages -> "Move pages"
+            is DocumentEdit.RotatePages -> "Rotate pages"
+            is DocumentEdit.DeletePages -> "Delete pages"
+            is DocumentEdit.DuplicatePages -> "Duplicate pages"
+            is DocumentEdit.InsertBlankPage -> "Insert page"
         }
 
         fun pageOperationName(edit: DocumentEdit.PageEdit): String = when (edit) {

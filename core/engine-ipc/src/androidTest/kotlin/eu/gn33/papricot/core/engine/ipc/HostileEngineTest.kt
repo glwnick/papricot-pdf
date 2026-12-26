@@ -19,6 +19,7 @@ import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
+import eu.gn33.papricot.core.engine.api.PagesChange
 import eu.gn33.papricot.core.engine.api.PixelRegion
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.ScriptMessage
@@ -39,10 +40,16 @@ import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.WidgetId
 import eu.gn33.papricot.core.testing.engine.assertThrowsSuspending
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A document that took over the engine process can make it answer anything, and memory can run out. The app then says
@@ -355,6 +362,60 @@ class HostileEngineTest {
             }
         )
         assertThrowsSuspending<IllegalStateException> { session.undo() }
+    }
+
+    @Test
+    fun pagesTheEngineMovesInTheWrongShapeAreDamage() = runTest {
+        fun moved(vararg origins: Int, before: Int = 3) = EditReply().apply {
+            pageOrigins = origins
+            previousPageCount = before
+        }
+        val outcomes = listOf(
+            moved(0, 1, 3),
+            moved(0, 1, 1),
+            moved(0, 1, -2),
+            moved(),
+            moved(0, 1, 2, before = 4),
+            moved(0, 1).apply { turnedPages = intArrayOf(2) },
+            // The page changed is counted in the document as it is now.
+            moved(0, 1).apply { changedPages = intArrayOf(2) },
+            moved(0, 1).apply { copiedIds = IntArray(PagesChange.MAX_COPIED_IDS + 1) },
+        )
+        for (outcome in outcomes) {
+            val session = session(remote = object : IEngineSession.Default() { override fun undo() = outcome })
+            assertThrowsSuspending<DocumentDamagedException> { session.undo() }
+            assertThat(session.pageCount).isEqualTo(3)
+        }
+        val session = session(remote = object : IEngineSession.Default() { override fun undo() = moved(2, -1, 0, 1) })
+        assertThat(session.undo().pages?.order?.placeOf(PageIndex(0))).isEqualTo(PageIndex(2))
+        assertThat(session.pageCount).isEqualTo(4)
+    }
+
+    /** A page can go while a call that was right when it was made waits for the engine: that is no error of the caller's. */
+    @Test
+    fun aPageThatWentWhileItWasReadIsNotTheCallersError(): Unit = runBlocking {
+        val asked = CountDownLatch(1)
+        val gone = CountDownLatch(1)
+        val session = session(
+            remote = object : IEngineSession.Default() {
+                override fun text(page: Int): TextReply {
+                    asked.countDown()
+                    check(gone.await(10, TimeUnit.SECONDS)) { "Nothing was undone" }
+                    throw IllegalArgumentException("Page $page is outside the document")
+                }
+
+                override fun undo() = EditReply().apply {
+                    pageOrigins = intArrayOf(0, 1)
+                    previousPageCount = 3
+                }.also { gone.countDown() }
+            }
+        )
+        val reading = async(Dispatchers.IO) { runCatching { session.text(PageIndex(2)) } }
+        assertThat(withContext(Dispatchers.IO) { asked.await(10, TimeUnit.SECONDS) }).isTrue()
+        val _ = session.undo()
+        assertThat(reading.await().exceptionOrNull()).isInstanceOf(DocumentDamagedException::class.java)
+        // One made afterwards is.
+        assertThrowsSuspending<IllegalArgumentException> { session.text(PageIndex(2)) }
     }
 
     @Test

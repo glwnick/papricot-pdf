@@ -13,6 +13,7 @@ import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.NoteIcon
 import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
@@ -37,6 +38,11 @@ private const val EDIT_TOGGLE = 12
 private const val EDIT_CHOOSE = 13
 private const val EDIT_RESET_FORM = 14
 private const val EDIT_FLATTEN_FORM = 15
+private const val EDIT_MOVE_PAGES = 16
+private const val EDIT_ROTATE_PAGES = 17
+private const val EDIT_DELETE_PAGES = 18
+private const val EDIT_DUPLICATE_PAGES = 19
+private const val EDIT_BLANK_PAGE = 20
 private const val STAMP_WORDS = 1
 private const val STAMP_PICTURE = 2
 private const val STAMP_SIGNATURE = 3
@@ -66,22 +72,14 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
                 writeInt(edit.id.value)
                 content(edit.content)
             }
-            is DocumentEdit.DeleteAnnotations -> {
-                writeByte(EDIT_DELETE)
-                writeInt(edit.page.value)
-                list(edit.ids) { writeInt(it.value) }
-            }
+            is DocumentEdit.DeleteAnnotations -> annotations(EDIT_DELETE, edit.page, edit.ids)
             is DocumentEdit.MoveAnnotations -> {
-                writeByte(EDIT_MOVE)
-                writeInt(edit.page.value)
-                list(edit.ids) { writeInt(it.value) }
+                annotations(EDIT_MOVE, edit.page, edit.ids)
                 rect(edit.placement.from)
                 rect(edit.placement.to)
             }
             is DocumentEdit.RestyleAnnotations -> {
-                writeByte(EDIT_RESTYLE)
-                writeInt(edit.page.value)
-                list(edit.ids) { writeInt(it.value) }
+                annotations(EDIT_RESTYLE, edit.page, edit.ids)
                 nullableInt(edit.color)
                 writeBoolean(edit.opacity != null)
                 edit.opacity?.let(::writeFloat)
@@ -92,14 +90,8 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
                 list(edit.path, ::point)
                 writeFloat(edit.radius)
             }
-            is DocumentEdit.FlattenAnnotations -> {
-                writeByte(EDIT_FLATTEN)
-                writeInt(edit.page.value)
-                list(edit.ids) { writeInt(it.value) }
-            }
-            DocumentEdit.FlattenAllAnnotations -> writeByte(EDIT_FLATTEN_ALL)
-            DocumentEdit.ResetForm -> writeByte(EDIT_RESET_FORM)
-            DocumentEdit.FlattenForm -> writeByte(EDIT_FLATTEN_FORM)
+            is DocumentEdit.FlattenAnnotations -> annotations(EDIT_FLATTEN, edit.page, edit.ids)
+            DocumentEdit.FlattenAllAnnotations, DocumentEdit.ResetForm, DocumentEdit.FlattenForm -> writeByte(kindOfEveryPage(edit))
             is DocumentEdit.AddOutlineEntries -> {
                 writeByte(EDIT_OUTLINE)
                 text(edit.heading)
@@ -109,6 +101,37 @@ internal class EditWriter(private val output: DataOutput) : DataOutput by output
                 }
             }
             is DocumentEdit.FieldEdit -> field(edit)
+            is DocumentEdit.PagesEdit -> pages(edit)
+        }
+    }
+
+    private fun annotations(kind: Int, page: PageIndex, ids: List<AnnotationId>) {
+        writeByte(kind)
+        writeInt(page.value)
+        list(ids) { writeInt(it.value) }
+    }
+
+    /** The pages, then what the edit says besides. */
+    private fun pages(edit: DocumentEdit.PagesEdit) {
+        writeByte(
+            when (edit) {
+                is DocumentEdit.MovePages -> EDIT_MOVE_PAGES
+                is DocumentEdit.RotatePages -> EDIT_ROTATE_PAGES
+                is DocumentEdit.DeletePages -> EDIT_DELETE_PAGES
+                is DocumentEdit.DuplicatePages -> EDIT_DUPLICATE_PAGES
+                is DocumentEdit.InsertBlankPage -> EDIT_BLANK_PAGE
+            }
+        )
+        list(edit.pages) { writeInt(it.value) }
+        when (edit) {
+            is DocumentEdit.MovePages -> writeInt(edit.before)
+            is DocumentEdit.RotatePages -> writeInt(edit.quarterTurns)
+            is DocumentEdit.InsertBlankPage -> {
+                writeInt(edit.before)
+                writeFloat(edit.size.width)
+                writeFloat(edit.size.height)
+            }
+            is DocumentEdit.DeletePages, is DocumentEdit.DuplicatePages -> Unit
         }
     }
 
@@ -247,7 +270,19 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
         EDIT_FLATTEN_ALL, EDIT_RESET_FORM, EDIT_FLATTEN_FORM -> everyPage(kind)
         EDIT_OUTLINE -> DocumentEdit.AddOutlineEntries(text(), list { DocumentEdit.OutlineEntry(text(), PageIndex(readInt())) })
         EDIT_FILL, EDIT_TOGGLE, EDIT_CHOOSE -> field(kind)
-        else -> throw IOException("Unknown edit $kind")
+        else -> pages(kind)
+    }
+
+    private fun pages(kind: Int): DocumentEdit.PagesEdit {
+        if (kind !in EDIT_MOVE_PAGES..EDIT_BLANK_PAGE) throw IOException("Unknown edit $kind")
+        val pages = list { PageIndex(readInt()) }
+        return when (kind) {
+            EDIT_MOVE_PAGES -> DocumentEdit.MovePages(pages, before = readInt())
+            EDIT_ROTATE_PAGES -> DocumentEdit.RotatePages(pages, quarterTurns = readInt())
+            EDIT_DELETE_PAGES -> DocumentEdit.DeletePages(pages)
+            EDIT_DUPLICATE_PAGES -> DocumentEdit.DuplicatePages(pages)
+            else -> DocumentEdit.InsertBlankPage(before = readInt(), PageSize(readFloat(), readFloat()))
+        }
     }
 
     private fun everyPage(kind: Int): DocumentEdit = when (kind) {
@@ -324,4 +359,11 @@ internal class EditReader(private val input: DataInput) : DataInput by input {
     private fun nullableInt(): Int? = if (readBoolean()) readInt() else null
 
     fun nullableLong(): Long? = if (readBoolean()) readLong() else null
+}
+
+/** What an edit of every page, which says nothing besides, is written as. */
+private fun kindOfEveryPage(edit: DocumentEdit): Int = when (edit) {
+    DocumentEdit.ResetForm -> EDIT_RESET_FORM
+    DocumentEdit.FlattenForm -> EDIT_FLATTEN_FORM
+    else -> EDIT_FLATTEN_ALL
 }

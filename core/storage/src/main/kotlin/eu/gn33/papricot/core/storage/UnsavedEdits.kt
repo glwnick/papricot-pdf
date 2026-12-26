@@ -11,9 +11,14 @@ import eu.gn33.papricot.core.model.AnnotationId
 sealed interface EditStep {
     /**
      * The engine made [edit]; [added] is the id it gave an annotation the edit added, [answers] what the reader answered the
-     * form's scripts (docs/adr/0053-form-scripts.md).
+     * form's scripts (docs/adr/0053-form-scripts.md), [copied] the ids it gave the annotations and widgets of copied pages.
      */
-    data class Edit(val edit: DocumentEdit, val added: AnnotationId? = null, val answers: List<ScriptButton> = emptyList()) : EditStep
+    data class Edit(
+        val edit: DocumentEdit,
+        val added: AnnotationId? = null,
+        val answers: List<ScriptButton> = emptyList(),
+        val copied: List<Int> = emptyList(),
+    ) : EditStep
 
     /** The engine took back the last edit in effect. */
     data object Undo : EditStep

@@ -246,7 +246,13 @@ internal class DocumentChanges(
         val made = make()
         if (made.result.changedAnything) missing.made(edit)
         // An edit that changed nothing (an eraser that reached no ink, a value the form refused) is no step.
-        return if (!made.result.changedAnything) made.result else changed(made.result) { EditStep.Edit(edit, it.added, made.answers) }
+        return if (!made.result.changedAnything) {
+            made.result
+        } else {
+            changed(made.result) {
+                EditStep.Edit(edit, it.added, made.answers, it.pages?.copiedIds.orEmpty())
+            }
+        }
     }
 
     /**
