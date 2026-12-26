@@ -44,7 +44,7 @@ Each one is listed with the kinds of form feature it exercises: calculations, nu
   `--corpus FOLDER` checks forms already pulled from a device.
 - `tools/interop/check-signed.py` checks the files the app signed with `roundtrip.py --signed`: only the signature may look different (`docs/adr/0059-digital-signing.md`).
 - `check-flattened.py`: every form of the corpus, filled in and flattened by `CorpusFlattenFormsTest`, drawn by the same four readers as before it was flattened (`docs/adr/0054-reset-flatten-xfa.md`).
-- `check-pages.py`, `check-organized.py`: documents whose pages were moved, turned, copied, deleted and inserted, by the engine and through the organizer (`docs/adr/0064-page-changes.md`, `docs/adr/0066-organizing-pages.md`).
+- `check-pages.py`, `check-organized.py`: documents whose pages were moved, turned, copied, deleted and inserted, by the engine and through the organizer (`docs/adr/0064-page-changes.md`, `docs/adr/0066-organizing-pages.md`, `docs/adr/0068-inserting-pages.md`).
 - `check-copied.py`: pages of every corpus file in a file of their own and in another document, as `CorpusForeignPagesTest` copied them, checked with qpdf and drawn by Poppler as in the original; a sample also by Ghostscript, PDFium and pdf.js (`docs/adr/0067-copying-pages-between-documents.md`).
   Explained differences are in `copied-known-differences.tsv`.
 

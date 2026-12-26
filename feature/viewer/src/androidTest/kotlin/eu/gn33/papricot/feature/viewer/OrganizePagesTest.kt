@@ -174,7 +174,9 @@ class OrganizePagesTest {
     fun pagesSelectedAreTurnedCopiedAndDeletedAndItIsAllUndone() {
         open()
         organize()
-        composeRule.onNodeWithTag(ORGANIZE_DELETE_TAG).assertIsNotEnabled()
+        // Until a page is selected, the bar offers what can come in.
+        composeRule.onNodeWithTag(INSERT_BLANK_TAG).assertIsEnabled()
+        composeRule.onNodeWithTag(ORGANIZE_DELETE_TAG).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.viewer_organize_hint)).assertIsDisplayed()
 
         page(2).performClick()
@@ -198,7 +200,7 @@ class OrganizePagesTest {
 
         tap(ORGANIZE_DELETE_TAG)
         assertOrder(1, 2, 3, 4, 5, 6, 7, 8)
-        composeRule.onNodeWithTag(ORGANIZE_DELETE_TAG).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ORGANIZE_DELETE_TAG).assertDoesNotExist()
         composeRule.waitUntilExactlyOneExists(hasText(context.getString(R.string.viewer_undo)), TIMEOUT_MS)
         composeRule.onNodeWithText(context.getString(R.string.viewer_undo)).performClick()
         assertOrder(1, 2, BACK, 3, 4, 5, 6, 7, 8)
@@ -230,7 +232,7 @@ class OrganizePagesTest {
         page(1).performClick()
         page(3).performClick()
         tap(ORGANIZE_MOVE_TAG)
-        composeRule.onNodeWithTag(MOVE_PAGES_FIELD_TAG).performTextInput("5")
+        composeRule.onNodeWithTag(PAGE_PLACE_FIELD_TAG).performTextInput("5")
         composeRule.onNodeWithText(context.getString(R.string.viewer_pages_after)).performClick()
         composeRule.onNode(hasText(context.getString(R.string.viewer_pages_move)) and hasAnyAncestor(androidx.compose.ui.test.isDialog()))
             .performClick()
@@ -395,7 +397,7 @@ class OrganizePagesTest {
         restoration.emulateSavedInstanceStateRestore()
         composeRule.waitUntilExactlyOneExists(hasTestTag(ORGANIZE_GRID_TAG), TIMEOUT_MS)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag(ORGANIZE_LEFT_TAG).assertIsNotEnabled()
+        composeRule.onNodeWithTag(ORGANIZE_LEFT_TAG).assertDoesNotExist()
     }
 
     @Test
@@ -409,9 +411,9 @@ class OrganizePagesTest {
         page(1).assertIsNotSelected()
 
         tap(ORGANIZE_MOVE_TAG)
-        composeRule.waitUntilExactlyOneExists(hasTestTag(MOVE_PAGES_FIELD_TAG), TIMEOUT_MS)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(PAGE_PLACE_FIELD_TAG), TIMEOUT_MS)
         restoration.emulateSavedInstanceStateRestore()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(MOVE_PAGES_FIELD_TAG), TIMEOUT_MS)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(PAGE_PLACE_FIELD_TAG), TIMEOUT_MS)
     }
 
     @Test

@@ -4,10 +4,23 @@
 package eu.gn33.papricot.feature.viewer
 
 import eu.gn33.papricot.core.storage.DocumentFiles
+import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.storage.FileFingerprint
 import eu.gn33.papricot.core.storage.OriginalChangedException
+import eu.gn33.papricot.core.storage.UnreadablePictureException
+import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
+import kotlinx.coroutines.Dispatchers
 import java.io.File
 import java.io.IOException
+
+/** What changing a document of [files] needs, but for other documents and pictures, of which there are none. */
+internal fun toolsOf(files: DocumentFiles) = DocumentTools(
+    FakeDocumentEngine(),
+    DocumentSources { throw IOException("No $it") },
+    files,
+    { _, _, _, _ -> throw UnreadablePictureException(0) },
+    Dispatchers.IO,
+)
 
 /** Documents held in memory, with saves in [directory]; writes fail while [failWrites]. */
 internal class MemoryFiles(val directory: File) : DocumentFiles {

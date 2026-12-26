@@ -157,7 +157,7 @@ class SignaturePromptTest {
             if (edit) documentChanges.edit(DocumentEdit.AddAnnotation(PageIndex(0), SQUARE))
         }
         val properties = DocumentProperties("signed.pdf", ORIGINAL.size.toLong(), session.info)
-        val file = ShownFile(properties, documentChanges, scope, files, engineStopped = {}, becameCopy = { _, _ -> })
+        val file = ShownFile(properties, documentChanges, scope, toolsOf(files), engineStopped = {}, becameCopy = { _, _ -> })
         composeRule.setContent {
             PapricotTheme {
                 SavePrompts(file.properties.name, file.changes, file.actions, saveCopy = {}, remember { SnackbarHostState() })

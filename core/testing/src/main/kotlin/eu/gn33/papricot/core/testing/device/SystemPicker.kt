@@ -17,10 +17,19 @@ import androidx.test.uiautomator.Until
 class SystemPicker(private val device: UiDevice) {
     fun pick(name: String) {
         awaitOpen()
-        if (!click(By.text(name), SHORT_TIMEOUT_MS)) {
+        if (!clickFile(name, SHORT_TIMEOUT_MS)) {
             openDownloads()
-            check(click(By.text(name), PICKER_TIMEOUT_MS)) { "$name is not shown in the system picker" }
+            check(clickFile(name, PICKER_TIMEOUT_MS)) { "$name is not shown in the system picker" }
         }
+    }
+
+    /** Clicks the file [name], which has its name below it, or as Android 17 shows pictures only in its description. */
+    private fun clickFile(name: String, timeoutMs: Long): Boolean {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        do {
+            if (click(By.text(name), LOOK_MS) || click(By.descStartsWith("$name,"), LOOK_MS)) return true
+        } while (SystemClock.uptimeMillis() < deadline)
+        return false
     }
 
     /** Creates the file [name] in Downloads, as asked for by an app that has something to save. */
@@ -71,6 +80,7 @@ class SystemPicker(private val device: UiDevice) {
     private companion object {
         const val PICKER_TIMEOUT_MS = 15_000L
         const val SHORT_TIMEOUT_MS = 3_000L
+        const val LOOK_MS = 500L
         const val SAVE_TRIES = 4
 
         // AOSP ships com.android.documentsui; some builds use com.google.android.documentsui.

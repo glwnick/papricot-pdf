@@ -654,4 +654,32 @@
         <item quantity="one">%1$,d</item>
         <item quantity="other">%1$,d</item>
     </plurals>
+    <!-- Inserting pages (docs/adr/0068-inserting-pages.md). -->
+    <string name="viewer_insert_blank">Blank page</string>
+    <string name="viewer_insert_pdf">From a PDF</string>
+    <string name="viewer_insert_pictures">Pictures</string>
+    <string name="viewer_insert_blank_title">Insert a blank page</string>
+    <!-- The name of a file. -->
+    <string name="viewer_insert_pdf_title">Insert from “%1$s”</string>
+    <plurals name="viewer_insert_pictures_title">
+        <item quantity="one">Insert picture</item>
+        <item quantity="other">Insert %1$,d pictures</item>
+    </plurals>
+    <string name="viewer_insert">Insert</string>
+    <string name="viewer_insert_size_neighbor">Like the page beside it</string>
+    <string name="viewer_insert_size_a4">A4</string>
+    <string name="viewer_insert_size_letter">Letter</string>
+    <string name="viewer_insert_range">Pages to insert</string>
+    <string name="viewer_insert_range_hint">Empty for all %1$,d, or as in 1–3, 5</string>
+    <string name="viewer_insert_range_wrong">Use pages from 1 to %1$,d, as in 1–3, 5</string>
+    <string name="viewer_insert_working">Preparing pages…</string>
+    <plurals name="viewer_pages_inserted">
+        <item quantity="one">Page inserted</item>
+        <item quantity="other">%1$,d pages inserted</item>
+    </plurals>
+    <string name="viewer_insert_damaged">“%1$s” is damaged or not a PDF</string>
+    <string name="viewer_insert_unreadable">The file couldn’t be opened</string>
+    <string name="viewer_insert_picture_unreadable">Nothing was inserted. Couldn’t read picture %1$,d</string>
+    <string name="viewer_insert_too_many">The document would have too many pages</string>
+    <string name="viewer_insert_no_space">Your storage may be full, so nothing was inserted</string>
 </resources>

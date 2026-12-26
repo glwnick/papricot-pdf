@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Checks the file OrganizePagesEndToEndTest organized through the app on each connected device
 (docs/adr/0066-organizing-pages.md): qpdf finds nothing wrong with it, and Poppler finds each page where the test put it,
-turned as it left it.
+turned as it left it. And the file InsertPagesEndToEndTest put pages into (docs/adr/0068-inserting-pages.md): Poppler,
+Ghostscript, PDFium and pdf.js draw a blue picture and an empty page where the test put them, and the others with something.
 
 Usage: check-organized.py   (devices from `adb devices`; run after the device tests)
 """
@@ -14,11 +15,26 @@ import subprocess
 import sys
 import tempfile
 
+from PIL import Image
+
+# Importing a sibling script must not leave a bytecode cache in the source tree.
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from roundtrip import render  # noqa: E402
+
 ADB = os.path.join(os.environ.get("ANDROID_HOME") or os.path.expanduser("~/Android/Sdk"), "platform-tools", "adb")
 ON_DEVICE = "/data/local/tmp/papricot-organized/organized.pdf"
 
 # What each page of the fixture says, and how it is turned: the fifth and sixth are turned in the fixture already.
 EXPECTED = [("Page two", 0), ("Page three", 0), ("Page one", 0), ("Page five", 90), ("Page six", 90), ("Page seven", 90)]
+
+INSERTED = "/data/local/tmp/papricot-inserted/inserted.pdf"
+READERS = ("poppler", "ghostscript", "pdfium", "pdfjs")
+
+# What the document the pages were put into says after its first page: an empty page, a picture, and the two pages of the PDF.
+EXPECTED_INSERTED = ["Page one", "", "", "Papricot smoke test", "Page two", "Page two", "Page three", "Page four", "Page five",
+                     "Page six", "Page seven"]
+BLANK, PICTURE = 1, 2
 
 
 def run(*command):
@@ -41,6 +57,46 @@ def problem_of(path):
     return None if found == EXPECTED else f"the pages are {found}, not {EXPECTED}"
 
 
+def shown(image):
+    """What a page shows: "blue" where only a picture that fills it is, "nothing" if it is all white, or else "something"."""
+    with Image.open(image) as page:
+        colors = page.convert("RGB")
+        red, green, blue = colors.getpixel((colors.width * 3 // 4, colors.height * 3 // 4))
+        if blue > 200 and red < 60 and green < 60:
+            return "blue"
+        return "nothing" if all(low > 250 for low, _ in colors.getextrema()) else "something"
+
+
+def problem_of_inserted(path):
+    checked = run("qpdf", "--check", path)
+    if checked.returncode != 0:
+        return "qpdf: " + checked.stdout.strip().replace("\n", "; ")
+    said = [text for text, _ in pages_of(path)]
+    if said != EXPECTED_INSERTED:
+        return f"the pages say {said}, not {EXPECTED_INSERTED}"
+    expected = ["something"] * len(said)
+    expected[BLANK], expected[PICTURE] = "nothing", "blue"
+    with tempfile.TemporaryDirectory(prefix="inserted-") as folder:
+        for reader in READERS:
+            found = [shown(image) for image in render(reader, path, len(said), os.path.join(folder, reader), color=True)]
+            if found != expected:
+                return f"{reader} shows {found}, not {expected}"
+    return None
+
+
+def checked_file(serial, folder, on_device, problem_in, test):
+    """What is wrong with the file [test] left [on_device], or None. The check itself must see a page in the wrong place."""
+    path = os.path.join(folder, f"{serial}-{os.path.basename(on_device)}")
+    if run(ADB, "-s", serial, "pull", on_device, path).returncode != 0:
+        return f"{test} left no file"
+    problem = problem_in(path)
+    if problem is None:
+        swapped = os.path.join(folder, "swapped.pdf")
+        subprocess.run(["qpdf", path, "--pages", ".", "1,3,2,4-z", "--", swapped], check=True)
+        problem = None if problem_in(swapped) else "two swapped pages are not noticed"
+    return problem
+
+
 def main():
     listed = run(ADB, "devices").stdout
     devices = [line.split()[0] for line in listed.splitlines()[1:] if line.strip().endswith("\tdevice")]
@@ -49,18 +105,14 @@ def main():
     failed = False
     with tempfile.TemporaryDirectory(prefix="organized-") as folder:
         for serial in devices:
-            path = os.path.join(folder, serial + ".pdf")
-            pulled = run(ADB, "-s", serial, "pull", ON_DEVICE, path)
-            problem = problem_of(path) if pulled.returncode == 0 else "OrganizePagesEndToEndTest left no file"
-            if problem is None:
-                # The check itself must see a page in the wrong place.
-                swapped = os.path.join(folder, "swapped.pdf")
-                subprocess.run(["qpdf", path, "--pages", ".", "2,1,3-z", "--", swapped], check=True)
-                problem = None if problem_of(swapped) else "two swapped pages are not noticed"
-            print(f"{'OK  ' if problem is None else 'FAIL'}  {serial}: {problem or 'every page is where it was put'}")
-            failed |= problem is not None
+            for on_device, problem_in, test in FILES:
+                problem = checked_file(serial, folder, on_device, problem_in, test)
+                print(f"{'OK  ' if problem is None else 'FAIL'}  {serial}: {test}: {problem or 'every page is where it was put'}")
+                failed |= problem is not None
     sys.exit(1 if failed else 0)
 
+
+FILES = ((ON_DEVICE, problem_of, "OrganizePagesEndToEndTest"), (INSERTED, problem_of_inserted, "InsertPagesEndToEndTest"))
 
 if __name__ == "__main__":
     main()

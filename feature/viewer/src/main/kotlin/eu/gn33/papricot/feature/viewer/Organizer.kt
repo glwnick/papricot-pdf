@@ -97,6 +97,7 @@ internal class OrganizerContent(val document: ShownDocument, val currentPage: In
  */
 @Composable
 internal fun Organizer(mode: OrganizeMode, content: OrganizerContent, messages: SnackbarHostState, barHeight: Dp) {
+    val document = content.document
     val title = stringResource(R.string.viewer_organize)
     val focus = remember { FocusRequester() }
     Surface(
@@ -111,14 +112,16 @@ internal fun Organizer(mode: OrganizeMode, content: OrganizerContent, messages: 
                 Said(mode.said)
                 ViewerMessages(messages, aboveBar = true)
             }
-            BottomBar(pageActions(mode))
+            // What can be done to the pages selected, or while there are none, what can come in.
+            BottomBar(if (mode.selection.isEmpty) insertActions(document.insertion) else pageActions(mode))
         }
     }
     LaunchedEffect(focus) { focus.requestFocus() }
     // Not for a selection that did not come back with it.
     if (mode.askingWhere && mode.canMove) {
-        MovePagesDialog(mode.selection.pages.size, content.document.pageLabels, mode::moveSelected, mode::stopAsking)
+        MovePagesDialog(mode.selection.pages.size, document.pageLabels, { mode.move(mode.selection.pages, it) }, mode::stopAsking)
     }
+    InsertionDialogs(document, content.currentPage.coerceIn(0, mode.pageCount - 1), messages)
     OrganizeBackHandler(mode)
 }
 
@@ -229,6 +232,12 @@ private fun PagesGrid(mode: OrganizeMode, content: OrganizerContent) {
         val grid = rememberLazyGridState(max(0, (content.currentPage / columns - 1) * columns))
         val drag = remember(mode, grid, content.rightToLeft) { PageDrag(mode, grid) { content.rightToLeft } }
         val haptics = LocalHapticFeedback.current
+        val inserted = content.document.insertion.inserted
+        LaunchedEffect(inserted) {
+            if (inserted.isEmpty()) return@LaunchedEffect
+            val first = mode.showInserted(inserted) ?: return@LaunchedEffect
+            grid.animateScrollToItem(first)
+        }
         RenderThumbnails(content.document, grid, box) { if (drag.isActive) drag.held else null }
         ScrollAtEdges(drag, grid)
         CompositionLocalProvider(LocalLayoutDirection provides if (content.rightToLeft) LayoutDirection.Rtl else LayoutDirection.Ltr) {

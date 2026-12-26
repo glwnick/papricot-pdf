@@ -44,14 +44,21 @@ data class PicturePage(val size: PageSize, val left: Float, val top: Float, val 
 /**
  * Makes pages of pictures the reader picked (docs/adr/0068-inserting-pages.md), one after another, so many take no more
  * memory than one. A JPEG goes into the document as it is, with nothing but the picture ([JpegFile]); any other is decoded as
- * the system decodes it and written without loss, or as a JPEG if it lost something already, with at most [MAX_PIXELS].
+ * the system decodes it and written without loss, or as a JPEG if it lost something already, with at most [MAX_PIXELS], or fewer
+ * on a device with little memory.
  */
 object PicturePages {
     /** The most pixels a decoded picture keeps: an A4 page of them is printed at over 400 dots per inch. */
     const val MAX_PIXELS: Int = 16_000_000
 
-    /** The largest JPEG taken as it is, which takes twice as much memory. */
+    /** The largest JPEG taken as it is; one larger is decoded. */
     private const val MAX_JPEG_BYTES = 32 * 1024 * 1024
+
+    /** How many times over a JPEG taken as it is may fit into the app's memory: three times are needed at once. */
+    private const val HEAP_PER_JPEG_BYTE = 8
+
+    /** The memory for each pixel written without loss: three colors, three times over while they are collected. */
+    private const val HEAP_PER_PIXEL = 12
     private const val JPEG_QUALITY = 92
     private const val MARK_BYTES = 3
 
@@ -89,6 +96,14 @@ object PicturePages {
         writer.finish()
     }
 
+    /** The most pixels a picture decoded with [heapBytes] of memory for the app keeps. */
+    internal fun maxPixels(heapBytes: Long = Runtime.getRuntime().maxMemory()): Int =
+        (heapBytes / HEAP_PER_PIXEL).coerceAtMost(MAX_PIXELS.toLong()).toInt()
+
+    /** The largest JPEG taken as it is with [heapBytes] of memory for the app. */
+    internal fun maxJpegBytes(heapBytes: Long = Runtime.getRuntime().maxMemory()): Int =
+        (heapBytes / HEAP_PER_JPEG_BYTE).coerceAtMost(MAX_JPEG_BYTES.toLong()).toInt()
+
     /** The picture at [uri] as it goes into a PDF. */
     private fun read(resolver: ContentResolver, uri: Uri): PdfImage {
         val jpeg = jpegAt(resolver, uri)?.let(JpegFile::read)
@@ -97,7 +112,7 @@ object PicturePages {
         val bitmap = askProvider {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
                 isExact = info.mimeType in EXACT
-                val scale = sqrt(MAX_PIXELS.toDouble() / (info.size.width.toDouble() * info.size.height))
+                val scale = sqrt(maxPixels().toDouble() / (info.size.width.toDouble() * info.size.height))
                 if (scale < 1) decoder.setTargetSize(scaled(info.size.width, scale), scaled(info.size.height, scale))
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 decoder.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
@@ -122,7 +137,8 @@ object PicturePages {
             if (found < mark.size || !JpegFile.isOne(mark)) return@use null
             val bytes = ByteArrayOutputStream().apply { write(mark) }
             val chunk = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (bytes.size() <= MAX_JPEG_BYTES) {
+            val most = maxJpegBytes()
+            while (bytes.size() <= most) {
                 val count = input.read(chunk)
                 if (count < 0) return@use bytes.toByteArray()
                 bytes.write(chunk, 0, count)
@@ -158,7 +174,7 @@ object PicturePages {
 }
 
 /** Picture [index] of those picked, from 0, is none, or cannot be read. */
-class UnreadablePictureException(val index: Int, cause: Throwable) : IOException("Picture $index cannot be read", cause)
+class UnreadablePictureException(val index: Int, cause: Throwable? = null) : IOException("Picture $index cannot be read", cause)
 
 /**
  * The rows of a picture [width] pixels wide as PNG writes them (ISO 15948, 9): as the difference from the pixel to the left

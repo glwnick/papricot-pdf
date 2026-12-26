@@ -60,6 +60,9 @@ class ShownDocument internal constructor(
     /** Whether the document has fields to fill in or sign. */
     internal val hasFields: Boolean get() = hasForm || properties.info.signableWidgetCount > 0
 
+    /** New pages on their way into the document. */
+    internal val insertion: PageInsertion get() = file.insertion
+
     internal val livePlace = LivePlace(openedAt)
 
     /** The picture picked to stamp with, kept while the document is open, in memory only. */

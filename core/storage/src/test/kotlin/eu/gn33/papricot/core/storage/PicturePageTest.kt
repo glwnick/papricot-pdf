@@ -35,4 +35,13 @@ class PicturePageTest {
         assertThat(rows.next(intArrayOf(0, 0))).isEqualTo(byteArrayOf(1, -1, -1, -1, 0, 0, 0))
         assertThat(rows.next(intArrayOf(0x80 shl 24, 0x80 shl 24))).isEqualTo(byteArrayOf(1, 127, 127, 127, 0, 0, 0))
     }
+
+    @Test
+    fun aDeviceWithLittleMemoryTakesSmallerPictures() {
+        val megabyte = 1024L * 1024
+        assertThat(PicturePages.maxPixels(512 * megabyte)).isEqualTo(PicturePages.MAX_PIXELS)
+        assertThat(PicturePages.maxPixels(96 * megabyte)).isEqualTo(8 * megabyte.toInt())
+        assertThat(PicturePages.maxJpegBytes(512 * megabyte)).isEqualTo(32 * megabyte.toInt())
+        assertThat(PicturePages.maxJpegBytes(96 * megabyte)).isEqualTo(12 * megabyte.toInt())
+    }
 }

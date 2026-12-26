@@ -68,6 +68,7 @@ Layouts follow the Material window size classes.
   If any label does not fit on one line, all items are icons alone.
   From 600 dp the modes are buttons in the top bar (ADR 0066).
 - The organizer's grid has 96 dp cells at least below 600 dp and 136 dp from there, 8 dp apart; a selected page has a `secondaryContainer` cell, a `primary` frame and a check in its top start corner, and a 4 dp `primary` line with round ends shows where dragged pages go (ADR 0066).
+- While no page is selected, the organizer's bottom bar offers what can come in (Blank page, From a PDF, Pictures); once some are, what can be done to them (ADR 0068).
 - Annotate mode's tool bar runs along the bottom edge below 600 dp, 64 dp high with a hairline above it, and floats as a rounded rail at the start edge from 600 dp; the bottom bar is a cover the document's end scrolls clear of, never a change of the canvas's room (ADR 0038).
 
 ## 3. Color

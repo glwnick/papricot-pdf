@@ -285,7 +285,8 @@ private fun SignaturesDialog(question: SignatureQuestion, actions: ChangeActions
     )
 }
 
-private const val PDF_TYPE = "application/pdf"
+/** The type of the files the app makes. */
+internal const val PDF_TYPE: String = "application/pdf"
 
 /** A save that takes longer than this says so. */
 private const val SAVING_MESSAGE_DELAY_MS = 500L

@@ -25,6 +25,8 @@ import eu.gn33.papricot.core.signing.SignatureChecks
 import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
+import eu.gn33.papricot.core.storage.PictureWriter
+import eu.gn33.papricot.core.storage.UnreadablePictureException
 import eu.gn33.papricot.feature.viewer.canvas.ImageFactory
 import eu.gn33.papricot.feature.viewer.canvas.PageIds
 import eu.gn33.papricot.feature.viewer.canvas.PagePreviews
@@ -135,6 +137,7 @@ class ViewerViewModel internal constructor(
     private val places = PlaceMemory(history)
     private val openHistory = OpenHistory(history, runtime.thumbnails, workDispatcher, imageDispatcher)
 
+    private val tools = DocumentTools(engine, sources, files, runtime.settings.pictures, workDispatcher)
     private val editTerms = EditTerms(history.unsavedEdits, runtime.settings.formScripts)
 
     /** Whether the open document needed a password: its content then stays out of the history (no thumbnail). */
@@ -298,7 +301,7 @@ class ViewerViewModel internal constructor(
             this.bookmarks = bookmarks
             val changes = DocumentChanges(session, shows, files, lastRequest?.uri, workDispatcher, editTerms)
             val properties = DocumentProperties(ready.name, ready.fileSize, session.info)
-            val file = ShownFile(properties, changes, viewModelScope, files, onEngineDied) { copy, name ->
+            val file = ShownFile(properties, changes, viewModelScope, tools, onEngineDied) { copy, name ->
                 // The copy is the shown document now, on the recent documents under its own name.
                 copies.saved(lastRequest?.uri, copy)
                 lastRequest = UriRequest(copy.toUri(), sources)
@@ -420,13 +423,15 @@ private class UriRequest(private val document: Uri, private val sources: Documen
 
 /**
  * What the app gives the viewer: [imageBudgetBytes] bounds the rendered images it keeps (`PLAN.md` section 7: about 40% of
- * the app's memory class), [formScripts] is whether the scripts of forms run (docs/adr/0053-form-scripts.md), and
- * [signatures] checks signatures (docs/adr/0062-signature-validation.md), of which nothing is said without it.
+ * the app's memory class), [formScripts] is whether the scripts of forms run (docs/adr/0053-form-scripts.md),
+ * [signatures] checks signatures (docs/adr/0062-signature-validation.md), of which nothing is said without it, and [pictures]
+ * makes pages of pictures (docs/adr/0068-inserting-pages.md), none of which can be read without it.
  */
 class ViewerSettings(
     val imageBudgetBytes: Long,
     val formScripts: Flow<Boolean> = flowOf(true),
     val signatures: SignatureChecks? = null,
+    val pictures: PictureWriter = PictureWriter { _, _, _, _ -> throw UnreadablePictureException(0) },
 )
 
 /**

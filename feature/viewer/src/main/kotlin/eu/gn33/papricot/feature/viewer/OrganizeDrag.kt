@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -68,7 +69,7 @@ internal fun edgeSpeed(y: Float, height: Int, edge: Float): Float {
 internal class PageDrag(private val mode: OrganizeMode, private val grid: LazyGridState, private val rightToLeft: () -> Boolean) {
     // By their ids, as an undo or an edit on its way may move the pages under the finger.
     private val taken = PageSelection(mode::pageIds, mutableStateOf(emptySet()))
-    private var heldId: Int by mutableStateOf(0)
+    private var heldId: Int by mutableIntStateOf(0)
 
     /** The pages being dragged; empty while none are. */
     val pages: List<Int> get() = taken.pages

@@ -301,7 +301,7 @@ class DocumentChangesTest {
             }
         }
         val slowChanges = DocumentChanges(slow, {}, files, REPORT, Dispatchers.IO)
-        val file = ShownFile(DocumentProperties("report.pdf", 3, session.info), slowChanges, this, files, {}) { _, _ -> }
+        val file = ShownFile(DocumentProperties("report.pdf", 3, session.info), slowChanges, this, toolsOf(files), {}) { _, _ -> }
         files.documents[REPORT] = ORIGINAL
         slowChanges.learnFile()
         file.edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE))

@@ -20,6 +20,7 @@ import org.junit.runner.RunWith
 import java.io.File
 import java.util.concurrent.CancellationException
 import kotlin.math.abs
+import kotlin.random.Random
 
 /** Pages made of pictures (docs/adr/0068-inserting-pages.md), drawn by Android's own PDF renderer. */
 @RunWith(AndroidJUnit4::class)
@@ -150,6 +151,22 @@ class PicturePagesTest {
         val (width, height) = Regex("/Width (\\d+) /Height (\\d+)").find(target.readText(Charsets.ISO_8859_1))!!.destructured
         assertThat(width.toInt() * height.toInt()).isIn(15_900_000..PicturePages.MAX_PIXELS)
         assertColors("huge", drawn().single().quarterColors(400, 200), Color.BLUE, Color.BLUE, Color.BLUE, Color.BLUE)
+    }
+
+    /** Noise cannot be made smaller, so these take as much memory as pictures ever do. */
+    @Test
+    fun theHeaviestPicturesFitIntoMemory() {
+        val random = Random(1)
+        val noise = Bitmap.createBitmap(4_000, 4_000, Bitmap.Config.ARGB_8888)
+        val row = IntArray(noise.width)
+        for (y in 0 until noise.height) {
+            for (x in row.indices) row[x] = random.nextInt() or Color.BLACK
+            noise.setPixels(row, 0, noise.width, 0, y, noise.width, 1)
+        }
+        val (png, jpeg) = written("noise.png", noise) to written("noise.jpg", noise, Bitmap.CompressFormat.JPEG)
+        noise.recycle()
+        write(png, jpeg)
+        assertThat(drawn()).hasSize(2)
     }
 
     @Test

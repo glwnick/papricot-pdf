@@ -139,6 +139,9 @@ internal class OrganizeMode(
     /** Back to reading. */
     fun done() {
         askingWhere = false
+        document.insertion.cancel()
+        // Or the next visit would begin with what went wrong in this one.
+        document.insertion.told()
         selection.clear()
         isOn = false
     }
@@ -160,6 +163,16 @@ internal class OrganizeMode(
             if (order != null) selection.setTo(order.added())
             say(R.plurals.viewer_pages_duplicated, pages.size)
         }
+    }
+
+    /** Selects the pages [inserted], by their ids, as they are what is moved next, and returns the first of them. */
+    fun showInserted(inserted: List<Int>): Int? {
+        val pages = inserted.mapNotNull(pageIds::pageOf)
+        document.insertion.told()
+        if (pages.isEmpty()) return null
+        selection.setTo(pages)
+        say(R.plurals.viewer_pages_inserted, pages.size)
+        return pages.min()
     }
 
     /** Deletes the pages selected, which the reader can take back from the message that says so. */
@@ -190,9 +203,6 @@ internal class OrganizeMode(
             said = words.resources.getQuantityString(R.plurals.viewer_pages_moved, pages.size, pages.size, first.value + 1)
         }
     }
-
-    /** Moves the pages selected as [move] does. */
-    fun moveSelected(before: Int) = move(selected, before)
 
     fun undo() = change { document.file.undo() }
 

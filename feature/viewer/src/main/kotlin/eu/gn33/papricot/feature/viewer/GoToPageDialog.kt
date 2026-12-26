@@ -107,3 +107,7 @@ internal fun pageNamedBy(text: String, labels: PageLabels): PageIndex? {
     val number = trimmed.toIntOrNull()?.takeIf { it in 1..labels.pageCount }
     return labels.pageLabeled(trimmed) ?: number?.let { PageIndex(it - 1) }
 }
+
+/** What [pageNamedBy] knows [page] by: its label, or else its number; empty if both are another page's label too. */
+internal fun nameOf(page: PageIndex, labels: PageLabels): String =
+    listOf(labels.label(page), "${page.value + 1}").firstOrNull { pageNamedBy(it, labels) == page }.orEmpty()

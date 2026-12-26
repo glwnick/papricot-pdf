@@ -106,7 +106,7 @@ class DownloadsTestFile private constructor(private val instrumentation: Instrum
         val resolver = instrumentation.targetContext.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
-            put(MediaStore.Downloads.MIME_TYPE, if (source.extension == "p12") "application/x-pkcs12" else "application/pdf")
+            put(MediaStore.Downloads.MIME_TYPE, MIME_TYPES.getOrDefault(source.extension, "application/pdf"))
         }
         val uri: Uri = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
         resolver.openOutputStream(uri).use { out ->
@@ -148,6 +148,7 @@ class DownloadsTestFile private constructor(private val instrumentation: Instrum
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
 
     companion object {
+        private val MIME_TYPES = mapOf("p12" to "application/x-pkcs12", "jpg" to "image/jpeg")
         private const val WHITE = -0x1
         private const val SHARED_DOWNLOADS = "/storage/emulated/0/Download"
         private const val COPY_BUFFER_BYTES = 1 shl 20

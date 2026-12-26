@@ -50,4 +50,21 @@ class GoToPageTest {
         assertThat(pageNamedBy("295", book)).isEqualTo(PageIndex(294))
         assertThat(pageNamedBy("301", book)).isNull()
     }
+
+    @Test
+    fun aPageIsNamedAsItIsFound() {
+        for (page in listOf(0, 3, 14, 294, 299).map(::PageIndex)) assertThat(pageNamedBy(nameOf(page, book), book)).isEqualTo(page)
+        assertThat(nameOf(PageIndex(14), book)).isEqualTo("5")
+        // Both its label and its number are those of pages before it.
+        val twice = starting(1, 2, 2)
+        assertThat(nameOf(PageIndex(1), twice)).isEqualTo("2")
+        assertThat(nameOf(PageIndex(2), twice)).isEqualTo("3")
+        assertThat(nameOf(PageIndex(1), starting(2, 2))).isEmpty()
+    }
+
+    /** A document whose pages are labeled with [numbers]. */
+    private fun starting(vararg numbers: Int) = PageLabels.of(
+        numbers.mapIndexed { page, number -> PageLabelRange(PageIndex(page), PageLabelStyle.Decimal, start = number) },
+        pageCount = numbers.size,
+    )
 }

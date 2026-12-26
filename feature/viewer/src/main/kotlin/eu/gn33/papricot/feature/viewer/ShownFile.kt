@@ -10,7 +10,6 @@ import androidx.compose.runtime.setValue
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EngineDiedException
-import eu.gn33.papricot.core.storage.DocumentFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -18,8 +17,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The file of a shown document: what the properties sheet shows of it (ADR 0027), and the [changes] made to the
- * document, saved in [scope] into the file or into a copy the reader creates, named through [files]
- * (docs/adr/0036-saving.md). [engineStopped] is told when the engine stopped during a save, [becameCopy] when a copy
+ * document, saved in [scope] into the file or into a copy the reader creates, named through the files of
+ * [tools] (docs/adr/0036-saving.md). [engineStopped] is told when the engine stopped during a save, [becameCopy] when a copy
  * saved is the shown document, under its new name.
  */
 @Stable
@@ -27,10 +26,12 @@ class ShownFile internal constructor(
     properties: DocumentProperties,
     internal val changes: DocumentChanges,
     private val scope: CoroutineScope,
-    private val files: DocumentFiles,
+    private val tools: DocumentTools,
     private val engineStopped: () -> Unit,
     private val becameCopy: suspend (copy: String, name: String) -> Unit,
 ) {
+    private val files = tools.files
+
     /** What the properties sheet shows; a save changes the file's size, a saved copy its name too. */
     var properties: DocumentProperties by mutableStateOf(properties)
         private set
@@ -88,6 +89,9 @@ class ShownFile internal constructor(
         }
     }
 
+    /** New pages on their way into the document. */
+    internal val insertion = PageInsertion(changes, tools, scope, ::edit)
+
     /** The document on its way to be signed digitally, for the screen that signs it. */
     internal var signing: DigitalSigning? = null
         private set
@@ -111,6 +115,7 @@ class ShownFile internal constructor(
 
     /** The document closes, and what it was signed into goes. */
     internal fun close() {
+        insertion.close()
         signing?.forget()
         changes.close()
     }
