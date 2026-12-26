@@ -8,8 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteException
-import android.net.Uri
 import android.os.Process
+import androidx.core.net.toUri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
@@ -418,7 +418,7 @@ class ContentUriPermissions(private val context: Context) : UriPermissions {
     // Write access too where it was granted, so a document opened again from the recent documents can be saved
     // (docs/adr/0036-saving.md); a provider that granted only reading keeps only that.
     override fun take(uri: String): Boolean {
-        val document = Uri.parse(uri)
+        val document = uri.toUri()
         return try {
             resolver.takePersistableUriPermission(document, READ_AND_WRITE)
             true
@@ -434,7 +434,7 @@ class ContentUriPermissions(private val context: Context) : UriPermissions {
     }
 
     override fun release(uri: String) {
-        val document = Uri.parse(uri)
+        val document = uri.toUri()
         for (modes in listOf(READ_AND_WRITE, Intent.FLAG_GRANT_READ_URI_PERMISSION)) {
             try {
                 resolver.releasePersistableUriPermission(document, modes)
@@ -447,7 +447,7 @@ class ContentUriPermissions(private val context: Context) : UriPermissions {
 
     /** A file read without any grant, as the app's own or one open to every app, is not lent: it stays readable. */
     override fun isLent(uri: String): Boolean = uri !in held() && context.checkUriPermission(
-        Uri.parse(uri),
+        uri.toUri(),
         Process.myPid(),
         Process.myUid(),
         Intent.FLAG_GRANT_READ_URI_PERMISSION,

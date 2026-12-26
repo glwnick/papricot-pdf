@@ -36,7 +36,8 @@ internal fun Context.send(text: String, app: TextApp): Boolean = start(
 internal fun Context.share(text: String): Boolean =
     start(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null))
 
-private fun Context.start(intent: Intent): Boolean = try {
+/** Starts [intent] of another app; false if there is none for it, or it lets no other app start it. */
+internal fun Context.start(intent: Intent): Boolean = try {
     startActivity(intent)
     true
 } catch (expected: ActivityNotFoundException) {

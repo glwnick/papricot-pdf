@@ -30,6 +30,7 @@ import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.storage.HistoryFiles
 import eu.gn33.papricot.core.storage.HistoryMode
 import eu.gn33.papricot.core.storage.PapricotDatabase
+import eu.gn33.papricot.core.storage.ProvidedSharedFiles
 import eu.gn33.papricot.core.storage.RecentDocuments
 import eu.gn33.papricot.core.storage.ThumbnailStore
 import eu.gn33.papricot.core.storage.UnsavedEditStore
@@ -82,7 +83,14 @@ abstract class AppModule {
         fun viewerSettings(@ApplicationContext context: Context, settings: SettingsRepository, checker: SignatureChecker): ViewerSettings {
             val memoryClassMb = context.getSystemService(ActivityManager::class.java).memoryClass
             val budget = memoryClassMb * BYTES_PER_MB * IMAGE_BUDGET_PERCENT / PERCENT
-            return ViewerSettings(budget, settings.formScripts, checker, ContentPictureWriter(context), ContentDocumentFolders(context))
+            return ViewerSettings(
+                budget,
+                settings.formScripts,
+                checker,
+                ContentPictureWriter(context),
+                ContentDocumentFolders(context),
+                ProvidedSharedFiles(context),
+            )
         }
 
         @Provides

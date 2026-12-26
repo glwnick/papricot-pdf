@@ -3,6 +3,9 @@
 
 package eu.gn33.papricot.feature.viewer
 
+import android.graphics.BitmapFactory
+import android.graphics.Color
+import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
@@ -13,6 +16,10 @@ import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.storage.PictureFormat
+import eu.gn33.papricot.core.storage.SharedFiles
+import eu.gn33.papricot.core.testing.engine.FakeBox
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
@@ -40,7 +47,15 @@ class PageExportTest {
     private val files = MemoryFiles(File(context.cacheDir, "page-export-test"))
 
     // Pages are told apart by their width.
-    private val document = FakeDocument(List(PAGES) { FakePage(size = PageSize(FIRST_WIDTH + it, HEIGHT)) })
+    private val document = FakeDocument(
+        List(PAGES) {
+            FakePage(
+                size = PageSize(FIRST_WIDTH + it, HEIGHT),
+                boxes = listOf(FakeBox(Rect(0f, HEIGHT - MARK, MARK.toFloat(), HEIGHT), Color.BLACK)),
+                damaged = it == DAMAGED,
+            )
+        },
+    )
     private val session: DocumentSession = open(document.asSource())
     private val changes = DocumentChanges(session, { }, files, REPORT, Dispatchers.IO)
     private val scope = CoroutineScope(Dispatchers.Main)
@@ -52,14 +67,25 @@ class PageExportTest {
         session.close()
         assertThat(files.directory.list().orEmpty()).isEmpty()
         files.directory.deleteRecursively()
+        sharedFolder.deleteRecursively()
         engine.assertNoLeaks()
     }
 
     private fun open(source: DocumentSource) =
         runBlocking { (engine.open(source) as OpenResult.Opened).session }
 
-    private fun export(refused: String? = null) =
-        PageExport(changes, toolsOf(files, MemoryFolders(files, refused)), scope) { throw AssertionError("The engine did not stop") }
+    /** The one folder for other apps, which is made when it is asked for. */
+    private val sharedFolder = File(context.cacheDir, "page-export-shared")
+    private val shared = object : SharedFiles {
+        override suspend fun newFolder(): File = sharedFolder.also { check(it.mkdirs()) }
+
+        override fun addressOf(file: File): Uri = Uri.fromFile(file)
+    }
+
+    private fun export(refused: String? = null): PageExport {
+        val tools = toolsOf(files, MemoryFolders(files, refused), shared)
+        return PageExport(changes, tools, scope) { throw AssertionError("The engine did not stop") }
+    }
 
     /** Runs [start] and waits for what came of it. */
     private fun PageExport.resultOf(start: PageExport.() -> Unit): ExportResult = runBlocking {
@@ -190,7 +216,44 @@ class PageExportTest {
         assertThat(pagesOf("other")).containsExactly(3)
     }
 
+    @Test
+    fun picturesHaveThePagesSizeAtTheirResolutionAndAreDrawnInStrips() {
+        for (format in PictureFormat.entries) {
+            val look = PictureLook(format, dpi = 1440)
+            val names = listOf("a${format.extension}", "b${format.extension}")
+            val result = export().resultOf { savePictures(listOf(3, 1), look, names, "folder") }
+            assertThat(result).isEqualTo(ExportResult(2, 2, kind = ExportKind.Pictures))
+            // Larger than one strip.
+            for ((name, page) in names.zip(listOf(3, 1))) {
+                val bytes = files.documents.getValue("folder/$name")
+                val picture = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                assertThat(picture.width to picture.height).isEqualTo((FIRST_WIDTH.toInt() + page) * 20 to HEIGHT.toInt() * 20)
+                assertThat(picture.getPixel(picture.width / 2, picture.height / 2)).isEqualTo(Color.WHITE)
+                assertThat(picture.getPixel(MARK * 10, picture.height - MARK * 10)).isEqualTo(Color.BLACK)
+            }
+        }
+    }
+
+    @Test
+    fun picturesForAnotherAppAreAllThereOrNone() = runBlocking<Unit> {
+        val look = PictureLook(PictureFormat.Png, dpi = 72)
+        val done = export().resultOf { sharePictures(listOf(0, 1), look, listOf("a.png", "b.png")) }
+        assertThat(done.problem).isNull()
+        val uris = checkNotNull(done.toShare).uris
+        assertThat(uris.map { it.lastPathSegment }).containsExactly("a.png", "b.png").inOrder()
+        assertThat(done.toShare.mimeType).isEqualTo("image/png")
+        assertThat(sharedFolder.list()).asList().containsExactly("a.png", "b.png")
+        assertThat(files.documents).isEmpty()
+
+        sharedFolder.deleteRecursively()
+        val failed = export().resultOf { sharePictures(listOf(0, DAMAGED), look, listOf("a.png", "b.png")) }
+        assertThat(failed).isEqualTo(ExportResult(1, 2, ExportProblem.Damaged, ExportKind.SharedPictures))
+        assertThat(sharedFolder.exists()).isFalse()
+    }
+
     private companion object {
+        const val DAMAGED = 4
+        const val MARK = 20
         const val REPORT = "report"
         const val PAGES = 5
         const val FIRST_WIDTH = 100f

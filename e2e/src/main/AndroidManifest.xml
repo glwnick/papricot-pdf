@@ -28,6 +28,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Another app that pictures are shared with, as a messenger. -->
+        <activity
+            android:name="eu.gn33.papricot.e2e.PictureReceiverActivity"
+            android:exported="true"
+            android:label="Test messenger">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+
         <!-- An app that lends other apps its documents, as messengers do. -->
         <provider
             android:name="eu.gn33.papricot.e2e.LendingProvider"

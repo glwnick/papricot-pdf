@@ -14,6 +14,7 @@ import android.provider.DocumentsContract
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import androidx.core.net.toUri
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -94,7 +95,7 @@ class ContentDocumentFiles(context: Context, private val io: CoroutineDispatcher
         Unit
     }
 
-    override suspend fun canWrite(uri: String): Boolean = withContext(io) { Uri.parse(uri).let { isGranted(it) || isOwn(it) } }
+    override suspend fun canWrite(uri: String): Boolean = withContext(io) { uri.toUri().let { isGranted(it) || isOwn(it) } }
 
     /** Android's check knows only grants, such as the picker's and those other apps send with a document. */
     private fun isGranted(uri: Uri): Boolean =
@@ -107,9 +108,9 @@ class ContentDocumentFiles(context: Context, private val io: CoroutineDispatcher
         return context.packageManager.resolveContentProvider(authority, 0)?.applicationInfo?.uid == Process.myUid()
     }
 
-    override suspend fun nameOf(uri: String): String? = withContext(io) { resolver.documentName(Uri.parse(uri)) }
+    override suspend fun nameOf(uri: String): String? = withContext(io) { resolver.documentName(uri.toUri()) }
 
-    override suspend fun fingerprint(uri: String): FileFingerprint = withContext(io) { fingerprintOf(Uri.parse(uri)) }
+    override suspend fun fingerprint(uri: String): FileFingerprint = withContext(io) { fingerprintOf(uri.toUri()) }
 
     private fun fingerprintOf(uri: Uri): FileFingerprint {
         val lastModified = lastModifiedOf(uri)
@@ -143,12 +144,12 @@ class ContentDocumentFiles(context: Context, private val io: CoroutineDispatcher
     }
 
     override suspend fun replace(uri: String, saved: File, expected: FileFingerprint): FileFingerprint = withContext(io) {
-        val document = Uri.parse(uri)
+        val document = uri.toUri()
         if (fingerprintOf(document) != expected) throw OriginalChangedException()
         writeAndCompare(saved, document)
     }
 
-    override suspend fun copy(saved: File, uri: String): FileFingerprint = withContext(io) { writeAndCompare(saved, Uri.parse(uri)) }
+    override suspend fun copy(saved: File, uri: String): FileFingerprint = withContext(io) { writeAndCompare(saved, uri.toUri()) }
 
     private fun writeAndCompare(saved: File, uri: Uri): FileFingerprint {
         val expected = FileInputStream(saved).use(::sha256)

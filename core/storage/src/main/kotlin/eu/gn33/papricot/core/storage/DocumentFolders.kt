@@ -4,8 +4,8 @@
 package eu.gn33.papricot.core.storage
 
 import android.content.Context
-import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.core.net.toUri
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,7 +43,7 @@ class ContentDocumentFolders(context: Context, private val io: CoroutineDispatch
     private val resolver = context.applicationContext.contentResolver
 
     override suspend fun create(folder: String, name: String, mimeType: String): String = withContext(io) {
-        val tree = Uri.parse(folder)
+        val tree = folder.toUri()
         val made = askProvider {
             val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
             DocumentsContract.createDocument(resolver, parent, mimeType, name)
@@ -53,7 +53,7 @@ class ContentDocumentFolders(context: Context, private val io: CoroutineDispatch
 
     override suspend fun discard(document: String) = withContext(io) {
         try {
-            val _ = askProvider { DocumentsContract.deleteDocument(resolver, Uri.parse(document)) }
+            val _ = askProvider { DocumentsContract.deleteDocument(resolver, document.toUri()) }
         } catch (expected: IOException) {
             // Whoever wrote it says that it is not whole.
         } catch (expected: SecurityException) {

@@ -128,6 +128,10 @@ if $run_device_tests; then
   echo "==> Pages organized in the app on all connected devices (docs/adr/0066-organizing-pages.md)"
   python3 -I tools/corpus/check-organized.py
 
+  # SavePicturesEndToEndTest saved and shared pages as pictures; each must look as Poppler draws its page.
+  echo "==> Pictures of pages on all connected devices (docs/adr/0072-pdf-to-pictures.md)"
+  python3 -I tools/corpus/check-pictures.py
+
   # CorpusTextMarkupTest saved files with text marked in each way; Poppler and Ghostscript must draw the marks alike.
   echo "==> Marked corpus files on all connected devices (docs/adr/0039-text-markup.md)"
   python3 -I tools/corpus/check-marked.py

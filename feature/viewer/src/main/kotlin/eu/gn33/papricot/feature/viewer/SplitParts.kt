@@ -55,9 +55,14 @@ private fun Outline.firstPageOf(entry: OutlineEntry): Int? =
 /**
  * A name for the file of each of [parts] of the document [document], which has [pageCount] pages: its own name, with the
  * part's title and a number that keeps them in order, or the numbers of its pages. No two are alike, even where case does
- * not count.
+ * not count. They end in [extension].
  */
-internal fun fileNamesOf(parts: List<DocumentPart>, document: String, pageCount: Int): List<String> {
+internal fun fileNamesOf(
+    parts: List<DocumentPart>,
+    document: String,
+    pageCount: Int,
+    extension: String = PDF_EXTENSION,
+): List<String> {
     val base = document.removePdfExtension().asFileName(MAX_BASE)
     val taken = HashSet<String>()
     val numbered = parts.any { it.title != null }
@@ -66,7 +71,7 @@ internal fun fileNamesOf(parts: List<DocumentPart>, document: String, pageCount:
         val own = part.title?.asFileName(MAX_TITLE)?.ifEmpty { null } ?: pages
         val name = if (numbered) "${(index + 1).padded(parts.size)} $own" else own
         val full = "$base - $name"
-        (sequenceOf(full) + generateSequence(2) { it + 1 }.map { "$full ($it)" }).first { taken.add(it.lowercase()) } + PDF_EXTENSION
+        (sequenceOf(full) + generateSequence(2) { it + 1 }.map { "$full ($it)" }).first { taken.add(it.lowercase()) } + extension
     }
 }
 

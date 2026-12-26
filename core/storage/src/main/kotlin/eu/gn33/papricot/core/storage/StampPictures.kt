@@ -7,6 +7,7 @@ import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import androidx.core.graphics.scale
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlin.math.roundToInt
@@ -64,7 +65,7 @@ object StampPictures {
         var side = maxOf(bitmap.width, bitmap.height)
         while (side >= MIN_SIDE) {
             val (width, height) = fitted(bitmap.width, bitmap.height, side)
-            val scaled = if (width == bitmap.width) bitmap else Bitmap.createScaledBitmap(bitmap, width, height, true)
+            val scaled = if (width == bitmap.width) bitmap else bitmap.scale(width, height)
             try {
                 val bytes = compressed(scaled)
                 if (bytes.size <= maxBytes) return StampPicture(bytes, width, height)

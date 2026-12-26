@@ -4,8 +4,8 @@
 package eu.gn33.papricot.core.storage
 
 import android.content.ContentResolver
-import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.net.toUri
 import java.io.IOException
 
 /** What came of asking for a recent document. */
@@ -32,7 +32,7 @@ fun interface DocumentAvailability {
 class ContentDocumentAvailability(private val resolver: ContentResolver) : DocumentAvailability {
     override fun accessTo(uri: String): DocumentAccess = try {
         val known = askProvider {
-            resolver.query(Uri.parse(uri), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { it.moveToFirst() } == true
+            resolver.query(uri.toUri(), arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { it.moveToFirst() } == true
         }
         if (known) DocumentAccess.Readable else DocumentAccess.Gone
     } catch (expected: SecurityException) {

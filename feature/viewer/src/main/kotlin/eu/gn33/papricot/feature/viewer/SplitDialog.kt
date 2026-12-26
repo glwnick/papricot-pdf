@@ -4,11 +4,9 @@
 package eu.gn33.papricot.feature.viewer
 
 import android.content.ActivityNotFoundException
-import android.content.res.Resources
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -21,11 +19,8 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,11 +29,11 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -52,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.ui.DialogButtons
 import eu.gn33.papricot.core.ui.PlainButton
 import eu.gn33.papricot.core.ui.RadioChoice
-import eu.gn33.papricot.core.ui.R as UiR
 
 /** Test tag of the field with how many pages each file gets, or which. */
 internal const val SPLIT_FIELD_TAG: String = "split_field"
@@ -112,21 +106,8 @@ private fun rememberSplitChoice(document: ShownDocument): SplitChoice {
 @Composable
 internal fun SplitDialog(document: ShownDocument, onDismiss: () -> Unit) {
     val choice = rememberSplitChoice(document)
-    val export = document.file.export
-    // Android may stop the app behind its picker: with other pages then, or a table of contents not read yet, the folder waits
-    // for the parts to be known, or the reader chooses again.
-    val asked = rememberSaveable(document, saver = Asked.whilePagesStay(document)) { mutableStateOf(false) }
-    var folder by rememberSaveable(document) { mutableStateOf<Uri?>(null) }
-    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picked: Uri? ->
-        folder = picked.takeIf { asked.value }
-        asked.value = false
-    }
-    LaunchedEffect(folder, choice) {
-        val into = folder
-        if (into != null && choice.parts.isNotEmpty()) {
-            export.split(choice.parts, choice.names, into.toString())
-            onDismiss()
-        }
+    val pickFolder = rememberFolderPicking(document, isReady = choice.parts.isNotEmpty(), onDismiss) { folder ->
+        document.file.export.split(choice.parts, choice.names, folder)
     }
     val isProtected = document.properties.info.security.encryption != null
     AlertDialog(
@@ -137,21 +118,50 @@ internal fun SplitDialog(document: ShownDocument, onDismiss: () -> Unit) {
             DialogButtons {
                 PlainButton(onClick = onDismiss) { Text(stringResource(R.string.viewer_cancel)) }
                 PlainButton(
-                    onClick = {
-                        asked.value = true
-                        try {
-                            pickFolder.launch(null)
-                        } catch (expected: ActivityNotFoundException) {
-                            export.noPicker()
-                            onDismiss()
-                        }
-                    },
+                    onClick = pickFolder,
                     enabled = choice.parts.isNotEmpty(),
                     modifier = Modifier.testTag(SPLIT_CONFIRM_TAG),
                 ) { Text(stringResource(R.string.viewer_split_choose_folder)) }
             }
         },
     )
+}
+
+/**
+ * What asks Android for a folder and has files of [document] written there by [write], once what goes into them [isReady], and
+ * then [onDismiss]es the dialog that asked. Android may stop the app behind its picker: with other pages then the reader chooses
+ * again, and what is not read yet is waited for.
+ */
+@Composable
+internal fun rememberFolderPicking(
+    document: ShownDocument,
+    isReady: Boolean,
+    onDismiss: () -> Unit,
+    write: (folder: String) -> Unit,
+): () -> Unit {
+    val asked = rememberSaveable(document, saver = Asked.whilePagesStay(document)) { mutableStateOf(false) }
+    var folder by rememberSaveable(document) { mutableStateOf<Uri?>(null) }
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { picked: Uri? ->
+        folder = picked.takeIf { asked.value }
+        asked.value = false
+    }
+    val currentWrite by rememberUpdatedState(write)
+    LaunchedEffect(folder, isReady) {
+        val into = folder
+        if (into != null && isReady) {
+            currentWrite(into.toString())
+            onDismiss()
+        }
+    }
+    return {
+        asked.value = true
+        try {
+            pickFolder.launch(null)
+        } catch (expected: ActivityNotFoundException) {
+            document.file.export.noPicker()
+            onDismiss()
+        }
+    }
 }
 
 @Composable
@@ -234,62 +244,3 @@ private val AskedPages = Saver<MutableState<List<Int>>, IntArray>(
     save = { it.value.toIntArray() },
     restore = { mutableStateOf(it.toList()) },
 )
-
-/** How far writing pages of [document] into files is, with a way to stop it, and in [messages] what came of it. */
-@Composable
-internal fun ExportProgressDialog(document: ShownDocument, messages: SnackbarHostState) {
-    val export = document.file.export
-    val progress = export.progress
-    if (progress != null) {
-        AlertDialog(
-            onDismissRequest = {},
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    val words = if (progress.total == 1) {
-                        stringResource(R.string.viewer_export_one)
-                    } else {
-                        stringResource(R.string.viewer_export_progress, progress.done + 1, progress.total)
-                    }
-                    Text(words, style = MaterialTheme.typography.bodyLarge)
-                    if (progress.total == 1) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                    } else {
-                        LinearProgressIndicator({ progress.done / progress.total.toFloat() }, Modifier.fillMaxWidth())
-                    }
-                }
-            },
-            confirmButton = { PlainButton(onClick = export::stop) { Text(stringResource(R.string.viewer_export_stop)) } },
-        )
-    }
-    val result = export.result
-    val resources = LocalResources.current
-    val isProtected = document.properties.info.security.encryption != null
-    LaunchedEffect(result) {
-        if (result == null) return@LaunchedEffect
-        val text = if (result.total == 1) oneFileText(result, isProtected, resources) else filesText(result, resources)
-        val _ = messages.showSnackbar(text, duration = if (result.problem == null) SnackbarDuration.Short else SnackbarDuration.Long)
-        export.told()
-    }
-}
-
-private fun oneFileText(result: ExportResult, isProtected: Boolean, resources: Resources): String = resources.getString(
-    when {
-        result.problem == ExportProblem.NoPicker -> UiR.string.ui_no_picker
-        result.problem == ExportProblem.OwnFile -> R.string.viewer_export_own_file
-        result.problem == ExportProblem.PagesLost -> R.string.viewer_export_pages_lost
-        result.problem == ExportProblem.Damaged -> R.string.viewer_export_one_damaged
-        result.problem == ExportProblem.NotWritten -> R.string.viewer_export_one_not_written
-        result.wasStopped -> R.string.viewer_export_one_stopped
-        isProtected -> R.string.viewer_export_one_done_unprotected
-        else -> R.string.viewer_export_one_done
-    },
-)
-
-private fun filesText(result: ExportResult, resources: Resources): String = when {
-    result.problem == ExportProblem.Damaged ->
-        resources.getString(R.string.viewer_export_damaged, result.written, result.total)
-    result.problem == ExportProblem.NotWritten ->
-        resources.getString(R.string.viewer_export_not_written, result.written, result.total)
-    result.wasStopped -> resources.getString(R.string.viewer_export_stopped, result.written, result.total)
-    else -> resources.getQuantityString(R.plurals.viewer_export_done, result.total, result.total)
-}

@@ -8,6 +8,7 @@ plugins {
 
 dependencies {
     api(projects.core.engineApi)
+    implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
 
     testImplementation(libs.junit4)

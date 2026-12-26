@@ -320,6 +320,7 @@ internal fun DocumentTopBar(
         morePanels = listOfNotNull(
             (R.string.viewer_signatures to Panel.Signatures).takeIf { document.contents.signatures.hasAny },
             (R.string.viewer_split_menu to Panel.Split).takeIf { document.properties.info.version != null && document.pageCount > 1 },
+            R.string.viewer_pictures_menu to Panel.Pictures,
         ),
     )
 }
