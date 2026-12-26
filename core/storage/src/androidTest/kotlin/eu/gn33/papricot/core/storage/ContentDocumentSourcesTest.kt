@@ -127,7 +127,7 @@ class ContentDocumentSourcesTest {
         val error = runCatching { ContentDocumentSources(context).open(OddDocumentsProvider.uri(OddDocumentsProvider.GONE)).close() }
         assertThat(error.exceptionOrNull()).isInstanceOf(IOException::class.java)
         val availability = ContentDocumentAvailability(context.contentResolver)
-        assertThat(availability.isAvailable(OddDocumentsProvider.uri(OddDocumentsProvider.GONE).toString())).isFalse()
+        assertThat(availability.accessTo(OddDocumentsProvider.uri(OddDocumentsProvider.GONE).toString())).isEqualTo(DocumentAccess.Gone)
     }
 
     private companion object {

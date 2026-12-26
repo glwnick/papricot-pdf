@@ -146,6 +146,10 @@ class ShownDocument internal constructor(
     var signaturesUntold: Boolean by mutableStateOf(false)
         internal set
 
+    /** Whether the reader still has to be told that the file was only lent to the app ([LentNotice]). */
+    var lentUntold: Boolean by mutableStateOf(false)
+        internal set
+
     /** Whether the reader still has to be told that the document has a form to fill in, or one not shown ([FormNotice]). */
     var formUntold: Boolean by mutableStateOf(false)
         internal set
@@ -426,6 +430,7 @@ class ViewerViewModel internal constructor(
                 // The copy is the shown document now, on the recent documents under its own name.
                 copies.saved(lastRequest?.uri, copy)
                 lastRequest = UriRequest(copy.toUri(), sources)
+                (mutableState.value as? ViewerUiState.Showing)?.document?.lentUntold = false
                 openHistory.record(copy, name, session, thumbnail = !passwordGiven)
                 (mutableState.value as? ViewerUiState.Showing)?.let { places.keep(copy, it.document.place) }
             }.also { this.file = it }
@@ -453,12 +458,10 @@ class ViewerViewModel internal constructor(
                 // Recorded once the reader sees the document, so it never competes with the first page.
                 lastRequest?.uri?.let { uri ->
                     launch {
-                        changes.learnFile()
-                        openHistory.record(uri, ready.name, session, thumbnail = !passwordGiven)
-                        // Only now does the history know the document; a place kept before may have been lost on it, and
-                        // its edits can be kept (docs/adr/0037-unsaved-edits.md).
-                        places.has(ready.place)
-                        changes.keeper.offer(edited = changes.everEdited)
+                        openHistory.recordOpen(uri, document, ready, places, thumbnail = !passwordGiven)
+                        val lent = openHistory.isLent(uri)
+                        // Unless the reader saved a copy meanwhile, which is the document now.
+                        if (lastRequest?.uri == uri) document.lentUntold = lent
                         places.keepSettled(uri, document)
                     }
                 }

@@ -6,6 +6,7 @@ package eu.gn33.papricot.feature.home
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.settings.SettingsRepository
 import eu.gn33.papricot.core.storage.BookmarkDao
+import eu.gn33.papricot.core.storage.DocumentAccess
 import eu.gn33.papricot.core.storage.HistoryFiles
 import eu.gn33.papricot.core.storage.HistoryMode
 import eu.gn33.papricot.core.storage.HistoryTables
@@ -45,7 +46,7 @@ class HomeViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val dao = FakeRecentDocumentDao()
     private val permissions = FakeUriPermissions()
-    private val available = mutableSetOf<String>()
+    private val access = mutableMapOf<String, DocumentAccess>()
 
     // DataStore writes on its own scope, with real IO; the tests wait for its results on Dispatchers.IO.
     private val settingsScope = CoroutineScope(Dispatchers.IO + Job())
@@ -63,7 +64,7 @@ class HomeViewModelTest {
             if (it.historyOff) HistoryMode.Off else if (it.incognito) HistoryMode.Incognito else HistoryMode.Recording
         }
         recents = RecentDocuments(Tables(dao), permissions, files, mode, settingsScope)
-        viewModel = HomeViewModel(recents, settings, { it in available }, dispatcher)
+        viewModel = HomeViewModel(recents, settings, { access[it] ?: DocumentAccess.Gone }, dispatcher)
     }
 
     @After
@@ -125,17 +126,21 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun openingAReadableRecentOpensItAndAMissingOneIsReported() = test {
+    fun openingARecentOpensItOrSaysWhetherItIsGoneOrOnlyItsAccessEnded() = test {
         open("content://a", "Atlas.pdf", at = 1)
         open("content://b", "Budget.pdf", at = 2)
-        available += "content://a"
-        val (atlas, budget) = readyWhere { it.others.size == 2 }.others.sortedBy { it.displayName }
+        open("content://c", "Contract.pdf", at = 3)
+        access["content://a"] = DocumentAccess.Readable
+        access["content://c"] = DocumentAccess.Ended
+        val (atlas, budget, contract) = readyWhere { it.others.size == 3 }.others.sortedBy { it.displayName }
 
         viewModel.open(atlas)
         viewModel.open(budget)
+        viewModel.open(contract)
 
-        val events = withContext(Dispatchers.IO) { viewModel.homeEvents.take(2).toList() }
-        assertThat(events).containsExactly(HomeEvent.Open("content://a"), HomeEvent.Missing(budget)).inOrder()
+        val events = withContext(Dispatchers.IO) { viewModel.homeEvents.take(3).toList() }
+        assertThat(events)
+            .containsExactly(HomeEvent.Open("content://a"), HomeEvent.Missing(budget), HomeEvent.AccessEnded(contract)).inOrder()
     }
 
     @Test
@@ -212,7 +217,7 @@ class HomeViewModelTest {
     fun aChangeThatCannotBeStoredIsReported() = test {
         // A file where the settings' folder should be: they can be read (there are none yet), but not written.
         val blocked = folder.newFile("not-a-folder").resolve("settings.pb")
-        val viewModel = HomeViewModel(recents, SettingsRepository.create(blocked, settingsScope), { true }, dispatcher)
+        val viewModel = HomeViewModel(recents, SettingsRepository.create(blocked, settingsScope), { DocumentAccess.Readable }, dispatcher)
 
         viewModel.setHistoryOff(true)
 

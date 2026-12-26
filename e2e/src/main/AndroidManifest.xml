@@ -28,6 +28,13 @@
             </intent-filter>
         </activity>
 
+        <!-- An app that lends other apps its documents, as messengers do. -->
+        <provider
+            android:name="eu.gn33.papricot.e2e.LendingProvider"
+            android:authorities="eu.gn33.papricot.e2e.lending"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <!-- A printer that keeps what it is sent, for the print test. -->
         <service
             android:name="eu.gn33.papricot.e2e.TestPrintService"

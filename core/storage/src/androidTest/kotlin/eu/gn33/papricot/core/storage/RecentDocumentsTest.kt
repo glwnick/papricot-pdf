@@ -63,6 +63,30 @@ class RecentDocumentsTest {
     }
 
     @Test
+    fun aDocumentIsLentOnlyWhileTheListHasItAndTheAppCannotKeepItsAccess() = runTest {
+        permissions.lent += "content://lent"
+        assertThat(recents.isLent("content://lent")).isFalse()
+
+        recents.record("content://lent", "lent.pdf")
+        recents.record("content://kept", "kept.pdf")
+        assertThat(recents.isLent("content://lent")).isTrue()
+        assertThat(recents.isLent("content://kept")).isFalse()
+
+        // Nothing is said about a list that nothing is added to.
+        mode.value = HistoryMode.Incognito
+        assertThat(recents.isLent("content://lent")).isFalse()
+    }
+
+    /** The app's own documents need no grant, so nothing about them ends. */
+    @Test
+    fun aDocumentReadWithoutAGrantIsNotLent() {
+        val own = OddDocumentsProvider.uri(OddDocumentsProvider.WHOLE).toString()
+        val real = ContentUriPermissions(context)
+        assertThat(real.take(own)).isFalse()
+        assertThat(real.isLent(own)).isFalse()
+    }
+
+    @Test
     fun openingAgainMovesItToTheTopAndKeepsItsFavoriteAndPosition() = runTest {
         recents.record("content://a", "a.pdf")
         recents.setFavorite("content://a", true)
@@ -347,6 +371,11 @@ class RecentDocumentsTest {
 
     private class FakePermissions : UriPermissions {
         private val held = mutableSetOf<String>()
+
+        /** Documents another app only lent. */
+        val lent = mutableSetOf<String>()
+
+        override fun isLent(uri: String): Boolean = uri in lent
         var beforeRelease: () -> Unit = {}
 
         override fun take(uri: String): Boolean = held.add(uri).let { true }

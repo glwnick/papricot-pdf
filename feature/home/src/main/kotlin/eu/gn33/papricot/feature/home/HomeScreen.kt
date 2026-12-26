@@ -5,6 +5,7 @@ package eu.gn33.papricot.feature.home
 
 import android.net.Uri
 import androidx.activity.compose.ReportDrawnWhen
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +25,6 @@ import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import eu.gn33.papricot.core.storage.RecentDocument
 import eu.gn33.papricot.core.ui.FilledButton
 import eu.gn33.papricot.core.ui.IncognitoIndicator
+import eu.gn33.papricot.core.ui.MessageHost
 import eu.gn33.papricot.core.ui.focusRing
 import eu.gn33.papricot.core.ui.rememberPdfPicker
 import kotlinx.coroutines.launch
@@ -86,14 +87,18 @@ fun HomeRoute(
         onMissing = { scope.launch { snackbars.replaceWith(resources.getString(UiR.string.ui_no_picker)) } },
         onPicked = onOpenDocument,
     )
+
+    /** Says [message] about a recent that cannot be opened, and offers to take it off the list. */
+    suspend fun sayCannotOpen(document: RecentDocument, @StringRes message: Int) {
+        val text = resources.getString(message, document.displayName)
+        if (snackbars.replaceWith(text, resources.getString(R.string.home_remove))) viewModel.confirmRemove(document)
+    }
     LaunchedEffect(viewModel) {
         viewModel.homeEvents.collect { event ->
             when (event) {
                 is HomeEvent.Open -> onOpenDocument(event.uri.toUri())
-                is HomeEvent.Missing -> launch {
-                    val message = resources.getString(R.string.home_missing, event.document.displayName)
-                    if (snackbars.replaceWith(message, resources.getString(R.string.home_remove))) viewModel.confirmRemove(event.document)
-                }
+                is HomeEvent.Missing -> launch { sayCannotOpen(event.document, R.string.home_missing) }
+                is HomeEvent.AccessEnded -> launch { sayCannotOpen(event.document, R.string.home_access_ended) }
                 HomeEvent.NotSaved -> launch { snackbars.replaceWith(resources.getString(R.string.home_not_saved)) }
                 is HomeEvent.Removed -> launch {
                     var undone = false
@@ -188,7 +193,7 @@ internal fun HomeScreen(
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbars) },
+        snackbarHost = { MessageHost(snackbars) },
     ) { padding ->
         when {
             ready == null -> Unit

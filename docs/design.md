@@ -176,7 +176,7 @@ Color is never the only signal: errors also have text, selected items also have 
 | Empty | Title, one sentence about what the screen is for, one main action. |
 | Loading | Nothing for 400 ms, then a progress indicator with a short label ("Opening…"). For pages, the paper shape with the page's aspect ratio appears at once and fills in, with no spinner; while zooming, the page scales at once and then sharpens. |
 | Error | What happened in plain words, then what the user can do, and the action that helps: "Try again" only when trying again can work, otherwise the alternative ("Open another") as the main button. Errors are announced politely to TalkBack (live region). |
-| Notice | Something the user should know but need not act on, such as a damaged file that was repaired: a snackbar with a close button, after the content shows, never a dialog. |
+| Notice | Something the user should know but need not act on, such as a damaged file that was repaired: a snackbar with a close button, after the content shows, never a dialog. It may offer one action that helps ("Save a copy"). Snackbars are shown through `MessageHost` (`:core:ui`), which puts the buttons below the text when the text is large. |
 | Success | Usually silent: the result is the feedback. A snackbar only when the result is not visible (saved to a folder, copied). |
 | Destructive actions | Undo through a snackbar wherever possible; a confirmation dialog only when the action cannot be undone, naming exactly what will be lost. |
 

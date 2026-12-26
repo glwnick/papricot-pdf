@@ -71,6 +71,18 @@ internal class OpenHistory(
         if (encoded != null) withContext(io) { history.storeThumbnail(uri, encoded) }
     }
 
+    /** Records [document], just opened from [uri], and then has its place and edits kept, now that the history knows it. */
+    suspend fun recordOpen(uri: String, document: ShownDocument, ready: OpenOutcome.Ready, places: PlaceMemory, thumbnail: Boolean) {
+        document.changes.learnFile()
+        record(uri, ready.name, ready.session, thumbnail)
+        // A place kept before may have been lost on the history; edits can be kept only now (docs/adr/0037-unsaved-edits.md).
+        places.has(ready.place)
+        document.changes.keeper.offer(edited = document.changes.everEdited)
+    }
+
+    /** Whether [uri], once recorded, will not open from the recent documents later ([DocumentHistory.isLent]). */
+    suspend fun isLent(uri: String): Boolean = withContext(io) { history.isLent(uri) }
+
     private suspend fun firstPage(session: DocumentSession): ByteArray {
         val page = PageIndex(0)
         val size = session.pageSize(page)

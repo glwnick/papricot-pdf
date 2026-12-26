@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import eu.gn33.papricot.core.settings.SettingsRepository
+import eu.gn33.papricot.core.storage.DocumentAccess
 import eu.gn33.papricot.core.storage.DocumentAvailability
 import eu.gn33.papricot.core.storage.RecentDocument
 import eu.gn33.papricot.core.storage.RecentDocuments
@@ -52,8 +53,11 @@ sealed interface HomeUiState {
 sealed interface HomeEvent {
     data class Open(val uri: String) : HomeEvent
 
-    /** [document] can no longer be read: deleted, moved, or no longer shared with the app. */
+    /** [document] is no longer there: deleted or moved. */
     data class Missing(val document: RecentDocument) : HomeEvent
+
+    /** The app may no longer read [document], which may well still be there (docs/adr/0063-lent-documents.md). */
+    data class AccessEnded(val document: RecentDocument) : HomeEvent
 
     /** [document] is off the list until the user undoes it, or is removed for good ([HomeViewModel.confirmRemove]). */
     data class Removed(val document: RecentDocument) : HomeEvent
@@ -110,11 +114,16 @@ class HomeViewModel internal constructor(
         query.value = text
     }
 
-    /** Opens [document] if it can still be read, otherwise reports it missing. */
+    /** Opens [document] if it can still be read, otherwise says why not. */
     fun open(document: RecentDocument) {
         viewModelScope.launch {
-            val readable = withContext(io) { availability.isAvailable(document.uri) }
-            events.send(if (readable) HomeEvent.Open(document.uri) else HomeEvent.Missing(document))
+            events.send(
+                when (withContext(io) { availability.accessTo(document.uri) }) {
+                    DocumentAccess.Readable -> HomeEvent.Open(document.uri)
+                    DocumentAccess.Ended -> HomeEvent.AccessEnded(document)
+                    DocumentAccess.Gone -> HomeEvent.Missing(document)
+                },
+            )
         }
     }
 

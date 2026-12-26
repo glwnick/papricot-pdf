@@ -101,7 +101,7 @@ abstract class AppModule {
         ): RecentDocuments =
             RecentDocuments(
                 tables = database,
-                permissions = ContentUriPermissions(context.contentResolver),
+                permissions = ContentUriPermissions(context),
                 files = HistoryFiles(
                     thumbnails = ThumbnailStore(
                         directory = File(context.cacheDir, THUMBNAILS_FOLDER),

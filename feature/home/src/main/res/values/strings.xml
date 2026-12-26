@@ -21,6 +21,7 @@
     <string name="home_removed">Removed “%1$s” from recent files</string>
     <string name="home_undo">Undo</string>
     <string name="home_missing">“%1$s” is no longer available</string>
+    <string name="home_access_ended">Access to “%1$s” has ended. Open it again from the app it came from.</string>
     <string name="home_not_saved">The change was not saved. Your storage may be full.</string>
     <string name="home_remove">Remove</string>
     <string name="home_cancel">Cancel</string>

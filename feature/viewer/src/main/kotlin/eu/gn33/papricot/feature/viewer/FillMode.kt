@@ -5,7 +5,6 @@ package eu.gn33.papricot.feature.viewer
 
 import android.content.res.Resources
 import androidx.activity.compose.BackHandler
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
@@ -46,7 +45,6 @@ import eu.gn33.papricot.feature.viewer.canvas.FieldInUse
 import eu.gn33.papricot.feature.viewer.canvas.FieldNames
 import eu.gn33.papricot.feature.viewer.canvas.awaitView
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -389,17 +387,7 @@ internal fun FormNotice(document: ShownDocument, mode: FillMode, messages: Snack
         // What came of checking the signatures comes first, as it says whether to trust what the page shows.
         snapshotFlow { document.renderer.isViewComplete && !document.signaturesUntold }.first { it }
         // Told only once it went: the notice leaves with the composition once told. It goes once the screen is busy.
-        val result = if (busy()) {
-            null
-        } else {
-            coroutineScope {
-                val busied = launch {
-                    snapshotFlow { busy() }.first { it }
-                    messages.currentSnackbarData?.dismiss()
-                }
-                messages.showSnackbar(message, action, withDismissAction = true, SnackbarDuration.Long).also { busied.cancel() }
-            }
-        }
+        val result = messages.showUnlessBusy(message, action, busy)
         document.formUntold = false
         if (result == SnackbarResult.ActionPerformed && !busy()) mode.start()
     }

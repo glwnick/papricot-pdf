@@ -345,7 +345,7 @@ private fun DocumentView(
     // Over the document and a panel beside it alike, as the navigation bar is.
     CompositionLocalProvider(LocalInkLayer provides annotate.ink) { NavigationBarBackdrop(controlsShown) }
     OpenPanel(panel, document, { canvas.currentPage }, layout, { chosenLayout = it }, reading, goToPage) { panel = Panel.None }
-    SignatureNotice(document, messages) { sidePanel = Panel.Signatures }
+    DocumentNotices(document, messages, busy = { modes.isOn || search.isOpen }, saveCopy) { sidePanel = Panel.Signatures }
     DocumentDialogs(document, bookmarks, links, messages, notes, annotate, wholeEdits, modes.fill)
 }
 

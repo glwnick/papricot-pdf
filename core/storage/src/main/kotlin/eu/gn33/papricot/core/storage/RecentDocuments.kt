@@ -4,9 +4,12 @@
 package eu.gn33.papricot.core.storage
 
 import android.content.ContentResolver
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteException
 import android.net.Uri
+import android.os.Process
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
@@ -42,6 +45,12 @@ interface DocumentHistory {
     suspend fun record(uri: String, displayName: String): Boolean
 
     suspend fun storeThumbnail(uri: String, jpeg: ByteArray)
+
+    /**
+     * Whether [uri] is on the list but was only lent to the app, so it will not open from there once Android ends the
+     * loan, usually when the reader leaves the document (docs/adr/0063-lent-documents.md).
+     */
+    suspend fun isLent(uri: String): Boolean = false
 
     /** Where the reader was in [uri]; null for a document the history does not know. */
     suspend fun place(uri: String): DocumentPlace?
@@ -255,6 +264,8 @@ class RecentDocuments(
         if (!recordsNothing()) list.withLock { if (find(uri) != null) thumbnails.save(uri, jpeg) }
     }
 
+    override suspend fun isLent(uri: String): Boolean = !recordsNothing() && find(uri) != null && permissions.isLent(uri)
+
     /** Kept only while recording, for documents on the list; a log goes with its entry. */
     override val unsavedEdits: UnsavedEdits = HistoryUnsavedEdits(edits, scope) { uri ->
         !recordsNothing() && list.withLock { find(uri) != null }
@@ -379,12 +390,17 @@ interface UriPermissions {
 
     fun release(uri: String)
 
+    /** Whether the app can read [uri] only through a grant that Android will end, which it could not [take]. */
+    fun isLent(uri: String): Boolean = false
+
     /** The URIs the app holds a persistable read permission for. */
     fun held(): Set<String>
 }
 
-/** [UriPermissions] of the app, through [resolver]. */
-class ContentUriPermissions(private val resolver: ContentResolver) : UriPermissions {
+/** [UriPermissions] of the app, whose [context] it is. */
+class ContentUriPermissions(private val context: Context) : UriPermissions {
+    private val resolver: ContentResolver get() = context.contentResolver
+
     // Write access too where it was granted, so a document opened again from the recent documents can be saved
     // (docs/adr/0036-saving.md); a provider that granted only reading keeps only that.
     override fun take(uri: String): Boolean {
@@ -414,6 +430,14 @@ class ContentUriPermissions(private val resolver: ContentResolver) : UriPermissi
             }
         }
     }
+
+    /** A file read without any grant, as the app's own or one open to every app, is not lent: it stays readable. */
+    override fun isLent(uri: String): Boolean = uri !in held() && context.checkUriPermission(
+        Uri.parse(uri),
+        Process.myPid(),
+        Process.myUid(),
+        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+    ) == PackageManager.PERMISSION_GRANTED
 
     override fun held(): Set<String> = resolver.persistedUriPermissions.filter { it.isReadPermission }.mapTo(
         HashSet()

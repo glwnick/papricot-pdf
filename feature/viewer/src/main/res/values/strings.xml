@@ -126,6 +126,8 @@
     <string name="viewer_error_engine">The PDF engine stopped. Try again.</string>
     <string name="viewer_try_again">Try again</string>
     <string name="viewer_repaired">This file is damaged. It was repaired to open it, but some content may be missing.</string>
+    <string name="viewer_lent">This file was only shared for now and may not open again later.</string>
+    <string name="viewer_lent_action">Save a copy</string>
     <string name="viewer_page_damaged">Page %1$d is damaged and can’t be shown.</string>
     <string name="viewer_bookmarks">Bookmarks</string>
     <string name="viewer_annotations">Annotations</string>
