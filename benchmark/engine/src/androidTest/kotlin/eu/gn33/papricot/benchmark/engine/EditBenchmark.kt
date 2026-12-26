@@ -83,16 +83,13 @@ class EditBenchmark(private val kind: EngineKind) {
         }
     }
 
+    /** Always of the same square: with a new one each time, the page filled up and each redo took longer than the last. */
     @Test
     fun redoInLargeDocument() {
         val session = editedSession()
+        runBlocking { session.edit(ADD) }
         benchmark.measureRepeated {
-            runWithMeasurementDisabled {
-                runBlocking {
-                    session.edit(ADD)
-                    session.undo()
-                }
-            }
+            runWithMeasurementDisabled { runBlocking { session.undo() } }
             runBlocking { session.redo() }
         }
     }
