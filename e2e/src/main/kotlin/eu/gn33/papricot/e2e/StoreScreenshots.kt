@@ -156,6 +156,8 @@ class StoreScreenshots {
         openSettings()
         // The privacy section from its heading down, scrolled by touch as a user does, so the bar takes its scrolled tone:
         // the heading is dragged to just below the top bar, slowly, and the drag ends where it is.
+        repeat(MAX_SWIPES) { if (!app.shows(By.text(app.string("settings_privacy")))) swipeUp() }
+        settle()
         val heading = app.find(By.text(app.string("settings_privacy"))).visibleBounds
         val top = (app.device.displayHeight * PRIVACY_TOP).toInt()
         app.device.swipe(heading.centerX(), heading.centerY(), heading.centerX(), top, SWIPE_STEPS)

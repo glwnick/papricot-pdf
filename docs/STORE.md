@@ -6,14 +6,14 @@ Rules: the title stays within 30 characters, the short description within 80 and
 `scripts/check-store-listing.py` (part of `scripts/check-all.sh`) checks the lengths, the brands and the pictures.
 The pictures are in `store/`: `icon_512.png`, `feature_graphic.png` (drawn by `scripts/store-art.sh`), and the screenshots in `store/screenshots/phone/` and `store/screenshots/tablet/` (taken by `scripts/store-shots.sh`), in the order of the captions below.
 
-Papricot was a reader until 0.2.1; 0.3.0 annotates, and the texts say what it does in that version alone.
-Forms, signatures, page organization, scanning and the rest of `PLAN.md` section 15 are named only in the version that brings them: a store listing that promises what the app cannot do breaks Google Play's metadata policy.
+Papricot was a reader until 0.2.1; 0.3.0 annotates and 0.3.5 fills in forms and signs, and the texts say what it does in that version alone.
+Page organization, scanning and the rest of `PLAN.md` section 15 are named only in the version that brings them: a store listing that promises what the app cannot do breaks Google Play's metadata policy.
 
 ## English
 
 **Title:** Papricot PDF: Reader & Editor
 
-**Short description:** Read and annotate PDFs privately. No ads, no account, no internet access.
+**Short description:** Read, annotate, fill in and sign PDFs privately. No ads, no internet access.
 
 **Full description:**
 
@@ -26,10 +26,10 @@ It is built to be fast: documents open in a moment, pages stay sharp at any zoom
 Reading
 - Scroll continuously, turn single pages, or see two pages side by side, with right-to-left page order for books that need it.
 - Double tap to zoom into the column or paragraph under your finger.
-- See the page you are on and how many there are beside the scroll bar, and jump to any page with its previews, or by page number and page label.
+- See where you are beside the scroll bar, and jump to any page with its previews, or by page number and label.
 - Page thumbnails, the table of contents, and links that jump within the document, with a way back.
-- Search the whole document as you type, with match case and whole words.
-- Select text to copy it, share it, or look it up in a dictionary or translator app you have.
+- Search the whole document as you type.
+- Select text to copy, share, or look up in a dictionary or translator app you have.
 - Night mode that keeps photos in their true colors, sepia, and your own paper and ink colors.
 - Bookmarks, and every document reopens where you left it.
 - Document properties, and printing through your device's print services.
@@ -45,17 +45,24 @@ Annotating
 - See every annotation in the document in one list, and jump to any of them.
 - Add bookmarks to the document's table of contents, and flatten annotations into the pages.
 
+Filling in and signing
+- Fill in form fields, checkboxes, lists and dates, and go from field to field.
+- Forms calculate their totals as you fill them in, and you see which required fields are missing.
+- Draw or type your signature, or take it from a picture, and place it on the page; saved signatures are encrypted, and can be locked with your fingerprint, face or screen lock.
+- Sign digitally with a certificate from a file, from Android, or one you make in the app.
+- Check digital signatures: who signed, and whether the document was changed since.
+
 Your documents, your business
 - Opens the files you pick, anywhere Android can reach them: your device, a memory card, or a cloud storage app you use.
 - Opens password-protected PDFs; the password is never saved.
-- Your changes go into the file only when you save, after the new file has been checked, or into a copy you choose; other PDF apps show your annotations.
-- Changes you have not saved yet are kept if the app or your device stops, and offered back the next time you open the document.
-- Digital signatures stay valid where the file allows, and you are asked first when a save would break them.
+- Changes go into the file only when you save, once the new file is checked, or into a copy you choose; other PDF apps show your annotations.
+- Changes not saved yet are kept if the app or your device stops, and offered back the next time you open the document.
+- Digital signatures stay valid where the file allows, and you are asked before a save would break them.
 - Repairs damaged files where it can, and tells you when it did.
 - Incognito mode remembers nothing about the files you open.
 - Hide the app's content from screenshots and the recent apps screen.
 - Nothing goes into cloud backups, crash reports stay on your device unless you share one, and one tap deletes everything the app keeps.
-- Every document is read in an isolated part of the app that can reach nothing else, so a harmful file has nowhere to go.
+- Every document is read in an isolated part of the app that can reach nothing else, so a harmful file gets nowhere.
 
 Built for everyone
 - Screen readers read the pages, in the right order when the document is tagged.
@@ -92,7 +99,7 @@ Check each against the console's own help when filling it in, as Google changes 
 ### Store settings
 
 - **Category:** Productivity.
-- **Tags:** "PDF reader", "PDF editor" and "Document viewer", or the nearest the console offers; none that suggests forms, signing, scanning or cloud storage until the app does it.
+- **Tags:** "PDF reader", "PDF editor" and "Document viewer", or the nearest the console offers; none that suggests scanning or cloud storage until the app does it.
 - **Email:** contact.gn33@gmail.com.
 - **Website:** `https://gn33.eu/papricot/`.
 
@@ -126,12 +133,12 @@ Check each against the console's own help when filling it in, as Google changes 
   - With "No", the console skips the questions about encryption in transit and deletion requests; the app has no account, so there is no account deletion to describe.
 - **Advertising ID:** no, the app does not use it (it is not in the merged manifest: no `AD_ID` permission).
 - **Government apps, financial features, health, news, COVID-19, children's apps:** no to each.
-- **Sensitive permissions:** none to declare. The app asks for no runtime permission at all; it reaches files only through Android's file picker and the apps that send it a file.
+- **Sensitive permissions:** none to declare. The app asks for no runtime permission at all (`USE_BIOMETRIC`, for the optional lock of saved signatures, is granted by Android without asking and reaches no biometric data); it reaches files only through Android's file picker and the apps that send it a file.
 - **Foreground services, exact alarms, accessibility services, VPN, all-files access, package visibility:** none used.
 
 ### Account and policy
 
 - **Trader status (EU Digital Services Act):** non-trader, while the app is free, has no ads, earns nothing and is not part of a business. Donations or a business registration may change that; check the console's guidance then.
-- **Export compliance:** the app uses only the encryption built into the PDF format and Android (reading encrypted PDFs); it is open source and publicly available, which usually qualifies for the publicly available exemption. Confirm for the publisher's country when the console asks.
+- **Export compliance:** the app uses only standard, published encryption (reading encrypted PDFs, digital signatures, and Android's keystore for saved signatures and certificates); it is open source and publicly available, which usually qualifies for the publicly available exemption. Confirm for the publisher's country when the console asks.
 - **Source code:** the app is AGPL; the repository must be public (or the source otherwise offered) by the time the first build reaches anyone outside the publisher's own testing, as the About screen links to it.
 - **Trademark:** "PDF" is used descriptively only; a TMview search for "Papricot" (classes 9 and 42) is due before the listing goes public.

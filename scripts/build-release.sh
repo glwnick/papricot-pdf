@@ -64,8 +64,9 @@ echo "  targets API $target, permissions: ${permissions:-none}"
 
 # Google Play has asked new apps and updates for API 36 since 2026-08-31.
 [ "$target" -ge 36 ] || fail "Google Play wants API 36 or newer: targetSdk in gradle/libs.versions.toml"
-[ "$permissions" = "eu.gn33.papricot.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" ] ||
-  fail "the privacy policy says the app asks for no permission (docs/PRIVACY.md): $permissions"
+# The app's allowlist: AndroidX's private permission, and the lock of saved signatures (docs/adr/0057-signature-vault.md).
+allowed="$(sed -e '/^#/d' -e '/^$/d' -e 's/${applicationId}/eu.gn33.papricot/' app/permissions-allowlist.txt | sort | xargs)"
+[ "$permissions" = "$allowed" ] || fail "permissions differ from app/permissions-allowlist.txt: $permissions"
 [ "$(grep -c 'android:debuggable="true"' "$manifest" || true)" -eq 0 ] || fail "the bundle is debuggable"
 # Google Play reads the R8 mapping and the native symbols from the bundle, for readable crash stacks in its console.
 contents="$(unzip -Z1 "$OUT")"

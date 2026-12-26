@@ -14,10 +14,11 @@ Papricot is on [Google Play](https://play.google.com/store/apps/details?id=eu.gn
 
 Version 0.1 is a fast, private reader: recent files, continuous and page-by-page layouts, smart zoom, search, text selection, table of contents and links, thumbnails, bookmarks, night and sepia reading modes, printing, incognito mode, and documents of thousands of pages.
 Version 0.3 annotates: pen and highlighter with stylus pressure and palm rejection, text markup, shapes, text boxes, notes with replies, stamps, selecting, moving, restyling and erasing, an annotation list, bookmarks into the outline, and flattening.
+Version 0.3.5 fills in forms, with their calculations and a list of what is missing, and signs: handwritten signatures kept encrypted on the device, and digital signatures with a certificate, made and checked.
 Saving writes a checked file into the original or a copy, unsaved edits survive the app stopping, and other PDF readers show the annotations as Papricot draws them.
 Every PDF is parsed in an isolated process with no access to the app's data.
 
-Next, following [the plan](PLAN.md): forms, handwritten and digital signatures, page organization (merge, split, reorder, rotate), compression, encryption, true redaction, scanning and OCR.
+Next, following [the plan](PLAN.md): page organization (merge, split, reorder, rotate), compression, encryption, true redaction, scanning and OCR.
 
 ## Building
 

@@ -14,6 +14,12 @@ Version code 2 (0.1.1) was built but never uploaded.
 
 The "What's new" text for each version, as entered in the Play Console (at most 500 characters).
 
+### 0.3.5
+
+- Fill in PDF forms: text, checkboxes, lists and dates, with the form's own calculations and a check for missing fields.
+- Sign documents: draw, type or photograph your signature and place it on the page. You can lock saved signatures with your fingerprint, face or screen lock.
+- Sign digitally with a certificate, and check who signed a document and whether it was changed since.
+
 ### 0.3.0
 
 - Annotate your PDFs: draw with a pen or highlighter (with stylus pressure and palm rejection), mark text, add shapes, text boxes, notes with replies and stamps.
