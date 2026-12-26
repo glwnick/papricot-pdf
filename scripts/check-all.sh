@@ -136,6 +136,10 @@ if $run_device_tests; then
   echo "==> Details of documents on all connected devices (docs/adr/0073-tools-and-document-details.md)"
   python3 -I tools/corpus/check-details.py
 
+  # CorpusProtectionTest gave the encrypted corpus files new passwords; other readers must open them with both, and only so.
+  echo "==> Protected files on all connected devices (docs/adr/0074-password-protection.md)"
+  python3 -I tools/corpus/check-protected.py
+
   # CorpusTextMarkupTest saved files with text marked in each way; Poppler and Ghostscript must draw the marks alike.
   echo "==> Marked corpus files on all connected devices (docs/adr/0039-text-markup.md)"
   python3 -I tools/corpus/check-marked.py

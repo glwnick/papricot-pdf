@@ -225,7 +225,8 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
                         keyBits = encryptionKeyBits.takeIf { it > 0 },
                     )
                 },
-                denied = DocumentPermission.entries.filterTo(mutableSetOf()) { deniedPermissions and (1 shl it.ordinal) != 0 },
+                denied = permissionsIn(deniedPermissions),
+                deniedToOthers = permissionsIn(deniedToOthers),
             ),
             // From the engine's process: a negative count is no signature at all.
             signatureCount = signatureCount.coerceAtLeast(0),
@@ -239,3 +240,7 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
         )
     }
 }
+
+/** The permissions whose bits are set in [bits]. */
+private fun permissionsIn(bits: Int): Set<DocumentPermission> =
+    DocumentPermission.entries.filterTo(mutableSetOf()) { bits and (1 shl it.ordinal) != 0 }

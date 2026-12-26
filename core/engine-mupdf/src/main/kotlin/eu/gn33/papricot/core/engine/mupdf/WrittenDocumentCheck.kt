@@ -68,7 +68,7 @@ internal object WrittenDocumentCheck {
     private fun problemWith(opened: Document, password: DocumentPassword?, document: PDFDocument, editedPages: Set<Int>): String? {
         val written = opened as? PDFDocument ?: return "The written document is not a PDF"
         return when {
-            written.needsPassword() && (password == null || !written.authenticatePassword(password.value)) ->
+            written.needsPassword() && (password == null || !written.opensWith(password)) ->
                 "The written document does not take the password"
             written.wasRepaired() -> "The written document needed repair"
             written.countPages() != document.countPages() -> "The written document has other pages"

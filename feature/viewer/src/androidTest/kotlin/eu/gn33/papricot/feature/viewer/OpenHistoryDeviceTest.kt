@@ -121,8 +121,8 @@ class OpenHistoryDeviceTest {
             return true
         }
 
-        override suspend fun storeThumbnail(uri: String, jpeg: ByteArray) {
-            thumbnails[uri] = jpeg
+        override suspend fun storeThumbnail(uri: String, jpeg: ByteArray?) {
+            if (jpeg == null) thumbnails.remove(uri) else thumbnails[uri] = jpeg
         }
 
         val places = ConcurrentHashMap<String, DocumentPlace>()

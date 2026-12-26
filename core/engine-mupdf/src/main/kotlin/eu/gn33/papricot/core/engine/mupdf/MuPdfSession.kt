@@ -30,6 +30,7 @@ import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.NewSignature
 import eu.gn33.papricot.core.engine.api.PageAreaKind
+import eu.gn33.papricot.core.engine.api.Protection
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.engine.api.SaveReport
@@ -421,6 +422,20 @@ class MuPdfSession internal constructor(
         saves.destroyReplaced(inUse, ::closeQuietly)
         report
     }
+
+    override suspend fun protect(protection: Protection, target: WritableDocumentFile, owner: DocumentPassword?): Boolean =
+        access(cancellable = false) {
+            val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
+            try {
+                DocumentProtector.mayProtect(current, password, owner).also { allowed ->
+                    if (allowed) DocumentProtector.write(editableJournal, current, target, protection, saves)
+                }
+            } catch (e: IOException) {
+                throw DocumentDamagedException(null, e)
+            } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+                throw DocumentDamagedException(null, e)
+            }
+        }
 
     override suspend fun extractPages(pages: List<PageIndex>, target: WritableDocumentFile) {
         access(cancellable = true) { abort ->

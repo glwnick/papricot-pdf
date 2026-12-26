@@ -44,7 +44,8 @@ interface DocumentHistory {
     @IgnorableReturnValue
     suspend fun record(uri: String, displayName: String): Boolean
 
-    suspend fun storeThumbnail(uri: String, jpeg: ByteArray)
+    /** Keeps [jpeg] as the thumbnail of [uri], in place of the one it has; with null it has none any more. */
+    suspend fun storeThumbnail(uri: String, jpeg: ByteArray?)
 
     /**
      * Whether [uri] is on the list but was only lent to the app, so it will not open from there once Android ends the
@@ -86,7 +87,7 @@ interface DocumentHistory {
 
         override suspend fun record(uri: String, displayName: String): Boolean = false
 
-        override suspend fun storeThumbnail(uri: String, jpeg: ByteArray) = Unit
+        override suspend fun storeThumbnail(uri: String, jpeg: ByteArray?) = Unit
 
         override suspend fun place(uri: String): DocumentPlace? = null
 
@@ -264,9 +265,13 @@ class RecentDocuments(
     /**
      * Keeps the thumbnail of a document on the list; with history off, or for one not on it, nothing. A thumbnail
      * that cannot be written (the storage is full) is left out: it is a convenience, and comes back on the next open.
+     * One is taken away whatever the history may write.
      */
-    override suspend fun storeThumbnail(uri: String, jpeg: ByteArray) {
-        if (!recordsNothing()) list.withLock { if (find(uri) != null) thumbnails.save(uri, jpeg) }
+    override suspend fun storeThumbnail(uri: String, jpeg: ByteArray?) {
+        if (jpeg != null && recordsNothing()) return
+        list.withLock {
+            if (jpeg == null) thumbnails.delete(uri) else if (find(uri) != null) thumbnails.save(uri, jpeg)
+        }
     }
 
     override suspend fun isLent(uri: String): Boolean = !recordsNothing() && find(uri) != null && permissions.isLent(uri)

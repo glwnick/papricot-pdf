@@ -95,9 +95,14 @@ data class PdfVersion(val major: Int, val minor: Int) {
 
 /**
  * How a document is protected: its [encryption], if it is encrypted, and the uses its author does not allow ([denied]),
- * as they apply to the reader: a document opened with its owner password denies nothing.
+ * as they apply to the reader: a document opened with its owner password denies nothing. [deniedToOthers] is what it denies to
+ * whoever does not give that password.
  */
-data class DocumentSecurity(val encryption: Encryption? = null, val denied: Set<DocumentPermission> = emptySet())
+data class DocumentSecurity(
+    val encryption: Encryption? = null,
+    val denied: Set<DocumentPermission> = emptySet(),
+    val deniedToOthers: Set<DocumentPermission> = denied,
+)
 
 /** How a document is encrypted: with [method], using a key of [keyBits] bits, if that is known. */
 data class Encryption(val method: EncryptionMethod, val keyBits: Int? = null)

@@ -29,6 +29,7 @@ internal enum class Panel(val isAtSide: Boolean = false) {
     Tools,
     Split,
     Pictures,
+    Protection,
     Details,
     Properties,
 }
@@ -62,6 +63,7 @@ internal fun OpenPanel(
         Panel.ReadingMode -> ReadingModeSheet(reading.colors, onChange = reading.onChange, onDismiss = onClose)
         Panel.ReadingOptions -> ReadingOptionsSheet(reading.options, onChange = reading.onOptionsChange, onDismiss = onClose)
         Panel.Tools -> ToolsSheet(tools, onDismiss = onClose)
+        Panel.Protection -> ProtectionDialog(document, onDismiss = onClose)
         Panel.Details -> DetailsDialog(document, messages, scope, onDismiss = onClose)
         Panel.Split -> SplitDialog(document, onDismiss = onClose)
         Panel.Pictures -> PicturesDialog(document, page, onDismiss = onClose)

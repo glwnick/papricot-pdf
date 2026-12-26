@@ -27,6 +27,7 @@ import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.PageChange
 import eu.gn33.papricot.core.engine.api.PagesChange
 import eu.gn33.papricot.core.engine.api.PagesPlan
+import eu.gn33.papricot.core.engine.api.Protection
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.engine.api.SaveReport
@@ -136,12 +137,12 @@ class FakeDocumentEngine : DocumentEngine {
         val document = fakeSource?.document
         val required = document?.password
         // Like a real engine, a document opened with its owner's password may do everything.
-        val owner = required != null && password != null && password.value == document.ownerPassword
+        val owner = required != null && password != null && password.composed == document.ownerPassword
         return when {
             fakeSource == null || document == null -> OpenResult.Failed(OpenFailure.Unreadable)
             fakeSource.isClosed -> OpenResult.Failed(OpenFailure.ReadError)
             required != null && password == null -> OpenResult.PasswordRequired
-            required != null && password?.value != required && !owner -> OpenResult.IncorrectPassword
+            required != null && password?.composed != required && !owner -> OpenResult.IncorrectPassword
             else -> {
                 val opened = if (owner) document.copy(security = document.security.copy(denied = emptySet())) else document
                 OpenResult.Opened(synchronized(lock) { FakeSession(opened, generation).also(openSessions::add) })
@@ -476,6 +477,19 @@ class FakeDocumentEngine : DocumentEngine {
             )
             take(step)
             return EditResult(emptyList(), state(), outlineChanged = plan != null, pages = change)
+        }
+
+        override suspend fun protect(protection: Protection, target: WritableDocumentFile, owner: DocumentPassword?): Boolean {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            val isOwner = owner != null && owner.composed == document.ownerPassword
+            if (document.security.denied.isNotEmpty() && !isOwner) return false
+            try {
+                savedDocuments.write(written.with(protection), target)
+            } catch (e: IOException) {
+                throw DocumentDamagedException(null, e)
+            }
+            return true
         }
 
         override suspend fun extractPages(pages: List<PageIndex>, target: WritableDocumentFile) {

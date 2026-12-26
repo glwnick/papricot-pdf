@@ -95,6 +95,9 @@ class ShownFile internal constructor(
     /** Pages on their way into files of their own. */
     internal val export = PageExport(changes, tools, scope, engineStopped)
 
+    /** The document on its way to another protection. */
+    internal val protection = DocumentProtection(changes, tools, scope, engineStopped)
+
     /** The document on its way to be signed digitally, for the screen that signs it. */
     internal var signing: DigitalSigning? = null
         private set
@@ -121,6 +124,7 @@ class ShownFile internal constructor(
         insertion.close()
         export.stop()
         signing?.forget()
+        protection.forget()
         changes.close()
     }
 

@@ -25,6 +25,7 @@ internal fun DocumentNotices(
     saveCopy: () -> Unit,
     showSignatures: () -> Unit,
 ) {
+    ReopenedNotice(document, messages)
     SignatureNotice(document, messages, showSignatures)
     LentNotice(document, messages, busy, saveCopy)
 }

@@ -11,6 +11,18 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.flow.first
 
+/** Tells the reader once that [document] was opened again with what they asked for ([Reopening]). */
+@Composable
+internal fun ReopenedNotice(document: ShownDocument, messages: SnackbarHostState) {
+    val news = document.newsUntold ?: return
+    val message = stringResource(news)
+    LaunchedEffect(document) {
+        snapshotFlow { document.renderer.isViewComplete }.first { it }
+        messages.showSnackbar(message)
+        document.newsUntold = null
+    }
+}
+
 /**
  * Tells the reader once that the file is damaged and was repaired to open it, so they know why something may be missing:
  * calmly, after the document shows, and gone by itself. It shows every time such a file is opened, but not

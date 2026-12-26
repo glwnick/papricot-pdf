@@ -22,8 +22,13 @@ import kotlin.math.min
  * any moment. The steps are named in system traces through [trace].
  */
 internal class DocumentOpener(private val engine: DocumentEngine, private val trace: TraceSections) {
-    /** Off the main thread: reads the document and opens it at [place], which is read meanwhile. */
-    suspend fun readAndOpen(opening: OpenResources, request: DocumentRequest, place: Deferred<ReadingPlace>): OpenOutcome {
+    /** Off the main thread: reads the document and opens it, with [password], at [place], which is read meanwhile. */
+    suspend fun readAndOpen(
+        opening: OpenResources,
+        request: DocumentRequest,
+        password: DocumentPassword?,
+        place: Deferred<ReadingPlace>,
+    ): OpenOutcome {
         val source = try {
             trace.section(TRACE_READ_SOURCE) { request.open() }
         } catch (expected: IOException) {
@@ -34,7 +39,7 @@ internal class DocumentOpener(private val engine: DocumentEngine, private val tr
         return when {
             source == null -> OpenOutcome.Failed(ViewerUiState.Failed.Reason.ReadError)
             !opening.adopt(source) -> OpenOutcome.Abandoned
-            else -> openInEngine(opening, source, password = null, place)
+            else -> openInEngine(opening, source, password, place)
         }
     }
 

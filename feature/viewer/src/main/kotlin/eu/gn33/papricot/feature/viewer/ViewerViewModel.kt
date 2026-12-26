@@ -138,12 +138,32 @@ class ViewerViewModel internal constructor(
     private val places = PlaceMemory(history)
     private val openHistory = OpenHistory(history, runtime.thumbnails, workDispatcher, imageDispatcher)
 
-    private val tools = DocumentTools(engine, sources, files, runtime.settings, workDispatcher)
+    /** Opens the document shown where the reader is in it, once it is written with another protection. */
+    private val reopening = Reopening { copy, password, news ->
+        val shown = lastRequest?.uri ?: return@Reopening
+        val request = UriRequest((copy ?: shown).toUri(), sources)
+        val place = (mutableState.value as? ViewerUiState.Showing)?.document?.place
+        if (copy != null) copies.saved(shown, copy)
+        lastRequest = request
+        placeAtFailure = place
+        reopened = Reopened(password, news)
+        open(request)
+    }
+
+    /** How [open] opens the document shown again; taken by it at once, so the password stays nowhere. */
+    private var reopened: Reopened? = null
+
+    private class Reopened(val password: DocumentPassword?, val news: Int)
+
+    private val tools = DocumentTools(engine, sources, files, runtime.settings, workDispatcher, reopening)
     private val editTerms = EditTerms(history.unsavedEdits, runtime.settings.formScripts)
 
     /** Whether the open document needed a password: its content then stays out of the history (no thumbnail). */
     private var passwordGiven = false
     private var lastRequest: DocumentRequest? = null
+
+    /** What the reader is told once the document being opened shows, as a string resource, or null. */
+    private var newsOnceShown: Int? = null
 
     /** Whether the app has left the screen. */
     private var hidden = false
@@ -196,21 +216,23 @@ class ViewerViewModel internal constructor(
         return uri
     }
 
-    /** Opens a document where the reader left it. */
+    /** Opens a document where the reader left it; the one shown, if it was written with another protection, as [reopening] says. */
     fun open(request: DocumentRequest) {
+        val again = reopened.also { reopened = null }
         // Trying again after a failure returns to the place even of a document the history does not know.
         val failedAt = placeAtFailure.takeIf { request === lastRequest }
-        closeDocument()
+        closeDocument(keepRequest = again != null)
+        newsOnceShown = again?.news
         lastRequest = request
         placeAtFailure = failedAt
-        passwordGiven = false
+        passwordGiven = again?.password != null
         mutableState.value = ViewerUiState.Opening
         val opening = OpenResources().also { resources = it }
         // Read while the document opens, which takes longer, so it costs no time.
         val place = viewModelScope.async(workDispatcher) { failedAt ?: places.of(request.uri) }
         openingPlace = place
         documentJob = viewModelScope.launch {
-            apply(withContext(workDispatcher) { opener.readAndOpen(opening, request, place) })
+            apply(withContext(workDispatcher) { opener.readAndOpen(opening, request, again?.password, place) })
         }
     }
 
@@ -316,7 +338,7 @@ class ViewerViewModel internal constructor(
             val contents = DocumentContents(reading, viewModelScope, workDispatcher, asked, print, changes.pageVersions)
             val document = ShownDocument(file, renderer, previews, sizes.estimated(), contents, ready.place)
             shows.start(ShownPages(document, renderer, previews, sizes, bookmarks))
-            document.haveYetToTell(session.info)
+            document.haveYetToTell(session.info, newsOnceShown)
             places.has(ready.place)
             mutableState.value = ViewerUiState.Showing(document, bookmarks)
             coroutineScope {
@@ -390,8 +412,12 @@ class ViewerViewModel internal constructor(
     }
 }
 
-/** What the reader is told once of a document with this [info]: that it was repaired, what its signatures are, and that it is a form. */
-private fun ShownDocument.haveYetToTell(info: DocumentInfo) {
+/**
+ * What the reader is told once of a document with this [info]: the [news], if it was opened again, that it was repaired, what its
+ * signatures are, and that it is a form.
+ */
+private fun ShownDocument.haveYetToTell(info: DocumentInfo, news: Int?) {
+    newsUntold = news
     repairUntold = info.repaired
     signaturesUntold = contents.signatures.hasAny
     contents.signatures.start()

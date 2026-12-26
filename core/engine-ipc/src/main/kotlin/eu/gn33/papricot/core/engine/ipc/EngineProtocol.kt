@@ -32,6 +32,9 @@ internal object EngineProtocol {
     /** The file given to write into cannot be written; for extracting pages and for a new document. */
     const val ERROR_NOT_WRITTEN = 6
 
+    /** Only the document's owner may do what was asked; only for protect. */
+    const val ERROR_OWNER_ONLY = 7
+
     // IEngineSession.edit actions
     const val EDIT_ADD = 0
     const val EDIT_CHANGE = 1

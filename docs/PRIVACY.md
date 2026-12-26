@@ -39,6 +39,8 @@ It first writes the new version in its own private storage and checks it, then w
 A picture you pick for a stamp is read once, through Android's picker, and kept in memory until you leave the document; once you place it, it is part of your document.
 
 If a document has a password, you type it in the app, which uses it only to open that document and keeps it in memory until you close it.
+The same holds for a password you protect a document with: it goes into the document you save, as the PDF standard describes, and nowhere else.
+If you lose it, nobody can recover it, the publisher included.
 It is never saved.
 
 A form can hold small programs that calculate its fields.

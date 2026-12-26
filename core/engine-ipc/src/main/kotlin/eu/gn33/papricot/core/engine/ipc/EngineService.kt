@@ -23,6 +23,7 @@ import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.mupdf.MuPdfDocumentEngine
 import eu.gn33.papricot.core.engine.mupdf.MuPdfSession
 import eu.gn33.papricot.core.model.DocumentInfo
+import eu.gn33.papricot.core.model.DocumentPermission
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.CountDownLatch
 
@@ -132,7 +133,8 @@ class EngineService : Service() {
                         reply.encryptionMethod = it.method.ordinal
                         reply.encryptionKeyBits = it.keyBits ?: -1
                     }
-                    reply.deniedPermissions = denied.fold(0) { bits, permission -> bits or (1 shl permission.ordinal) }
+                    reply.deniedPermissions = bitsOf(denied)
+                    reply.deniedToOthers = bitsOf(deniedToOthers)
                 }
                 reply.takeForm(session.info)
             }
@@ -172,3 +174,7 @@ class EngineService : Service() {
         const val TRACE_OPEN = "Papricot.openInEngine"
     }
 }
+
+/** [permissions] as one number, a bit for each one's ordinal, as [permissionsIn] reads it. */
+private fun bitsOf(permissions: Set<DocumentPermission>): Int =
+    permissions.fold(0) { bits, permission -> bits or (1 shl permission.ordinal) }

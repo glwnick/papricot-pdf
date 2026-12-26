@@ -50,12 +50,17 @@ internal object DocumentWriter {
      */
     fun write(document: PDFDocument, target: WritableDocumentFile, appended: Boolean, withoutRemains: Boolean): SaveReport {
         val incremental = appended && !withoutRemains && document.canBeSavedIncrementally()
+        write(document, target, optionsFor(incremental, withoutRemains))
+        return SaveReport(incremental, target.size)
+    }
+
+    /** Writes [document] into [target] with MuPDF's own [options], which may hold a password. Throws as the other does. */
+    fun write(document: PDFDocument, target: WritableDocumentFile, options: String) {
         val stream = WritableFileStream(target)
         target.truncate(0)
-        document.save(stream, optionsFor(incremental, withoutRemains))
+        document.save(stream, options)
         if (stream.writeFailed) throw IOException("Cannot write ${target.name}")
         target.sync()
-        return SaveReport(incremental, target.size)
     }
 
     private fun optionsFor(incremental: Boolean, withoutRemains: Boolean): String = when {

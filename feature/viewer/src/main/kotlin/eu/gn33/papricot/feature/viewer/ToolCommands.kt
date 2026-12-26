@@ -55,7 +55,7 @@ internal class ToolCommands(
             Tool.Organize -> onOrganize != null
             Tool.Split -> isPdf && document.pageCount > 1
             Tool.SaveAsPictures -> true
-            Tool.Details -> isPdf
+            Tool.Protect, Tool.Details -> isPdf
             Tool.FlattenAnnotations -> WholeEdit.FlattenAnnotations in wholeEdits.offered
             Tool.FlattenForm -> WholeEdit.FlattenForm in wholeEdits.offered
             Tool.ResetForm -> WholeEdit.ResetForm in wholeEdits.offered
@@ -69,6 +69,7 @@ internal class ToolCommands(
             Tool.Organize -> onOrganize?.invoke()
             Tool.Split -> open(Panel.Split)
             Tool.SaveAsPictures -> open(Panel.Pictures)
+            Tool.Protect -> document.changes.consent.startWritingAnew { open(Panel.Protection) }
             Tool.Details -> open(Panel.Details)
             Tool.FlattenAnnotations -> wholeEdits.ask(WholeEdit.FlattenAnnotations)
             Tool.FlattenForm -> wholeEdits.ask(WholeEdit.FlattenForm)

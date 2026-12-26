@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SharedMemory
 import eu.gn33.papricot.core.engine.api.DigestAlgorithm
 import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSignature
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
@@ -14,6 +15,7 @@ import eu.gn33.papricot.core.engine.api.FileDescriptorSource
 import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.PixelRegion
+import eu.gn33.papricot.core.engine.api.Protection
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.ScriptButton
 import eu.gn33.papricot.core.engine.api.SearchHit
@@ -22,6 +24,7 @@ import eu.gn33.papricot.core.engine.api.SignatureAppearance
 import eu.gn33.papricot.core.engine.api.SignedBytes
 import eu.gn33.papricot.core.engine.mupdf.MuPdfSession
 import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.DocumentPermission
 import eu.gn33.papricot.core.model.LinkTarget
 import eu.gn33.papricot.core.model.OutlineItem
 import eu.gn33.papricot.core.model.PageIndex
@@ -358,6 +361,25 @@ internal class EngineSessionBinder(val session: MuPdfSession, private val source
             if (!saved) target.close()
         }
         return reply
+    }
+
+    /** The caller owns the file [target] refers to, and this process its descriptor, which is closed here. */
+    override fun protect(
+        openPassword: String?,
+        ownerPassword: String?,
+        denied: IntArray,
+        currentOwner: String?,
+        target: ParcelFileDescriptor,
+    ): Int = FileDescriptorFile("protected", target.fileDescriptor, target).use { file ->
+        val protection = if (ownerPassword == null) {
+            Protection.None
+        } else {
+            val permissions = denied.mapTo(mutableSetOf()) { DocumentPermission.entries[it] }
+            Protection.Passwords(openPassword?.let(::DocumentPassword), DocumentPassword(ownerPassword), permissions)
+        }
+        var allowed = false
+        val error = call { allowed = session.protect(protection, file, currentOwner?.let(::DocumentPassword)) }
+        if (error == EngineProtocol.OK && !allowed) EngineProtocol.ERROR_OWNER_ONLY else error
     }
 
     /** The caller owns the file [target] refers to, and this process its descriptor, which is closed here. */

@@ -22,6 +22,8 @@ parcelable OpenReply {
     int encryptionKeyBits = -1;
     /** The denied DocumentPermissions, one bit per ordinal. */
     int deniedPermissions;
+    /** Those denied to whoever does not give the owner's password, likewise. */
+    int deniedToOthers;
     /** Signature fields in the document. */
     int signatureCount;
     /** Widgets of form fields a reader can fill in. */

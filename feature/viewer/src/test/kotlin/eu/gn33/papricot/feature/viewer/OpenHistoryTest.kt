@@ -94,8 +94,8 @@ internal class RecordingHistory : DocumentHistory {
         return keeps
     }
 
-    override suspend fun storeThumbnail(uri: String, jpeg: ByteArray) {
-        thumbnails[uri] = jpeg
+    override suspend fun storeThumbnail(uri: String, jpeg: ByteArray?) {
+        if (jpeg == null) thumbnails.remove(uri) else thumbnails[uri] = jpeg
     }
 
     /** Every place kept, in order; [places] is what the history would answer. */

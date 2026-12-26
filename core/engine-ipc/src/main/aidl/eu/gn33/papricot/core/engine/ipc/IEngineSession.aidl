@@ -121,6 +121,16 @@ interface IEngineSession {
     SaveReply save(in ParcelFileDescriptor target);
 
     /**
+     * Writes the document into target, as save does, but goes on reading it from where it did, protected with ownerPassword
+     * and openPassword (null to open without one), denying the permissions with their ordinals in denied, or with no
+     * protection if ownerPassword is null (docs/adr/0074-password-protection.md). currentOwner is the password that allows
+     * it, if the document denies something. Returns an error code.
+     */
+    int protect(
+        in @nullable String openPassword, in @nullable String ownerPassword, in int[] denied, in @nullable String currentOwner,
+        in ParcelFileDescriptor target);
+
+    /**
      * Writes these pages into target, an empty private file, as a PDF of their own, and returns an error code;
      * cancel(requestId) aborts it.
      */

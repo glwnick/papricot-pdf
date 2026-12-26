@@ -18,7 +18,15 @@ val mupdfFeatureFlags = listOf(
     "OCR_OUTPUT", "DOCX_OUTPUT", "ODT_OUTPUT", "HYPHEN",
 ).joinToString(" ") { "-DFZ_ENABLE_$it=0" } + " -DFZ_ENABLE_HTML_ENGINE=1"
 val ownSources =
-    listOf("dictionary_entries.c", "growing_realloc.c", "layers.c", "reserved_numbers.c", "signature_extras.c", "write_document.c")
+    listOf(
+        "dictionary_entries.c",
+        "growing_realloc.c",
+        "layers.c",
+        "passwords.c",
+        "reserved_numbers.c",
+        "signature_extras.c",
+        "write_document.c",
+    )
 val wrappedFunctions = listOf(
     "realloc",
     "pdf_dict_gets",
@@ -26,6 +34,7 @@ val wrappedFunctions = listOf(
     "pdf_select_layer_config",
     "pdf_xref_store_unsaved_signature",
     "pdf_write_document",
+    "pdf_authenticate_password",
 )
 val extraCompilerFlags = "-fstack-clash-protection -ffile-prefix-map=${rootDir.absolutePath}/= $mupdfFeatureFlags"
 

@@ -12,6 +12,7 @@ import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentEditing
 import eu.gn33.papricot.core.engine.api.DocumentForms
+import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSignature
 import eu.gn33.papricot.core.engine.api.DocumentSigner
@@ -25,6 +26,7 @@ import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.NewSignature
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.PixelRegion
+import eu.gn33.papricot.core.engine.api.Protection
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.engine.api.SaveReport
@@ -316,6 +318,23 @@ internal class RemoteSession(
         check(null, reply.error)
         target.close()
         return decoded(null) { SaveReport(reply.incremental, reply.size) }
+    }
+
+    /** The engine writes through its own copy of the file's descriptor. */
+    override suspend fun protect(protection: Protection, target: WritableDocumentFile, owner: DocumentPassword?): Boolean {
+        require(target is FileDescriptorFile) { "The isolated engine writes only into a file descriptor" }
+        val passwords = protection as? Protection.Passwords
+        val denied = passwords?.denied.orEmpty().map { it.ordinal }.toIntArray()
+        val error = withContext(NonCancellable) {
+            call {
+                ParcelFileDescriptor.dup(target.fileDescriptor).use {
+                    remote.protect(passwords?.open?.value, passwords?.owner?.value, denied, owner?.value, it)
+                }
+            }
+        }
+        if (error == EngineProtocol.ERROR_OWNER_ONLY) return false
+        check(null, error)
+        return true
     }
 
     /** The engine writes through its own copy of the file's descriptor. */

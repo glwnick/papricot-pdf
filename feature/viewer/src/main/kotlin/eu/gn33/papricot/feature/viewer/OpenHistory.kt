@@ -53,9 +53,13 @@ internal class OpenHistory(
     private val io: CoroutineDispatcher,
     private val images: CoroutineDispatcher,
 ) {
-    /** Records [uri], named [name]; with [thumbnail] false (a document that needed a password), nothing of its content. */
+    /**
+     * Records [uri], named [name]; with [thumbnail] false (a document that needed a password), nothing of its content, and what was
+     * kept of that before goes.
+     */
     suspend fun record(uri: String, name: String, session: DocumentSession, thumbnail: Boolean) {
         val kept = withContext(io) { history.record(uri, name) }
+        if (!thumbnail) withContext(io) { history.storeThumbnail(uri, null) }
         if (!kept || !thumbnail || session.pageCount == 0) return
         val encoded = try {
             firstPage(session)

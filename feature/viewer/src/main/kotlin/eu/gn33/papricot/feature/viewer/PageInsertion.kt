@@ -38,7 +38,7 @@ import java.io.RandomAccessFile
 /**
  * What the changes of a document need of the app: [engine] opens other documents, read through [sources], [files] writes
  * the reader's and has room for those on their way, [pictures] makes pages of pictures, and [folders] makes new files; [work]
- * is for all of that.
+ * is for all of that, and [reopening] opens the document again.
  */
 internal class DocumentTools(
     val engine: DocumentEngine,
@@ -46,6 +46,7 @@ internal class DocumentTools(
     val files: DocumentFiles,
     val settings: ViewerSettings,
     val work: CoroutineDispatcher,
+    val reopening: Reopening = Reopening { _, _, _ -> },
 )
 
 /** What the reader chose to insert. */

@@ -174,7 +174,7 @@ class RememberedPlaceDeviceTest {
 
         override suspend fun record(uri: String, displayName: String): Boolean = true
 
-        override suspend fun storeThumbnail(uri: String, jpeg: ByteArray) = Unit
+        override suspend fun storeThumbnail(uri: String, jpeg: ByteArray?) = Unit
 
         override suspend fun place(uri: String): DocumentPlace? = places[uri]
 

@@ -75,6 +75,11 @@ internal class SignatureConsent(private val session: DocumentSession) {
         else -> ask(SignatureQuestion.Pages, then)
     }
 
+    /** Runs [then], which writes the document anew, now if nothing breaks by it, otherwise once the reader accepted that. */
+    fun startWritingAnew(then: () -> Unit) {
+        if (accepted || !signed) then() else ask(SignatureQuestion.Saving, then)
+    }
+
     /** Edits kept from last time are made again, which the reader allowed then. */
     fun allowAgain() {
         if (!editingAllowed) allow()

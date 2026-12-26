@@ -136,7 +136,9 @@ abstract class DocumentEngineContract {
             assertThat(session.info.security).isEqualTo(PropertiesDocument.SECURITY)
         }
         engine.openOrFail(protectedWithProperties(), DocumentPassword(PropertiesDocument.OWNER_PASSWORD)).use { session ->
-            assertThat(session.info.security).isEqualTo(DocumentSecurity(PropertiesDocument.SECURITY.encryption))
+            val toOwner = PropertiesDocument.SECURITY.copy(denied = emptySet())
+            assertThat(session.info.security).isEqualTo(toOwner)
+            assertThat(toOwner.deniedToOthers).isEqualTo(PropertiesDocument.SECURITY.denied)
         }
     }
 

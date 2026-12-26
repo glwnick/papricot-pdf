@@ -67,7 +67,7 @@ class MuPdfDocumentEngine(
         !document.isPDF -> OpenResult.Failed(OpenFailure.Unreadable)
         !document.needsPassword() -> null
         password == null -> OpenResult.PasswordRequired
-        !document.authenticatePassword(password.value) -> OpenResult.IncorrectPassword
+        !document.opensWith(password) -> OpenResult.IncorrectPassword
         else -> null
     }
 

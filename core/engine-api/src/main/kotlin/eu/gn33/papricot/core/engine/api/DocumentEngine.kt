@@ -55,11 +55,3 @@ enum class OpenFailure {
     /** The engine process stopped while opening; opening again starts a new one. */
     EngineDied,
 }
-
-/**
- * A document password. It lives only in memory and is never logged: [toString] hides it.
- * Callers must not persist it anywhere.
- */
-class DocumentPassword(val value: String) {
-    override fun toString(): String = "DocumentPassword(hidden)"
-}

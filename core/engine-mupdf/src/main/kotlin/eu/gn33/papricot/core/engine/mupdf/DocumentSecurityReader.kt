@@ -19,7 +19,7 @@ internal fun versionOf(document: Document): PdfVersion? {
 }
 
 /**
- * How [document] is encrypted, and what it denies the reader.
+ * How [document] is encrypted, and what it denies the reader, and others.
  *
  * A permission is denied if the file's own permission flags (`/P` in its encryption dictionary) deny it and MuPDF does
  * not grant it, as it grants everything to a reader who gave the owner password. MuPDF alone is not enough: its binding
@@ -30,11 +30,13 @@ internal fun versionOf(document: Document): PdfVersion? {
 internal fun securityOf(document: Document): DocumentSecurity {
     val encryption = encryptionOf(document.getMetaData(Document.META_ENCRYPTION)) ?: return DocumentSecurity()
     val flags = permissionFlags(document)
-    val denied = PERMISSIONS.filter { permission ->
-        val deniedByFile = flags == null || flags and permission.flag == 0
-        deniedByFile && !document.hasPermission(permission.code)
-    }
-    return DocumentSecurity(encryption, denied.mapTo(mutableSetOf()) { it.permission })
+    val deniedByFile = PERMISSIONS.filter { flags == null || flags and it.flag == 0 }
+    val denied = deniedByFile.filterNot { document.hasPermission(it.code) }
+    return DocumentSecurity(
+        encryption,
+        denied.mapTo(mutableSetOf()) { it.permission },
+        deniedByFile.mapTo(mutableSetOf()) { it.permission },
+    )
 }
 
 /**
@@ -45,6 +47,10 @@ private fun permissionFlags(document: Document): Int? {
     val trailer = (document as? PDFDocument)?.trailer ?: return null
     return trailer.using { it.get("Encrypt").using { encrypt -> encrypt.get("P").using(::integerOrNull) } }
 }
+
+/** The flags (`/P`) that allow [permissions]. */
+internal fun permissionFlags(permissions: Collection<DocumentPermission>): Int =
+    PERMISSIONS.filter { it.permission in permissions }.fold(0) { flags, permission -> flags or permission.flag }
 
 private fun integerOrNull(value: PDFObject): Int? = if (value.isInteger) value.asInteger() else null
 

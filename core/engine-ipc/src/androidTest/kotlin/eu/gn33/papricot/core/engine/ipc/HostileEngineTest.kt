@@ -5,6 +5,7 @@ package eu.gn33.papricot.core.engine.ipc
 
 import android.os.DeadObjectException
 import android.os.ParcelFileDescriptor
+import android.os.Binder
 import android.os.SharedMemory
 import android.system.ErrnoException
 import android.system.OsConstants
@@ -65,6 +66,8 @@ class HostileEngineTest {
 
     private fun open(reply: OpenReply) = engine.openBlocking(
         object : IEngineService.Default() {
+            override fun asBinder() = Binder()
+
             override fun openMemory(document: SharedMemory, password: String?) = reply
         },
         ZerosSource(size = 10),
@@ -101,6 +104,7 @@ class HostileEngineTest {
             encryptionMethod = 99
             encryptionKeyBits = -128
             deniedPermissions = -1
+            deniedToOthers = -1
         }
         val session = (open(reply) as OpenResult.Opened).session
         assertThat(session.info.version).isNull()

@@ -735,6 +735,35 @@
     <!-- The tools for the open document (docs/adr/0073-tools-and-document-details.md). -->
     <!-- After the reader picked a document for a tool, named in %1$s, that has nothing to do there, as splitting a single page. -->
     <string name="viewer_tool_not_offered">“%1$s” can’t be used on this document</string>
+    <!-- Protecting a document with passwords (docs/adr/0074-password-protection.md). The password opens it; the owner's allows everything. -->
+    <string name="viewer_protect_title">Password protection</string>
+    <string name="viewer_protect_change">Change the password</string>
+    <string name="viewer_protect_remove">Remove the password</string>
+    <string name="viewer_protect_owner_only">This document limits what readers can do, so only its owner can change its protection.</string>
+    <string name="viewer_protect_current_owner">Current owner’s password</string>
+    <string name="viewer_protect_password">Password to open</string>
+    <string name="viewer_protect_password_optional">Leave empty to open without a password</string>
+    <string name="viewer_protect_repeat">Repeat the password</string>
+    <string name="viewer_protect_mistyped">The passwords are different</string>
+    <string name="viewer_protect_too_long">This password is too long</string>
+    <string name="viewer_protect_limit">Limit what readers can do</string>
+    <string name="viewer_protect_limit_hint">A request to other apps, which some ignore</string>
+    <string name="viewer_protect_owner">Owner’s password</string>
+    <string name="viewer_protect_owner_hint">Allows everything, also changing the protection</string>
+    <string name="viewer_protect_same">Choose another one than the password to open</string>
+    <string name="viewer_protect_allow">Readers can</string>
+    <string name="viewer_protect_print">Print</string>
+    <string name="viewer_protect_copy">Copy text and images</string>
+    <string name="viewer_protect_edit">Edit the document and its pages</string>
+    <string name="viewer_protect_comment">Comment and fill in forms</string>
+    <string name="viewer_protect_lost">Keep the password somewhere safe. If it’s lost, nobody can open the document again, and Papricot can’t recover it.</string>
+    <string name="viewer_protect_lost_owner">Keep the owner’s password somewhere safe. If it’s lost, nobody can change these limits, and Papricot can’t recover it.</string>
+    <string name="viewer_protect_allows_all">Leave out at least one, or turn off the limits</string>
+    <string name="viewer_protect_file_changed">Another app changed this file after you opened it, so it was not saved over. Save a copy instead.</string>
+    <string name="viewer_protect_not_written">The file couldn’t be written. Try again, or save a copy.</string>
+    <string name="viewer_protect_not_made">The protected document couldn’t be made. Try again.</string>
+    <string name="viewer_protect_done">Password protection saved</string>
+    <string name="viewer_protect_removed">Password removed</string>
     <string name="viewer_details_title">Document details</string>
     <string name="viewer_details_keywords_hint">With commas between them</string>
     <string name="viewer_details_change">Change</string>

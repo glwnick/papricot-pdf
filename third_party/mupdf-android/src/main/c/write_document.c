@@ -7,6 +7,9 @@
 // out, and it may add a step of its own to the edits that can be undone. The app goes on with a written file only once it
 // has checked it, and signs copies of a document that stays open, so the document must stay as unsaved as it is.
 //
+// It must also stay protected as it is when only the written file gets another protection (docs/adr/0074-password-protection.md):
+// MuPDF puts the new one, or none, in the open document too, whose text and pictures are still read with the old one.
+//
 // The linker sends the binding's calls of pdf_write_document here (--wrap in build.gradle.kts), so MuPDF stays unmodified.
 
 #include "mupdf/fitz.h"
@@ -15,6 +18,39 @@
 // The names --wrap gives the function and its replacement.
 void __real_pdf_write_document(fz_context *ctx, pdf_document *doc, fz_output *out, const pdf_write_options *in_opts);
 void __wrap_pdf_write_document(fz_context *ctx, pdf_document *doc, fz_output *out, const pdf_write_options *in_opts);
+
+// The version that defines AES-256 as it is written (ISO 32000-2, revision 6 of the standard security handler).
+#define AES_256_VERSION 20
+
+// Writes doc in full, with in_opts, and gives it back the protection it had.
+static void write_whole(fz_context *ctx, pdf_document *doc, fz_output *out, const pdf_write_options *in_opts)
+{
+	pdf_obj *encrypt = NULL;
+	int version = doc->version;
+
+	if (in_opts->do_encrypt == PDF_ENCRYPT_KEEP)
+	{
+		__real_pdf_write_document(ctx, doc, out, in_opts);
+		return;
+	}
+
+	encrypt = pdf_keep_obj(ctx, pdf_dict_get(ctx, pdf_trailer(ctx, doc), PDF_NAME(Encrypt)));
+	if (in_opts->do_encrypt == PDF_ENCRYPT_AES_256 && version < AES_256_VERSION)
+		doc->version = AES_256_VERSION;
+	fz_try(ctx)
+		__real_pdf_write_document(ctx, doc, out, in_opts);
+	fz_always(ctx)
+	{
+		doc->version = version;
+		if (encrypt)
+			pdf_dict_put(ctx, pdf_trailer(ctx, doc), PDF_NAME(Encrypt), encrypt);
+		else
+			pdf_dict_del(ctx, pdf_trailer(ctx, doc), PDF_NAME(Encrypt));
+		pdf_drop_obj(ctx, encrypt);
+	}
+	fz_catch(ctx)
+		fz_rethrow(ctx);
+}
 
 void __wrap_pdf_write_document(fz_context *ctx, pdf_document *doc, fz_output *out, const pdf_write_options *in_opts)
 {
@@ -38,7 +74,7 @@ void __wrap_pdf_write_document(fz_context *ctx, pdf_document *doc, fz_output *ou
 		sections = doc->num_xref_sections;
 		doc->journal = NULL;
 		fz_try(ctx)
-			__real_pdf_write_document(ctx, doc, out, in_opts);
+			write_whole(ctx, doc, out, in_opts);
 		fz_always(ctx)
 		{
 			doc->journal = journal;

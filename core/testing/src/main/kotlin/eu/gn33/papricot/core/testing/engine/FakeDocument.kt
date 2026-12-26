@@ -5,10 +5,13 @@ package eu.gn33.papricot.core.testing.engine
 
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.Protection
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.Certification
 import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.DocumentSecurity
+import eu.gn33.papricot.core.model.Encryption
+import eu.gn33.papricot.core.model.EncryptionMethod
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.Link
 import eu.gn33.papricot.core.model.OutlineItem
@@ -52,6 +55,16 @@ data class FakeDocument(
 
     /** A source that [FakeDocumentEngine] recognizes as this document. A real engine finds no document in it. */
     fun asSource(name: String = "fake.pdf"): FakeDocumentSource = FakeDocumentSource(name, this)
+
+    /** This document protected as [protection] says. */
+    internal fun with(protection: Protection): FakeDocument = when (protection) {
+        Protection.None -> copy(password = null, ownerPassword = null, security = DocumentSecurity())
+        is Protection.Passwords -> copy(
+            password = protection.open?.composed,
+            ownerPassword = protection.owner.composed,
+            security = DocumentSecurity(Encryption(EncryptionMethod.Aes, keyBits = 256), protection.denied),
+        )
+    }
 }
 
 /**

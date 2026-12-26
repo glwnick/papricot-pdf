@@ -6,7 +6,6 @@ package eu.gn33.papricot.feature.viewer
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentSigner
 import eu.gn33.papricot.core.engine.api.EngineDiedException
-import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.NewSignature
 import eu.gn33.papricot.core.engine.api.RenderedPixels
 import eu.gn33.papricot.core.engine.api.SignatureAppearance
@@ -20,10 +19,8 @@ import eu.gn33.papricot.core.storage.DocumentFiles
 import eu.gn33.papricot.core.storage.FileFingerprint
 import eu.gn33.papricot.core.storage.OriginalChangedException
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.io.RandomAccessFile
 
 /**
  * The document called [name] on its way to be signed at [place] (docs/adr/0061-signing-flow.md): with every one of its
@@ -67,7 +64,7 @@ internal class DigitalSigning(
         val signature = NewSignature(at, details.look, details.signerName, details.reason, details.location)
         return changes.turns.withLock {
             try {
-                signed = written { changes.session.sign(signature, signer, it) }
+                signed = files.written(changes.work) { changes.session.sign(signature, signer, it) }
                 null
             } catch (expected: SigningFailedException) {
                 SigningProblem.KeyRefused
@@ -85,20 +82,6 @@ internal class DigitalSigning(
                 engineStopped()
                 SigningProblem.NotSigned
             }
-        }
-    }
-
-    /** A new private file with what [write] wrote; whatever stops it, no file is left behind. */
-    private suspend fun written(write: suspend (FileDescriptorFile) -> Unit): File {
-        val made = withContext(changes.work) { files.newSaveFile() }
-        var isWritten = false
-        try {
-            val access = withContext(changes.work) { RandomAccessFile(made, "rw") }
-            FileDescriptorFile(made.name, access.fd, access).use { write(it) }
-            isWritten = true
-            return made
-        } finally {
-            if (!isWritten) files.remove(made)
         }
     }
 
