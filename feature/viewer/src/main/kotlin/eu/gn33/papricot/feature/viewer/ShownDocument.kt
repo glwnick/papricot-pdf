@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EngineException
+import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.PageSize
@@ -178,6 +179,14 @@ internal class DocumentContents(
             // The viewer says so: the engine stopped.
         }
         return details
+    }
+
+    /** What the document holds besides what its pages show; null if it can no longer be read. */
+    suspend fun readHiddenData(): Map<HiddenData, Int>? = try {
+        session.hiddenData()
+    } catch (expected: EngineException) {
+        // If the engine stopped, the viewer says so.
+        null
     }
 
     /** What was read of the pages, by number: started anew once they move. */

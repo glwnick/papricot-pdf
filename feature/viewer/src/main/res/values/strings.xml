@@ -764,6 +764,43 @@
     <string name="viewer_protect_not_made">The protected document couldn’t be made. Try again.</string>
     <string name="viewer_protect_done">Password protection saved</string>
     <string name="viewer_protect_removed">Password removed</string>
+
+    <!-- Removing hidden data (docs/adr/0075-removing-hidden-data.md): what a document holds besides what its pages show, each with a checkbox. -->
+    <string name="viewer_hidden_title">Remove hidden data</string>
+    <string name="viewer_hidden_looking">Looking for hidden data…</string>
+    <string name="viewer_hidden_found">This document holds more than its pages show. Choose what to remove.</string>
+    <string name="viewer_hidden_none">Nothing was found besides what the pages show.</string>
+    <string name="viewer_hidden_unreadable">This document couldn’t be searched.</string>
+    <string name="viewer_hidden_details">Title, author and other details</string>
+    <string name="viewer_hidden_details_hint">Also of the pictures in it</string>
+    <string name="viewer_hidden_scripts">Scripts</string>
+    <string name="viewer_hidden_scripts_hint">Forms no longer calculate or check what is typed</string>
+    <plurals name="viewer_hidden_attachments">
+        <item quantity="one">%d attached file</item>
+        <item quantity="other">%d attached files</item>
+    </plurals>
+    <plurals name="viewer_hidden_layers">
+        <item quantity="one">%d hidden layer</item>
+        <item quantity="other">%d hidden layers</item>
+    </plurals>
+    <string name="viewer_hidden_thumbnails">Small pictures of the pages</string>
+    <string name="viewer_hidden_private">Data of other apps</string>
+    <string name="viewer_hidden_private_hint">What they keep in the document for themselves</string>
+    <string name="viewer_hidden_versions">Earlier versions</string>
+    <string name="viewer_hidden_versions_hint">Go with anything else you remove</string>
+    <plurals name="viewer_hidden_comments">
+        <item quantity="one">%d comment or drawing</item>
+        <item quantity="other">%d comments and drawings</item>
+    </plurals>
+    <string name="viewer_hidden_comments_hint">Seen on the pages</string>
+    <plurals name="viewer_hidden_links">
+        <item quantity="one">%d link</item>
+        <item quantity="other">%d links</item>
+    </plurals>
+    <string name="viewer_hidden_links_hint">Their text stays on the pages</string>
+    <string name="viewer_hidden_save">It leaves the file once you save the document.</string>
+    <string name="viewer_hidden_remove">Remove</string>
+    <string name="viewer_hidden_removed">Hidden data removed. Save the document to take it out of the file.</string>
     <string name="viewer_details_title">Document details</string>
     <string name="viewer_details_keywords_hint">With commas between them</string>
     <string name="viewer_details_change">Change</string>

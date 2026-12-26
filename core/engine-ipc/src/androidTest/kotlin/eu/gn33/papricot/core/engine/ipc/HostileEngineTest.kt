@@ -3,9 +3,9 @@
 
 package eu.gn33.papricot.core.engine.ipc
 
+import android.os.Binder
 import android.os.DeadObjectException
 import android.os.ParcelFileDescriptor
-import android.os.Binder
 import android.os.SharedMemory
 import android.system.ErrnoException
 import android.system.OsConstants
@@ -18,6 +18,7 @@ import eu.gn33.papricot.core.engine.api.DocumentForms
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
+import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.PagesChange
@@ -492,6 +493,20 @@ class HostileEngineTest {
         assertThrowsSuspending<DocumentDamagedException> { session.links(PageIndex(0)) }
         session.close()
         assertThrowsSuspending<IllegalStateException> { session.text(PageIndex(0)) }
+    }
+
+    @Test
+    fun hiddenDataThatIsLessThanNoneIsLeftOut() = runTest {
+        val session = session(
+            remote = object : IEngineSession.Default() {
+                override fun hiddenData(counts: IntArray): Int {
+                    counts.fill(-1)
+                    counts[HiddenData.Scripts.ordinal] = 2
+                    return EngineProtocol.OK
+                }
+            },
+        )
+        assertThat(session.hiddenData()).containsExactly(HiddenData.Scripts, 2)
     }
 
     @Test

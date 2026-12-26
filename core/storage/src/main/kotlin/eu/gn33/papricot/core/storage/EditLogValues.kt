@@ -5,6 +5,7 @@ package eu.gn33.papricot.core.storage
 
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.engine.api.Stamp
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
@@ -46,6 +47,7 @@ private const val EDIT_DUPLICATE_PAGES = 19
 private const val EDIT_BLANK_PAGE = 20
 private const val EDIT_INSERT_PAGES = 21
 private const val EDIT_DETAILS = 22
+private const val EDIT_HIDDEN_DATA = 23
 private const val STAMP_WORDS = 1
 private const val STAMP_PICTURE = 2
 private const val STAMP_SIGNATURE = 3
@@ -55,15 +57,6 @@ private const val STAMP_SIGNATURE = 3
  * pages an edit puts in, and says by what name.
  */
 internal class EditWriter(private val output: DataOutput, private val hold: (DocumentSource) -> String) : DataOutput by output {
-    // In the order EditReader reads them: page, box, stamp, author.
-    private fun addStamp(edit: DocumentEdit.AddStamp) {
-        writeByte(EDIT_STAMP)
-        writeInt(edit.page.value)
-        rect(edit.bounds)
-        stamp(edit.stamp)
-        text(edit.author)
-    }
-
     fun edit(edit: DocumentEdit) {
         when (edit) {
             is DocumentEdit.AddAnnotation -> {
@@ -71,7 +64,13 @@ internal class EditWriter(private val output: DataOutput, private val hold: (Doc
                 writeInt(edit.page.value)
                 content(edit.content)
             }
-            is DocumentEdit.AddStamp -> addStamp(edit)
+            is DocumentEdit.AddStamp -> {
+                writeByte(EDIT_STAMP)
+                writeInt(edit.page.value)
+                rect(edit.bounds)
+                stamp(edit.stamp)
+                text(edit.author)
+            }
             is DocumentEdit.ChangeAnnotation -> {
                 writeByte(EDIT_CHANGE)
                 writeInt(edit.page.value)
@@ -98,6 +97,15 @@ internal class EditWriter(private val output: DataOutput, private val hold: (Doc
             }
             is DocumentEdit.FlattenAnnotations -> annotations(EDIT_FLATTEN, edit.page, edit.ids)
             DocumentEdit.FlattenAllAnnotations, DocumentEdit.ResetForm, DocumentEdit.FlattenForm -> writeByte(kindOfEveryPage(edit))
+            is DocumentEdit.AddOutlineEntries, is DocumentEdit.SetDetails, is DocumentEdit.RemoveHiddenData -> besidesPages(edit)
+            is DocumentEdit.FieldEdit -> field(edit)
+            is DocumentEdit.PagesEdit -> pages(edit)
+        }
+    }
+
+    /** An edit of what the document holds besides its pages. */
+    private fun besidesPages(edit: DocumentEdit) {
+        when (edit) {
             is DocumentEdit.AddOutlineEntries -> {
                 writeByte(EDIT_OUTLINE)
                 text(edit.heading)
@@ -110,8 +118,12 @@ internal class EditWriter(private val output: DataOutput, private val hold: (Doc
                 writeByte(EDIT_DETAILS)
                 listOf(edit.title, edit.author, edit.subject, edit.keywords).forEach(::text)
             }
-            is DocumentEdit.FieldEdit -> field(edit)
-            is DocumentEdit.PagesEdit -> pages(edit)
+            is DocumentEdit.RemoveHiddenData -> {
+                writeByte(EDIT_HIDDEN_DATA)
+                // By name, as kinds may be added.
+                list(edit.kinds.toList()) { text(it.name) }
+            }
+            else -> error("Not an edit besides the pages: $edit")
         }
     }
 
@@ -283,7 +295,7 @@ internal class EditReader(private val input: DataInput, private val held: (name:
         )
         EDIT_ERASE -> DocumentEdit.EraseInk(PageIndex(readInt()), list(::point), readFloat())
         EDIT_FLATTEN -> DocumentEdit.FlattenAnnotations(PageIndex(readInt()), ids())
-        EDIT_FLATTEN_ALL, EDIT_RESET_FORM, EDIT_FLATTEN_FORM, EDIT_DETAILS -> wholeDocument(kind)
+        EDIT_FLATTEN_ALL, EDIT_RESET_FORM, EDIT_FLATTEN_FORM, EDIT_DETAILS, EDIT_HIDDEN_DATA -> wholeDocument(kind)
         EDIT_OUTLINE -> DocumentEdit.AddOutlineEntries(text(), list { DocumentEdit.OutlineEntry(text(), PageIndex(readInt())) })
         EDIT_FILL, EDIT_TOGGLE, EDIT_CHOOSE -> field(kind)
         else -> pages(kind)
@@ -304,6 +316,7 @@ internal class EditReader(private val input: DataInput, private val held: (name:
 
     private fun wholeDocument(kind: Int): DocumentEdit = when (kind) {
         EDIT_DETAILS -> DocumentEdit.SetDetails(text(), text(), text(), text())
+        EDIT_HIDDEN_DATA -> DocumentEdit.RemoveHiddenData(list { HiddenData.valueOf(text()) }.toSet())
         EDIT_RESET_FORM -> DocumentEdit.ResetForm
         EDIT_FLATTEN_FORM -> DocumentEdit.FlattenForm
         else -> DocumentEdit.FlattenAllAnnotations

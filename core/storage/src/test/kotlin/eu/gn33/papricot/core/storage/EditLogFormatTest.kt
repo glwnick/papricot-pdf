@@ -6,6 +6,7 @@ package eu.gn33.papricot.core.storage
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.engine.api.ByteArraySource
 import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.engine.api.ScriptButton
 import eu.gn33.papricot.core.engine.api.Stamp
 import eu.gn33.papricot.core.model.AnnotationContent
@@ -180,6 +181,8 @@ class EditLogFormatTest {
             EditStep.Edit(DocumentEdit.FlattenAllAnnotations),
             EditStep.Edit(DocumentEdit.ResetForm),
             EditStep.Edit(DocumentEdit.SetDetails("A title 📚", "", "כותרת", "one, two")),
+            EditStep.Edit(DocumentEdit.RemoveHiddenData(setOf(HiddenData.Scripts, HiddenData.EarlierVersions))),
+            EditStep.Edit(DocumentEdit.RemoveHiddenData(HiddenData.entries.toSet())),
             EditStep.Edit(DocumentEdit.FlattenForm),
             EditStep.Edit(DocumentEdit.MovePages(listOf(PageIndex(4), PageIndex(1)), before = 7)),
             EditStep.Edit(DocumentEdit.RotatePages(listOf(PageIndex(2)), quarterTurns = 3)),

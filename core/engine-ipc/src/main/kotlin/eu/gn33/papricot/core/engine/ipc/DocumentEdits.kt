@@ -4,6 +4,7 @@
 package eu.gn33.papricot.core.engine.ipc
 
 import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
 
@@ -26,6 +27,10 @@ internal object DocumentEdits {
             is DocumentEdit.SetDetails -> {
                 action = EngineProtocol.EDIT_DETAILS
                 titles = arrayOf(edit.title, edit.author, edit.subject, edit.keywords)
+            }
+            is DocumentEdit.RemoveHiddenData -> {
+                action = EngineProtocol.EDIT_HIDDEN_DATA
+                kinds = edit.kinds.map { it.ordinal }.toIntArray()
             }
             is DocumentEdit.PagesEdit -> encodePages(edit, this)
             is DocumentEdit.PageEdit -> throw IllegalArgumentException("An edit of a page: $edit")
@@ -83,6 +88,9 @@ internal object DocumentEdits {
             val (title, author, subject) = texts
             DocumentEdit.SetDetails(title, author, subject, keywords = texts.last())
         }
+        EngineProtocol.EDIT_HIDDEN_DATA -> DocumentEdit.RemoveHiddenData(
+            parcel.kinds.orEmpty().mapTo(HashSet()) { requireNotNull(HiddenData.entries.getOrNull(it)) { "Unknown hidden data: $it" } }
+        )
         else -> decodePages(parcel)
     }
 }

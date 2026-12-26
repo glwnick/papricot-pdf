@@ -16,21 +16,25 @@ import eu.gn33.papricot.core.model.PageIndex
 internal class JournalSteps(private val document: PDFDocument) {
     /**
      * What one step changed: areas of pages, whether the outline, whether the form was flattened, and the pages themselves,
-     * and whether it took some out ([removesPages]), and whether the document's [details].
+     * and what it took out for good ([removes]), and whether the document's [details].
      */
     class Step(
         val changes: List<PageChange>,
         val outline: Boolean = false,
         val flattensForm: Boolean = false,
         val pages: PagesChange? = null,
-        val removesPages: Boolean = false,
+        val removes: Removal? = null,
         val details: Boolean = false,
     )
+
+    /** What a step takes out so that nothing of it may be left in the file ([DocumentJournal.savesWithoutRemains]). */
+    enum class Removal { Pages, HiddenData }
 
     /** What each step of the journal changed: step `n` (from 1) at `n - 1`; null for a step MuPDF made itself. */
     private val steps = mutableListOf<Step?>()
     private var journaling = false
     private val danglingReferences = DanglingReferences(document)
+    private val information = InformationReference(document)
 
     /** The steps made and not taken back. */
     val inEffect: List<Step> get() = if (journaling) steps.take(document.undoRedoPosition()).filterNotNull() else emptyList()
@@ -59,6 +63,7 @@ internal class JournalSteps(private val document: PDFDocument) {
             journaling = true
         }
         val before = document.undoRedoPosition()
+        information.read()
         document.beginOperation(name)
         val step = try {
             danglingReferences.reserve()
@@ -77,6 +82,7 @@ internal class JournalSteps(private val document: PDFDocument) {
             while (steps.size < after - 1) steps += null
             steps += step
         }
+        information.stepped(after)
         return step
     }
 
@@ -87,6 +93,7 @@ internal class JournalSteps(private val document: PDFDocument) {
         } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
             throw DocumentDamagedException(null, e)
         }
+        information.moved(document.undoRedoPosition())
     }
 
     /** Takes back a failed operation; if even that fails, the journal is in no state to say more. */
@@ -96,5 +103,6 @@ internal class JournalSteps(private val document: PDFDocument) {
         } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
             // The edit's own failure is what the caller hears about.
         }
+        information.moved(document.undoRedoPosition())
     }
 }

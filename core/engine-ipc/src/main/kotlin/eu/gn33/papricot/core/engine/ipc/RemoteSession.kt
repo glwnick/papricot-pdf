@@ -23,6 +23,7 @@ import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FormScripts
+import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.engine.api.NewSignature
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.PixelRegion
@@ -81,6 +82,12 @@ internal class RemoteSession(
 
     private val closed = AtomicBoolean(false)
     private val nextRequestId = AtomicLong()
+
+    override suspend fun hiddenData(): Map<HiddenData, Int> {
+        val counts = IntArray(HiddenData.entries.size)
+        check(null, call { remote.hiddenData(counts) })
+        return HiddenData.entries.associateWith { counts[it.ordinal] }.filterValues { it > 0 }
+    }
 
     override suspend fun metadata(): DocumentMetadata =
         MetadataReplies.decode(call { remote.metadata().also { check(null, it.error) } })

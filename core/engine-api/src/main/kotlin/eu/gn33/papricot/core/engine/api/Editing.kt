@@ -233,6 +233,18 @@ sealed interface DocumentEdit {
     }
 
     /**
+     * Takes what [DocumentSession.hiddenData] finds of [kinds] out of the document (docs/adr/0075-removing-hidden-data.md): the
+     * pages look as they did, but for comments, if they go. The next save writes the document in full, without its earlier versions
+     * and all that nothing in it needs any more, whatever the [kinds]. If it has nothing of them, nothing changes and it is
+     * no step to undo.
+     */
+    data class RemoveHiddenData(val kinds: Set<HiddenData>) : DocumentEdit {
+        init {
+            require(kinds.isNotEmpty()) { "Nothing to remove" }
+        }
+    }
+
+    /**
      * Adds [entries] to the document's outline (its table of contents), in their order, under a top-level entry titled
      * [heading] at its end: the last one of that title already there, or a new one, which goes to the first entry's page.
      * An entry already under it, of the same title and page, is not added again; with none to add, nothing changes and
@@ -423,7 +435,8 @@ data class EditState(
  * ([changes]), whether the outline changed ([outlineChanged]), the [state] afterwards, and for an added annotation the id
  * it got ([added]). An edit that changed nothing has no [changes] and did not change the outline: it is no step.
  * [scripts] is what the form's scripts said and decided, if they ran. [pages] is what became of the pages, if any was moved,
- * turned, added or deleted; [changes] then count them as they are now. [detailsChanged] says whether [DocumentSession.metadata] did.
+ * turned, added or deleted; [changes] then count them as they are now. [detailsChanged] says whether [DocumentSession.metadata] did,
+ * and [hiddenDataRemoved] whether [DocumentSession.hiddenData] did, with the links of pages.
  */
 data class EditResult(
     val changes: List<PageChange>,
@@ -433,7 +446,9 @@ data class EditResult(
     val scripts: ScriptOutcome = ScriptOutcome.Nothing,
     val pages: PagesChange? = null,
     val detailsChanged: Boolean = false,
+    val hiddenDataRemoved: Boolean = false,
 ) {
     /** Whether the edit, undo or redo changed anything. */
-    val changedAnything: Boolean get() = changes.isNotEmpty() || outlineChanged || pages != null || detailsChanged
+    val changedAnything: Boolean
+        get() = changes.isNotEmpty() || outlineChanged || pages != null || detailsChanged || hiddenDataRemoved
 }

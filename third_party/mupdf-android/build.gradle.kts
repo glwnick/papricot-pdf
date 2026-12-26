@@ -21,6 +21,7 @@ val ownSources =
     listOf(
         "dictionary_entries.c",
         "growing_realloc.c",
+        "hidden_layers.c",
         "layers.c",
         "passwords.c",
         "reserved_numbers.c",
@@ -35,6 +36,8 @@ val wrappedFunctions = listOf(
     "pdf_xref_store_unsaved_signature",
     "pdf_write_document",
     "pdf_authenticate_password",
+    "pdf_is_ocg_hidden",
+    "pdf_redact_page",
 )
 val extraCompilerFlags = "-fstack-clash-protection -ffile-prefix-map=${rootDir.absolutePath}/= $mupdfFeatureFlags"
 

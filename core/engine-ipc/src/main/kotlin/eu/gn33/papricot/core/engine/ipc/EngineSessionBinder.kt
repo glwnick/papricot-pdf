@@ -120,6 +120,10 @@ internal class EngineSessionBinder(val session: MuPdfSession, private val source
         return reply.also { it.error = error }
     }
 
+    override fun hiddenData(counts: IntArray): Int = call {
+        for ((kind, count) in session.hiddenData()) if (kind.ordinal < counts.size) counts[kind.ordinal] = count
+    }
+
     override fun text(page: Int): TextReply {
         val reply = TextReply()
         reply.error = call { reply.text = session.text(PageIndex(page)) }

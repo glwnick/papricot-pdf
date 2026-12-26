@@ -28,6 +28,7 @@ import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.FormScripts
+import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.engine.api.NewSignature
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.Protection
@@ -334,6 +335,11 @@ class MuPdfSession internal constructor(
 
     override suspend fun metadata(): DocumentMetadata = access(cancellable = true) { DocumentDetails.of(document) }
 
+    override suspend fun hiddenData(): Map<HiddenData, Int> = access(cancellable = true) {
+        val pdf = document as? PDFDocument ?: return@access emptyMap()
+        readingAll { HiddenDataRemoval(pdf, pageCount, editableJournal.removesHiddenData) { pages.toEdit(pdf, it) }.find() }
+    }
+
     override suspend fun pageLabels(): PageLabels = access(cancellable = true) { abort ->
         PageLabels.of(PageLabelTree.read(document) { abort.requested }, pageCount)
     }
@@ -362,21 +368,12 @@ class MuPdfSession internal constructor(
             }
             val journal = editableJournal
             if (edit is DocumentEdit.PagesEdit) pages.letGo()
-            // The pages an edit changes are loaded and kept as onPage keeps them.
-            val pageAt = { index: Int ->
-                val loaded = try {
-                    pages[index] ?: document.loadPage(index).also { pages[index] = it }
-                } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
-                    throw DocumentDamagedException(PageIndex(index), e)
-                }
-                checkNotNull(loaded as? PDFPage) { NOT_EDITABLE }
-            }
-            val make = { journal.edit(edit, scripts, pageCount, pageAt) }
+            val make = { journal.edit(edit, scripts, pageCount) { pages.toEdit(document, it) } }
             // Limited only now that the edit has the document to itself: what it waited for is not the scripts' time.
             (if (scripts == FormScripts.Off) make() else scriptLimit(make)).also { result ->
                 result.changes.forEach { displayLists.retire(it.page.value) }
-                // The pages loaded still list the fields that went.
-                if (edit is DocumentEdit.FlattenForm) pages.letGo()
+                // The pages loaded still list the fields, or the annotations, that went.
+                if (edit is DocumentEdit.FlattenForm || edit is DocumentEdit.RemoveHiddenData) pages.letGo()
                 saves.edited(result)?.let { count -> currentPageCount = count }
             }
         }
@@ -843,6 +840,16 @@ class MuPdfSession internal constructor(
 
 private fun requireInside(page: PageIndex, pageCount: Int) =
     require(page.value < pageCount) { "$page is outside the document ($pageCount pages)" }
+
+/** Page [index] of [document], loaded and kept among these, for an edit. Called under the document lock. */
+private fun MutableMap<Int, Page>.toEdit(document: Document, index: Int): PDFPage {
+    val loaded = try {
+        this[index] ?: document.loadPage(index).also { this[index] = it }
+    } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
+        throw DocumentDamagedException(PageIndex(index), e)
+    }
+    return checkNotNull(loaded as? PDFPage) { "Only a PDF can be edited" }
+}
 
 /** Takes the last step of [journal] back, or makes it again ([redo]), with these pages loaded unless it changes the pages. */
 private fun MutableMap<Int, Page>.stepped(document: Document, journal: DocumentJournal, redo: Boolean): EditResult {

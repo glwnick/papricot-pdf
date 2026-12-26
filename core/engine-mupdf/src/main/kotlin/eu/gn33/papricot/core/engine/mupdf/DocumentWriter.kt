@@ -44,7 +44,7 @@ internal object DocumentWriter {
 
     /**
      * Writes [document] into [target]: incrementally where MuPDF allows it and the file can be [appended] to, else in
-     * full, keeping its encryption. One with pages taken out ([withoutRemains]) is written in full, and without the objects
+     * full, keeping its encryption. One with pages or hidden data taken out ([withoutRemains]) is written in full, and without the objects
      * nothing refers to any more; the others keep their numbers, which are what annotations and fields are known by. Throws
      * [IOException] or MuPDF's [RuntimeException] if it cannot.
      */
@@ -95,7 +95,7 @@ internal fun DocumentJournal.writeChecked(
     saves: SessionSaves,
 ): Pair<PDFDocument, SaveReport> {
     // Asked before, as MuPDF counts no steps while it writes.
-    val withoutRemains = removesPages
+    val withoutRemains = savesWithoutRemains
     val report = writing { DocumentWriter.write(document, target, appendable, withoutRemains) }
     if (!report.incremental) writtenInFull()
     return WrittenDocumentCheck.reopen(target, password, document, saves.editedPages, saves.pagesChanged) to report

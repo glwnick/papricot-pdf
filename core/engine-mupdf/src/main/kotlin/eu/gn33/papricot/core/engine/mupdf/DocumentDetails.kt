@@ -99,6 +99,9 @@ internal object DocumentDetails {
         }
     }
 
+    /** Empties the information dictionary, inside a journal operation. */
+    fun clear(document: PDFDocument) = document.withInfo { info -> for (key in info.keyList()) key.using(info::delete) }
+
     /** Runs [block] on the information dictionary, a new one if the document has none that the journal can follow. */
     private fun PDFDocument.withInfo(block: (PDFObject) -> Unit) = trailer.using { it.get(INFO) }.using { info ->
         if (info.isIndirect && info.isDictionary) return@using block(info)

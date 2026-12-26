@@ -19,6 +19,7 @@ import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.FormScripts
+import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.engine.api.NewDocument
 import eu.gn33.papricot.core.engine.api.NewSignature
 import eu.gn33.papricot.core.engine.api.OpenFailure
@@ -337,6 +338,9 @@ class FakeDocumentEngine : DocumentEngine {
         /** What the document says of itself as edits left it. */
         private var metadata: DocumentMetadata = document.metadata
 
+        /** What the document holds that its pages do not show, as edits and saves left it. */
+        private var hiddenData: Map<HiddenData, Int> = document.hiddenData
+
         /** The page labels as edits of the pages left them. */
         private var labels: List<PageLabelRange> = document.pageLabels
         private val undoSteps = ArrayDeque<Step>()
@@ -424,9 +428,10 @@ class FakeDocumentEngine : DocumentEngine {
                         require(edit.entries.all { it.page.value < pageCount }) { "An outline entry goes outside the document" }
                         outline.withEntries(edit)?.let { Step(emptyList(), Snapshot(outline = outline), Snapshot(outline = it)) }
                     }
+                    is DocumentEdit.RemoveHiddenData -> Step.ofRemoval(holds, edit.kinds, pagesNow)
                     is DocumentEdit.SetDetails ->
                         metadata.with(edit).takeIf { it != metadata }?.let {
-                            Step(emptyList(), Snapshot(metadata = metadata), Snapshot(metadata = it))
+                            Step(emptyList(), Snapshot(besides = Besides(metadata)), Snapshot(besides = Besides(it)))
                         }
                     // As the real engine fills, resets and flattens forms ([FakeForms]); an edit that changes nothing is no step.
                     is DocumentEdit.FieldEdit, DocumentEdit.ResetForm, DocumentEdit.FlattenForm ->
@@ -442,8 +447,17 @@ class FakeDocumentEngine : DocumentEngine {
                     outlineChanged = step.after.outline != null,
                     scripts = outcome,
                     detailsChanged = step.changesDetails,
+                    hiddenDataRemoved = step.removesHiddenData,
                 )
             }
+        }
+
+        private val holds: FakeHiddenData get() = FakeHiddenData(pagesNow.pages, metadata, hiddenData)
+
+        override suspend fun hiddenData(): Map<HiddenData, Int> {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            return synchronized(edits) { holds.found() }
         }
 
         /** The pages with all that is on them, and what leads to them. */
@@ -542,7 +556,10 @@ class FakeDocumentEngine : DocumentEngine {
             snapshot.flattened.forEach { (page, boxes) -> flattenedByPage[page] = boxes }
             snapshot.widgets.forEach { (page, list) -> widgetsByPage[page] = list }
             snapshot.outline?.let { outline = it }
-            snapshot.metadata?.let { metadata = it }
+            snapshot.besides?.let { besides ->
+                metadata = besides.metadata
+                besides.hiddenData?.let { hiddenData = it }
+            }
             snapshot.pages?.let(::show)
         }
 
@@ -559,6 +576,7 @@ class FakeDocumentEngine : DocumentEngine {
                     outlineChanged = step.changesOutline,
                     pages = step.pages?.let { it.copy(order = it.order.inverse()) },
                     detailsChanged = step.changesDetails,
+                    hiddenDataRemoved = step.removesHiddenData,
                 )
             }
         }
@@ -575,7 +593,8 @@ class FakeDocumentEngine : DocumentEngine {
                     state(),
                     outlineChanged = step.changesOutline,
                     pages = step.pages,
-                    detailsChanged = step.changesDetails
+                    detailsChanged = step.changesDetails,
+                    hiddenDataRemoved = step.removesHiddenData,
                 )
             }
         }
@@ -597,6 +616,7 @@ class FakeDocumentEngine : DocumentEngine {
                 throw DocumentDamagedException(null, e)
             }
             onFile = saved
+            hiddenData = saved.hiddenData
             val incremental = !synchronized(edits) { state() }.savesInFull
             synchronized(edits) {
                 flattenedBefore = state().formFlattened
@@ -616,19 +636,29 @@ class FakeDocumentEngine : DocumentEngine {
             return SaveReport(incremental = incremental, size = target.size)
         }
 
+        /** A file a save appends to has the document as it was too; one it writes in full has it only as it is. */
+        private val hiddenDataOnceWritten: Map<HiddenData, Int>
+            get() = hiddenData - HiddenData.EarlierVersions + when {
+                state().savesInFull -> emptyMap()
+                else -> mapOf(HiddenData.EarlierVersions to (hiddenData[HiddenData.EarlierVersions] ?: 0) + 1)
+            }
+
         /** The document as a save writes it. */
         private val written: FakeDocument get() = synchronized(edits) {
             val now = document.copy(
                 repaired = false,
                 bytesBeforeHeader = false,
                 metadata = metadata,
+                hiddenData = hiddenDataOnceWritten,
                 outline = outline,
                 pageLabels = labels,
                 pages = pages.mapIndexed { i, page ->
                     page.copy(annotations = annotationsByPage[i], boxes = page.boxes + flattenedByPage[i], widgets = widgetsByPage[i])
                 },
             )
-            val changes = FakeSigning.changesBetween(document.copy(repaired = false, bytesBeforeHeader = false), now)
+            // That the file has an earlier version now says nothing of what changed.
+            val before = document.copy(repaired = false, bytesBeforeHeader = false, hiddenData = now.hiddenData)
+            val changes = FakeSigning.changesBetween(before, now)
             now.copy(signatures = now.signatures.map { it.after(changes) })
         }
 
@@ -681,7 +711,8 @@ class FakeDocumentEngine : DocumentEngine {
                 canUndo = undoSteps.isNotEmpty(),
                 canRedo = redoSteps.isNotEmpty(),
                 hasUnsavedChanges = changed,
-                savesInFull = !appendable || document.signedCount == 0 && undoSteps.any { it.removesPages },
+                savesInFull = !appendable || undoSteps.any { it.removesHiddenData } ||
+                    document.signedCount == 0 && undoSteps.any { it.removesPages },
                 formFlattened = flattenedBefore || undoSteps.any { it.flattensForm },
             )
 
@@ -752,10 +783,20 @@ class FakeDocumentEngine : DocumentEngine {
         val pages: PagesChange? = null,
         val removesPages: Boolean = false,
     ) {
-        val changesDetails: Boolean get() = after.metadata != null
+        val changesDetails: Boolean get() = after.besides?.metadata != before.besides?.metadata
+        val removesHiddenData: Boolean get() = after.besides?.hiddenData != null
         val changesOutline: Boolean get() = after.outline != null || pages?.order?.isUnchanged == false
 
         companion object {
+            /** The step that takes [kinds] out of what the document [holds] on [pages] and besides them; null if it has none. */
+            fun ofRemoval(holds: FakeHiddenData, kinds: Set<HiddenData>, pages: FakePages): Step? {
+                if (holds.found().keys.none(kinds::contains)) return null
+                val left = holds.without(kinds)
+                fun snapshot(data: FakeHiddenData) =
+                    Snapshot(besides = Besides(data.metadata, data.listed), pages = pages.copy(pages = data.pages))
+                return Step(left.changesFrom(holds), snapshot(holds), snapshot(left))
+            }
+
             /** The step from the widgets of every page, [before], to those [made] gives, with the changes it gives. */
             fun ofWidgets(before: List<List<FormWidget>>, made: FakeForms.Made, flattensForm: Boolean): Step {
                 val pages = made.changes.map { it.page.value }
@@ -769,13 +810,16 @@ class FakeDocumentEngine : DocumentEngine {
         }
     }
 
+    /** What the document says of itself, and what it holds besides its pages, if a step takes some of that out. */
+    private class Besides(val metadata: DocumentMetadata, val hiddenData: Map<HiddenData, Int>? = null)
+
     /** What a step changes: the annotations, flattened boxes and form widgets of some pages, and the outline if not null. */
     private class Snapshot(
         val annotations: Map<Int, List<Annotation>> = emptyMap(),
         val flattened: Map<Int, List<FakeBox>> = emptyMap(),
         val widgets: Map<Int, List<FormWidget>> = emptyMap(),
         val outline: List<OutlineItem>? = null,
-        val metadata: DocumentMetadata? = null,
+        val besides: Besides? = null,
         /** Every page, for a step that changes the pages themselves. */
         val pages: FakePages? = null,
     )

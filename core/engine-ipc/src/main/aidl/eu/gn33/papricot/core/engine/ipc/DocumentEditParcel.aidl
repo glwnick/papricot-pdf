@@ -19,4 +19,6 @@ parcelable DocumentEditParcel {
     float width;
     float height;
     boolean scripts;
+    /** The kinds of hidden data to remove, as ordinals of HiddenData. */
+    @nullable int[] kinds;
 }

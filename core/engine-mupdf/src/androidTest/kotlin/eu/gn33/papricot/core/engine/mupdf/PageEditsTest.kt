@@ -231,12 +231,12 @@ class PageEditsTest {
             FormScripts.Off,
             document.countPages()
         ) { error("No page is needed") }
-        assertThat(journal.removesPages).isTrue()
+        assertThat(journal.savesWithoutRemains).isTrue()
         val file = File.createTempFile("deleted", ".pdf", instrumentation.targetContext.cacheDir)
         try {
             val access = RandomAccessFile(file, "rw")
             FileDescriptorFile(file.name, access.fd, access).use { target ->
-                val report = journal.writing { DocumentWriter.write(document, target, journal.appendable, journal.removesPages) }
+                val report = journal.writing { DocumentWriter.write(document, target, journal.appendable, journal.savesWithoutRemains) }
                 assertThat(report.incremental).isFalse()
             }
             val written = String(file.readBytes(), Charsets.ISO_8859_1)
@@ -252,7 +252,7 @@ class PageEditsTest {
         journal.undo()
         assertThat(document.countPages()).isEqualTo(6)
         journal.undo()
-        assertThat(journal.removesPages).isFalse()
+        assertThat(journal.savesWithoutRemains).isFalse()
         assertThat((0 until 7).map { document.findPage(it).asIndirect() }).containsExactlyElementsIn(10..16).inOrder()
         assertThat(String(document.findPage(4).get("Contents").readStream())).contains("(Page five)")
     }

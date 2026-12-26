@@ -1,0 +1,5 @@
+# SPDX-FileCopyrightText: 2026 The Papricot Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Corpus files check-sanitized.py finds a difference in that is explained: the file, then why.
+pdfium/document_aactions.pdf	the original says it has 3 pages and lists 1, which Poppler believes; a file written in full says how many there are

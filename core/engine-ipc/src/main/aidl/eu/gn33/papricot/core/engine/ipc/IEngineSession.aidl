@@ -37,6 +37,9 @@ interface IEngineSession {
     /** What the document says of itself now. */
     MetadataReply metadata();
 
+    /** Fills counts, one for each HiddenData, with how much there is of it; returns an error code. */
+    int hiddenData(out int[] counts);
+
     PageSizeReply pageSize(int page);
 
     /** Sizes of count pages from first; cancel(requestId) aborts it. */

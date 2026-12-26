@@ -15,6 +15,12 @@ interface DocumentContents {
      */
     suspend fun metadata(): DocumentMetadata
 
+    /**
+     * What the document holds besides what its pages show, as edits left it: how much there is of each kind there is any of
+     * (docs/adr/0075-removing-hidden-data.md). [DocumentEdit.RemoveHiddenData] takes it out.
+     */
+    suspend fun hiddenData(): Map<HiddenData, Int>
+
     /** The document outline; empty if the document has none. */
     suspend fun outline(): List<OutlineItem>
 

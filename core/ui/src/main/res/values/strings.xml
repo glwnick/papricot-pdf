@@ -36,6 +36,8 @@
     <string name="ui_tool_save_pictures_summary">Make a JPEG or PNG picture of each page</string>
     <string name="ui_tool_protect">Password protection</string>
     <string name="ui_tool_protect_summary">Set, change or remove a document’s password</string>
+    <string name="ui_tool_hidden">Remove hidden data</string>
+    <string name="ui_tool_hidden_summary">Find and remove what a document holds besides its pages</string>
     <string name="ui_tool_details">Edit details</string>
     <string name="ui_tool_details_summary">Change the title, author, subject and keywords</string>
     <string name="ui_tool_flatten">Flatten annotations</string>

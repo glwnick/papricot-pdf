@@ -28,39 +28,12 @@ internal class DanglingReferences(private val document: PDFDocument) {
     /**
      * One more than the highest number of an object the document refers to beyond its table, within [MAX_RESERVED] of
      * its end: a reference further out is never reached, as an editing session adds far fewer objects.
-     *
-     * Only objects reachable from the trailer are read, as only they lead a reader to an object: the others are never
-     * loaded, so one of them with a broken offset does not make MuPDF repair the file in the middle of an edit, nor stay
-     * in memory for the rest of the session.
      */
     private fun firstFreeNumber(): Int {
         val count = document.countObjects()
-        val limit = count + MAX_RESERVED
         var highest = count - 1
-        val seen = BooleanArray(count)
-        val pending = ArrayDeque<Int>()
-        val follow = { text: String? ->
-            if (text != null) {
-                forEachReference(text) { number ->
-                    if (number >= count) {
-                        if (number in (highest + 1)..limit) highest = number
-                    } else if (number > 0 && !seen[number]) {
-                        seen[number] = true
-                        pending.addLast(number)
-                    }
-                }
-            }
-        }
-        follow(document.trailer.using { it.toString(true, true) })
-        while (pending.isNotEmpty()) follow(textOf(pending.removeFirst()))
+        document.forEachReachable(beyond = { if (it in (highest + 1)..count + MAX_RESERVED) highest = it }) { _, _ -> }
         return highest + 1
-    }
-
-    /** Object [number] in MuPDF's compact form; null if MuPDF cannot read it, when it refers to nothing it reads either. */
-    private fun textOf(number: Int): String? = try {
-        document.newIndirect(number, 0).using { reference -> reference.resolve().using { it.toString(true, true) } }
-    } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
-        null
     }
 
     internal companion object {

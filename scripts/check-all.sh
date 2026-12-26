@@ -140,6 +140,10 @@ if $run_device_tests; then
   echo "==> Protected files on all connected devices (docs/adr/0074-password-protection.md)"
   python3 -I tools/corpus/check-protected.py
 
+  # CorpusHiddenDataTest took hidden data out of corpus files; nothing of it may be left in them, used or not.
+  echo "==> Files without hidden data on all connected devices (docs/adr/0075-removing-hidden-data.md)"
+  python3 -I tools/corpus/check-sanitized.py
+
   # CorpusTextMarkupTest saved files with text marked in each way; Poppler and Ghostscript must draw the marks alike.
   echo "==> Marked corpus files on all connected devices (docs/adr/0039-text-markup.md)"
   python3 -I tools/corpus/check-marked.py

@@ -5,6 +5,7 @@ package eu.gn33.papricot.core.testing.engine
 
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSource
+import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.engine.api.Protection
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.Certification
@@ -48,6 +49,8 @@ data class FakeDocument(
     /** The default values of form fields, by name, which a reset gives them; a field not here has none. */
     val fieldDefaults: Map<String, List<String>> = emptyMap(),
     val xfa: XfaForm = XfaForm.None,
+    /** What the document holds besides its metadata, comments and links that its pages do not show, and how much of it. */
+    val hiddenData: Map<HiddenData, Int> = emptyMap(),
 ) {
     init {
         require(pages.isNotEmpty()) { "A document has at least one page" }

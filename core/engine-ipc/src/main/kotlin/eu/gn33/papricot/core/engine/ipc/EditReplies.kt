@@ -30,6 +30,7 @@ internal object EditReplies {
         reply.added = result.added?.value ?: NO_ID
         reply.outlineChanged = result.outlineChanged
         reply.detailsChanged = result.detailsChanged
+        reply.hiddenDataRemoved = result.hiddenDataRemoved
         result.pages?.let { change ->
             reply.pageOrigins = change.order.toIntArray()
             reply.previousPageCount = change.order.previousCount
@@ -85,7 +86,16 @@ internal object EditReplies {
             PageChange(PageIndex(pages[index]), boxes)
         }
         val added = reply.added.takeIf { it != NO_ID }?.let(::AnnotationId)
-        return EditResult(changes, decodeState(reply), added, reply.outlineChanged, decodeScripts(reply), pagesChange, reply.detailsChanged)
+        return EditResult(
+            changes,
+            decodeState(reply),
+            added,
+            reply.outlineChanged,
+            decodeScripts(reply),
+            pagesChange,
+            reply.detailsChanged,
+            reply.hiddenDataRemoved,
+        )
     }
 
     private fun decodeScripts(reply: EditReply) = ScriptOutcome(

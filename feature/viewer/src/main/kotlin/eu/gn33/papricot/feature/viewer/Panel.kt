@@ -30,6 +30,7 @@ internal enum class Panel(val isAtSide: Boolean = false) {
     Split,
     Pictures,
     Protection,
+    HiddenData,
     Details,
     Properties,
 }
@@ -56,14 +57,16 @@ internal fun OpenPanel(
     val onClose = { onPanel(Panel.None) }
     val scope = rememberCoroutineScope()
     when (panel) {
-        Panel.None, Panel.Outline, Panel.Bookmarks, Panel.Annotations, Panel.Thumbnails -> Unit
-        Panel.SearchResults, Panel.FormFields, Panel.Signatures -> Unit
+        Panel.None, Panel.Outline, Panel.Bookmarks, Panel.Annotations, Panel.Thumbnails, Panel.SearchResults, Panel.FormFields,
+        Panel.Signatures,
+        -> Unit
         Panel.GoToPage -> GoToPageDialog(document.pageLabels, onGo = { target -> onClose().also { goTo(target) } }, onDismiss = onClose)
         Panel.PageLayout -> PageLayoutSheet(mode, onChange = onLayout, onDismiss = onClose)
         Panel.ReadingMode -> ReadingModeSheet(reading.colors, onChange = reading.onChange, onDismiss = onClose)
         Panel.ReadingOptions -> ReadingOptionsSheet(reading.options, onChange = reading.onOptionsChange, onDismiss = onClose)
         Panel.Tools -> ToolsSheet(tools, onDismiss = onClose)
         Panel.Protection -> ProtectionDialog(document, onDismiss = onClose)
+        Panel.HiddenData -> HiddenDataDialog(document, messages, scope, onDismiss = onClose)
         Panel.Details -> DetailsDialog(document, messages, scope, onDismiss = onClose)
         Panel.Split -> SplitDialog(document, onDismiss = onClose)
         Panel.Pictures -> PicturesDialog(document, page, onDismiss = onClose)

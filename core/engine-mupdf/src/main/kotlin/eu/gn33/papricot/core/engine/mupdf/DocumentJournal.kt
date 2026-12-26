@@ -10,9 +10,11 @@ import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.FormScripts
+import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.engine.api.PageChange
 import eu.gn33.papricot.core.engine.api.PagesPlan
 import eu.gn33.papricot.core.engine.api.ScriptOutcome
+import eu.gn33.papricot.core.engine.mupdf.JournalSteps.Removal
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.Rect
 import java.util.Date
@@ -52,14 +54,17 @@ internal class DocumentJournal(
     /** Whether the scripts of this document's form no longer run. */
     val scriptsGivenUp: Boolean get() = scriptRunner.givenUp
 
-    /**
-     * Whether the document has edits that took pages out, so a save must write it anew without what they held. A signed
-     * document is only ever appended to: its earlier version is what was signed.
-     */
-    val removesPages: Boolean get() = !isSigned && steps.inEffect.any { it.removesPages }
+    /** Whether hidden data was taken out, which the file has until a save writes it anew. */
+    val removesHiddenData: Boolean get() = steps.inEffect.any { it.removes == Removal.HiddenData }
 
-    /** Whether the next undo, or redo, changes the pages themselves, which must not be loaded then. */
-    fun nextChangesPages(redo: Boolean): Boolean = steps.next(redo)?.pages != null
+    /**
+     * Whether the document has edits that took something out for good, so a save must write it anew without what that held:
+     * hidden data, or pages. For pages alone, a signed document is only ever appended to: its earlier version is what was signed.
+     */
+    val savesWithoutRemains: Boolean get() = removesHiddenData || !isSigned && steps.inEffect.any { it.removes == Removal.Pages }
+
+    /** Whether the next undo, or redo, changes the pages themselves or what they list, which must not be loaded then. */
+    fun nextChangesPages(redo: Boolean): Boolean = steps.next(redo)?.run { pages != null || removes != null } == true
 
     /** Makes [edit] on [page], the edit's page, loaded, as one operation; one that fails is taken back whole. */
     fun edit(page: PDFPage, edit: DocumentEdit.PageEdit): EditResult {
@@ -97,6 +102,7 @@ internal class DocumentJournal(
         is DocumentEdit.PageEdit -> edit(pageAt(edit.page.value), edit)
         is DocumentEdit.AddOutlineEntries -> editBesidesPages(edit, document.addingToOutline(edit))
         is DocumentEdit.SetDetails -> editBesidesPages(edit, document.settingDetails(edit))
+        is DocumentEdit.RemoveHiddenData -> editBesidesPages(edit, document.removing(edit, pageCount, removesHiddenData, pageAt))
         is DocumentEdit.PagesEdit -> editPages(edit, pageCount)
         is DocumentEdit.FlattenAllAnnotations, is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm ->
             editAll(edit, scripts, pageCount, pageAt)
@@ -166,7 +172,12 @@ internal class DocumentJournal(
         try {
             val step = steps.make(operationName(edit), page = null) {
                 val pages = PageEdits(document, pageCount, inserted).make(edit, plan)
-                JournalSteps.Step(emptyList(), outline = plan != null, pages = pages, removesPages = edit is DocumentEdit.DeletePages)
+                JournalSteps.Step(
+                    emptyList(),
+                    outline = plan != null,
+                    pages = pages,
+                    removes = Removal.Pages.takeIf { edit is DocumentEdit.DeletePages },
+                )
             }
             return resultOf(step)
         } finally {
@@ -180,9 +191,12 @@ internal class DocumentJournal(
         pageObjects.forget()
     }
 
-    /** Makes [edit], which changes nothing on a page, as [step] does; no step if that is null. */
-    private fun editBesidesPages(edit: DocumentEdit, step: (() -> JournalSteps.Step)?): EditResult =
-        if (step == null) EditResult(emptyList(), state()) else resultOf(steps.make(operationName(edit), page = null, step))
+    /** Makes [edit], of what the document holds besides its pages, as [step] does; no step if that is null. */
+    private fun editBesidesPages(edit: DocumentEdit, step: (() -> JournalSteps.Step)?): EditResult {
+        if (step == null) return EditResult(emptyList(), state())
+        forgetForm()
+        return resultOf(steps.make(operationName(edit), page = null, step).readingLayersOf(document))
+    }
 
     /** Takes back the last step; throws [IllegalStateException] if there is none. */
     fun undo(): EditResult {
@@ -204,13 +218,14 @@ internal class DocumentJournal(
         outlineChanged = step?.outline == true,
         pages = step?.pages,
         detailsChanged = step?.details == true,
+        hiddenDataRemoved = step?.removes == Removal.HiddenData,
     )
 
     fun state(): EditState = EditState(
         canUndo = steps.canUndo,
         canRedo = steps.canRedo,
         hasUnsavedChanges = unsavedThoughWritten || document.hasUnsavedChanges(),
-        savesInFull = !appendable || removesPages || !document.canBeSavedIncrementally(),
+        savesInFull = !appendable || savesWithoutRemains || !document.canBeSavedIncrementally(),
         formFlattened = formFlattenedBefore || steps.inEffect.any { it.flattensForm },
     )
 
@@ -258,6 +273,7 @@ internal class DocumentJournal(
             is DocumentEdit.ResetForm -> "Reset form"
             is DocumentEdit.FlattenForm -> "Flatten form"
             is DocumentEdit.SetDetails -> "Set details"
+            is DocumentEdit.RemoveHiddenData -> "Remove hidden data"
             is DocumentEdit.MovePages -> "Move pages"
             is DocumentEdit.RotatePages -> "Rotate pages"
             is DocumentEdit.DeletePages -> "Delete pages"
@@ -286,8 +302,17 @@ internal class DocumentJournal(
     }
 }
 
-/** Pages inserted may bring layers along, which come and go with them. */
-private fun JournalSteps.Step?.readingLayersOf(document: PDFDocument) = also { if (it?.pages != null) document.readLayersAgain() }
+/** Pages inserted may bring layers along, which come and go with them, and hidden ones may be taken out. */
+private fun JournalSteps.Step?.readingLayersOf(document: PDFDocument) =
+    also { if (it != null && (it.pages != null || it.removes != null)) document.readLayersAgain() }
+
+/** What takes the hidden data of [edit] out of this document, as [HiddenDataRemoval] finds it; null if it has none of it. */
+private fun PDFDocument.removing(
+    edit: DocumentEdit.RemoveHiddenData,
+    pageCount: Int,
+    willBeCleared: Boolean,
+    pageAt: (Int) -> PDFPage,
+): (() -> JournalSteps.Step)? = readingAll { HiddenDataRemoval(this, pageCount, willBeCleared, pageAt).removing(edit.kinds) }
 
 /** What adds the entries of [edit] the outline does not have yet; null if it has them all. */
 private fun PDFDocument.addingToOutline(edit: DocumentEdit.AddOutlineEntries): (() -> JournalSteps.Step)? {

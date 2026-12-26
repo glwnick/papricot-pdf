@@ -14,6 +14,9 @@ import eu.gn33.papricot.core.model.XfaForm
 internal object XfaForms {
     private const val XFA = "XFA"
 
+    /** The start of a script, or of its closing tag, in a form's XML. */
+    private val SCRIPT = Regex("[<:]script[\\s>]")
+
     /** `/SigFlags`: the document has a signature, which a save that is not appended breaks. */
     private const val APPEND_ONLY = 1 shl 1
 
@@ -25,7 +28,7 @@ internal object XfaForms {
         when {
             form.get(XFA).using { it.isNull } -> XfaForm.None
             fillable > 0 -> XfaForm.Static
-            catalog.get("NeedsRendering").using { it.isBoolean && it.asBoolean() } -> XfaForm.Dynamic
+            isAllThereIs(catalog) -> XfaForm.Dynamic
             form.get("Fields").using { it.isArray && it.size() > 0 } -> XfaForm.Static
             else -> XfaForm.Dynamic
         }
@@ -44,9 +47,27 @@ internal object XfaForms {
      * the signature. It stays where it is all there is to show: the pages of such a document only ask for another app.
      */
     fun dropToSign(document: PDFDocument) {
-        val isAllThereIs = document.withForm { catalog, _ -> catalog.get("NeedsRendering").using { it.isBoolean && it.asBoolean() } }
-        if (!isAllThereIs) dropUnlessSigned(document)
+        if (!document.withForm { catalog, _ -> isAllThereIs(catalog) }) dropUnlessSigned(document)
     }
+
+    /** Whether the XFA form of [document] has scripts and is not all there is to show, so that it can go with them. */
+    fun hasScripts(document: PDFDocument): Boolean = document.withForm { catalog, form ->
+        if (isAllThereIs(catalog)) return@withForm false
+        form.get(XFA).using { xfa ->
+            if (xfa.isArray) (0 until xfa.size()).any { index -> xfa.get(index).using(::hasScript) } else hasScript(xfa)
+        }
+    }
+
+    /** Whether the part [packet] of a form has a `script` element, whatever its prefix. */
+    private fun hasScript(packet: PDFObject): Boolean = packet.isStream && try {
+        // XML may be written in UTF-16, which has a zero byte beside each letter of a tag.
+        String(packet.readStream(), Charsets.ISO_8859_1).replace("\u0000", "").contains(SCRIPT)
+    } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
+        // Unreadable, so nobody can tell: it goes.
+        true
+    }
+
+    private fun isAllThereIs(catalog: PDFObject): Boolean = catalog.get("NeedsRendering").using { it.isBoolean && it.asBoolean() }
 
     /** Whether [document] says it is signed. */
     fun isSigned(document: PDFDocument): Boolean = document.withForm { _, form ->

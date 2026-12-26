@@ -24,6 +24,8 @@ parcelable EditReply {
     boolean outlineChanged;
     /** Whether what the document says of itself changed. */
     boolean detailsChanged;
+    /** Whether hidden data was removed, or came back. */
+    boolean hiddenDataRemoved;
     /** For each page now, the page it was of previousPageCount, or PageOrder.NEW; null if no page was moved, turned, added or deleted. */
     @nullable int[] pageOrigins;
     int previousPageCount;

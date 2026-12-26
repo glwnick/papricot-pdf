@@ -21,6 +21,7 @@ import eu.gn33.papricot.core.model.LinkTarget
 import eu.gn33.papricot.core.ui.ExternalLinkDialog
 import eu.gn33.papricot.feature.viewer.canvas.CanvasLinks
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
+import eu.gn33.papricot.feature.viewer.canvas.PageLinksSource
 import eu.gn33.papricot.feature.viewer.canvas.PageRenderer
 import eu.gn33.papricot.feature.viewer.canvas.PageView
 import kotlinx.coroutines.flow.first
@@ -118,6 +119,11 @@ internal fun LinkAddressDialog(links: LinkFollower, messages: SnackbarHostState)
 /** The links of the pages of [document], a tap on which [follower] follows. */
 @Composable
 internal fun rememberCanvasLinks(document: ShownDocument, follower: LinkFollower): CanvasLinks {
-    val source = document.contents.links
+    val links = document.contents.links
+    val version = document.changes.linksVersion
+    val source = remember(links, version) { LinksAtVersion(links, version) }
     return remember(source, follower) { CanvasLinks(source) { follower.follow(it, keepPlace = true) } }
 }
+
+/** The links of [source] once they changed [version] times: another source each time, so those read before are read anew. */
+private class LinksAtVersion(source: PageLinksSource, val version: Int) : PageLinksSource by source
