@@ -20,6 +20,10 @@ relative tolerance means nothing for a value around zero. So are the slowest red
 filled in in each iteration (editRedrawnMaxMs, fieldFilledMaxMs), single worst cases too uneven for a baseline; their
 averages are gated against baselines.
 
+Drawing is judged by its typical session (TYPICAL_SESSION_METRICS): each percentile is taken in every iteration, and
+their median is compared. On Android 9 every frame of about one session in 25 waits for one more refresh of the screen,
+and one such session in ten would decide the P90 of all frames together. Sessions beyond the limit are still reported.
+
 Every device with baselines must have results, every result must have a baseline, so nothing is silently skipped.
 
     python3 -I scripts/check-benchmarks.py                 check
@@ -67,6 +71,12 @@ GATED_METRICS = {
 SAMPLED_METRICS = {"frameDurationCpuMs": ("P50", "P90"), "frameOverrunMs": ("P99",)}
 TARGET_ONLY_METRICS = {"frameOverrunMs", "editRedrawnMaxMs", "fieldFilledMaxMs"}
 
+# Benchmarks whose percentiles are the median of each iteration's own, by "class.method metric" (docs/adr/0007-benchmarks.md).
+TYPICAL_SESSION_METRICS = {"InkBenchmark.drawStrokes frameDurationCpuMs"}
+
+# The percentile of each iteration behind those medians, by (device, metric key), to report the slow ones.
+SESSIONS = {}
+
 # androidx.benchmark prefixes names with the errors it was told to ignore, such as EMULATOR_; they are not part of
 # the benchmark's identity.
 SUPPRESSED_ERROR_PREFIX = re.compile(r"^(?:[A-Z][A-Z0-9-]*_)+(?=[a-z])")
@@ -75,6 +85,23 @@ SUPPRESSED_ERROR_PREFIX = re.compile(r"^(?:[A-Z][A-Z0-9-]*_)+(?=[a-z])")
 def metric_key(module, benchmark, metric):
     name = SUPPRESSED_ERROR_PREFIX.sub("", benchmark["name"])
     return f"{module} {benchmark['className'].rsplit('.', 1)[-1]}.{name} {metric}"
+
+
+def percentile_of(values, percent):
+    """The percentile as androidx.benchmark works it out: between the two nearest values, in proportion."""
+    ordered = sorted(values)
+    position = percent / 100 * (len(ordered) - 1)
+    below = int(position)
+    above = min(below + 1, len(ordered) - 1)
+    return ordered[below] + (ordered[above] - ordered[below]) * (position - below)
+
+
+def session_percentiles(sampled, percentile, key):
+    """[percentile] (such as "P90") of the samples of each iteration."""
+    runs = sampled.get("runs")
+    if not runs or not all(runs):
+        sys.exit(f"No samples for each iteration of {key}")
+    return [percentile_of(run, int(percentile[1:])) for run in runs]
 
 
 def is_target_only(key):
@@ -97,8 +124,17 @@ def read_results(base=ROOT, pattern=RESULT_GLOB, module_part=1):
             found = {metric: values["median"] for metric, values in benchmark["metrics"].items() if metric in GATED_METRICS}
             for metric, percentiles in SAMPLED_METRICS.items():
                 for percentile in percentiles:
-                    if percentile in benchmark.get("sampledMetrics", {}).get(metric, {}):
-                        found[f"{metric} {percentile}"] = benchmark["sampledMetrics"][metric][percentile]
+                    sampled = benchmark.get("sampledMetrics", {}).get(metric, {})
+                    if percentile not in sampled:
+                        continue
+                    name = f"{metric} {percentile}"
+                    key = metric_key(module, benchmark, name)
+                    if key.split(" ", 1)[1].rsplit(" ", 1)[0] in TYPICAL_SESSION_METRICS:
+                        sessions = session_percentiles(sampled, percentile, key)
+                        found[name] = statistics.median(sessions)
+                        SESSIONS[device, key] = sessions
+                    else:
+                        found[name] = sampled[percentile]
             for metric, value in found.items():
                 key = metric_key(module, benchmark, metric)
                 if key in metrics:
@@ -173,6 +209,9 @@ def check(results, config, only_device=None):
             value = current[key]
             tolerance = tolerance_for(key, config)
             limit = baseline * (1 + tolerance)
+            slow = sum(session > limit for session in SESSIONS.get((device, key), []))
+            if slow:
+                notes.append(f"UNEVEN  {device}: {key}: {slow} of {len(SESSIONS[device, key])} iterations above {show(key, limit)}")
             change = (value / baseline - 1) * 100
             line = f"{device}: {key}: {show(key, value)} (baseline {show(key, baseline)}, {change:+.0f}%)"
             if value > limit:

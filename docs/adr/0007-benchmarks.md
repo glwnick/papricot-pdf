@@ -53,6 +53,10 @@ Automated runs have only emulators; real phones give real values at the phase ch
   A real phone is measured on its own with `scripts/phone-benchmarks.sh` (2026-12-10, the Phase 1 checkpoint): it runs `:benchmark:startup` there and checks only that device (`check-benchmarks.py --device`); phones keep no baselines, as they differ, so their results meet the targets alone.
   `--update` stores new baselines and refuses slower ones unless `--accept-slower REASON` is given, which records the reason in the file; baselines therefore only get slower on purpose and visibly.
   Faster results are reported, so improvements can be locked in.
+  Drawing (`InkBenchmark`) is judged by its typical session (decided 2026-12-26): each percentile of the CPU time per frame is taken in every iteration, and their median is compared with the baseline.
+  On Android 9 every frame of about one session in 25 waits for one more refresh of the screen, without a frame being dropped, and one such session in ten decided the P90 of all frames together (12.5 ms, where the other nine measured 5.8 to 6.3).
+  Checked with results saved on Android 9: that run passes now, at 6.1 ms; frames 40% slower, one slow frame in seven, and six slow sessions of ten still fail.
+  Up to five slow sessions of ten do not fail, so they are reported as `UNEVEN`: more than one in a run is worth a look.
   `--update --only REGEX` changes only the baselines whose metric key matches and keeps every other one as stored (added 2026-11-29, so re-measuring one noisy metric cannot quietly re-baseline the rest from a single run).
   `--update --runs` takes the median of several saved runs, and changes only the metrics whose runs all moved the same way from their baseline: a metric whose runs disagree has not reliably changed, and taking one lucky median would make a noisy metric's gate too tight (found 2026-11-28: the phone's warm text open ranged from 135 to 195 ms across three quiet runs).
 - **Where it runs**: `scripts/check-all.sh --device` runs both modules on the connected emulators after the other device tests, deleting old results first, then runs the gate.
