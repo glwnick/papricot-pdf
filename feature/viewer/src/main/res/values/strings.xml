@@ -199,20 +199,17 @@
     <string name="viewer_properties_menu">Properties</string>
     <!-- Printing (docs/adr/0028-print.md): the menu item, and what the print dialog shows when the pages cannot be written. -->
     <string name="viewer_print_menu">Print…</string>
-    <string name="viewer_flatten_menu">Flatten annotations…</string>
     <string name="viewer_flatten_title">Flatten all annotations?</string>
     <string name="viewer_flatten_text">They become part of the pages, looking just as they do now. Other apps show them, but they can no longer be changed, moved or removed. Hidden annotations and form fields stay as they are.</string>
     <string name="viewer_flatten_confirm">Flatten</string>
     <string name="viewer_flattened">Annotations flattened</string>
     <string name="viewer_flatten_none">There are no annotations to flatten.</string>
     <!-- Resetting and flattening a form (docs/adr/0054-reset-flatten-xfa.md). -->
-    <string name="viewer_reset_form_menu">Reset form…</string>
     <string name="viewer_reset_form_title">Reset this form?</string>
     <string name="viewer_reset_form_text">Every field goes back to what it holds in an empty copy of the form. What you filled in is cleared.</string>
     <string name="viewer_reset_form_confirm">Reset</string>
     <string name="viewer_reset_form_done">Form reset</string>
     <string name="viewer_reset_form_none">This form is already as it was made.</string>
-    <string name="viewer_flatten_form_menu">Flatten form…</string>
     <string name="viewer_flatten_form_title">Flatten this form?</string>
     <string name="viewer_flatten_form_text">Its fields become part of the pages, looking just as they do now. They can no longer be filled in or changed. Signature fields and annotations stay as they are.</string>
     <string name="viewer_flatten_form_done">Form flattened</string>
@@ -678,7 +675,6 @@
     <string name="viewer_insert_too_many">The document would have too many pages</string>
     <string name="viewer_insert_no_space">Your storage may be full, so nothing was inserted</string>
     <!-- Extracting and splitting (docs/adr/0069-extracting-and-splitting.md). -->
-    <string name="viewer_split_menu">Split into files…</string>
     <string name="viewer_split_title">Split into files</string>
     <string name="viewer_split_every">Every so many pages</string>
     <string name="viewer_split_ranges">Pages I choose</string>
@@ -715,7 +711,6 @@
     <string name="viewer_export_not_written">A file couldn’t be written. Files saved: %1$,d of %2$,d</string>
 
     <!-- Pictures of pages (docs/adr/0072-pdf-to-pictures.md). -->
-    <string name="viewer_pictures_menu">Save as pictures…</string>
     <string name="viewer_pictures_title">Save as pictures</string>
     <string name="viewer_pictures_this_page">This page</string>
     <string name="viewer_pictures_all_pages">All pages</string>
@@ -737,4 +732,11 @@
     <string name="viewer_pictures_share_stopped">Stopped. Nothing was shared</string>
     <string name="viewer_pictures_share_damaged">A page is damaged, so nothing was shared</string>
     <string name="viewer_pictures_share_not_written">The pictures couldn’t be made. Your storage may be full</string>
+    <!-- The tools for the open document (docs/adr/0073-tools-and-document-details.md). -->
+    <!-- After the reader picked a document for a tool, named in %1$s, that has nothing to do there, as splitting a single page. -->
+    <string name="viewer_tool_not_offered">“%1$s” can’t be used on this document</string>
+    <string name="viewer_details_title">Document details</string>
+    <string name="viewer_details_keywords_hint">With commas between them</string>
+    <string name="viewer_details_change">Change</string>
+    <string name="viewer_details_changed">Details changed</string>
 </resources>

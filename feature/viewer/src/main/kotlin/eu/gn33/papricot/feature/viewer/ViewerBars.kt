@@ -125,8 +125,6 @@ internal fun ViewerTopBar(
     onPrint: (() -> Unit)? = null,
     save: SaveMenu? = null,
     modes: List<BarItem> = emptyList(),
-    wholeEdits: List<WholeEdit> = emptyList(),
-    onWholeEdit: (WholeEdit) -> Unit = {},
     morePanels: List<Pair<Int, Panel>> = emptyList(),
 ) {
     Column(modifier.testTag(VIEWER_TOP_BAR_TAG)) {
@@ -156,11 +154,7 @@ internal fun ViewerTopBar(
                     onBookmark,
                     modifier = Modifier.testTag(BOOKMARK_BUTTON_TAG),
                 )
-                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, morePanels) { closing ->
-                    for (edit in wholeEdits) {
-                        DropdownMenuItem(text = { Text(stringResource(edit.menu)) }, onClick = closing { onWholeEdit(edit) })
-                    }
-                }
+                OverflowMenu(onPanel, onOpenClick, onZoom, onPrint, save, morePanels)
             },
             expandedHeight = height,
             windowInsets = ViewerBars.insets.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -170,7 +164,7 @@ internal fun ViewerTopBar(
     }
 }
 
-/** The bar's last button: commands that need no button of their own, with the document's whole [edits] among them. */
+/** The bar's last button: commands that need no button of their own. */
 @Composable
 private fun OverflowMenu(
     onPanel: (Panel) -> Unit,
@@ -179,7 +173,6 @@ private fun OverflowMenu(
     onPrint: (() -> Unit)?,
     save: SaveMenu?,
     morePanels: List<Pair<Int, Panel>>,
-    edits: @Composable (closing: (() -> Unit) -> () -> Unit) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -221,7 +214,6 @@ private fun OverflowMenu(
                     enabled = save.canSaveCopy,
                 )
             }
-            edits(closing)
             if (onPrint != null) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.viewer_print_menu)) }, onClick = closing(onPrint))
             }
@@ -293,7 +285,6 @@ internal fun DocumentTopBar(
     onPanel: (Panel) -> Unit,
     changeActions: ChangeActions = ChangeActions.None,
     saveCopy: () -> Unit = {},
-    wholeEdits: WholeEditCommands? = null,
 ) {
     val changes = document.changes
     ViewerTopBar(
@@ -309,8 +300,6 @@ internal fun DocumentTopBar(
         onZoom = actions.onZoom,
         onPrint = actions.onPrint,
         modes = if (ToolBarPlace.current() == ToolBarPlace.Side) modeItems(actions.entries) else emptyList(),
-        wholeEdits = wholeEdits?.offered.orEmpty(),
-        onWholeEdit = { wholeEdits?.ask(it) },
         save = SaveMenu(
             onSave = changeActions.save.takeIf { changes.writable },
             canSave = changes.hasUnsavedChanges && !changes.saving,
@@ -319,8 +308,7 @@ internal fun DocumentTopBar(
         ),
         morePanels = listOfNotNull(
             (R.string.viewer_signatures to Panel.Signatures).takeIf { document.contents.signatures.hasAny },
-            (R.string.viewer_split_menu to Panel.Split).takeIf { document.properties.info.version != null && document.pageCount > 1 },
-            R.string.viewer_pictures_menu to Panel.Pictures,
+            UiR.string.ui_tools to Panel.Tools,
         ),
     )
 }

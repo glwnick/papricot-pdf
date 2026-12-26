@@ -6,7 +6,8 @@ package eu.gn33.papricot.core.engine.ipc;
 /**
  * An edit of the whole document, as DocumentEdits encodes it, by EngineProtocol's EDIT_ action: for adding outline
  * entries, the heading and each entry's title and page; for one of the pages themselves, the pages, the place they go before, the
- * quarter turns, or the size of an empty one. The form's scripts run while it is made if scripts is true.
+ * quarter turns, or the size of an empty one; for its details, the title, author, subject and
+ * keywords, as titles. The form's scripts run while it is made if scripts is true.
  */
 parcelable DocumentEditParcel {
     int action;

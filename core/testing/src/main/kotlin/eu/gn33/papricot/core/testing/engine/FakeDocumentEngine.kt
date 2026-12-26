@@ -44,6 +44,7 @@ import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.DocumentInfo
+import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.Link
@@ -308,6 +309,12 @@ class FakeDocumentEngine : DocumentEngine {
             return synchronized(edits) { outline }
         }
 
+        override suspend fun metadata(): DocumentMetadata {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            return synchronized(edits) { metadata }
+        }
+
         override suspend fun pageLabels(): PageLabels {
             currentCoroutineContext().ensureActive()
             checkUsable()
@@ -325,6 +332,9 @@ class FakeDocumentEngine : DocumentEngine {
 
         /** The outline as edits left it. */
         private var outline: List<OutlineItem> = document.outline
+
+        /** What the document says of itself as edits left it. */
+        private var metadata: DocumentMetadata = document.metadata
 
         /** The page labels as edits of the pages left them. */
         private var labels: List<PageLabelRange> = document.pageLabels
@@ -413,6 +423,10 @@ class FakeDocumentEngine : DocumentEngine {
                         require(edit.entries.all { it.page.value < pageCount }) { "An outline entry goes outside the document" }
                         outline.withEntries(edit)?.let { Step(emptyList(), Snapshot(outline = outline), Snapshot(outline = it)) }
                     }
+                    is DocumentEdit.SetDetails ->
+                        metadata.with(edit).takeIf { it != metadata }?.let {
+                            Step(emptyList(), Snapshot(metadata = metadata), Snapshot(metadata = it))
+                        }
                     // As the real engine fills, resets and flattens forms ([FakeForms]); an edit that changes nothing is no step.
                     is DocumentEdit.FieldEdit, DocumentEdit.ResetForm, DocumentEdit.FlattenForm ->
                         FakeForms.make(edit, widgetsByPage, document.fieldDefaults)?.let { made ->
@@ -421,7 +435,13 @@ class FakeDocumentEngine : DocumentEngine {
                     is DocumentEdit.PageEdit, is DocumentEdit.PagesEdit -> error("An edit of pages: $edit")
                 } ?: return@synchronized EditResult(emptyList(), state())
                 take(step)
-                EditResult(step.changes, state(), outlineChanged = step.after.outline != null, scripts = outcome)
+                EditResult(
+                    step.changes,
+                    state(),
+                    outlineChanged = step.after.outline != null,
+                    scripts = outcome,
+                    detailsChanged = step.changesDetails,
+                )
             }
         }
 
@@ -508,6 +528,7 @@ class FakeDocumentEngine : DocumentEngine {
             snapshot.flattened.forEach { (page, boxes) -> flattenedByPage[page] = boxes }
             snapshot.widgets.forEach { (page, list) -> widgetsByPage[page] = list }
             snapshot.outline?.let { outline = it }
+            snapshot.metadata?.let { metadata = it }
             snapshot.pages?.let(::show)
         }
 
@@ -523,6 +544,7 @@ class FakeDocumentEngine : DocumentEngine {
                     state(),
                     outlineChanged = step.changesOutline,
                     pages = step.pages?.let { it.copy(order = it.order.inverse()) },
+                    detailsChanged = step.changesDetails,
                 )
             }
         }
@@ -534,7 +556,13 @@ class FakeDocumentEngine : DocumentEngine {
                 val step = checkNotNull(redoSteps.removeLastOrNull()) { "There is nothing to redo" }
                 apply(step.after)
                 undoSteps.addLast(step)
-                EditResult(step.changes, state(), outlineChanged = step.changesOutline, pages = step.pages)
+                EditResult(
+                    step.changes,
+                    state(),
+                    outlineChanged = step.changesOutline,
+                    pages = step.pages,
+                    detailsChanged = step.changesDetails
+                )
             }
         }
 
@@ -579,6 +607,7 @@ class FakeDocumentEngine : DocumentEngine {
             val now = document.copy(
                 repaired = false,
                 bytesBeforeHeader = false,
+                metadata = metadata,
                 outline = outline,
                 pageLabels = labels,
                 pages = pages.mapIndexed { i, page ->
@@ -709,6 +738,7 @@ class FakeDocumentEngine : DocumentEngine {
         val pages: PagesChange? = null,
         val removesPages: Boolean = false,
     ) {
+        val changesDetails: Boolean get() = after.metadata != null
         val changesOutline: Boolean get() = after.outline != null || pages?.order?.isUnchanged == false
 
         companion object {
@@ -731,6 +761,7 @@ class FakeDocumentEngine : DocumentEngine {
         val flattened: Map<Int, List<FakeBox>> = emptyMap(),
         val widgets: Map<Int, List<FormWidget>> = emptyMap(),
         val outline: List<OutlineItem>? = null,
+        val metadata: DocumentMetadata? = null,
         /** Every page, for a step that changes the pages themselves. */
         val pages: FakePages? = null,
     )

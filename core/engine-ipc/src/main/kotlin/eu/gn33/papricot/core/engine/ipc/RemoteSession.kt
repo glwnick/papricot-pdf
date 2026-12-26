@@ -37,6 +37,7 @@ import eu.gn33.papricot.core.engine.api.SignedBytes
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.DocumentInfo
+import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.Link
 import eu.gn33.papricot.core.model.LinkTarget
@@ -78,6 +79,9 @@ internal class RemoteSession(
 
     private val closed = AtomicBoolean(false)
     private val nextRequestId = AtomicLong()
+
+    override suspend fun metadata(): DocumentMetadata =
+        MetadataReplies.decode(call { remote.metadata().also { check(null, it.error) } })
 
     override suspend fun pageSize(page: PageIndex): PageSize {
         val reply = call { remote.pageSize(page.value).also { check(page, it.error) } }

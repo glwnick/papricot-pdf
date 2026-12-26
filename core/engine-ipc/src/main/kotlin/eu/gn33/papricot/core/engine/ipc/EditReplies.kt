@@ -29,6 +29,7 @@ internal object EditReplies {
         reply.areas = result.changes.flatMap { it.areas }.flatMap { listOf(it.left, it.top, it.right, it.bottom) }.toFloatArray()
         reply.added = result.added?.value ?: NO_ID
         reply.outlineChanged = result.outlineChanged
+        reply.detailsChanged = result.detailsChanged
         result.pages?.let { change ->
             reply.pageOrigins = change.order.toIntArray()
             reply.previousPageCount = change.order.previousCount
@@ -84,7 +85,7 @@ internal object EditReplies {
             PageChange(PageIndex(pages[index]), boxes)
         }
         val added = reply.added.takeIf { it != NO_ID }?.let(::AnnotationId)
-        return EditResult(changes, decodeState(reply), added, reply.outlineChanged, decodeScripts(reply), pagesChange)
+        return EditResult(changes, decodeState(reply), added, reply.outlineChanged, decodeScripts(reply), pagesChange, reply.detailsChanged)
     }
 
     private fun decodeScripts(reply: EditReply) = ScriptOutcome(

@@ -24,7 +24,8 @@ import org.junit.Test
 import kotlin.math.abs
 
 /**
- * How every [DocumentEngine] flattens annotations and adds outline entries (docs/adr/0046-outline-stamps-flattening.md),
+ * How every [DocumentEngine] flattens annotations and adds outline entries (docs/adr/0046-outline-stamps-flattening.md), and
+ * changes what a document says of itself (docs/adr/0073-tools-and-document-details.md),
  * checked against `annotations.pdf` ([AnnotationsDocument]) and `smoke.pdf` ([SmokeDocument]).
  *
  * Subclass it once per engine, like [DocumentEditingContract]: the fake on the JVM, MuPDF in process and across
@@ -56,6 +57,38 @@ abstract class DocumentWideEditsContract {
     fun closeSourcesAndVerify() {
         sources.forEach { it.close() }
         verifyAfterTest()
+    }
+
+    @Test
+    fun detailsAreChangedAsOneStep() = runTest {
+        for (source in listOf(smoke(), annotated())) {
+            engine.openOrFail(source).use { session ->
+                val before = session.metadata()
+                val result = session.edit(DETAILS)
+
+                assertThat(result.detailsChanged).isTrue()
+                assertThat(result.changedAnything).isTrue()
+                assertThat(result.changes).isEmpty()
+                assertThat(result.outlineChanged).isFalse()
+                assertThat(result.state.hasUnsavedChanges).isTrue()
+                val changed = before.copy(title = DETAILS.title, author = DETAILS.author, subject = null, keywords = DETAILS.keywords)
+                assertThat(session.metadata()).isEqualTo(changed)
+
+                assertThat(session.edit(DETAILS).changedAnything).isFalse()
+
+                val undone = session.undo()
+                assertThat(undone.detailsChanged).isTrue()
+                assertThat(undone.state.canUndo).isFalse()
+                assertThat(session.metadata()).isEqualTo(before)
+
+                assertThat(session.redo().detailsChanged).isTrue()
+                assertThat(session.metadata()).isEqualTo(changed)
+
+                session.undo()
+                session.edit(DETAILS.copy(title = "Another"))
+                assertThat(session.metadata()).isEqualTo(changed.copy(title = "Another"))
+            }
+        }
     }
 
     @Test
@@ -213,6 +246,14 @@ abstract class DocumentWideEditsContract {
     }
 
     private companion object {
+        /** Longer than what MuPDF's own reading of details takes, in letters of two, three and four bytes; one is taken away. */
+        val DETAILS = DocumentEdit.SetDetails(
+            title = "דו\"ח שנתי 📚 文書 & <notes> ".repeat(20).trim(),
+            author = "Dana Levi; José Núñez",
+            subject = " ",
+            keywords = "reports, 文書, 🗂",
+        )
+
         val PAGE = PageIndex(0)
         const val HEADING = "Bookmarks"
         const val POINT_TOLERANCE = 0.02f

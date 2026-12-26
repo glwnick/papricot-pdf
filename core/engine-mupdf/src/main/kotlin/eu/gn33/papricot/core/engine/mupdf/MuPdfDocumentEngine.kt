@@ -16,7 +16,6 @@ import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.engine.api.openUninterruptibly
 import eu.gn33.papricot.core.model.DocumentInfo
-import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.XfaForm
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -75,7 +74,7 @@ class MuPdfDocumentEngine(
     private fun session(document: Document, password: DocumentPassword?, source: DocumentSource): OpenResult {
         val pageCount = document.countPages()
         if (pageCount < 1) return OpenResult.Failed(OpenFailure.Unreadable)
-        val metadata = readMetadata(document)
+        val metadata = DocumentDetails.inDictionaryOf(document)
         // Asked last: MuPDF repairs a file when it first meets the damage, which may be while counting pages.
         val repaired = (document as? PDFDocument)?.wasRepaired() == true
         val savedInFull = repaired || DocumentWriter.hasBytesBeforeHeader(source)
@@ -109,20 +108,6 @@ class MuPdfDocumentEngine(
         (document as? PDFDocument)?.let { XfaForms.kindOf(it, fields.fillable) } ?: XfaForm.None
     } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
         XfaForm.None
-    }
-
-    private fun readMetadata(document: Document): DocumentMetadata {
-        fun field(key: String): String? = document.getMetaData(key)?.takeIf { it.isNotBlank() }
-        return DocumentMetadata(
-            title = field(Document.META_INFO_TITLE),
-            author = field(Document.META_INFO_AUTHOR),
-            subject = field(Document.META_INFO_SUBJECT),
-            keywords = field(Document.META_INFO_KEYWORDS),
-            creator = field(Document.META_INFO_CREATOR),
-            producer = field(Document.META_INFO_PRODUCER),
-            creationDate = field(Document.META_INFO_CREATIONDATE),
-            modificationDate = field(Document.META_INFO_MODIFICATIONDATE),
-        )
     }
 
     companion object {

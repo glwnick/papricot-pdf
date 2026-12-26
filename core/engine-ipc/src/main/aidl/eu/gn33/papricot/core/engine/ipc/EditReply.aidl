@@ -22,6 +22,8 @@ parcelable EditReply {
     int added;
     /** Whether the document's outline changed. */
     boolean outlineChanged;
+    /** Whether what the document says of itself changed. */
+    boolean detailsChanged;
     /** For each page now, the page it was of previousPageCount, or PageOrder.NEW; null if no page was moved, turned, added or deleted. */
     @nullable int[] pageOrigins;
     int previousPageCount;

@@ -65,7 +65,7 @@ enum class XfaForm {
 }
 
 /**
- * The document information dictionary, exactly as written in the file.
+ * What the document says of itself, exactly as written in the file, but for a text longer than [MAX_TEXT], which is cut there.
  * Every field is optional; dates keep the PDF date syntax (for example `D:20261126120000Z`).
  */
 data class DocumentMetadata(
@@ -77,7 +77,12 @@ data class DocumentMetadata(
     val producer: String? = null,
     val creationDate: String? = null,
     val modificationDate: String? = null,
-)
+) {
+    companion object {
+        /** The longest text in characters: far beyond any real one, and what passes between the processes for all of them. */
+        const val MAX_TEXT: Int = 10_000
+    }
+}
 
 /** A PDF version, as in "1.7" ([major] 1, [minor] 7) or "2.0". */
 data class PdfVersion(val major: Int, val minor: Int) {

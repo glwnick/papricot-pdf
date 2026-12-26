@@ -179,6 +179,7 @@ class EditLogFormatTest {
             EditStep.Edit(DocumentEdit.FlattenAnnotations(PageIndex(2), listOf(AnnotationId(8), AnnotationId(9)))),
             EditStep.Edit(DocumentEdit.FlattenAllAnnotations),
             EditStep.Edit(DocumentEdit.ResetForm),
+            EditStep.Edit(DocumentEdit.SetDetails("A title 📚", "", "כותרת", "one, two")),
             EditStep.Edit(DocumentEdit.FlattenForm),
             EditStep.Edit(DocumentEdit.MovePages(listOf(PageIndex(4), PageIndex(1)), before = 7)),
             EditStep.Edit(DocumentEdit.RotatePages(listOf(PageIndex(2)), quarterTurns = 3)),

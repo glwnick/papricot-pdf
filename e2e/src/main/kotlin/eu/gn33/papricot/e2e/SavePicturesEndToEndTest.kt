@@ -52,7 +52,8 @@ class SavePicturesEndToEndTest {
 
     private fun choosePages(pages: String) {
         app.find(By.desc(app.string("viewer_more_options"))).click()
-        app.find(By.text(app.string("viewer_pictures_menu"))).click()
+        app.find(By.text(app.string("ui_tools"))).click()
+        app.find(By.text(app.string("ui_tool_save_pictures"))).click()
         app.find(By.text(app.string("viewer_split_ranges"))).click()
         app.find(By.clazz(EditText::class.java)).text = pages
     }

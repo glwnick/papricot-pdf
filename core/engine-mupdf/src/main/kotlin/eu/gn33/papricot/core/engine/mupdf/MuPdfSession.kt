@@ -41,6 +41,7 @@ import eu.gn33.papricot.core.engine.api.SignedBytes
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.DocumentInfo
+import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.Link
 import eu.gn33.papricot.core.model.OutlineItem
@@ -329,6 +330,8 @@ class MuPdfSession internal constructor(
     override suspend fun outline(): List<OutlineItem> = access(cancellable = true) { abort ->
         OutlineReader(targets) { abort.requested }.read(document)
     }
+
+    override suspend fun metadata(): DocumentMetadata = access(cancellable = true) { DocumentDetails.of(document) }
 
     override suspend fun pageLabels(): PageLabels = access(cancellable = true) { abort ->
         PageLabels.of(PageLabelTree.read(document) { abort.requested }, pageCount)

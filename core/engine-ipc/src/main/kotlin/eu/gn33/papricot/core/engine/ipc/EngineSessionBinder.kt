@@ -111,6 +111,12 @@ internal class EngineSessionBinder(val session: MuPdfSession, private val source
         calls.cancel(requestId)
     }
 
+    override fun metadata(): MetadataReply {
+        var reply = MetadataReply()
+        val error = call { reply = MetadataReplies.encode(session.metadata()) }
+        return reply.also { it.error = error }
+    }
+
     override fun text(page: Int): TextReply {
         val reply = TextReply()
         reply.error = call { reply.text = session.text(PageIndex(page)) }

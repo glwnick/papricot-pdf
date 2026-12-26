@@ -33,7 +33,9 @@ internal class DocumentWideEdits(
                 AskedDrawings.writeIfAsked(document, pageCount, pageAt, changes)
             }
         }
-        is DocumentEdit.PageEdit, is DocumentEdit.PagesEdit, is DocumentEdit.AddOutlineEntries -> error("Not an edit of every page: $edit")
+        is DocumentEdit.PageEdit, is DocumentEdit.PagesEdit, is DocumentEdit.AddOutlineEntries,
+        is DocumentEdit.SetDetails,
+        -> error("Not an edit of every page: $edit")
     }
 
     private fun flattenAnnotations(): (() -> List<PageChange>)? {

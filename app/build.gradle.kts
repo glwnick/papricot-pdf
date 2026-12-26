@@ -28,6 +28,7 @@ dependencies {
     implementation(projects.feature.organize)
     implementation(projects.feature.settings)
     implementation(projects.feature.sign)
+    implementation(projects.feature.tools)
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.serialization.core)
     implementation(libs.androidx.core.ktx)

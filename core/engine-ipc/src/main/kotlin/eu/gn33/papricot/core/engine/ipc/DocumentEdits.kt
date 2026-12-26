@@ -9,6 +9,9 @@ import eu.gn33.papricot.core.model.PageSize
 
 /** Edits of the whole document as [DocumentEditParcel]s, each way across the binder. */
 internal object DocumentEdits {
+    /** The details an edit sets. */
+    private const val DETAILS = 4
+
     fun encode(edit: DocumentEdit): DocumentEditParcel = DocumentEditParcel().apply {
         when (edit) {
             is DocumentEdit.FlattenAllAnnotations -> action = EngineProtocol.EDIT_FLATTEN_ALL
@@ -19,6 +22,10 @@ internal object DocumentEdits {
                 heading = edit.heading
                 titles = edit.entries.map { it.title }.toTypedArray()
                 pages = edit.entries.map { it.page.value }.toIntArray()
+            }
+            is DocumentEdit.SetDetails -> {
+                action = EngineProtocol.EDIT_DETAILS
+                titles = arrayOf(edit.title, edit.author, edit.subject, edit.keywords)
             }
             is DocumentEdit.PagesEdit -> encodePages(edit, this)
             is DocumentEdit.PageEdit -> throw IllegalArgumentException("An edit of a page: $edit")
@@ -69,6 +76,12 @@ internal object DocumentEdits {
                 requireNotNull(parcel.heading) { "Outline entries without a heading" },
                 titles.zip(pages.toList()) { title, page -> DocumentEdit.OutlineEntry(requireNotNull(title), PageIndex(page)) },
             )
+        }
+        EngineProtocol.EDIT_DETAILS -> {
+            val texts = parcel.titles.orEmpty()
+            require(texts.size == DETAILS) { "Details of the wrong shape" }
+            val (title, author, subject) = texts
+            DocumentEdit.SetDetails(title, author, subject, keywords = texts.last())
         }
         else -> decodePages(parcel)
     }

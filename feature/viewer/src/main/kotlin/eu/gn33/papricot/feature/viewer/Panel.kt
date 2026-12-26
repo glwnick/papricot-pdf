@@ -3,7 +3,10 @@
 
 package eu.gn33.papricot.feature.viewer
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import eu.gn33.papricot.core.ui.Tool
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 import eu.gn33.papricot.feature.viewer.canvas.LayoutMode
 
@@ -23,15 +26,18 @@ internal enum class Panel(val isAtSide: Boolean = false) {
     PageLayout,
     ReadingMode,
     ReadingOptions,
+    Tools,
     Split,
     Pictures,
+    Details,
     Properties,
 }
 
 /**
  * Shows [panel] over [document]: the "Go to page" dialog ([goTo] a page), the page layout sheet ([mode], changed by
- * [onLayout]), the reading mode and reading options sheets ([reading]), the dialogs that split the document and make
- * pictures of it, from the [page] the reader is on, or the properties sheet, which tells that page's size.
+ * [onLayout]), the reading mode and reading options sheets ([reading]), the [tools] and
+ * the dialogs of those that ask, told of in [messages], from the [page] the reader is on, or the properties sheet, which tells
+ * that page's size. [onPanel] shows another instead, or none.
  */
 @Composable
 internal fun OpenPanel(
@@ -42,8 +48,12 @@ internal fun OpenPanel(
     onLayout: (LayoutMode) -> Unit,
     reading: Reading,
     goTo: (page: Int) -> Unit,
-    onClose: () -> Unit,
+    tools: ToolCommands,
+    messages: SnackbarHostState,
+    onPanel: (Panel) -> Unit,
 ) {
+    val onClose = { onPanel(Panel.None) }
+    val scope = rememberCoroutineScope()
     when (panel) {
         Panel.None, Panel.Outline, Panel.Bookmarks, Panel.Annotations, Panel.Thumbnails -> Unit
         Panel.SearchResults, Panel.FormFields, Panel.Signatures -> Unit
@@ -51,9 +61,11 @@ internal fun OpenPanel(
         Panel.PageLayout -> PageLayoutSheet(mode, onChange = onLayout, onDismiss = onClose)
         Panel.ReadingMode -> ReadingModeSheet(reading.colors, onChange = reading.onChange, onDismiss = onClose)
         Panel.ReadingOptions -> ReadingOptionsSheet(reading.options, onChange = reading.onOptionsChange, onDismiss = onClose)
+        Panel.Tools -> ToolsSheet(tools, onDismiss = onClose)
+        Panel.Details -> DetailsDialog(document, messages, scope, onDismiss = onClose)
         Panel.Split -> SplitDialog(document, onDismiss = onClose)
         Panel.Pictures -> PicturesDialog(document, page, onDismiss = onClose)
-        Panel.Properties -> PropertiesSheet(document, page, onDismiss = onClose)
+        Panel.Properties -> PropertiesSheet(document, page, onEdit = { tools.start(Tool.Details) }, onDismiss = onClose)
     }
 }
 

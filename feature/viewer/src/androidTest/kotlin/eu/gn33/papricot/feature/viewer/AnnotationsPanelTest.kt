@@ -39,6 +39,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import eu.gn33.papricot.core.ui.R as UiR
 
 /**
  * The annotation list (docs/adr/0045-annotation-list.md): every annotation of a document listed by page with its text,
@@ -137,14 +138,16 @@ class AnnotationsPanelTest {
     @Test
     fun flatteningFromTheMenuAsksFirstThenEmptiesTheListAndUndoBringsItBack() {
         click(string(R.string.viewer_more_options))
-        click(string(R.string.viewer_flatten_menu))
+        click(string(UiR.string.ui_tools))
+        click(string(UiR.string.ui_tool_flatten))
         composeRule.waitUntilExactlyOneExists(hasTestTag(WHOLE_EDIT_DIALOG_TAG), TIMEOUT_MS)
         click(string(R.string.viewer_cancel))
         composeRule.waitUntilDoesNotExist(hasTestTag(WHOLE_EDIT_DIALOG_TAG), TIMEOUT_MS)
         assertThat(shown.changes.editState.canUndo).isFalse()
 
         click(string(R.string.viewer_more_options))
-        click(string(R.string.viewer_flatten_menu))
+        click(string(UiR.string.ui_tools))
+        click(string(UiR.string.ui_tool_flatten))
         click(string(R.string.viewer_flatten_confirm))
         awaitText(string(R.string.viewer_flattened))
         click(string(R.string.viewer_more_options))

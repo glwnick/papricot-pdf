@@ -51,7 +51,8 @@ class SplitDocumentEndToEndTest {
 
     private fun split(choose: () -> Unit) {
         app.find(By.desc(app.string("viewer_more_options"))).click()
-        app.find(By.text(app.string("viewer_split_menu"))).click()
+        app.find(By.text(app.string("ui_tools"))).click()
+        app.find(By.text(app.string("ui_tool_split"))).click()
         choose()
         app.find(By.text(app.string("viewer_split_choose_folder")).enabled(true)).click()
         SystemPicker(app.device).chooseFolder(folder)

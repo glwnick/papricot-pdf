@@ -45,6 +45,7 @@ private const val EDIT_DELETE_PAGES = 18
 private const val EDIT_DUPLICATE_PAGES = 19
 private const val EDIT_BLANK_PAGE = 20
 private const val EDIT_INSERT_PAGES = 21
+private const val EDIT_DETAILS = 22
 private const val STAMP_WORDS = 1
 private const val STAMP_PICTURE = 2
 private const val STAMP_SIGNATURE = 3
@@ -104,6 +105,10 @@ internal class EditWriter(private val output: DataOutput, private val hold: (Doc
                     text(entry.title)
                     writeInt(entry.page.value)
                 }
+            }
+            is DocumentEdit.SetDetails -> {
+                writeByte(EDIT_DETAILS)
+                listOf(edit.title, edit.author, edit.subject, edit.keywords).forEach(::text)
             }
             is DocumentEdit.FieldEdit -> field(edit)
             is DocumentEdit.PagesEdit -> pages(edit)
@@ -278,7 +283,7 @@ internal class EditReader(private val input: DataInput, private val held: (name:
         )
         EDIT_ERASE -> DocumentEdit.EraseInk(PageIndex(readInt()), list(::point), readFloat())
         EDIT_FLATTEN -> DocumentEdit.FlattenAnnotations(PageIndex(readInt()), ids())
-        EDIT_FLATTEN_ALL, EDIT_RESET_FORM, EDIT_FLATTEN_FORM -> everyPage(kind)
+        EDIT_FLATTEN_ALL, EDIT_RESET_FORM, EDIT_FLATTEN_FORM, EDIT_DETAILS -> wholeDocument(kind)
         EDIT_OUTLINE -> DocumentEdit.AddOutlineEntries(text(), list { DocumentEdit.OutlineEntry(text(), PageIndex(readInt())) })
         EDIT_FILL, EDIT_TOGGLE, EDIT_CHOOSE -> field(kind)
         else -> pages(kind)
@@ -297,7 +302,8 @@ internal class EditReader(private val input: DataInput, private val held: (name:
         }
     }
 
-    private fun everyPage(kind: Int): DocumentEdit = when (kind) {
+    private fun wholeDocument(kind: Int): DocumentEdit = when (kind) {
+        EDIT_DETAILS -> DocumentEdit.SetDetails(text(), text(), text(), text())
         EDIT_RESET_FORM -> DocumentEdit.ResetForm
         EDIT_FLATTEN_FORM -> DocumentEdit.FlattenForm
         else -> DocumentEdit.FlattenAllAnnotations

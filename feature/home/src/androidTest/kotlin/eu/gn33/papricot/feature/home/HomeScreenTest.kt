@@ -69,7 +69,7 @@ class HomeScreenTest {
 
     private val actions = HomeActions(
         openPicker = { calls += "picker" },
-        merge = { onlyPictures -> calls += if (onlyPictures) "pictures" else "merge" },
+        openTools = { calls += "tools" },
         search = { calls += "search $it" },
         history = HistoryActions(
             clear = { calls += "clear" },
@@ -110,13 +110,13 @@ class HomeScreenTest {
         assertThat(calls).containsExactly("picker")
         openMenu()
         composeRule.onNodeWithText(text(R.string.home_clear_recents)).assertIsNotEnabled()
-        // Merging needs no recent documents.
-        composeRule.onNodeWithText(text(R.string.home_merge)).performClick()
-        assertThat(calls).containsExactly("picker", "merge").inOrder()
-        composeRule.onNodeWithText(text(R.string.home_merge)).assertDoesNotExist()
-        openMenu()
-        composeRule.onNodeWithText(text(R.string.home_pictures)).performClick()
-        assertThat(calls.last()).isEqualTo("pictures")
+    }
+
+    @Test
+    fun theToolsAreInTheBarWithOrWithoutRecents() {
+        show(ready())
+        composeRule.onNodeWithContentDescription(text(UiR.string.ui_tools)).performClick()
+        assertThat(calls).containsExactly("tools")
     }
 
     /** The keyboard's focus is marked with a ring just outside the button (ADR 0024), in the theme's primary color. */
@@ -312,7 +312,7 @@ class HomeScreenTest {
 
     private companion object {
         /** "More options", then "Open PDF". */
-        const val TABS_TO_THE_BUTTON = 2
+        const val TABS_TO_THE_BUTTON = 3
         const val TOLERANCE = 0.02f
         val RING_MIDDLE = 3.dp
         val ATLAS = RecentDocument("content://a", "Atlas.pdf", lastOpenedAt = 3, favorite = false)

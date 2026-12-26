@@ -122,16 +122,7 @@ class EngineService : Service() {
                 reply.session = EngineSessionBinder(session, source)
                 reply.pageCount = session.info.pageCount
                 reply.repaired = session.info.repaired
-                with(session.info.metadata) {
-                    reply.title = title
-                    reply.author = author
-                    reply.subject = subject
-                    reply.keywords = keywords
-                    reply.creator = creator
-                    reply.producer = producer
-                    reply.creationDate = creationDate
-                    reply.modificationDate = modificationDate
-                }
+                reply.metadata = MetadataReplies.encode(session.info.metadata)
                 session.info.version?.let {
                     reply.versionMajor = it.major
                     reply.versionMinor = it.minor

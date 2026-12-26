@@ -3,6 +3,7 @@
 
 package eu.gn33.papricot.core.testing.engine
 
+import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.Certification
@@ -125,3 +126,11 @@ class FakeDocumentSource internal constructor(override val name: String, val doc
         val PLACEHOLDER = "Papricot fake document; only FakeDocumentEngine reads it.\n".encodeToByteArray()
     }
 }
+
+/** These with the details [edit] sets; a blank one is none. */
+internal fun DocumentMetadata.with(edit: DocumentEdit.SetDetails): DocumentMetadata = copy(
+    title = edit.title.ifBlank { null },
+    author = edit.author.ifBlank { null },
+    subject = edit.subject.ifBlank { null },
+    keywords = edit.keywords.ifBlank { null },
+)

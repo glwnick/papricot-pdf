@@ -50,6 +50,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.IOException
+import eu.gn33.papricot.core.ui.R as UiR
 
 /** Splitting a document into files and extracting pages from it (docs/adr/0069-extracting-and-splitting.md). */
 @OptIn(ExperimentalTestApi::class)
@@ -158,7 +159,9 @@ class SplitDocumentTest {
 
     private fun startSplitting() {
         composeRule.onNodeWithContentDescription(string(R.string.viewer_more_options)).performClick()
-        composeRule.onNodeWithText(string(R.string.viewer_split_menu)).performClick()
+        composeRule.onNodeWithText(string(UiR.string.ui_tools)).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TOOLS_SHEET_TAG), TIMEOUT_MS)
+        composeRule.onNodeWithText(string(UiR.string.ui_tool_split)).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(SPLIT_CONFIRM_TAG), TIMEOUT_MS)
     }
 

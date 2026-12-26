@@ -22,4 +22,24 @@
     <string name="ui_incognito_on">Incognito is on</string>
     <string name="ui_incognito_explained">Files you open aren’t added to your recent files, and no places, thumbnails or bookmarks are kept. Your keyboard is asked not to learn what you type. Your recent files stay as they were.</string>
     <string name="ui_incognito_turn_off">Turn off</string>
+    <!-- The tools (docs/adr/0073-tools-and-document-details.md): the name of each and what it does. -->
+    <string name="ui_tools">Tools</string>
+    <string name="ui_tool_merge">Merge files</string>
+    <string name="ui_tool_merge_summary">Put PDFs and pictures into one new PDF</string>
+    <string name="ui_tool_pictures">Pictures to PDF</string>
+    <string name="ui_tool_pictures_summary">Make a new PDF with a picture on each page</string>
+    <string name="ui_tool_organize">Organize pages</string>
+    <string name="ui_tool_organize_summary">Move, turn, delete, insert or extract pages</string>
+    <string name="ui_tool_split">Split into files</string>
+    <string name="ui_tool_split_summary">Write parts of the document into files of their own</string>
+    <string name="ui_tool_save_pictures">Save as pictures</string>
+    <string name="ui_tool_save_pictures_summary">Make a JPEG or PNG picture of each page</string>
+    <string name="ui_tool_details">Edit details</string>
+    <string name="ui_tool_details_summary">Change the title, author, subject and keywords</string>
+    <string name="ui_tool_flatten">Flatten annotations</string>
+    <string name="ui_tool_flatten_summary">Make them part of the pages, so no one can change them</string>
+    <string name="ui_tool_flatten_form">Flatten form</string>
+    <string name="ui_tool_flatten_form_summary">Make its fields part of the pages, so no one can change them</string>
+    <string name="ui_tool_reset_form">Reset form</string>
+    <string name="ui_tool_reset_form_summary">Empty its fields, as in a new copy of the form</string>
 </resources>

@@ -177,6 +177,10 @@ internal class DocumentChanges(
     var outlineVersion: Int by mutableIntStateOf(0)
         private set
 
+    /** How many edits, undos and redos changed what the document says of itself. */
+    var detailsVersion: Int by mutableIntStateOf(0)
+        private set
+
     /** Whether the document can be saved into [uri]; otherwise only into a copy. Known shortly after it opens. */
     var writable: Boolean by mutableStateOf(false)
         private set
@@ -303,11 +307,12 @@ internal class DocumentChanges(
         when {
             // Where the pages are, what was read by their numbers is of others.
             moved != null -> pageVersions.changed(emptyList(), steps)
-            // A step that names no page, but for one of the outline, is one MuPDF made itself: it may have changed any.
-            result.changes.isNotEmpty() || !result.outlineChanged ->
+            // A step that names no page, but for one of the outline or the details, is one MuPDF made itself: it may have changed any.
+            result.changes.isNotEmpty() || !(result.outlineChanged || result.detailsChanged) ->
                 pageVersions.changed(result.changes.map { it.page.value }, steps)
         }
         if (result.outlineChanged || moved != null) outlineVersion++
+        if (result.detailsChanged) detailsVersion++
         everEdited = true
         editState = result.state
         moved?.let(pageMoves::moved)

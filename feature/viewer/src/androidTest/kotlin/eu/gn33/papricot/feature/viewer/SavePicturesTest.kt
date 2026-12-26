@@ -51,6 +51,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.IOException
+import eu.gn33.papricot.core.ui.R as UiR
 
 /** Pages saved and shared as pictures (docs/adr/0072-pdf-to-pictures.md). */
 @OptIn(ExperimentalTestApi::class)
@@ -152,7 +153,9 @@ class SavePicturesTest {
 
     private fun start() {
         composeRule.onNodeWithContentDescription(string(R.string.viewer_more_options)).performClick()
-        click(R.string.viewer_pictures_menu)
+        click(UiR.string.ui_tools)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(TOOLS_SHEET_TAG), TIMEOUT_MS)
+        click(UiR.string.ui_tool_save_pictures)
         composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_pictures_title)), TIMEOUT_MS)
     }
 

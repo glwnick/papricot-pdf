@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.EngineException
+import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.feature.viewer.canvas.CameraAnchor
@@ -159,6 +161,20 @@ internal class DocumentContents(
     val annotations: DocumentAnnotationList = asked.annotations
     val fieldList: DocumentFieldList = asked.fieldList
     val signatures: DocumentSignatures = asked.signatures
+
+    /** What the document says of itself, as it was read last. */
+    var details: DocumentMetadata by mutableStateOf(session.info.metadata)
+        private set
+
+    /** Reads what the document says of itself now; what was read last if that is no longer possible. */
+    suspend fun readDetails(): DocumentMetadata {
+        try {
+            details = session.metadata()
+        } catch (expected: EngineException) {
+            // The viewer says so: the engine stopped.
+        }
+        return details
+    }
 
     /** What was read of the pages, by number: started anew once they move. */
     private var pages by mutableStateOf(PageContents(session, scope, work, versions))

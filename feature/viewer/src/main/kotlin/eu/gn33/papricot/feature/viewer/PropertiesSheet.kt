@@ -54,11 +54,12 @@ internal const val PROPERTIES_SHEET_TAG: String = "properties_sheet"
 
 /**
  * The properties of [document] (ADR 0027): what its information dictionary says, its file, pages and protection. A page
- * size is the one of the page the reader is on ([page]) when pages differ. Values can be selected and copied.
+ * size is the one of the page the reader is on ([page]) when pages differ. Values can be selected and copied, and those that can
+ * be changed are with [onEdit].
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PropertiesSheet(document: ShownDocument, page: () -> Int, onDismiss: () -> Unit) {
+internal fun PropertiesSheet(document: ShownDocument, page: () -> Int, onEdit: () -> Unit, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(PROPERTIES_SHEET_TAG),
@@ -75,13 +76,10 @@ internal fun PropertiesSheet(document: ShownDocument, page: () -> Int, onDismiss
                     .navigationBarsPadding()
                     .padding(bottom = 16.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.viewer_properties),
-                    modifier = Modifier
-                        .padding(horizontal = 24.dp)
-                        .semantics { heading() },
-                    style = MaterialTheme.typography.titleLarge,
-                )
+                PropertiesTitle(canEdit = document.properties.info.version != null) {
+                    onDismiss()
+                    onEdit()
+                }
                 for (section in propertySections(document, page())) {
                     if (section.rows.isNotEmpty()) Section(section)
                 }
@@ -104,7 +102,7 @@ private fun propertySections(document: ShownDocument, page: Int): List<PropertyS
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
     val info = document.properties.info
-    val metadata = info.metadata
+    val metadata = detailsOf(document)
     val text = { label: Int, value: String? -> value.nonBlank()?.let { Property(label, it, isDocumentText = true) } }
     val date = { label: Int, value: String? -> value.nonBlank()?.let { readableDate(label, it, context, locale) } }
     val described = listOfNotNull(

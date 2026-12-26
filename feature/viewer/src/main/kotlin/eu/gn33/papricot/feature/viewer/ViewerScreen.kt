@@ -92,7 +92,7 @@ import eu.gn33.papricot.core.ui.R as UiR
  * the document. [onPickerLaunching] runs as the picker opens, so the app can start the engine while the user chooses a
  * file. Pages are drawn in the colors [reading] holds (ADR 0025), with the reading [options] (ADR 0029), and annotated
  * as [annotating] says (docs/adr/0038-annotate-mode.md). [signingScreens] are the app's screens to
- * choose a signature with and to sign digitally (docs/adr/0061-signing-flow.md).
+ * choose a signature with and to sign digitally (docs/adr/0061-signing-flow.md). [startWith] is the tool the document was picked for.
  */
 @Composable
 fun ViewerRoute(
@@ -106,6 +106,7 @@ fun ViewerRoute(
     modifier: Modifier = Modifier,
     onPickerLaunching: () -> Unit = {},
     signingScreens: SigningScreens = SigningScreens(),
+    startWith: StartingTool? = null,
 ) {
     // Owned by the screen's navigation entry, unlike the document's ViewModel, which belongs to the activity.
     viewModel<ViewerScreenViewModel>().onLeft = onLeft
@@ -155,6 +156,7 @@ fun ViewerRoute(
         annotating = annotatingNow,
         onAnnotatingChange = annotating::change,
         signingScreens = signingScreens,
+        startWith = startWith,
     )
 }
 
@@ -194,6 +196,7 @@ internal fun ViewerScreen(
     annotating: Annotating = Annotating(),
     onAnnotatingChange: ((Annotating) -> Annotating) -> Unit = {},
     signingScreens: SigningScreens = SigningScreens(),
+    startWith: StartingTool? = null,
 ) {
     // UI Automator finds the canvas by its test tag (benchmarks fling it).
     Surface(modifier = modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) {
@@ -220,6 +223,7 @@ internal fun ViewerScreen(
                         changeActions,
                         AnnotatingSettings(annotating, onAnnotatingChange),
                         signingScreens,
+                        startWith,
                     )
                     RepairNotice(state.document, messages)
                 }
@@ -282,6 +286,7 @@ private fun DocumentView(
     changeActions: ChangeActions,
     annotating: AnnotatingSettings,
     signingScreens: SigningScreens,
+    startWith: StartingTool?,
 ) {
     val canvas = rememberDocumentCanvasState(document, DocumentCanvasState.Saver.whilePagesStay(document)) { document.place.anchor }
     val scope = rememberCoroutineScope()
@@ -303,7 +308,7 @@ private fun DocumentView(
     val bookmarks = rememberBookmarkCommands(document, bookmarkList, messages)
     val modes = rememberEditModes(document, annotating, selection, canvas, search.canvasFocus, messages) { search.isOpen }
     val notes = rememberNoteCommands(document, messages, annotating.value)
-    val wholeEdits = rememberWholeEditCommands(document, messages)
+    val tools = rememberTools(document, modes, startWith, messages) { panel = it }
     FollowPages(document, canvas, listOf(links.wayBack::pagesMoved, modes::pagesMoved, notes::pagesMoved, bookmarks::pagesMoved))
     WhileReading(reading.options, canvas) { barsShown = false }
     val closeSearch = {
@@ -326,7 +331,7 @@ private fun DocumentView(
                 ModeTopBar(modes, search, document, canvas, room.rowHeight, closeSearch) {
                     val actions = rememberDocumentBarActions(onBack, onOpenClick, search::open, canvas, document, modes)
                     val onPanel = { chosen: Panel -> if (chosen.isAtSide) togglePanel(chosen) else panel = chosen }
-                    DocumentTopBar(document, canvas, bookmarks, room.rowHeight, actions, onPanel, changeActions, saveCopy, wholeEdits)
+                    DocumentTopBar(document, canvas, bookmarks, room.rowHeight, actions, onPanel, changeActions, saveCopy)
                 }
             }
             Document(
@@ -342,9 +347,9 @@ private fun DocumentView(
     }
     OrganizerOver(modes.organize, document, canvas, reading.colors, OrganizerLook(messages, room.rowHeight) { sidePanel = Panel.None })
     AndroidBars(controlsShown, modes.annotate.ink)
-    OpenPanel(panel, document, { canvas.currentPage }, layout, { chosenLayout = it }, reading, goToPage) { panel = Panel.None }
+    OpenPanel(panel, document, { canvas.currentPage }, layout, { chosenLayout = it }, reading, goToPage, tools, messages) { panel = it }
     DocumentNotices(document, messages, busy = { modes.isOn || search.isOpen }, saveCopy) { sidePanel = Panel.Signatures }
-    DocumentDialogs(document, bookmarks, links, messages, notes, modes.annotate, wholeEdits, modes.fill)
+    DocumentDialogs(document, bookmarks, links, messages, notes, modes.annotate, tools.wholeEdits, modes.fill)
 }
 
 /**

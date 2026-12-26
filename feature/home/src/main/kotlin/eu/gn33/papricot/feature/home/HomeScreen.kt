@@ -65,8 +65,8 @@ import eu.gn33.papricot.core.ui.R as UiR
 /**
  * The home screen (ADR 0017): recent documents, or without them what the app is; and "Open PDF", through the system
  * picker. [onPickerLaunching] runs as the picker opens, so the app can start the engine while the user chooses a file;
- * [onOpenDocument] receives the file the user picked or a recent one that can still be read. The menu leads to the
- * settings ([onOpenSettings]) and to making a PDF of files or [onlyPictures][onMerge].
+ * [onOpenDocument] receives the file the user picked or a recent one that can still be read. The bar leads to the
+ * tools ([onOpenTools]), and its menu to the settings ([onOpenSettings]).
  */
 @Composable
 fun HomeRoute(
@@ -75,7 +75,7 @@ fun HomeRoute(
     modifier: Modifier = Modifier,
     onPickerLaunching: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
-    onMerge: (onlyPictures: Boolean) -> Unit = {},
+    onOpenTools: () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     // Complete once the list (or the welcome) is on screen, for Android and the startup benchmarks.
@@ -125,7 +125,7 @@ fun HomeRoute(
                 setIncognito = viewModel::setIncognito,
             ),
             openSettings = onOpenSettings,
-            merge = onMerge,
+            openTools = onOpenTools,
             recents = RecentActions(
                 open = viewModel::open,
                 setFavorite = viewModel::setFavorite,
@@ -144,7 +144,7 @@ internal class HomeActions(
     val search: (String) -> Unit = {},
     val history: HistoryActions = HistoryActions(),
     val openSettings: () -> Unit = {},
-    val merge: (onlyPictures: Boolean) -> Unit = {},
+    val openTools: () -> Unit = {},
     val recents: RecentActions = RecentActions(),
 )
 
@@ -213,7 +213,7 @@ internal fun HomeScreen(
     }
 }
 
-/** Home's bar: the title while the list shows, the incognito sign and the menu; [confirm] asks before a deletion. */
+/** Home's bar: the title while the list shows, the incognito sign, the tools and the menu; [confirm] asks before a deletion. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeTopBar(
@@ -229,6 +229,7 @@ private fun HomeTopBar(
         actions = {
             IncognitoIndicator()
             if (ready != null) {
+                IconButtonWithTooltip(UiR.drawable.ic_handyman_24, stringResource(UiR.string.ui_tools), actions.openTools)
                 HomeMenu(
                     historyOn = !ready.historyOff,
                     incognito = ready.incognito,
@@ -239,7 +240,6 @@ private fun HomeTopBar(
                     },
                     onIncognitoChange = history.setIncognito,
                     onClear = { confirm(Confirmation.Clear) },
-                    onMerge = actions.merge,
                     onSettings = actions.openSettings,
                 )
             }

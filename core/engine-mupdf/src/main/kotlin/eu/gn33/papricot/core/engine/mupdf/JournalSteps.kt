@@ -16,7 +16,7 @@ import eu.gn33.papricot.core.model.PageIndex
 internal class JournalSteps(private val document: PDFDocument) {
     /**
      * What one step changed: areas of pages, whether the outline, whether the form was flattened, and the pages themselves,
-     * and whether it took some out ([removesPages]).
+     * and whether it took some out ([removesPages]), and whether the document's [details].
      */
     class Step(
         val changes: List<PageChange>,
@@ -24,6 +24,7 @@ internal class JournalSteps(private val document: PDFDocument) {
         val flattensForm: Boolean = false,
         val pages: PagesChange? = null,
         val removesPages: Boolean = false,
+        val details: Boolean = false,
     )
 
     /** What each step of the journal changed: step `n` (from 1) at `n - 1`; null for a step MuPDF made itself. */

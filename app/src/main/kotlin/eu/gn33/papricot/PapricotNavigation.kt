@@ -20,6 +20,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import eu.gn33.papricot.core.ui.Tool
 import eu.gn33.papricot.feature.home.HomeRoute
 import eu.gn33.papricot.feature.home.HomeViewModel
 import eu.gn33.papricot.feature.organize.FileTools
@@ -47,11 +48,13 @@ import eu.gn33.papricot.feature.sign.SignatureDate
 import eu.gn33.papricot.feature.sign.SignatureSheetRoute
 import eu.gn33.papricot.feature.sign.SignaturesRoute
 import eu.gn33.papricot.feature.sign.SignaturesViewModel
+import eu.gn33.papricot.feature.tools.ToolsRoute
 import eu.gn33.papricot.feature.viewer.AnnotatingViewModel
 import eu.gn33.papricot.feature.viewer.ReadingColorsViewModel
 import eu.gn33.papricot.feature.viewer.ReadingOptionsViewModel
 import eu.gn33.papricot.feature.viewer.SignatureChoice
 import eu.gn33.papricot.feature.viewer.SigningScreens
+import eu.gn33.papricot.feature.viewer.StartingTool
 import eu.gn33.papricot.feature.viewer.ViewerRoute
 import eu.gn33.papricot.feature.viewer.ViewerUiState
 import eu.gn33.papricot.feature.viewer.ViewerViewModel
@@ -65,9 +68,16 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object HomeDestination
 
-/** The viewer, showing the document at [uri] (kept so the document opens again after Android stopped the app). */
+/** Every tool (docs/adr/0073-tools-and-document-details.md), from home. */
 @Serializable
-data class ViewerDestination(val uri: String)
+data object ToolsDestination
+
+/**
+ * The viewer, showing the document at [uri] (kept so the document opens again after Android stopped the app), and starting with
+ * [tool], if the reader picked the document for one.
+ */
+@Serializable
+data class ViewerDestination(val uri: String, val tool: Tool? = null)
 
 /**
  * Putting several files into one new PDF (docs/adr/0070-merging.md), or [onlyPictures] (docs/adr/0071-pictures-to-pdf.md),
@@ -189,7 +199,18 @@ fun PapricotNavigation(
                 },
                 onPickerLaunching = warmUpEngine,
                 onOpenSettings = { navigation.navigate(SettingsDestination) },
-                onMerge = { onlyPictures -> navigation.navigate(MergeDestination(onlyPictures = onlyPictures)) },
+                onOpenTools = { navigation.navigate(ToolsDestination) },
+            )
+        }
+        composable<ToolsDestination> {
+            ToolsRoute(
+                onBack = { navigation.popBackStack() },
+                onMakeNew = { tool -> navigation.navigate(MergeDestination(onlyPictures = tool == Tool.PicturesToPdf)) },
+                onDocument = { uri, tool ->
+                    viewer.show(uri)
+                    navigation.showDocument(uri, tool)
+                },
+                onPickerLaunching = warmUpEngine,
             )
         }
         merge(navigation, fileTools, onLeaveApp) { uri ->
@@ -263,6 +284,7 @@ private fun NavGraphBuilder.viewer(
                 if (newer?.toRoute<ViewerDestination>()?.uri != uri.toString()) viewer.close(uri)
             },
             onPickerLaunching = ways.warmUpEngine,
+            startWith = remember(entry) { StartingTool(entry.toRoute<ViewerDestination>().tool, entry.savedStateHandle) },
             signingScreens = SigningScreens(
                 picker = { choice ->
                     SignaturePicker(choice, signing.signatures(), onNew = { navigation.navigate(NewSignatureDestination) })
@@ -411,9 +433,9 @@ private const val SAVED_COPY = "savedCopy"
 /** The crash report the user deleted on its own screen, for the list to offer it back. */
 private const val DELETED_REPORT = "deletedReport"
 
-/** Shows the viewer for [uri], replacing a viewer already shown rather than stacking another. */
-private fun NavController.showDocument(uri: Uri) {
-    navigate(ViewerDestination(uri.toString())) {
+/** Shows the viewer for [uri], starting with [tool] if there is one, replacing a viewer already shown rather than stacking another. */
+private fun NavController.showDocument(uri: Uri, tool: Tool? = null) {
+    navigate(ViewerDestination(uri.toString(), tool)) {
         popUpTo<ViewerDestination> { inclusive = true }
         launchSingleTop = true
     }

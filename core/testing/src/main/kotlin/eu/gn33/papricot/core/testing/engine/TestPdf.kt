@@ -7,8 +7,11 @@ import java.io.ByteArrayOutputStream
 
 /** Writes small documents that tests make up themselves, such as ones too large to keep as files. */
 object TestPdf {
-    /** A document of [objects], numbered from 1, the first of which is its catalog. */
-    fun of(objects: List<String>): ByteArray {
+    /**
+     * A document of [objects], numbered from 1, the first of which is its catalog, and that with number [information], if there is
+     * one, its information dictionary.
+     */
+    fun of(objects: List<String>, information: Int? = null): ByteArray {
         val out = ByteArrayOutputStream()
         fun write(text: String) = out.write(text.toByteArray(Charsets.ISO_8859_1))
         write("%PDF-1.7\n")
@@ -16,7 +19,8 @@ object TestPdf {
         val xref = out.size()
         write("xref\n0 ${objects.size + 1}\n0000000000 65535 f \n")
         offsets.forEach { write("${it.toString().padStart(OFFSET_DIGITS, '0')} 00000 n \n") }
-        write("trailer\n<< /Size ${objects.size + 1} /Root 1 0 R >>\nstartxref\n$xref\n%%EOF\n")
+        val info = if (information == null) "" else " /Info $information 0 R"
+        write("trailer\n<< /Size ${objects.size + 1} /Root 1 0 R$info >>\nstartxref\n$xref\n%%EOF\n")
         return out.toByteArray()
     }
 

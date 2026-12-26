@@ -132,6 +132,10 @@ if $run_device_tests; then
   echo "==> Pictures of pages on all connected devices (docs/adr/0072-pdf-to-pictures.md)"
   python3 -I tools/corpus/check-pictures.py
 
+  # DocumentDetailsEndToEndTest changed what documents say of themselves; other readers must read it.
+  echo "==> Details of documents on all connected devices (docs/adr/0073-tools-and-document-details.md)"
+  python3 -I tools/corpus/check-details.py
+
   # CorpusTextMarkupTest saved files with text marked in each way; Poppler and Ghostscript must draw the marks alike.
   echo "==> Marked corpus files on all connected devices (docs/adr/0039-text-markup.md)"
   python3 -I tools/corpus/check-marked.py

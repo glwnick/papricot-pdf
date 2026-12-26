@@ -32,12 +32,11 @@ import kotlinx.coroutines.launch
 internal const val WHOLE_EDIT_DIALOG_TAG: String = "whole_edit_dialog"
 
 /**
- * An [edit] of the whole document that the menu offers as [menu]: the [question] the reader is asked first, and what they
+ * An [edit] of the whole document, one of its tools: the [question] the reader is asked first, and what they
  * are told after it ([done]), or if there was nothing to change ([none]).
  */
 internal enum class WholeEdit(
     val edit: DocumentEdit,
-    @StringRes val menu: Int,
     val question: Question,
     @StringRes val done: Int,
     @StringRes val none: Int,
@@ -45,7 +44,6 @@ internal enum class WholeEdit(
     /** Every annotation becomes part of its page (docs/adr/0046-outline-stamps-flattening.md). */
     FlattenAnnotations(
         DocumentEdit.FlattenAllAnnotations,
-        R.string.viewer_flatten_menu,
         Question(R.string.viewer_flatten_title, R.string.viewer_flatten_text, R.string.viewer_flatten_confirm),
         R.string.viewer_flattened,
         R.string.viewer_flatten_none,
@@ -54,7 +52,6 @@ internal enum class WholeEdit(
     /** Every field gets its default back (docs/adr/0054-reset-flatten-xfa.md). */
     ResetForm(
         DocumentEdit.ResetForm,
-        R.string.viewer_reset_form_menu,
         Question(R.string.viewer_reset_form_title, R.string.viewer_reset_form_text, R.string.viewer_reset_form_confirm),
         R.string.viewer_reset_form_done,
         R.string.viewer_reset_form_none,
@@ -63,7 +60,6 @@ internal enum class WholeEdit(
     /** Every field becomes part of its page (docs/adr/0054-reset-flatten-xfa.md). */
     FlattenForm(
         DocumentEdit.FlattenForm,
-        R.string.viewer_flatten_form_menu,
         Question(R.string.viewer_flatten_form_title, R.string.viewer_flatten_form_text, R.string.viewer_flatten_confirm),
         R.string.viewer_flatten_form_done,
         R.string.viewer_flatten_form_none,
@@ -75,7 +71,7 @@ internal enum class WholeEdit(
 }
 
 /**
- * The edits of the whole of [document] the menu offers, each made once the reader confirmed it ([asking] is the one they
+ * The edits of the whole of [document] among its tools, each made once the reader confirmed it ([asking] is the one they
  * are asked about); the reader is told in [messages], with Undo.
  */
 @Stable

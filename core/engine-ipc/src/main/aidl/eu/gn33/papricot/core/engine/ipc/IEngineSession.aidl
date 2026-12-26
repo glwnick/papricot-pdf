@@ -12,6 +12,7 @@ import eu.gn33.papricot.core.engine.ipc.AnnotationsReply;
 import eu.gn33.papricot.core.engine.ipc.EditReply;
 import eu.gn33.papricot.core.engine.ipc.FormWidgetsReply;
 import eu.gn33.papricot.core.engine.ipc.LinksReply;
+import eu.gn33.papricot.core.engine.ipc.MetadataReply;
 import eu.gn33.papricot.core.engine.ipc.OutlineReply;
 import eu.gn33.papricot.core.engine.ipc.PageLabelsReply;
 import eu.gn33.papricot.core.engine.ipc.SaveReply;
@@ -33,6 +34,9 @@ import eu.gn33.papricot.core.engine.ipc.TextReply;
  * binder unchanged. Engine failures are reported as an EngineProtocol error code, never as other exceptions.
  */
 interface IEngineSession {
+    /** What the document says of itself now. */
+    MetadataReply metadata();
+
     PageSizeReply pageSize(int page);
 
     /** Sizes of count pages from first; cancel(requestId) aborts it. */
@@ -78,7 +82,10 @@ interface IEngineSession {
     /** A stamp added to the page: words, or the picture in picture (docs/adr/0046-outline-stamps-flattening.md). */
     EditReply addStamp(int page, in StampParcel stamp, in @nullable SharedMemory picture);
 
-    /** An edit of the whole document: flattening every annotation, or adding outline entries. */
+    /**
+     * An edit of the whole document: flattening every annotation, adding outline entries, or changing what it says of itself, for
+     * example.
+     */
     EditReply editDocument(in DocumentEditParcel edit);
 
     /** The page's form widgets from the one with index first on, as many as fit a reply. */

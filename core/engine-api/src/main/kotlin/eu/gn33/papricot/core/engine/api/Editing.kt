@@ -7,6 +7,7 @@ import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationId
 import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.FormWidget
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
@@ -220,6 +221,18 @@ sealed interface DocumentEdit {
     data object FlattenForm : DocumentEdit
 
     /**
+     * Gives the document [title], [author], [subject] and [keywords], each empty for none, in its information dictionary and
+     * its XMP metadata alike (docs/adr/0073-tools-and-document-details.md). Those it has already, as [DocumentSession.metadata]
+     * gives them, are left as the file has them; if that is all of them, nothing changes and it is no step to undo.
+     */
+    data class SetDetails(val title: String, val author: String, val subject: String, val keywords: String) : DocumentEdit {
+        init {
+            val longest = maxOf(title.length, author.length, subject.length, keywords.length)
+            require(longest <= DocumentMetadata.MAX_TEXT) { "Details of at most ${DocumentMetadata.MAX_TEXT} characters: $longest" }
+        }
+    }
+
+    /**
      * Adds [entries] to the document's outline (its table of contents), in their order, under a top-level entry titled
      * [heading] at its end: the last one of that title already there, or a new one, which goes to the first entry's page.
      * An entry already under it, of the same title and page, is not added again; with none to add, nothing changes and
@@ -410,7 +423,7 @@ data class EditState(
  * ([changes]), whether the outline changed ([outlineChanged]), the [state] afterwards, and for an added annotation the id
  * it got ([added]). An edit that changed nothing has no [changes] and did not change the outline: it is no step.
  * [scripts] is what the form's scripts said and decided, if they ran. [pages] is what became of the pages, if any was moved,
- * turned, added or deleted; [changes] then count them as they are now.
+ * turned, added or deleted; [changes] then count them as they are now. [detailsChanged] says whether [DocumentSession.metadata] did.
  */
 data class EditResult(
     val changes: List<PageChange>,
@@ -419,7 +432,8 @@ data class EditResult(
     val outlineChanged: Boolean = false,
     val scripts: ScriptOutcome = ScriptOutcome.Nothing,
     val pages: PagesChange? = null,
+    val detailsChanged: Boolean = false,
 ) {
     /** Whether the edit, undo or redo changed anything. */
-    val changedAnything: Boolean get() = changes.isNotEmpty() || outlineChanged || pages != null
+    val changedAnything: Boolean get() = changes.isNotEmpty() || outlineChanged || pages != null || detailsChanged
 }

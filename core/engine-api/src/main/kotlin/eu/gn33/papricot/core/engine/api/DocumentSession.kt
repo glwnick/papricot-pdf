@@ -5,9 +5,7 @@ package eu.gn33.papricot.core.engine.api
 
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.Link
-import eu.gn33.papricot.core.model.OutlineItem
 import eu.gn33.papricot.core.model.PageIndex
-import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
@@ -31,6 +29,7 @@ import eu.gn33.papricot.core.model.TextLayout
  * [DocumentSignatureReading].
  */
 interface DocumentSession :
+    DocumentContents,
     DocumentEditing,
     DocumentForms,
     DocumentSaving,
@@ -79,15 +78,6 @@ interface DocumentSession :
 
     /** Links on [page] that lead somewhere, in the order the file lists them: where two overlap, the later one is on top. */
     suspend fun links(page: PageIndex): List<Link>
-
-    /** The document outline; empty if the document has none. */
-    suspend fun outline(): List<OutlineItem>
-
-    /**
-     * The labels the document gives its pages, such as "iv" or "A-3"; page numbers ([PageLabels.numbers]) where it
-     * gives none. Labels the engine cannot read are left out, never reported as damage: pages are still numbered.
-     */
-    suspend fun pageLabels(): PageLabels
 
     /** Releases the document. Idempotent, never blocks, never throws. */
     override fun close()

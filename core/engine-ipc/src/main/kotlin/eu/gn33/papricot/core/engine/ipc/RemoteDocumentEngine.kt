@@ -212,16 +212,7 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
 
         fun OpenReply.toInfo() = DocumentInfo(
             pageCount = pageCount,
-            metadata = DocumentMetadata(
-                title = title,
-                author = author,
-                subject = subject,
-                keywords = keywords,
-                creator = creator,
-                producer = producer,
-                creationDate = creationDate,
-                modificationDate = modificationDate,
-            ),
+            metadata = metadata?.let(MetadataReplies::decode) ?: DocumentMetadata(),
             repaired = repaired,
             version = if (versionMajor >= 0 && versionMinor >= 0) PdfVersion(versionMajor, versionMinor) else null,
             security = DocumentSecurity(

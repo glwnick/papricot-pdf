@@ -4,6 +4,7 @@
 package eu.gn33.papricot.core.engine.ipc;
 
 import eu.gn33.papricot.core.engine.ipc.IEngineSession;
+import eu.gn33.papricot.core.engine.ipc.MetadataReply;
 
 /** Result of opening; status is one of the OpenStatus constants in OpenReplies.kt. */
 parcelable OpenReply {
@@ -11,14 +12,7 @@ parcelable OpenReply {
     @nullable IEngineSession session;
     int pageCount;
     boolean repaired;
-    @nullable String title;
-    @nullable String author;
-    @nullable String subject;
-    @nullable String keywords;
-    @nullable String creator;
-    @nullable String producer;
-    @nullable String creationDate;
-    @nullable String modificationDate;
+    @nullable MetadataReply metadata;
     /** The declared PDF version, or -1 for none. */
     int versionMajor = -1;
     int versionMinor = -1;

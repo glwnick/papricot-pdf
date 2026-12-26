@@ -95,7 +95,8 @@ internal class DocumentJournal(
     fun edit(edit: DocumentEdit, scripts: FormScripts, pageCount: Int, pageAt: (Int) -> PDFPage): EditResult = when (edit) {
         is DocumentEdit.FieldEdit -> fill(edit, scripts, pageCount, pageAt)
         is DocumentEdit.PageEdit -> edit(pageAt(edit.page.value), edit)
-        is DocumentEdit.AddOutlineEntries -> addToOutline(edit)
+        is DocumentEdit.AddOutlineEntries -> editBesidesPages(edit, document.addingToOutline(edit))
+        is DocumentEdit.SetDetails -> editBesidesPages(edit, document.settingDetails(edit))
         is DocumentEdit.PagesEdit -> editPages(edit, pageCount)
         is DocumentEdit.FlattenAllAnnotations, is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm ->
             editAll(edit, scripts, pageCount, pageAt)
@@ -179,16 +180,9 @@ internal class DocumentJournal(
         pageObjects.forget()
     }
 
-    private fun addToOutline(edit: DocumentEdit.AddOutlineEntries): EditResult {
-        val outline = OutlineEntries(document)
-        val missing = outline.missing(edit)
-        if (missing.isEmpty()) return EditResult(emptyList(), state())
-        steps.make(operationName(edit), page = null) {
-            outline.add(edit.heading, missing)
-            JournalSteps.Step(emptyList(), outline = true)
-        }
-        return EditResult(emptyList(), state(), outlineChanged = true)
-    }
+    /** Makes [edit], which changes nothing on a page, as [step] does; no step if that is null. */
+    private fun editBesidesPages(edit: DocumentEdit, step: (() -> JournalSteps.Step)?): EditResult =
+        if (step == null) EditResult(emptyList(), state()) else resultOf(steps.make(operationName(edit), page = null, step))
 
     /** Takes back the last step; throws [IllegalStateException] if there is none. */
     fun undo(): EditResult {
@@ -209,6 +203,7 @@ internal class DocumentJournal(
         state(),
         outlineChanged = step?.outline == true,
         pages = step?.pages,
+        detailsChanged = step?.details == true,
     )
 
     fun state(): EditState = EditState(
@@ -262,6 +257,7 @@ internal class DocumentJournal(
             is DocumentEdit.AddOutlineEntries -> "Add outline entries"
             is DocumentEdit.ResetForm -> "Reset form"
             is DocumentEdit.FlattenForm -> "Flatten form"
+            is DocumentEdit.SetDetails -> "Set details"
             is DocumentEdit.MovePages -> "Move pages"
             is DocumentEdit.RotatePages -> "Rotate pages"
             is DocumentEdit.DeletePages -> "Delete pages"
@@ -292,3 +288,22 @@ internal class DocumentJournal(
 
 /** Pages inserted may bring layers along, which come and go with them. */
 private fun JournalSteps.Step?.readingLayersOf(document: PDFDocument) = also { if (it?.pages != null) document.readLayersAgain() }
+
+/** What adds the entries of [edit] the outline does not have yet; null if it has them all. */
+private fun PDFDocument.addingToOutline(edit: DocumentEdit.AddOutlineEntries): (() -> JournalSteps.Step)? {
+    val outline = OutlineEntries(this)
+    val missing = outline.missing(edit).ifEmpty { return null }
+    return {
+        outline.add(edit.heading, missing)
+        JournalSteps.Step(emptyList(), outline = true)
+    }
+}
+
+/** What gives the document the details of [edit] it does not have yet; null if it has them all. */
+private fun PDFDocument.settingDetails(edit: DocumentEdit.SetDetails): (() -> JournalSteps.Step)? {
+    val changes = DocumentDetails.changes(this, edit).ifEmpty { return null }
+    return {
+        DocumentDetails.write(this, changes)
+        JournalSteps.Step(emptyList(), details = true)
+    }
+}

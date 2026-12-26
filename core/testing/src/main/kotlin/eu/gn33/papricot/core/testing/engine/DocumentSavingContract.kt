@@ -4,6 +4,7 @@
 package eu.gn33.papricot.core.testing.engine
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentEngine
@@ -153,6 +154,24 @@ abstract class DocumentSavingContract {
                 assertThat(written.annotations(PageIndex(1)).map { it.id })
                     .containsExactlyElementsIn(AnnotationsDocument.PAGE_TWO.map { it.id }).inOrder()
                 assertThat(written.info.signatureCount).isEqualTo(AnnotationsDocument.SIGNATURE_FIELDS)
+            }
+        }
+    }
+
+    @Test
+    fun detailsAreSavedInEveryKindOfFile() = runTest {
+        for (source in listOf(smokeSource(), damagedSmokeSource(), annotationsSource())) {
+            kept(engine.openOrFail(kept(source))).let { session ->
+                val details = DocumentEdit.SetDetails("כותרת 📚 (draft)", "José", "", "one; two")
+                session.edit(details)
+                val changed = session.metadata()
+                val path = saveInto(session)
+                assertWithMessage(source.name).that(session.metadata()).isEqualTo(changed)
+                kept(engine.openOrFail(sourceOf(path))).let { written ->
+                    assertWithMessage(source.name).that(written.info.metadata).isEqualTo(changed)
+                    assertThat(changed.title).isEqualTo(details.title)
+                    assertThat(changed.subject).isNull()
+                }
             }
         }
     }

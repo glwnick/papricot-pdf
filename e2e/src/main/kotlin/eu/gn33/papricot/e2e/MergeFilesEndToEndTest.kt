@@ -106,8 +106,8 @@ class MergeFilesEndToEndTest {
         val files = List(2) { DownloadsTestFile(instrumentation, SmokeDocument.ASSET) }
         try {
             app.start()
-            app.find(By.desc(app.string("home_more_options"))).click()
-            app.find(By.text(app.string("home_merge"))).click()
+            app.find(By.desc(app.string("ui_tools"))).click()
+            app.find(By.text(app.string("ui_tool_merge"))).click()
             // Android's picker opens by itself; giving it up shows what the screen is for.
             SystemPicker(app.device).pick(files.first().name)
             app.find(By.text(files.first().name))
@@ -117,6 +117,9 @@ class MergeFilesEndToEndTest {
             app.find(By.text(app.string("merge_action")).enabled(true)).click()
             SystemPicker(app.device).create(name)
             app.find(By.desc(app.string("viewer_page_of", 1, SmokeDocument.PAGE_COUNT * 2)))
+            // Back to the tools, where it began, and from there home, which lists it.
+            app.device.pressBack()
+            app.find(By.text(app.string("ui_tool_details")))
             app.device.pressBack()
             app.find(By.text(name))
         } finally {
@@ -132,8 +135,8 @@ class MergeFilesEndToEndTest {
         val photo = DownloadsTestFile(instrumentation, picture)
         try {
             app.start()
-            app.find(By.desc(app.string("home_more_options"))).click()
-            app.find(By.text(app.string("home_pictures"))).click()
+            app.find(By.desc(app.string("ui_tools"))).click()
+            app.find(By.text(app.string("ui_tool_pictures"))).click()
             SystemPicker(app.device).pick(photo.name)
             app.find(By.text(photo.name))
             app.find(By.text(app.string("pictures_action")).enabled(true)).click()

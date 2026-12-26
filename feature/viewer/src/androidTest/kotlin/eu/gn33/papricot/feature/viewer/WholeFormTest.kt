@@ -39,6 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import eu.gn33.papricot.core.ui.R as UiR
 
 /**
  * What the viewer does with a form as a whole (docs/adr/0054-reset-flatten-xfa.md): resetting and flattening it from the
@@ -118,6 +119,11 @@ class WholeFormTest {
         click(id)
     }
 
+    private fun chooseTool(id: Int) {
+        chooseInMenu(UiR.string.ui_tools)
+        click(id)
+    }
+
     private fun edit(edit: DocumentEdit) = runBlocking(Dispatchers.Main) {
         val _ = shown.file.edit(edit)
     }
@@ -137,13 +143,13 @@ class WholeFormTest {
     fun resettingAsksFirstAndIsTakenBackWithUndo() {
         open()
         fillName()
-        chooseInMenu(R.string.viewer_reset_form_menu)
+        chooseTool(UiR.string.ui_tool_reset_form)
         composeRule.waitUntilExactlyOneExists(hasTestTag(WHOLE_EDIT_DIALOG_TAG), TIMEOUT_MS)
         click(R.string.viewer_cancel)
         composeRule.waitUntilDoesNotExist(hasTestTag(WHOLE_EDIT_DIALOG_TAG), TIMEOUT_MS)
         awaitName(FILLED)
 
-        chooseInMenu(R.string.viewer_reset_form_menu)
+        chooseTool(UiR.string.ui_tool_reset_form)
         click(R.string.viewer_reset_form_confirm)
         composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_reset_form_done)), TIMEOUT_MS)
         awaitName("")
@@ -155,7 +161,7 @@ class WholeFormTest {
     fun aFlattenedFormIsNoLongerOfferedToFillInUntilUndo() {
         open()
         fillName()
-        chooseInMenu(R.string.viewer_flatten_form_menu)
+        chooseTool(UiR.string.ui_tool_flatten_form)
         click(R.string.viewer_flatten_confirm)
         composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_flatten_form_done)), TIMEOUT_MS)
         // The way into the mode stays, as any document can be signed by hand.
@@ -169,10 +175,10 @@ class WholeFormTest {
     @Test
     fun aDocumentWithoutAFormOffersNeither() {
         open(FakeDocument(listOf(FakePage())))
-        click(R.string.viewer_more_options)
-        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_flatten_menu)), TIMEOUT_MS)
-        assertThat(exists(hasText(string(R.string.viewer_reset_form_menu)))).isFalse()
-        assertThat(exists(hasText(string(R.string.viewer_flatten_form_menu)))).isFalse()
+        chooseInMenu(UiR.string.ui_tools)
+        composeRule.waitUntilExactlyOneExists(hasText(string(UiR.string.ui_tool_flatten)), TIMEOUT_MS)
+        assertThat(exists(hasText(string(UiR.string.ui_tool_reset_form)))).isFalse()
+        assertThat(exists(hasText(string(UiR.string.ui_tool_flatten_form)))).isFalse()
     }
 
     @Test
