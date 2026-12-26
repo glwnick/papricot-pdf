@@ -30,6 +30,7 @@ internal enum class Panel(val isAtSide: Boolean = false) {
     Split,
     Pictures,
     Protection,
+    Compression,
     HiddenData,
     Details,
     Properties,
@@ -65,7 +66,7 @@ internal fun OpenPanel(
         Panel.ReadingMode -> ReadingModeSheet(reading.colors, onChange = reading.onChange, onDismiss = onClose)
         Panel.ReadingOptions -> ReadingOptionsSheet(reading.options, onChange = reading.onOptionsChange, onDismiss = onClose)
         Panel.Tools -> ToolsSheet(tools, onDismiss = onClose)
-        Panel.Protection -> ProtectionDialog(document, onDismiss = onClose)
+        Panel.Protection, Panel.Compression -> RewriteDialog(panel, document, onDismiss = onClose)
         Panel.HiddenData -> HiddenDataDialog(document, messages, scope, onDismiss = onClose)
         Panel.Details -> DetailsDialog(document, messages, scope, onDismiss = onClose)
         Panel.Split -> SplitDialog(document, onDismiss = onClose)
@@ -73,6 +74,11 @@ internal fun OpenPanel(
         Panel.Properties -> PropertiesSheet(document, page, onEdit = { tools.start(Tool.Details) }, onDismiss = onClose)
     }
 }
+
+/** The dialog of a tool that writes the whole of [document] anew. */
+@Composable
+private fun RewriteDialog(panel: Panel, document: ShownDocument, onDismiss: () -> Unit) =
+    if (panel == Panel.Protection) ProtectionDialog(document, onDismiss) else CompressionDialog(document, onDismiss)
 
 /** The side panel [chosen], if it is one, which goes to places in [document] as [canvas] shows it. */
 @Composable

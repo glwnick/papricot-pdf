@@ -3,6 +3,7 @@
 
 package eu.gn33.papricot.core.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,14 +18,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
-/** One of several choices, of which [chosen] says whether it is the one, across the whole width of a dialog. */
+/** One of several choices, of which [chosen] says whether it is the one, across the whole width of a dialog; [supporting] says more. */
 @Composable
-fun RadioChoice(label: String, chosen: Boolean, onChoose: () -> Unit) {
+fun RadioChoice(label: String, chosen: Boolean, supporting: String? = null, onChoose: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(chosen, role = Role.RadioButton, onClick = onChoose),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RadioButton(chosen, onClick = null)
-        Text(label, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.padding(start = 12.dp, top = 4.dp, bottom = 4.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            supporting?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        }
     }
 }

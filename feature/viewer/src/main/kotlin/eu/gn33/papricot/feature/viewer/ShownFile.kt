@@ -96,7 +96,17 @@ class ShownFile internal constructor(
     internal val export = PageExport(changes, tools, scope, engineStopped)
 
     /** The document on its way to another protection. */
-    internal val protection = DocumentProtection(changes, tools, scope, engineStopped)
+    internal val protection = DocumentProtection(changes, DocumentRewrite(changes, tools, scope, engineStopped))
+
+    /** The document on its way to become smaller. */
+    internal val compression = DocumentCompression(
+        changes,
+        tools,
+        DocumentRewrite(changes, tools, scope, engineStopped),
+        scope,
+        fileSize = { this.properties.fileSize },
+        engineStopped,
+    )
 
     /** The document on its way to be signed digitally, for the screen that signs it. */
     internal var signing: DigitalSigning? = null
@@ -124,7 +134,8 @@ class ShownFile internal constructor(
         insertion.close()
         export.stop()
         signing?.forget()
-        protection.forget()
+        protection.rewrite.forget()
+        compression.close()
         changes.close()
     }
 

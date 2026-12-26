@@ -12,8 +12,7 @@
 // as its image method, which is none of MuPDF's; its line art then says what to do, and its text on what. The linker
 // sends that call, and every question whether a layer is hidden, here (--wrap in build.gradle.kts), so MuPDF stays unmodified.
 
-#include "mupdf/fitz.h"
-#include "mupdf/pdf.h"
+#include "compressing.h"
 
 #define HIDDEN_LAYERS (-2)
 
@@ -63,6 +62,14 @@ typedef struct
 
 static _Thread_local layer_filter *active;
 
+// While a document is compressed, what lies on hidden layers counts as well (compressing.h).
+static _Thread_local int all_layers_shown;
+
+void show_all_layers(int shown)
+{
+	all_layers_shown = shown;
+}
+
 // The names --wrap gives the functions and their replacements.
 int __real_pdf_redact_page(fz_context *ctx, pdf_document *doc, pdf_page *page, pdf_redact_options *opts);
 int __wrap_pdf_redact_page(fz_context *ctx, pdf_document *doc, pdf_page *page, pdf_redact_options *opts);
@@ -107,7 +114,7 @@ static void forget_open_descriptions(fz_context *ctx, layer_filter *f)
 
 int __wrap_pdf_is_ocg_hidden(fz_context *ctx, pdf_document *doc, pdf_resource_stack *rdb, const char *usage, pdf_obj *ocg)
 {
-	int hidden = __real_pdf_is_ocg_hidden(ctx, doc, rdb, usage, ocg);
+	int hidden = !all_layers_shown && __real_pdf_is_ocg_hidden(ctx, doc, rdb, usage, ocg);
 
 	if (hidden && active && active->doc == doc)
 	{

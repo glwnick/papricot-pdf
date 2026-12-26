@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.first
 @Composable
 internal fun ReopenedNotice(document: ShownDocument, messages: SnackbarHostState) {
     val news = document.newsUntold ?: return
-    val message = stringResource(news)
+    val message = news.sizes?.let { (before, after) -> stringResource(news.text, sizeText(before), sizeText(after)) }
+        ?: stringResource(news.text)
     LaunchedEffect(document) {
         snapshotFlow { document.renderer.isViewComplete }.first { it }
         messages.showSnackbar(message)

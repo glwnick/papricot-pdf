@@ -3,10 +3,6 @@
 
 package eu.gn33.papricot.feature.viewer
 
-import android.content.ActivityNotFoundException
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,12 +17,10 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedSecureTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,10 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -124,6 +115,7 @@ internal class ProtectionForm {
 @Composable
 internal fun ProtectionDialog(document: ShownDocument, onDismiss: () -> Unit) {
     val protection = document.file.protection
+    val rewrite = protection.rewrite
     val security = document.properties.info.security
     val needsOwner = security.denied.isNotEmpty()
     val form = remember(document) { ProtectionForm() }
@@ -133,21 +125,21 @@ internal fun ProtectionDialog(document: ShownDocument, onDismiss: () -> Unit) {
     var limits by rememberSaveable { mutableStateOf(limited.isNotEmpty()) }
     var allowed by rememberSaveable { mutableStateOf(if (limited.isEmpty()) emptySet() else Allowed.of(limited)) }
     val close = {
-        protection.dismiss()
+        rewrite.dismiss()
         onDismiss()
     }
-    AskForCopy(document)
+    AskForCopy(document, rewrite)
     val request = form.request(removes, limits, allowed, needsOwner)
-    val isReady = request != null && !protection.isWorking
+    val isReady = request != null && !rewrite.isWorking
     AlertDialog(
-        onDismissRequest = { if (!protection.isWorking) close() },
+        onDismissRequest = { if (!rewrite.isWorking) close() },
         title = { Text(stringResource(R.string.viewer_protect_title)) },
         text = {
             // The keyboard learns nothing from a password (PLAN.md section 4.1).
             PrivateKeyboard {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (security.encryption != null) WhatToDo(removes) { removes = it }
-                    if (needsOwner) CurrentOwner(form, protection)
+                    if (needsOwner) CurrentOwner(form, isWrong = rewrite.problem == RewriteProblem.WrongOwner)
                     if (!removes) {
                         NewPasswords(form, limits)
                         SwitchRow(
@@ -160,13 +152,13 @@ internal fun ProtectionDialog(document: ShownDocument, onDismiss: () -> Unit) {
                         val opensFreely = limits && form.password.text.isEmpty()
                         Text(stringResource(if (opensFreely) R.string.viewer_protect_lost_owner else R.string.viewer_protect_lost))
                     }
-                    Outcome(protection)
+                    RewriteOutcome(rewrite, R.string.viewer_protect_not_made)
                 }
             }
         },
         confirmButton = {
             DialogButtons {
-                PlainButton(onClick = close, enabled = !protection.isWorking) { Text(stringResource(R.string.viewer_cancel)) }
+                PlainButton(onClick = close, enabled = !rewrite.isWorking) { Text(stringResource(R.string.viewer_cancel)) }
                 PlainButton(onClick = { request?.let { protection.start(it, asCopy = true) } }, enabled = isReady) {
                     Text(stringResource(R.string.viewer_save_copy))
                 }
@@ -180,27 +172,6 @@ internal fun ProtectionDialog(document: ShownDocument, onDismiss: () -> Unit) {
     )
 }
 
-/** Asks for the file of the copy once it is ready to be written. */
-@Composable
-private fun AskForCopy(document: ShownDocument) {
-    val protection = document.file.protection
-    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(PDF_TYPE)) { copy: Uri? ->
-        protection.chose(copy?.toString())
-    }
-    var asked by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(protection.readyForCopy) {
-        if (!protection.readyForCopy) asked = false
-        // Not again when the screen turns behind the picker.
-        if (!protection.readyForCopy || asked) return@LaunchedEffect
-        asked = true
-        try {
-            create.launch(document.name)
-        } catch (expected: ActivityNotFoundException) {
-            protection.noPicker()
-        }
-    }
-}
-
 @Composable
 private fun WhatToDo(removes: Boolean, onChange: (Boolean) -> Unit) {
     Column(Modifier.selectableGroup()) {
@@ -210,9 +181,8 @@ private fun WhatToDo(removes: Boolean, onChange: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun CurrentOwner(form: ProtectionForm, protection: DocumentProtection) {
+private fun CurrentOwner(form: ProtectionForm, isWrong: Boolean) {
     Text(stringResource(R.string.viewer_protect_owner_only))
-    val isWrong = protection.problem == ProtectionProblem.WrongOwner
     PasswordField(
         form.currentOwner,
         R.string.viewer_protect_current_owner,
@@ -283,18 +253,4 @@ private fun PasswordField(state: TextFieldState, label: Int, modifier: Modifier,
         isError = error != null,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Next),
     )
-}
-
-/** That the document is being written, or why it was not. */
-@Composable
-private fun Outcome(protection: DocumentProtection) {
-    if (protection.isWorking) LinearProgressIndicator(Modifier.fillMaxWidth())
-    val text = when (protection.problem) {
-        ProtectionProblem.FileChanged -> R.string.viewer_protect_file_changed
-        ProtectionProblem.NotWritten -> R.string.viewer_protect_not_written
-        ProtectionProblem.NotProtected -> R.string.viewer_protect_not_made
-        // Said at the field.
-        ProtectionProblem.WrongOwner, null -> return
-    }
-    Text(stringResource(text), Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.error)
 }

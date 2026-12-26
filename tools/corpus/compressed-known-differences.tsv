@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 The Papricot Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Compressed corpus files that check-compressed.py rejects, with the reason.
+# path<TAB>problem<TAB>reason
+Balanced/verapdf/PDF_UA-1/7.1 General/7.1-t02-pass-b.pdf	pdfjs: page 1 differs (mean 4.3 gray levels)	A pattern of fine lines drawn 39 times side by side at 300 pixels to the inch, which pdf.js shrinks coarsely; it has 150 now, and the other readers show no difference.
+Smallest/qpdf/qpdf/minimal-linearize-pass1.pdf	page count 1, original has None	The original's table of objects is broken, and Poppler cannot count its pages; the written file is whole.
+Smallest/qpdf/qpdf/shared-images-errors.pdf	qpdf --check reports problems in the written file (exit 2, original 2)	A content stream of the original is damaged and stays as it was; qpdf names it by its new number.

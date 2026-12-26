@@ -6,6 +6,7 @@ package eu.gn33.papricot.core.engine.ipc;
 import android.os.ParcelFileDescriptor;
 import eu.gn33.papricot.core.engine.ipc.AnnotationParcel;
 import eu.gn33.papricot.core.engine.ipc.AnnotationsEditParcel;
+import eu.gn33.papricot.core.engine.ipc.CompressionReply;
 import eu.gn33.papricot.core.engine.ipc.DocumentEditParcel;
 import eu.gn33.papricot.core.engine.ipc.StampParcel;
 import eu.gn33.papricot.core.engine.ipc.AnnotationsReply;
@@ -132,6 +133,12 @@ interface IEngineSession {
     int protect(
         in @nullable String openPassword, in @nullable String ownerPassword, in int[] denied, in @nullable String currentOwner,
         in ParcelFileDescriptor target);
+
+    /**
+     * Writes the document into work, an empty private file open for reading and writing, to make it smaller there while this
+     * session goes on as before (docs/adr/0076-compressing.md).
+     */
+    CompressionReply startCompressing(in ParcelFileDescriptor work);
 
     /**
      * Writes these pages into target, an empty private file, as a PDF of their own, and returns an error code;

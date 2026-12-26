@@ -34,6 +34,8 @@
     <string name="ui_tool_split_summary">Write parts of the document into files of their own</string>
     <string name="ui_tool_save_pictures">Save as pictures</string>
     <string name="ui_tool_save_pictures_summary">Make a JPEG or PNG picture of each page</string>
+    <string name="ui_tool_compress">Compress</string>
+    <string name="ui_tool_compress_summary">Make a document’s file smaller</string>
     <string name="ui_tool_protect">Password protection</string>
     <string name="ui_tool_protect_summary">Set, change or remove a document’s password</string>
     <string name="ui_tool_hidden">Remove hidden data</string>

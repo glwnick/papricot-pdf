@@ -14,6 +14,7 @@ import com.artifex.mupdf.fitz.PDFDocument
 import com.artifex.mupdf.fitz.PDFPage
 import com.artifex.mupdf.fitz.Page
 import com.artifex.mupdf.fitz.StructuredTextWalker
+import eu.gn33.papricot.core.engine.api.Compression
 import eu.gn33.papricot.core.engine.api.DigestAlgorithm
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
@@ -52,6 +53,7 @@ import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -434,6 +436,26 @@ class MuPdfSession internal constructor(
             }
         }
 
+    override suspend fun startCompressing(work: WritableDocumentFile): Compression {
+        // Kept outside, as a caller cancelled meanwhile would lose what the call returns.
+        var started: Compression? = null
+        try {
+            access(cancellable = false) {
+                val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
+                writing {
+                    val (copy, _) = editableJournal.writeChecked(current, work, password, saves)
+                    started = MuPdfCompression(copy, work, password, dispatcher)
+                }
+            }
+            return checkNotNull(started)
+        } catch (e: IOException) {
+            throw DocumentDamagedException(null, e)
+        } catch (e: CancellationException) {
+            started?.close()
+            throw e
+        }
+    }
+
     override suspend fun extractPages(pages: List<PageIndex>, target: WritableDocumentFile) {
         access(cancellable = true) { abort ->
             DocumentSession.requireExtractable(pages, pageCount)
@@ -611,35 +633,6 @@ class MuPdfSession internal constructor(
             }
         } finally {
             if (closed.get() || saves.replacedLeft) tryDestroy()
-        }
-    }
-
-    /**
-     * Runs [block], aborting MuPDF through the cookie if the caller is cancelled meanwhile.
-     */
-    private suspend fun <T> runAbortable(abort: Abort, block: (Abort) -> T): T = coroutineScope {
-        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                awaitCancellation()
-            } finally {
-                abort.requested = true
-                abort.cookie.abort()
-            }
-        }
-        try {
-            val result = block(abort)
-            currentCoroutineContext().ensureActive()
-            result
-        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            // An aborted render surfaces as a MuPDF error, possibly reported as damage; it is the cancellation it is.
-            currentCoroutineContext().ensureActive()
-            throw e
-        } finally {
-            // The cookie must outlive the watcher, which may still call abort().
-            withContext(NonCancellable) {
-                watcher.cancel()
-                watcher.join()
-            }
         }
     }
 
@@ -907,4 +900,33 @@ private fun buildDisplayList(page: Page, abort: Abort): DisplayListCache.Entry? 
 private fun sizeOf(page: Page): PageSize? {
     val bounds = page.bounds
     return PageSize.orNull(bounds.x1 - bounds.x0, bounds.y1 - bounds.y0)
+}
+
+/**
+ * Runs [block], aborting MuPDF through the cookie if the caller is cancelled meanwhile.
+ */
+private suspend fun <T> runAbortable(abort: Abort, block: (Abort) -> T): T = coroutineScope {
+    val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+        try {
+            awaitCancellation()
+        } finally {
+            abort.requested = true
+            abort.cookie.abort()
+        }
+    }
+    try {
+        val result = block(abort)
+        currentCoroutineContext().ensureActive()
+        result
+    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+        // An aborted render surfaces as a MuPDF error, possibly reported as damage; it is the cancellation it is.
+        currentCoroutineContext().ensureActive()
+        throw e
+    } finally {
+        // The cookie must outlive the watcher, which may still call abort().
+        withContext(NonCancellable) {
+            watcher.cancel()
+            watcher.join()
+        }
+    }
 }

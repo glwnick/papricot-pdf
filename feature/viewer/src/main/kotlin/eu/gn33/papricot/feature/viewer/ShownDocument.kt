@@ -124,8 +124,8 @@ class ShownDocument internal constructor(
     var signaturesUntold: Boolean by mutableStateOf(false)
         internal set
 
-    /** What the reader still has to be told of how the document came to be, as a string resource, or null ([ReopenedNotice]). */
-    var newsUntold: Int? by mutableStateOf(null)
+    /** What the reader still has to be told of how the document came to be, or null ([ReopenedNotice]). */
+    internal var newsUntold: News? by mutableStateOf(null)
         internal set
 
     /** Whether the reader still has to be told that the file was only lent to the app ([LentNotice]). */

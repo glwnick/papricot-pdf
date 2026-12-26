@@ -83,6 +83,7 @@ python3 -I tools/corpus/fetch.py --verify
 python3 -I tools/corpus/forms.py
 python3 -I tools/interop/fetch.py --verify
 python3 -I tools/corpus/roundtrip.py --self-test
+python3 -I tools/corpus/check-compressed.py --self-test
 
 if $run_device_tests; then
   adb="$ANDROID_HOME/platform-tools/adb"
@@ -143,6 +144,10 @@ if $run_device_tests; then
   # CorpusHiddenDataTest took hidden data out of corpus files; nothing of it may be left in them, used or not.
   echo "==> Files without hidden data on all connected devices (docs/adr/0075-removing-hidden-data.md)"
   python3 -I tools/corpus/check-sanitized.py
+
+  # CorpusCompressionTest made corpus files smaller; other readers must find the same text in them and nearly the same looks.
+  echo "==> Compressed files on all connected devices (docs/adr/0076-compressing.md)"
+  python3 -I tools/corpus/check-compressed.py
 
   # CorpusTextMarkupTest saved files with text marked in each way; Poppler and Ghostscript must draw the marks alike.
   echo "==> Marked corpus files on all connected devices (docs/adr/0039-text-markup.md)"

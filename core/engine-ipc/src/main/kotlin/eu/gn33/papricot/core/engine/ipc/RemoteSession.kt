@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import android.os.RemoteException
 import android.os.SharedMemory
 import android.system.ErrnoException
+import eu.gn33.papricot.core.engine.api.Compression
 import eu.gn33.papricot.core.engine.api.DigestAlgorithm
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
@@ -38,6 +39,7 @@ import eu.gn33.papricot.core.engine.api.SignReport
 import eu.gn33.papricot.core.engine.api.SignatureAppearance
 import eu.gn33.papricot.core.engine.api.SignedBytes
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
+import eu.gn33.papricot.core.engine.api.openUninterruptibly
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.DocumentMetadata
@@ -53,6 +55,7 @@ import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -342,6 +345,20 @@ internal class RemoteSession(
         if (error == EngineProtocol.ERROR_OWNER_ONLY) return false
         check(null, error)
         return true
+    }
+
+    override suspend fun startCompressing(work: WritableDocumentFile): Compression {
+        require(work is FileDescriptorFile) { "The isolated engine writes only into a file descriptor" }
+        return openUninterruptibly(Dispatchers.IO, close = Compression::close) {
+            check(!closed.get()) { "The session is closed" }
+            val reply = try {
+                ParcelFileDescriptor.dup(work.fileDescriptor).use(remote::startCompressing)
+            } catch (e: RemoteException) {
+                throw EngineDiedException(e)
+            }
+            check(null, reply.error)
+            RemoteCompression(reply.compression ?: throw EngineDiedException(null))
+        }
     }
 
     /** The engine writes through its own copy of the file's descriptor. */

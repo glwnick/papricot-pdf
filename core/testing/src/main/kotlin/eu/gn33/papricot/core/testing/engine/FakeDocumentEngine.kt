@@ -3,6 +3,8 @@
 
 package eu.gn33.papricot.core.testing.engine
 
+import eu.gn33.papricot.core.engine.api.Compression
+import eu.gn33.papricot.core.engine.api.CompressionLevel
 import eu.gn33.papricot.core.engine.api.DigestAlgorithm
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentEdit
@@ -68,6 +70,7 @@ import java.security.MessageDigest
 import java.text.Normalizer
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * In-memory [DocumentEngine] for fast JVM tests. It passes the same `DocumentEngineContract` as the real engine.
@@ -121,8 +124,15 @@ class FakeDocumentEngine : DocumentEngine {
     @Volatile
     var beforeAdding: suspend (title: String?) -> Unit = {}
 
+    /** How large a document compressed at a level is, as the real engine estimates and writes it. */
+    @Volatile
+    var compressedSize: suspend (CompressionLevel) -> Long = { FakeCompression.sizeOf(it) }
+
     /** How many new documents are not closed. */
     private var newDocuments = 0
+
+    /** How many compressions are not closed. */
+    private val openCompressions = AtomicInteger()
 
     /** Every render request received so far, in order, including failed and cancelled ones. */
     val renderRequests: List<RenderRequest> get() = synchronized(lock) { requests.toList() }
@@ -206,8 +216,9 @@ class FakeDocumentEngine : DocumentEngine {
         val (sessions, pixels) = synchronized(lock) { openSessions.size to openPixels.size }
         val made = synchronized(lock) { newDocuments }
         if (made != 0) throw AssertionError("Leaked $made new document(s)")
-        if (sessions != 0 || pixels != 0) {
-            throw AssertionError("Leaked $sessions open session(s) and $pixels unclosed RenderedPixels")
+        val compressions = openCompressions.get()
+        if (sessions != 0 || pixels != 0 || compressions != 0) {
+            throw AssertionError("Leaked $sessions open session(s) and $pixels unclosed RenderedPixels, $compressions compression(s)")
         }
     }
 
@@ -506,6 +517,14 @@ class FakeDocumentEngine : DocumentEngine {
             return true
         }
 
+        override suspend fun startCompressing(work: WritableDocumentFile): Compression {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            openCompressions.incrementAndGet()
+            val sizeUnlessDied: suspend (CompressionLevel) -> Long = { level -> compressedSize(level).also { checkNotDied(generation) } }
+            return FakeCompression(written, savedDocuments, sizeUnlessDied) { val _ = openCompressions.decrementAndGet() }
+        }
+
         override suspend fun extractPages(pages: List<PageIndex>, target: WritableDocumentFile) {
             currentCoroutineContext().ensureActive()
             checkUsable()
@@ -766,11 +785,14 @@ class FakeDocumentEngine : DocumentEngine {
 
         private fun checkUsable() {
             check(!closed) { "The session is closed" }
-            if (generation != this@FakeDocumentEngine.currentGeneration()) throw EngineDiedException()
+            checkNotDied(generation)
         }
     }
 
-    private fun currentGeneration(): Int = synchronized(lock) { generation }
+    /** Fails for what was opened in the generation [opened] if the engine died since. */
+    private fun checkNotDied(opened: Int) {
+        if (synchronized(lock) { generation } != opened) throw EngineDiedException()
+    }
 
     /** One edit: what it changed on screen, and how the document was before and after it. */
     private class Step(

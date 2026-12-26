@@ -138,7 +138,7 @@ class ViewerViewModel internal constructor(
     private val places = PlaceMemory(history)
     private val openHistory = OpenHistory(history, runtime.thumbnails, workDispatcher, imageDispatcher)
 
-    /** Opens the document shown where the reader is in it, once it is written with another protection. */
+    /** Opens the document shown where the reader is in it, once it is written anew. */
     private val reopening = Reopening { copy, password, news ->
         val shown = lastRequest?.uri ?: return@Reopening
         val request = UriRequest((copy ?: shown).toUri(), sources)
@@ -153,7 +153,7 @@ class ViewerViewModel internal constructor(
     /** How [open] opens the document shown again; taken by it at once, so the password stays nowhere. */
     private var reopened: Reopened? = null
 
-    private class Reopened(val password: DocumentPassword?, val news: Int)
+    private class Reopened(val password: DocumentPassword?, val news: News)
 
     private val tools = DocumentTools(engine, sources, files, runtime.settings, workDispatcher, reopening)
     private val editTerms = EditTerms(history.unsavedEdits, runtime.settings.formScripts)
@@ -162,8 +162,8 @@ class ViewerViewModel internal constructor(
     private var passwordGiven = false
     private var lastRequest: DocumentRequest? = null
 
-    /** What the reader is told once the document being opened shows, as a string resource, or null. */
-    private var newsOnceShown: Int? = null
+    /** What the reader is told once the document being opened shows, or null. */
+    private var newsOnceShown: News? = null
 
     /** Whether the app has left the screen. */
     private var hidden = false
@@ -216,7 +216,7 @@ class ViewerViewModel internal constructor(
         return uri
     }
 
-    /** Opens a document where the reader left it; the one shown, if it was written with another protection, as [reopening] says. */
+    /** Opens a document where the reader left it; the one shown, if it was written anew, as [reopening] says. */
     fun open(request: DocumentRequest) {
         val again = reopened.also { reopened = null }
         // Trying again after a failure returns to the place even of a document the history does not know.
@@ -416,7 +416,7 @@ class ViewerViewModel internal constructor(
  * What the reader is told once of a document with this [info]: the [news], if it was opened again, that it was repaired, what its
  * signatures are, and that it is a form.
  */
-private fun ShownDocument.haveYetToTell(info: DocumentInfo, news: Int?) {
+private fun ShownDocument.haveYetToTell(info: DocumentInfo, news: News?) {
     newsUntold = news
     repairUntold = info.repaired
     signaturesUntold = contents.signatures.hasAny

@@ -41,6 +41,7 @@ enum class Tool(
     Organize(R.drawable.ic_grid_view_24, R.string.ui_tool_organize, R.string.ui_tool_organize_summary),
     Split(R.drawable.ic_call_split_24, R.string.ui_tool_split, R.string.ui_tool_split_summary),
     SaveAsPictures(R.drawable.ic_image_24, R.string.ui_tool_save_pictures, R.string.ui_tool_save_pictures_summary),
+    Compress(R.drawable.ic_compress_24, R.string.ui_tool_compress, R.string.ui_tool_compress_summary),
     Protect(R.drawable.ic_lock_24, R.string.ui_tool_protect, R.string.ui_tool_protect_summary),
     HiddenData(R.drawable.ic_cleaning_services_24, R.string.ui_tool_hidden, R.string.ui_tool_hidden_summary),
     Details(R.drawable.ic_edit_note_24, R.string.ui_tool_details, R.string.ui_tool_details_summary),

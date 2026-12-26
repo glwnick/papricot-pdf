@@ -19,17 +19,21 @@ val mupdfFeatureFlags = listOf(
 ).joinToString(" ") { "-DFZ_ENABLE_$it=0" } + " -DFZ_ENABLE_HTML_ENGINE=1"
 val ownSources =
     listOf(
+        "compressing.c",
+        "content_walk.c",
         "dictionary_entries.c",
         "growing_realloc.c",
         "hidden_layers.c",
         "layers.c",
         "passwords.c",
+        "pictures.c",
         "reserved_numbers.c",
         "signature_extras.c",
         "write_document.c",
     )
 val wrappedFunctions = listOf(
     "realloc",
+    "fz_new_context_imp",
     "pdf_dict_gets",
     "pdf_redo",
     "pdf_select_layer_config",

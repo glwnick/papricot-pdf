@@ -765,6 +765,23 @@
     <string name="viewer_protect_done">Password protection saved</string>
     <string name="viewer_protect_removed">Password removed</string>
 
+    <!-- Compressing (docs/adr/0076-compressing.md): three levels, each with what it does and how small the file gets. -->
+    <string name="viewer_compress_title">Compress</string>
+    <string name="viewer_compress_now">The document is %1$s now. Text stays sharp at every level.</string>
+    <string name="viewer_compress_lossless">Lossless</string>
+    <string name="viewer_compress_lossless_hint">Looks exactly the same</string>
+    <string name="viewer_compress_balanced">Balanced</string>
+    <string name="viewer_compress_balanced_hint">Pictures good for screens and most printing</string>
+    <string name="viewer_compress_smallest">Smallest</string>
+    <string name="viewer_compress_smallest_hint">Pictures lose fine detail</string>
+    <!-- How large the file will be, and how many percent smaller that is. -->
+    <string name="viewer_compress_estimate">About %1$s, %2$d%% smaller</string>
+    <string name="viewer_compress_same">Not smaller than now</string>
+    <string name="viewer_compress_not_smaller">The document wouldn’t get smaller at this level, so nothing was saved.</string>
+    <string name="viewer_compress_not_made">The smaller document couldn’t be made. Check that your device has free space, and try again.</string>
+    <!-- The size before and after. -->
+    <string name="viewer_compress_done">Compressed from %1$s to %2$s</string>
+
     <!-- Removing hidden data (docs/adr/0075-removing-hidden-data.md): what a document holds besides what its pages show, each with a checkbox. -->
     <string name="viewer_hidden_title">Remove hidden data</string>
     <string name="viewer_hidden_looking">Looking for hidden data…</string>

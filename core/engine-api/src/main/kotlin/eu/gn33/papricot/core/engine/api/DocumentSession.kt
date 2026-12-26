@@ -34,6 +34,7 @@ interface DocumentSession :
     DocumentForms,
     DocumentSaving,
     DocumentProtecting,
+    DocumentCompressing,
     DocumentSigning,
     DocumentSignatureReading,
     AutoCloseable {
