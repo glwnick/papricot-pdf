@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -214,6 +215,20 @@ class HiddenDataDialogTest {
         composeRule.onNode(hasText(string(R.string.viewer_hidden_remove))).assertDoesNotExist()
         click(R.string.viewer_close)
         composeRule.waitUntilDoesNotExist(hasTestTag(HIDDEN_DATA_DIALOG_TAG), TIMEOUT_MS)
+    }
+
+    /** As a comment deleted a moment ago, which would stay in the file under what the save adds. */
+    @Test
+    fun whatAnUnsavedEditReplacedIsFoundAsAnEarlierVersion() {
+        open(FakeDocument(listOf(FakePage())))
+        runBlocking(Dispatchers.Main) { val _ = shown.file.edit(DocumentEdit.SetDetails("", "", "", "bees")) }
+        runBlocking(Dispatchers.Main) { val _ = shown.file.edit(DocumentEdit.SetDetails("", "", "", "")) }
+        openDialog()
+        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_hidden_versions)), TIMEOUT_MS)
+        kind(R.string.viewer_hidden_versions).assertIsOn().assertIsEnabled()
+        click(R.string.viewer_hidden_remove)
+        composeRule.waitUntilExactlyOneExists(hasText(string(R.string.viewer_hidden_removed)), TIMEOUT_MS)
+        assertThat(runBlocking { shown.contents.readHiddenData() }).isEmpty()
     }
 
     private companion object {

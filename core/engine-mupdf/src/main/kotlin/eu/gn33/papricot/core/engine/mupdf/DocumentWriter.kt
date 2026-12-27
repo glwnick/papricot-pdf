@@ -44,13 +44,14 @@ internal object DocumentWriter {
 
     /**
      * Writes [document] into [target]: incrementally where MuPDF allows it and the file can be [appended] to, else in
-     * full, keeping its encryption. One with pages or hidden data taken out ([withoutRemains]) is written in full, and without the objects
-     * nothing refers to any more; the others keep their numbers, which are what annotations and fields are known by. Throws
+     * full, keeping its encryption. One with pages or hidden data taken out ([withoutRemains]) is always written in full. A file
+     * written in full is without the objects nothing refers to any more, as of a comment deleted, which nobody would know to be
+     * there; the others keep their numbers, which are what annotations and fields are known by. Throws
      * [IOException] or MuPDF's [RuntimeException] if it cannot.
      */
     fun write(document: PDFDocument, target: WritableDocumentFile, appended: Boolean, withoutRemains: Boolean): SaveReport {
         val incremental = appended && !withoutRemains && document.canBeSavedIncrementally()
-        write(document, target, optionsFor(incremental, withoutRemains))
+        write(document, target, if (incremental) "incremental" else "encrypt=keep,garbage")
         return SaveReport(incremental, target.size)
     }
 
@@ -61,12 +62,6 @@ internal object DocumentWriter {
         document.save(stream, options)
         if (stream.writeFailed) throw IOException("Cannot write ${target.name}")
         target.sync()
-    }
-
-    private fun optionsFor(incremental: Boolean, withoutRemains: Boolean): String = when {
-        incremental -> "incremental"
-        withoutRemains -> "encrypt=keep,garbage"
-        else -> "encrypt=keep"
     }
 }
 

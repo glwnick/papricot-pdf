@@ -339,7 +339,7 @@ class MuPdfSession internal constructor(
 
     override suspend fun hiddenData(): Map<HiddenData, Int> = access(cancellable = true) {
         val pdf = document as? PDFDocument ?: return@access emptyMap()
-        readingAll { HiddenDataRemoval(pdf, pageCount, editableJournal.removesHiddenData) { pages.toEdit(pdf, it) }.find() }
+        readingAll { HiddenDataRemoval(pdf, pageCount, editableJournal.earlierVersions) { pages.toEdit(pdf, it) }.find() }
     }
 
     override suspend fun pageLabels(): PageLabels = access(cancellable = true) { abort ->

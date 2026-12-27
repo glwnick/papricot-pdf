@@ -9,8 +9,7 @@
 //
 // The linker sends the calls of other files here (--wrap=pdf_redo in build.gradle.kts), so MuPDF stays unmodified.
 
-#include "mupdf/fitz.h"
-#include "mupdf/pdf.h"
+#include "undone_resources.h"
 
 // The names --wrap gives the function and its replacement.
 void __real_pdf_redo(fz_context *ctx, pdf_document *doc);
@@ -18,6 +17,7 @@ void __wrap_pdf_redo(fz_context *ctx, pdf_document *doc);
 
 void __wrap_pdf_redo(fz_context *ctx, pdf_document *doc)
 {
+	forget_added_resources(ctx, doc);
 	__real_pdf_redo(ctx, doc);
 
 	for (int section = 0; section < doc->num_incremental_sections; section++)

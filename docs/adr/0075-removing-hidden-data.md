@@ -44,6 +44,7 @@ A layer the content still asks about ("show this while that layer is off") stays
 A document that hidden data was taken out of is always written in full, without the objects nothing refers to (`savesWithoutRemains`), also when it is signed.
 Appending would keep everything in the file, as an earlier version.
 For the same reason earlier versions go whenever anything else does, and the dialog shows them chosen and fixed then.
+Unsaved edits count as one more earlier version: a comment deleted a moment ago would stay in the file under what the save adds, though nothing else in the document is hidden.
 Writing a signed document in full breaks its signatures, so the reader is asked first, as for organizing pages and protecting.
 
 ## How it is checked

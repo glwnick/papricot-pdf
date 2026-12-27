@@ -14,13 +14,13 @@ import eu.gn33.papricot.core.model.Rect
 /**
  * Finds what [document] holds besides what its [pageCount] pages show, and takes it out
  * (docs/adr/0075-removing-hidden-data.md). What is taken out leaves the file only once a save writes it in full, without
- * the objects nothing refers to; [willBeCleared] says such a save is to come anyway. [pageAt] loads a page.
+ * the objects nothing refers to; [earlierVersions] says how many versions the next save leaves behind. [pageAt] loads a page.
  * Called under the document lock.
  */
 internal class HiddenDataRemoval(
     private val document: PDFDocument,
     private val pageCount: Int,
-    private val willBeCleared: Boolean,
+    private val earlierVersions: Int,
     private val pageAt: (Int) -> PDFPage,
 ) {
     /** How much there is of each kind there is any of. */
@@ -30,7 +30,7 @@ internal class HiddenDataRemoval(
         return HiddenData.entries.associateWith { kind ->
             when (kind) {
                 HiddenData.Layers -> HiddenLayers(document, pageCount, pageAt).count(sweep.hasLayerRules)
-                HiddenData.EarlierVersions -> if (willBeCleared) 0 else document.countVersions() - 1
+                HiddenData.EarlierVersions -> earlierVersions
                 // A pin shows a file that is counted already, unless the file is missing.
                 HiddenData.Attachments -> sweep.count(kind).takeIf { it > 0 } ?: (annotations[kind] ?: 0)
                 else -> sweep.count(kind) + (annotations[kind] ?: 0)

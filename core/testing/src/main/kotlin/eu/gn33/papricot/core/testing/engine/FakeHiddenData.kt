@@ -13,17 +13,20 @@ import eu.gn33.papricot.core.model.Rect
 /**
  * What a fake document holds besides what its pages show, as the real engine finds and removes it
  * (docs/adr/0075-removing-hidden-data.md): its [metadata], the comments and links on its [pages], and what is [listed] with it.
+ * What the next save [leavesBehind] counts as an earlier version too.
  */
 internal data class FakeHiddenData(
     val pages: List<FakePage>,
     val metadata: DocumentMetadata,
     val listed: Map<HiddenData, Int>,
+    val leavesBehind: Boolean = false,
 ) {
     fun found(): Map<HiddenData, Int> = HiddenData.entries.associateWith { kind ->
         when (kind) {
             HiddenData.Comments -> pages.sumOf { page -> page.annotations.count { isComment(it.content.kind) && it.content.state == null } }
             HiddenData.Links -> pages.sumOf { it.links.size }
             HiddenData.Details -> if (metadata == DocumentMetadata()) 0 else 1
+            HiddenData.EarlierVersions -> (listed[kind] ?: 0) + if (leavesBehind) 1 else 0
             else -> listed[kind] ?: 0
         }
     }.filterValues { it > 0 }

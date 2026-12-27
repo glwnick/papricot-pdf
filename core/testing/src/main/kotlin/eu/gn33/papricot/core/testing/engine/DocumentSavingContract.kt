@@ -15,6 +15,7 @@ import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FileDescriptorSource
 import eu.gn33.papricot.core.engine.api.OpenResult
+import eu.gn33.papricot.core.engine.api.PixelRegion
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.Stamp
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
@@ -123,6 +124,18 @@ abstract class DocumentSavingContract {
         }
     }
 
+    /** A repaired document is written in full, where objects nothing refers to any more would be kept for nobody to see. */
+    @Test
+    fun whatWasDeletedIsNotInAFileWrittenInFull() = runTest {
+        kept(engine.openOrFail(kept(damagedSmokeSource()))).let { session ->
+            val note = RED_SQUARE.copy(text = "Quicksilver", author = "Quicksilver")
+            val id = checkNotNull(session.edit(DocumentEdit.AddAnnotation(PAGE, note)).added)
+            assertThat(session.edit(DocumentEdit.DeleteAnnotations(PAGE, listOf(id))).state.savesInFull).isTrue()
+            // Only whether it is there, as a failure would show the whole file.
+            assertThat("Quicksilver" in saveInto(session).readBytes().toString(Charsets.ISO_8859_1)).isFalse()
+        }
+    }
+
     @Test
     fun editsAfterASaveAreUndoneAndSavedAgain() = runTest {
         kept(engine.openOrFail(kept(smokeSource()))).let { session ->
@@ -196,6 +209,32 @@ abstract class DocumentSavingContract {
                 assertThat(written.info.signatureCount).isEqualTo(AnnotationsDocument.SIGNATURE_FIELDS)
             }
         }
+    }
+
+    /** What an undo took away is made again, not taken for still there. */
+    @Test
+    fun stampsMadeAgainAfterAnUndoAreInTheFile() = runTest {
+        kept(engine.openOrFail(kept(smokeSource()))).let { session ->
+            val stamps = listOf(
+                DocumentEdit.AddStamp(PAGE, Rect(100f, 550f, 200f, 600f), Stamp.Picture(TestPictures.png(40, 20, STAMP_BLUE))),
+                DocumentEdit.AddStamp(PAGE, Rect(100f, 400f, 300f, 500f), Stamp.Words("SBDraft", "\u4e0b\u66f8\u304d", "", STAMP_BLUE)),
+            )
+            for (stamp in stamps) session.edit(stamp)
+            val looks = stamps.map { pixelsIn(session, it.bounds) }
+            repeat(stamps.size) { session.undo() }
+            for (stamp in stamps.asReversed()) session.edit(stamp)
+            assertThat(stamps.map { pixelsIn(session, it.bounds) } == looks).isTrue()
+            kept(engine.openOrFail(sourceOf(saveInto(session)))).let { written ->
+                assertThat(stamps.map { pixelsIn(written, it.bounds) } == looks).isTrue()
+            }
+        }
+    }
+
+    /** The pixels [session] draws in [area] of the page. */
+    private suspend fun pixelsIn(session: DocumentSession, area: Rect): List<Byte> {
+        val region = PixelRegion(area.left.toInt(), area.top.toInt(), area.width.toInt(), area.height.toInt())
+        val request = RenderRequest(PAGE, 1f, region)
+        return session.render(request).use { image -> List(image.pixels.remaining()) { image.pixels.get(it) } }
     }
 
     @Test

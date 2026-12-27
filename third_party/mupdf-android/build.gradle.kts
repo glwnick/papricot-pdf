@@ -29,6 +29,7 @@ val ownSources =
         "pictures.c",
         "reserved_numbers.c",
         "signature_extras.c",
+        "undone_resources.c",
         "write_document.c",
     )
 val wrappedFunctions = listOf(
@@ -36,6 +37,8 @@ val wrappedFunctions = listOf(
     "fz_new_context_imp",
     "pdf_dict_gets",
     "pdf_redo",
+    "pdf_undo",
+    "pdf_abandon_operation",
     "pdf_select_layer_config",
     "pdf_xref_store_unsaved_signature",
     "pdf_write_document",

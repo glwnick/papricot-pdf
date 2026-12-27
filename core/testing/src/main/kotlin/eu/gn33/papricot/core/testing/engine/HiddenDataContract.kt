@@ -173,6 +173,23 @@ abstract class HiddenDataContract {
         assertThat(savedAndOpened(session, inFull = false).hiddenData()).containsEntry(HiddenData.EarlierVersions, 1)
     }
 
+    /** What was there before an unsaved edit, such as a comment deleted just now, would stay in the file under what a save adds. */
+    @Test
+    fun whatAnUnsavedEditReplacedCountsAsAnEarlierVersion() = runTest {
+        val session = smoke()
+        session.edit(DocumentEdit.SetDetails("New", "", "", ""))
+        assertThat(session.hiddenData()).containsEntry(HiddenData.EarlierVersions, 1)
+        session.undo()
+        assertThat(session.hiddenData()).doesNotContainKey(HiddenData.EarlierVersions)
+        session.redo()
+
+        assertThat(session.edit(DocumentEdit.RemoveHiddenData(setOf(HiddenData.EarlierVersions))).changedAnything).isTrue()
+        assertThat(session.hiddenData()).doesNotContainKey(HiddenData.EarlierVersions)
+        val saved = savedAndOpened(session, inFull = true)
+        assertThat(saved.hiddenData()).doesNotContainKey(HiddenData.EarlierVersions)
+        assertThat(saved.metadata().title).isEqualTo("New")
+    }
+
     @Test
     fun removingWhatThereIsNoneOfIsNoStep() = runTest {
         val session = smoke()

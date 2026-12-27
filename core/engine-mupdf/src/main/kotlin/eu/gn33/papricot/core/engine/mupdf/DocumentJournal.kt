@@ -55,13 +55,20 @@ internal class DocumentJournal(
     val scriptsGivenUp: Boolean get() = scriptRunner.givenUp
 
     /** Whether hidden data was taken out, which the file has until a save writes it anew. */
-    val removesHiddenData: Boolean get() = steps.inEffect.any { it.removes == Removal.HiddenData }
+    private val removesHiddenData: Boolean get() = steps.inEffect.any { it.removes == Removal.HiddenData }
 
     /**
      * Whether the document has edits that took something out for good, so a save must write it anew without what that held:
      * hidden data, or pages. For pages alone, a signed document is only ever appended to: its earlier version is what was signed.
      */
     val savesWithoutRemains: Boolean get() = removesHiddenData || !isSigned && steps.inEffect.any { it.removes == Removal.Pages }
+
+    /**
+     * How many earlier versions of the document its file will have once it is saved: those it has now, and the one before edits not
+     * saved yet; none if the save writes it without remains.
+     */
+    val earlierVersions: Int
+        get() = if (savesWithoutRemains) 0 else document.countVersions() - 1 + if (steps.canUndo) 1 else 0
 
     /** Whether the next undo, or redo, changes the pages themselves or what they list, which must not be loaded then. */
     fun nextChangesPages(redo: Boolean): Boolean = steps.next(redo)?.run { pages != null || removes != null } == true
@@ -102,7 +109,7 @@ internal class DocumentJournal(
         is DocumentEdit.PageEdit -> edit(pageAt(edit.page.value), edit)
         is DocumentEdit.AddOutlineEntries -> editBesidesPages(edit, document.addingToOutline(edit))
         is DocumentEdit.SetDetails -> editBesidesPages(edit, document.settingDetails(edit))
-        is DocumentEdit.RemoveHiddenData -> editBesidesPages(edit, document.removing(edit, pageCount, removesHiddenData, pageAt))
+        is DocumentEdit.RemoveHiddenData -> editBesidesPages(edit, document.removing(edit, pageCount, { earlierVersions }, pageAt))
         is DocumentEdit.PagesEdit -> editPages(edit, pageCount)
         is DocumentEdit.FlattenAllAnnotations, is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm ->
             editAll(edit, scripts, pageCount, pageAt)
@@ -310,9 +317,9 @@ private fun JournalSteps.Step?.readingLayersOf(document: PDFDocument) =
 private fun PDFDocument.removing(
     edit: DocumentEdit.RemoveHiddenData,
     pageCount: Int,
-    willBeCleared: Boolean,
+    earlierVersions: () -> Int,
     pageAt: (Int) -> PDFPage,
-): (() -> JournalSteps.Step)? = readingAll { HiddenDataRemoval(this, pageCount, willBeCleared, pageAt).removing(edit.kinds) }
+): (() -> JournalSteps.Step)? = readingAll { HiddenDataRemoval(this, pageCount, earlierVersions(), pageAt).removing(edit.kinds) }
 
 /** What adds the entries of [edit] the outline does not have yet; null if it has them all. */
 private fun PDFDocument.addingToOutline(edit: DocumentEdit.AddOutlineEntries): (() -> JournalSteps.Step)? {

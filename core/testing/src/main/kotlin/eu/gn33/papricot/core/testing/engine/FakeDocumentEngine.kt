@@ -463,7 +463,11 @@ class FakeDocumentEngine : DocumentEngine {
             }
         }
 
-        private val holds: FakeHiddenData get() = FakeHiddenData(pagesNow.pages, metadata, hiddenData)
+        private val holds: FakeHiddenData
+            get() {
+                val leavesBehind = undoSteps.isNotEmpty() && !savesWithoutRemains
+                return FakeHiddenData(pagesNow.pages, metadata, hiddenData, leavesBehind)
+            }
 
         override suspend fun hiddenData(): Map<HiddenData, Int> {
             currentCoroutineContext().ensureActive()
@@ -725,13 +729,16 @@ class FakeDocumentEngine : DocumentEngine {
             }
         }
 
+        /** Whether the next save leaves nothing of what was taken out, as the real engine decides. */
+        private val savesWithoutRemains: Boolean
+            get() = undoSteps.any { it.removesHiddenData } || document.signedCount == 0 && undoSteps.any { it.removesPages }
+
         private fun state() =
             EditState(
                 canUndo = undoSteps.isNotEmpty(),
                 canRedo = redoSteps.isNotEmpty(),
                 hasUnsavedChanges = changed,
-                savesInFull = !appendable || undoSteps.any { it.removesHiddenData } ||
-                    document.signedCount == 0 && undoSteps.any { it.removesPages },
+                savesInFull = !appendable || savesWithoutRemains,
                 formFlattened = flattenedBefore || undoSteps.any { it.flattensForm },
             )
 
