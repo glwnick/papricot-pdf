@@ -12,5 +12,6 @@ dependencies {
 
     testImplementation(projects.core.testing)
 
+    androidTestImplementation(projects.core.fonts)
     androidTestImplementation(projects.core.testing)
 }

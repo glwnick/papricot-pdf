@@ -33,7 +33,7 @@ class SavedCopyEndToEndTest {
         app.device.setOrientationNatural()
         app.device.unfreezeRotation()
         file?.delete()
-        app.shell("rm -f /storage/emulated/0/Download/$copy")
+        app.deleteFromDownloads(copy)
         app.clear()
         app.device.pressHome()
     }

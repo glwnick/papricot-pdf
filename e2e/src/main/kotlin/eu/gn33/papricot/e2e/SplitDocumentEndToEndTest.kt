@@ -42,7 +42,7 @@ class SplitDocumentEndToEndTest {
     @After
     fun cleanUp() {
         file.delete()
-        app.shell("rm -rf $DOWNLOADS/$folder")
+        app.deleteFromDownloads(folder)
         app.clear()
         app.device.pressHome()
     }
@@ -86,14 +86,13 @@ class SplitDocumentEndToEndTest {
         app.find(By.text(app.string("viewer_export_one_done")))
 
         app.shell("cp $DOWNLOADS/$folder.pdf $FOR_HOST/extracted.pdf")
-        app.shell("rm $DOWNLOADS/$folder.pdf")
+        app.deleteFromDownloads("$folder.pdf")
         app.shell("cp -r $DOWNLOADS/$folder $FOR_HOST/$PARTS")
         assertThat(filesIn(FOR_HOST)).containsExactly(PARTS, "extracted.pdf")
     }
 
     private companion object {
         const val FOR_HOST = "/data/local/tmp/papricot-split"
-        const val DOWNLOADS = "/storage/emulated/0/Download"
         const val PARTS = "parts"
         const val THREE = 3
     }

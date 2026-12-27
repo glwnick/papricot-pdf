@@ -31,6 +31,8 @@ import eu.gn33.papricot.feature.settings.AppLicenseScreen
 import eu.gn33.papricot.feature.settings.CrashReportScreen
 import eu.gn33.papricot.feature.settings.CrashReportsScreen
 import eu.gn33.papricot.feature.settings.CrashReportsViewModel
+import eu.gn33.papricot.feature.settings.FontsRoute
+import eu.gn33.papricot.feature.settings.FontsViewModel
 import eu.gn33.papricot.feature.settings.SettingsNavigation
 import eu.gn33.papricot.feature.settings.SettingsRoute
 import eu.gn33.papricot.feature.settings.SettingsViewModel
@@ -114,6 +116,10 @@ data object NewCertificateDestination
 @Serializable
 data object SignDocumentDestination
 
+/** The fonts for text written on pages (docs/adr/0078-fonts-for-added-text.md), from the settings. */
+@Serializable
+data object FontsDestination
+
 /** The crash reports, from the settings. */
 @Serializable
 data object CrashReportsDestination
@@ -137,6 +143,13 @@ data object ThirdPartyLicensesDestination
 /** One component's license, by its [name]. */
 @Serializable
 data class ThirdPartyLicenseDestination(val name: String)
+
+/** What the settings and the screens they lead to show, made when one is first needed. */
+class SettingsViewModels(
+    val settings: () -> SettingsViewModel,
+    val fonts: () -> FontsViewModel,
+    val crashReports: () -> CrashReportsViewModel,
+)
 
 /** What the screens of `:feature:sign` show, made when one is first needed. */
 class SigningViewModels(
@@ -163,8 +176,7 @@ fun PapricotNavigation(
     viewer: ViewerViewModel,
     viewerSettings: ViewerSettingsModels,
     home: () -> HomeViewModel,
-    settingsViewModel: () -> SettingsViewModel,
-    crashReports: () -> CrashReportsViewModel,
+    settings: SettingsViewModels,
     signing: SigningViewModels,
     fileTools: () -> FileTools,
     sent: Flow<Sent>,
@@ -217,7 +229,7 @@ fun PapricotNavigation(
             viewer.show(uri)
             navigation.navigate(ViewerDestination(uri.toString())) { popUpTo<MergeDestination> { inclusive = true } }
         }
-        settings(navigation, settingsViewModel, crashReports)
+        settings(navigation, settings)
         signatures(navigation, signing.signatures)
         certificates(navigation, signing.certificates)
         signDocument(navigation, viewer, signing)
@@ -363,17 +375,14 @@ private fun NavGraphBuilder.certificates(navigation: NavController, certificates
 }
 
 /** The settings and the screens they lead to. */
-private fun NavGraphBuilder.settings(
-    navigation: NavController,
-    settingsViewModel: () -> SettingsViewModel,
-    crashReports: () -> CrashReportsViewModel,
-) {
+private fun NavGraphBuilder.settings(navigation: NavController, viewModels: SettingsViewModels) {
     val back: () -> Unit = { navigation.popBackStack() }
     composable<SettingsDestination> {
         SettingsRoute(
-            viewModel = settingsViewModel(),
+            viewModel = viewModels.settings(),
             navigation = SettingsNavigation(
                 back = back,
+                fonts = { navigation.navigate(FontsDestination) },
                 signatures = { navigation.navigate(SignaturesDestination) },
                 certificates = { navigation.navigate(CertificatesDestination) },
                 crashReports = { navigation.navigate(CrashReportsDestination) },
@@ -381,6 +390,7 @@ private fun NavGraphBuilder.settings(
             ),
         )
     }
+    composable<FontsDestination> { FontsRoute(viewModel = viewModels.fonts(), onBack = back) }
     composable<CrashReportsDestination> { entry ->
         // Made once for the entry: a new flow on each recomposition would start collecting it again.
         val deleted = remember(entry) {
@@ -389,7 +399,7 @@ private fun NavGraphBuilder.settings(
             }
         }
         CrashReportsScreen(
-            viewModel = crashReports(),
+            viewModel = viewModels.crashReports(),
             onBack = back,
             onOpen = { time -> navigation.navigate(CrashReportDestination(time)) },
             deleted = deleted,
@@ -400,7 +410,7 @@ private fun NavGraphBuilder.settings(
         val list = remember(entry) { navigation.getBackStackEntry<CrashReportsDestination>() }
         val time = entry.toRoute<CrashReportDestination>().time
         CrashReportScreen(
-            viewModel = crashReports(),
+            viewModel = viewModels.crashReports(),
             time = time,
             onBack = back,
             onDelete = {

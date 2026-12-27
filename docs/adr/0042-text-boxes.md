@@ -43,7 +43,7 @@ The reader writes a box while it is open, before there is an annotation, in a te
 
 ## Consequences
 
-- The saved box's text is in Helvetica for Latin scripts and in Android's fonts for others, embedded in the file, so a box in Chinese adds the subset of a CJK font to the file.
+- The saved box's text is in Helvetica for Latin scripts and in Android's fonts for others, embedded in the file, cut to the letters used (ADR 0078).
 - A box made in another editor is read with its text color from `/DA` and its fill from `/C`; its rich text formatting is kept until the box is changed (a later task), when it becomes the box's one style.
 - Logs of unsaved edits from the previous format are not replayed (ADR 0037), as for every change of format.
 

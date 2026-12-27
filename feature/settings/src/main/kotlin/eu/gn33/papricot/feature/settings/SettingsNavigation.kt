@@ -6,6 +6,7 @@ package eu.gn33.papricot.feature.settings
 /** Where the settings screen leads. */
 class SettingsNavigation(
     val back: () -> Unit,
+    val fonts: () -> Unit,
     val signatures: () -> Unit,
     val certificates: () -> Unit,
     val crashReports: () -> Unit,

@@ -21,6 +21,7 @@ import eu.gn33.papricot.core.engine.api.FileDescriptorSource
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.mupdf.MuPdfDocumentEngine
+import eu.gn33.papricot.core.engine.mupdf.MuPdfFontReader
 import eu.gn33.papricot.core.engine.mupdf.MuPdfSession
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.DocumentPermission
@@ -33,6 +34,7 @@ import java.util.concurrent.CountDownLatch
  */
 class EngineService : Service() {
     private val engine = MuPdfDocumentEngine(scriptLimit = ScriptWatchdog::watched)
+    private val fonts = MuPdfFontReader()
 
     private val binder = object : IEngineService.Stub() {
         override fun openFile(document: ParcelFileDescriptor, password: String?): OpenReply =
@@ -47,6 +49,11 @@ class EngineService : Service() {
             reply.error = EngineCalls().run { reply.document = EngineNewDocumentBinder(engine.create(file), file) }
             if (reply.document == null) target.close()
             return reply
+        }
+
+        override fun readFont(file: ParcelFileDescriptor?, memory: SharedMemory?, target: ParcelFileDescriptor): FontReply {
+            load()
+            return FontCalls.answer(fonts, file, memory, target)
         }
 
         override fun describeProcess(): EngineProcessInfo = EngineProcessInfo().apply {

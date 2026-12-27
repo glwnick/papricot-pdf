@@ -5,6 +5,7 @@ package eu.gn33.papricot.core.engine.ipc;
 
 import eu.gn33.papricot.core.engine.ipc.CreateReply;
 import eu.gn33.papricot.core.engine.ipc.EngineProcessInfo;
+import eu.gn33.papricot.core.engine.ipc.FontReply;
 import eu.gn33.papricot.core.engine.ipc.OpenReply;
 
 /** Entry point of the isolated engine process. Implemented by EngineService, used by RemoteDocumentEngine. */
@@ -17,6 +18,9 @@ interface IEngineService {
 
     /** Begins a PDF made of whole documents in target, an empty private file. */
     CreateReply create(in ParcelFileDescriptor target);
+
+    /** Reads the font in file, or in memory if that is null, and writes it anew into target, an empty private file. */
+    FontReply readFont(in @nullable ParcelFileDescriptor file, in @nullable SharedMemory memory, in ParcelFileDescriptor target);
 
     /** Facts about the engine process, used by tests and diagnostics. */
     EngineProcessInfo describeProcess();

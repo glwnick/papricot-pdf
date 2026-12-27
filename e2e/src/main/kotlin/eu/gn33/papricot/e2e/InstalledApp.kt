@@ -8,6 +8,7 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.content.res.Resources
 import android.graphics.Bitmap
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
@@ -153,4 +154,15 @@ internal fun InstalledApp.plural(name: String, count: Int): String {
     val id = resources.getIdentifier("$APP_PACKAGE:plurals/$name", null, null)
     check(id != 0) { "The app has no plural $name" }
     return resources.getQuantityString(id, count, count)
+}
+
+/** Where the shared Download folder is, as the shell sees it. */
+internal const val DOWNLOADS = "/storage/emulated/0/Download"
+
+/** Deletes [name] from Downloads; Android lists what the shell deleted for as long as it is not told to look again. */
+internal fun InstalledApp.deleteFromDownloads(name: String) {
+    shell("rm -rf $DOWNLOADS/$name")
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        shell("content call --uri content://media/external/file --method scan_file --arg $DOWNLOADS/$name")
+    }
 }

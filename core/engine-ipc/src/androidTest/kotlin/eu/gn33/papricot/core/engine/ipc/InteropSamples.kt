@@ -29,7 +29,27 @@ internal object InteropSamples {
     val PAGE = PageIndex(0)
 
     /** The edits of each sample, by the name of its file. */
-    val all: Map<String, List<DocumentEdit>> by lazy { inks + marks + shapes + endings + textBoxes + notes + stamps + flattened }
+    val all: Map<String, List<DocumentEdit>> by lazy {
+        inks + marks + shapes + endings + textBoxes + notes + stamps + flattened + ("scripts" to scripts)
+    }
+
+    /** A line in each script people write in most, for what the fonts of the app and of Android bring to a page. */
+    val SCRIPTS = listOf(
+        "Office affairs, fluently",
+        "Καλημέρα κόσμε",
+        "Добрый день",
+        "שלום עולם",
+        "السلام عليكم",
+        "नमस्ते दुनिया",
+        "日本語のテキスト",
+        "中文文本",
+        "한국어 텍스트",
+    )
+
+    /** They all are text of the page, as other programs read it out again. */
+    private val scripts get() = SCRIPTS.mapIndexed { line, text ->
+        add(textBox(text).copy(bounds = Rect(100f, 700f - line * 60f, 400f, 730f - line * 60f), borderWidth = 0f))
+    } + DocumentEdit.FlattenAllAnnotations
 
     private val inks get() = mapOf(
         "ink-pen" to ink(BLUE, width = 2f, opacity = 1f),

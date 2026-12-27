@@ -41,7 +41,7 @@ class MergeFilesEndToEndTest {
 
     @After
     fun cleanUp() {
-        app.shell("rm -f $DOWNLOADS/$name")
+        app.deleteFromDownloads(name)
         app.clear()
         app.device.pressHome()
     }
@@ -153,7 +153,6 @@ class MergeFilesEndToEndTest {
         const val QUALITY = 90
         const val FOR_HOST = "/data/local/tmp/papricot-merged"
         const val PICTURES_FOR_HOST = "/data/local/tmp/papricot-pictures"
-        const val DOWNLOADS = "/storage/emulated/0/Download"
         const val APP_NAME = "Papricot PDF"
         const val PACKAGE = "eu.gn33.papricot"
         const val TIMEOUT_MS = 20_000L

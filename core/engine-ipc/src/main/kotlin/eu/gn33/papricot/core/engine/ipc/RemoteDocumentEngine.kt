@@ -16,6 +16,8 @@ import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FileDescriptorSource
+import eu.gn33.papricot.core.engine.api.FontReader
+import eu.gn33.papricot.core.engine.api.FontReading
 import eu.gn33.papricot.core.engine.api.NewDocument
 import eu.gn33.papricot.core.engine.api.OpenFailure
 import eu.gn33.papricot.core.engine.api.OpenResult
@@ -46,7 +48,7 @@ import java.io.IOException
  * and the next [open] starts a new engine process.
  * [FileDescriptorSource]s are handed over as descriptors; other sources are copied into shared memory.
  */
-class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
+class RemoteDocumentEngine(context: Context) : DocumentEngine, FontReader, AutoCloseable {
     private val context = context.applicationContext
     private val connectionLock = Mutex()
     private val memoryPool = SharedMemoryPool(SHARED_MEMORY_POOL_BYTES)
@@ -73,11 +75,7 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
     override suspend fun create(target: WritableDocumentFile): NewDocument {
         currentCoroutineContext().ensureActive()
         require(target is FileDescriptorFile) { "The isolated engine writes only into a file descriptor" }
-        val service = try {
-            service()
-        } catch (e: EngineUnavailableException) {
-            throw EngineDiedException(e)
-        }
+        val service = serviceOrDied()
         return openUninterruptibly(Dispatchers.IO, close = NewDocument::close) {
             val reply = try {
                 ParcelFileDescriptor.dup(target.fileDescriptor).use(service::create)
@@ -87,6 +85,18 @@ class RemoteDocumentEngine(context: Context) : DocumentEngine, AutoCloseable {
             RemoteNewDocument.check(reply.error)
             RemoteNewDocument(reply.document ?: throw EngineDiedException(null))
         }
+    }
+
+    override suspend fun readFont(source: DocumentSource, target: WritableDocumentFile): FontReading {
+        require(target is FileDescriptorFile) { "The isolated engine writes only into a file descriptor" }
+        val service = serviceOrDied()
+        return withContext(Dispatchers.IO) { FontCalls.ask(service, source, target) }
+    }
+
+    private suspend fun serviceOrDied(): IEngineService = try {
+        service()
+    } catch (e: EngineUnavailableException) {
+        throw EngineDiedException(e)
     }
 
     /**

@@ -45,6 +45,8 @@ class InteropFilesTest {
     @Test
     fun everyKindAndOptionIsSavedInAFileOfItsOwn() = runTest(timeout = 5.minutes) {
         for ((name, edits) in InteropSamples.all) write(name) { session -> edits.forEach { session.edit(it) } }
+        // What other programs must read in it.
+        File(files, "scripts.txt").writeText(InteropSamples.SCRIPTS.joinToString("\n"))
     }
 
     /** A note with a reply and a status, which are hidden, and everything flattened into the page. */

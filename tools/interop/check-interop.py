@@ -13,6 +13,7 @@ checks each file:
     ways (anti-aliasing and line widths differ by about that much: Ghostscript draws thin lines a pixel wider), and the
     two have the same color inside, where no edge blends them with the paper, or for drawings too thin to have an inside,
     in their strongest half.
+  - where there is a NAME.txt, Poppler and PDFium read each of its lines in the page's text, whatever its script.
 
 Usage: check-interop.py   (devices from `adb devices`; run after the device tests)
 """
@@ -23,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 # Importing a sibling script must not leave a bytecode cache in the source tree.
 sys.dont_write_bytecode = True
@@ -48,7 +50,7 @@ COLOR_TOLERANCE = 24
 # Fewest pixels inside a drawing, away from its edges, for its colors to be compared.
 MIN_INSIDE = 50
 # Every file InteropFilesTest writes: a run that wrote fewer has failed.
-MIN_FILES = 66
+MIN_FILES = 67
 
 
 def devices():
@@ -150,6 +152,28 @@ def check_file(pdf, work, reference_png=None, renderers=RENDERERS):
             continue
         with Image.open(images[0]) as rendered:
             problems += [f"{renderer}: {problem}" for problem in compare(reference, rendered.convert("RGB"))]
+    if reference_png is None and os.path.exists(pdf[:-4] + ".txt"):
+        problems += unread_lines(pdf, pdf[:-4] + ".txt")
+    return problems
+
+
+def letters(text):
+    """[text] without what readers add or leave out as they like: spaces, and the marks of direction, with joined letters apart."""
+    return "".join(c for c in unicodedata.normalize("NFKC", text) if not c.isspace() and unicodedata.category(c) not in ("Cf", "Cc"))
+
+
+def unread_lines(pdf, expected):
+    """The lines of the file [expected] that Poppler or PDFium does not read in the page's text of [pdf]."""
+    with open(expected, encoding="utf-8") as file:
+        lines = file.read().splitlines()
+    readers = {
+        "poppler": run("pdftotext", "-enc", "UTF-8", pdf, "-"),
+        "pdfium": run(sys.executable, "-I", os.path.join(HERE, "text-pdfium.py"), pdf),
+    }
+    problems = []
+    for reader, result in readers.items():
+        read = letters(result.stdout)
+        problems += [f"{reader}: does not read {line!r}" for line in lines if letters(line) not in read]
     return problems
 
 

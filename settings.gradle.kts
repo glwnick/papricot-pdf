@@ -41,6 +41,7 @@ include(
     ":core:model",
     ":core:engine-api",
     ":core:engine-mupdf",
+    ":core:fonts",
     ":core:engine-ipc",
     ":core:rendering",
     ":core:storage",

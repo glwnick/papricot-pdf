@@ -20,15 +20,17 @@ class SystemPicker(private val device: UiDevice) {
         awaitOpen()
         if (!clickFile(name, SHORT_TIMEOUT_MS)) {
             openDownloads()
-            check(clickFile(name, PICKER_TIMEOUT_MS)) { "$name is not shown in the system picker" }
+            check(clickFile(name, PICKER_TIMEOUT_MS, scrolls = true)) { "$name is not shown in the system picker" }
         }
     }
 
     /** Clicks the file [name], which has its name below it, or as Android 17 shows pictures only in its description. */
-    private fun clickFile(name: String, timeoutMs: Long): Boolean {
+    private fun clickFile(name: String, timeoutMs: Long, scrolls: Boolean = false): Boolean {
         val deadline = SystemClock.uptimeMillis() + timeoutMs
         do {
             if (click(By.text(name), LOOK_MS) || click(By.descStartsWith("$name,"), LOOK_MS)) return true
+            // Folders come first, and what else is there may leave the file below what is shown.
+            if (scrolls) swipeUp()
         } while (SystemClock.uptimeMillis() < deadline)
         return false
     }
@@ -60,9 +62,9 @@ class SystemPicker(private val device: UiDevice) {
         check(chosen) { "The system picker did not give $name" }
     }
 
-    private fun swipeUp(): Boolean {
+    private fun swipeUp() {
         val middle = device.displayWidth / 2
-        return device.swipe(middle, device.displayHeight * 2 / 3, middle, device.displayHeight / 3, STEPS)
+        val _ = device.swipe(middle, device.displayHeight * 2 / 3, middle, device.displayHeight / 3, STEPS)
     }
 
     /** Whether the picker shows what is in the folder [name] within [timeoutMs]. */
@@ -84,7 +86,7 @@ class SystemPicker(private val device: UiDevice) {
             if (device.hasObject(By.desc(SHOW_ROOTS_PATTERN))) {
                 openDownloads()
             } else if (!click(By.res("android", "title").text("Download"), LOOK_MS)) {
-                val _ = swipeUp()
+                swipeUp()
             }
         }
         return false

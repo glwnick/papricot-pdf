@@ -38,7 +38,7 @@ class ToolsTogetherEndToEndTest {
     @After
     fun cleanUp() {
         files.forEach { it.delete() }
-        app.shell("rm -f $DOWNLOADS/$merged")
+        app.deleteFromDownloads(merged)
         app.clear()
         app.device.pressHome()
     }
@@ -168,6 +168,5 @@ class ToolsTogetherEndToEndTest {
 
     private companion object {
         const val PASSWORD = "Rhubarb,7421"
-        const val DOWNLOADS = "/storage/emulated/0/Download"
     }
 }

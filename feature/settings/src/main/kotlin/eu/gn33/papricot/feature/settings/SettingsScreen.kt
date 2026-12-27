@@ -136,7 +136,7 @@ internal fun SettingsScreen(
         appearance(state, actions, chooseTheme = { choosingTheme = true })
         reading(state, actions)
         forms(state, actions)
-        annotating(state, actions, nameAuthor = { namingAuthor = true })
+        annotating(state, actions, nameAuthor = { namingAuthor = true }, showFonts = navigation.fonts)
         signing(state, navigation)
         privacy(state, actions, navigation, confirm = { confirming = it })
         item(key = "about-space") { Spacer(Modifier.height(24.dp)) }

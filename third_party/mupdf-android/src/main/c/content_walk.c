@@ -790,7 +790,7 @@ static void sum_close(fz_context *ctx, void *arg)
 	sum_points(arg, 'h', NULL, 0);
 }
 
-static void sum_outline(fz_context *ctx, fz_font *font, int gid, unsigned char digest[16])
+void sum_outline(fz_context *ctx, fz_font *font, int gid, unsigned char digest[16])
 {
 	static const fz_path_walker functions = { sum_move, sum_line, sum_curve, sum_close };
 	fz_path *path = fz_outline_glyph(ctx, font, gid, fz_identity);

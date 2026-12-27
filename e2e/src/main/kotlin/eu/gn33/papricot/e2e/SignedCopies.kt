@@ -39,10 +39,9 @@ internal class SignedCopies(private val instrumentation: Instrumentation, privat
         app.shell("rm -f $FOR_HOST/$name.json $FOR_HOST/$name.pdf")
     }
 
-    fun delete() = made.forEach { app.shell("rm -f $DOWNLOADS/$it") }
+    fun delete() = made.forEach(app::deleteFromDownloads)
 
     private companion object {
-        const val DOWNLOADS = "/storage/emulated/0/Download"
         const val FOR_HOST = "/data/local/tmp/papricot-signed-app"
     }
 }

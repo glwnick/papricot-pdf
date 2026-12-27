@@ -55,8 +55,8 @@ So `third_party/mupdf-android/src/main/c` has three files of the app's own:
 - `pictures.c` encodes a picture's own samples, whatever their colors mean, so no color is converted.
   It reads them row by row, so only the JPEG being made is in memory.
   A JPEG whose own header says something else than its dictionary is left alone, as readers do not agree about it.
-- `compressing.c` holds the functions `NativeCompression` calls, the only ones the app has besides MuPDF's binding.
-  MuPDF needs a context on each thread, and the binding keeps its own to itself, so the first one made is remembered through `--wrap` and each call works with a copy of it.
+- `compressing.c` holds the functions `NativeCompression` calls; the only others the app has besides MuPDF's binding are those for font files (ADR 0078).
+  MuPDF needs a context on each thread, and the binding keeps its own to itself, so the first one made is remembered through `--wrap` and each call works with a copy of it (`own_calls.c`).
 
 They run only in the isolated engine process, as all of MuPDF does, and need no license entry: they are the app's own code under its license, and use only what MuPDF's library already brings.
 

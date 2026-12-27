@@ -6,6 +6,7 @@ plugins {
 }
 
 dependencies {
+    implementation(projects.core.fonts)
     implementation(projects.core.testing)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.test.ext.junit)

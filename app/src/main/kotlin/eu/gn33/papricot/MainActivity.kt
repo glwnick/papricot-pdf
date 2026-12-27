@@ -40,6 +40,7 @@ import eu.gn33.papricot.feature.home.HomeViewModel
 import eu.gn33.papricot.feature.organize.FileTools
 import eu.gn33.papricot.feature.settings.AppearanceViewModel
 import eu.gn33.papricot.feature.settings.CrashReportsViewModel
+import eu.gn33.papricot.feature.settings.FontsViewModel
 import eu.gn33.papricot.feature.settings.PrivacyViewModel
 import eu.gn33.papricot.feature.settings.SettingsViewModel
 import eu.gn33.papricot.feature.settings.isDark
@@ -82,6 +83,7 @@ class MainActivity : ComponentActivity() {
     private val appearance: AppearanceViewModel by viewModels()
     private val privacy: PrivacyViewModel by viewModels()
     private val settings: SettingsViewModel by viewModels()
+    private val fonts: FontsViewModel by viewModels()
     private val crashReports: CrashReportsViewModel by viewModels()
     private val signatures: SignaturesViewModel by viewModels()
     private val certificates: CertificatesViewModel by viewModels()
@@ -149,8 +151,7 @@ class MainActivity : ComponentActivity() {
                             viewerSettings = ViewerSettingsModels(reading, options, annotating),
                             // Created when home is first shown: a document another app sent needs no recents read.
                             home = { home },
-                            settingsViewModel = { settings },
-                            crashReports = { crashReports },
+                            settings = SettingsViewModels({ settings }, { fonts }, { crashReports }),
                             signing = SigningViewModels({ signatures }, { certificates }, { signDocument }),
                             fileTools = { fileTools.get() },
                             sent = arriving.receiveAsFlow(),

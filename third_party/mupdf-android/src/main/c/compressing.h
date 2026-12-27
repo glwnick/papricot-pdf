@@ -27,6 +27,9 @@ void walk_object(fz_context *ctx, content_walk *walk, int num);
 // Leaves only the letters used in every font that was in the document whole, and returns how many fonts got smaller.
 int cut_fonts(fz_context *ctx, content_walk *walk);
 
+// A digest of the outline of glyph gid, by which one in a font and in what was cut from it are told to be the same.
+void sum_outline(fz_context *ctx, fz_font *font, int gid, unsigned char digest[16]);
+
 typedef void picture_size_fn(fz_context *ctx, void *arg, int num, float width, float height);
 
 // Calls fn with the size in points at which each picture is shown at its largest.

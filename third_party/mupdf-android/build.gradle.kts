@@ -19,17 +19,23 @@ val mupdfFeatureFlags = listOf(
 ).joinToString(" ") { "-DFZ_ENABLE_$it=0" } + " -DFZ_ENABLE_HTML_ENGINE=1"
 val ownSources =
     listOf(
+        "cff_numbers.c",
         "compressing.c",
         "content_walk.c",
         "dictionary_entries.c",
+        "font_files.c",
         "growing_realloc.c",
         "hidden_layers.c",
+        "joined_letters.c",
         "layers.c",
+        "own_calls.c",
         "passwords.c",
         "pictures.c",
         "reserved_numbers.c",
         "signature_extras.c",
+        "text_fonts.c",
         "undone_resources.c",
+        "word_texts.c",
         "write_document.c",
     )
 val wrappedFunctions = listOf(
@@ -45,8 +51,18 @@ val wrappedFunctions = listOf(
     "pdf_authenticate_password",
     "pdf_is_ocg_hidden",
     "pdf_redact_page",
+    "pdf_add_cid_font",
+    "pdf_set_annot_appearance_from_display_list",
+    "pdf_page_write",
+    "pdf_new_pdf_device",
+    "fz_draw_story",
+    "fz_new_stext_device",
 )
-val extraCompilerFlags = "-fstack-clash-protection -ffile-prefix-map=${rootDir.absolutePath}/= $mupdfFeatureFlags"
+// Fonts are read with FreeType and cut with HarfBuzz to write text with them (text_fonts.c).
+val fontHeaders = listOf("thirdparty/freetype/include", "thirdparty/harfbuzz/src")
+    .joinToString(" ") { "-I${mupdfDir.dir(it).asFile.absolutePath}" }
+val extraCompilerFlags =
+    "-fstack-clash-protection -ffile-prefix-map=${rootDir.absolutePath}/= $fontHeaders $mupdfFeatureFlags"
 
 android {
     namespace = "eu.gn33.papricot.thirdparty.mupdf"

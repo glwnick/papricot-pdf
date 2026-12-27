@@ -148,7 +148,7 @@ class DownloadsTestFile private constructor(private val instrumentation: Instrum
         ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
 
     companion object {
-        private val MIME_TYPES = mapOf("p12" to "application/x-pkcs12", "jpg" to "image/jpeg")
+        private val MIME_TYPES = mapOf("p12" to "application/x-pkcs12", "jpg" to "image/jpeg", "ttf" to "font/ttf")
         private const val WHITE = -0x1
         private const val SHARED_DOWNLOADS = "/storage/emulated/0/Download"
         private const val COPY_BUFFER_BYTES = 1 shl 20

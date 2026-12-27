@@ -15,5 +15,6 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
 
     androidTestImplementation(projects.core.signing)
+    androidTestImplementation(projects.core.fonts)
     androidTestImplementation(projects.core.testing)
 }

@@ -35,6 +35,12 @@ internal object EngineProtocol {
     /** Only the document's owner may do what was asked; only for protect. */
     const val ERROR_OWNER_ONLY = 7
 
+    /** What reading a font came to (`FontReply.reading`). */
+    const val FONT_USABLE = 0
+    const val FONT_NONE = 1
+    const val FONT_NOT_ALLOWED = 2
+    const val FONT_READ_ERROR = 3
+
     // IEngineSession.edit actions
     const val EDIT_ADD = 0
     const val EDIT_CHANGE = 1

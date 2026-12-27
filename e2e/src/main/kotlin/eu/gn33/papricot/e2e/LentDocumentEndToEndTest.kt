@@ -30,7 +30,7 @@ class LentDocumentEndToEndTest {
     @After
     fun cleanUp() {
         file?.delete()
-        app.shell("rm -f /storage/emulated/0/Download/$copy")
+        app.deleteFromDownloads(copy)
         app.clear()
         app.device.pressHome()
     }

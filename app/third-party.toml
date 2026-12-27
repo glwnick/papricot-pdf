@@ -439,6 +439,24 @@ texts = ["app/licenses/caveat.txt"]
 files = ["feature/sign/src/main/res/font/caveat.ttf"]
 
 [[component]]
+name = "Noto Sans, Noto Serif and Noto Sans Mono (fonts)"
+license = "OFL-1.1"
+website = "https://github.com/notofonts/latin-greek-cyrillic"
+texts = ["app/licenses/noto.txt"]
+files = [
+    "core/fonts/src/main/assets/fonts/NotoSans-Bold.ttf",
+    "core/fonts/src/main/assets/fonts/NotoSans-BoldItalic.ttf",
+    "core/fonts/src/main/assets/fonts/NotoSans-Italic.ttf",
+    "core/fonts/src/main/assets/fonts/NotoSans-Regular.ttf",
+    "core/fonts/src/main/assets/fonts/NotoSansMono-Bold.ttf",
+    "core/fonts/src/main/assets/fonts/NotoSansMono-Regular.ttf",
+    "core/fonts/src/main/assets/fonts/NotoSerif-Bold.ttf",
+    "core/fonts/src/main/assets/fonts/NotoSerif-BoldItalic.ttf",
+    "core/fonts/src/main/assets/fonts/NotoSerif-Italic.ttf",
+    "core/fonts/src/main/assets/fonts/NotoSerif-Regular.ttf",
+]
+
+[[component]]
 name = "Dancing Script (font)"
 license = "OFL-1.1"
 website = "https://github.com/googlefonts/DancingScript"

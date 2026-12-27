@@ -88,6 +88,7 @@ class SettingsScreenTest {
     private val navigation =
         SettingsNavigation(
             back = { calls += "back" },
+            fonts = { calls += "fonts" },
             signatures = { calls += "signatures" },
             certificates = { calls += "certificates" },
             crashReports = { calls += "crash reports" },
@@ -150,6 +151,13 @@ class SettingsScreenTest {
         scrolledTo(hasText(context.resources.getQuantityString(R.plurals.settings_certificates_count, 1, 1))).performClick()
 
         assertThat(calls).containsExactly("signatures", "certificates").inOrder()
+    }
+
+    @Test
+    fun theFontsAreASettingOfTheirOwn() {
+        show(STATE)
+        scrolledTo(hasText(text(R.string.settings_fonts))).performClick()
+        assertThat(calls).containsExactly("fonts")
     }
 
     @Test

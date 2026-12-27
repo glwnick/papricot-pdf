@@ -19,6 +19,8 @@
     <string name="settings_author_label">Name</string>
     <string name="settings_author_help">Saved with each annotation you make, for others who read the file. Leave it blank to save none.</string>
     <string name="settings_author_save">Save</string>
+    <string name="settings_fonts">Fonts</string>
+    <string name="settings_fonts_summary">For text you add to pages</string>
     <string name="settings_forms">Forms</string>
     <string name="settings_form_scripts">Checks and calculations</string>
     <string name="settings_form_scripts_on">Forms can check what you fill in and add up numbers, with scripts that reach nothing outside the document</string>
@@ -106,4 +108,30 @@
     </plurals>
     <string name="crash_undo">Undo</string>
     <string name="crash_no_share_app">No app on this device can share text.</string>
+    <string name="fonts_title">Fonts</string>
+    <string name="fonts_about">Text you add to pages is written in these fonts. A document gets only the letters it uses.</string>
+    <string name="fonts_bundled">Built in</string>
+    <string name="fonts_yours">Added by you</string>
+    <string name="fonts_styles_all">Regular, bold, italic</string>
+    <string name="fonts_styles_upright">Regular, bold</string>
+    <string name="fonts_unnamed">Font without a name</string>
+    <string name="fonts_add">Add fonts</string>
+    <string name="fonts_add_summary">TrueType or OpenType files from this device</string>
+    <string name="fonts_remove">Remove %1$s</string>
+    <string name="fonts_removed">Font removed</string>
+    <string name="fonts_not_one">This file isn’t a font Papricot PDF can use.</string>
+    <string name="fonts_not_allowed">The maker of this font doesn’t allow it in documents.</string>
+    <string name="fonts_unreadable">Couldn’t read this file.</string>
+    <plurals name="fonts_added">
+        <item quantity="one">%1$d font added</item>
+        <item quantity="other">%1$d fonts added</item>
+    </plurals>
+    <plurals name="fonts_known">
+        <item quantity="one">You already have this font</item>
+        <item quantity="other">You already have these fonts</item>
+    </plurals>
+    <plurals name="fonts_refused">
+        <item quantity="one">%1$d file can’t be used as a font</item>
+        <item quantity="other">%1$d files can’t be used as fonts</item>
+    </plurals>
 </resources>

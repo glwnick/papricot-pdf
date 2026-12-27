@@ -45,7 +45,7 @@ class SavePicturesEndToEndTest {
     fun cleanUp() {
         file.delete()
         received.deleteRecursively()
-        app.shell("rm -rf $DOWNLOADS/$folder")
+        app.deleteFromDownloads(folder)
         app.clear()
         app.device.pressHome()
     }
@@ -92,6 +92,5 @@ class SavePicturesEndToEndTest {
         const val SAVED = 3
         const val TIMEOUT_MS = 20_000L
         const val FOR_HOST = "/data/local/tmp/papricot-page-pictures"
-        const val DOWNLOADS = "/storage/emulated/0/Download"
     }
 }

@@ -42,7 +42,7 @@ internal const val AUTHOR_FIELD_TAG: String = "author_field"
  * Annotating (docs/adr/0038-annotate-mode.md): drawing with a stylus only, and the author name of new annotations, which
  * [nameAuthor] asks for.
  */
-internal fun LazyListScope.annotating(state: SettingsUiState, actions: SettingsActions, nameAuthor: () -> Unit) {
+internal fun LazyListScope.annotating(state: SettingsUiState, actions: SettingsActions, nameAuthor: () -> Unit, showFonts: () -> Unit) {
     sectionHeading(R.string.settings_annotating)
     item(key = "stylus") {
         SwitchRow(
@@ -55,6 +55,9 @@ internal fun LazyListScope.annotating(state: SettingsUiState, actions: SettingsA
     item(key = "author") {
         val author = state.annotating.author
         LinkRow(stringResource(R.string.settings_author), author.ifEmpty { stringResource(R.string.settings_author_none) }, nameAuthor)
+    }
+    item(key = "fonts") {
+        LinkRow(stringResource(R.string.settings_fonts), stringResource(R.string.settings_fonts_summary), showFonts)
     }
 }
 
