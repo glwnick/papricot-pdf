@@ -35,30 +35,38 @@ import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.settings.Annotating
 import eu.gn33.papricot.core.settings.AnnotatingTool
 import eu.gn33.papricot.core.settings.ToolStyle
+import eu.gn33.papricot.feature.viewer.canvas.AnnotationSelection
 import eu.gn33.papricot.feature.viewer.canvas.CanvasDrawing
-import eu.gn33.papricot.feature.viewer.canvas.PendingDrawings
+import eu.gn33.papricot.feature.viewer.canvas.CanvasStamps
 import eu.gn33.papricot.feature.viewer.canvas.StrokeStyle
 import eu.gn33.papricot.feature.viewer.canvas.awaitView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import eu.gn33.papricot.core.ui.R as UiR
 
-/** The tools of Edit mode: the one that takes hold of text added before, and the one that writes it. */
-internal enum class PageEditTool(@DrawableRes val icon: Int, @StringRes val label: Int) {
+/**
+ * The tools of Edit mode: the one that takes hold of what was added before, the one that writes text, and those that mark text
+ * and areas for redaction, which has more ways to mark ([redacts]).
+ */
+internal enum class PageEditTool(@DrawableRes val icon: Int, @StringRes val label: Int, val redacts: Boolean = false) {
     Select(UiR.drawable.ic_arrow_selector_tool_24, R.string.viewer_tool_select),
     Text(UiR.drawable.ic_title_24, R.string.viewer_page_text),
+    RedactText(UiR.drawable.ic_ink_marker_24, R.string.viewer_redact_text, redacts = true),
+    RedactArea(UiR.drawable.ic_select_24, R.string.viewer_redact_area, redacts = true),
 }
 
-/** What Edit mode keeps while the activity is recreated: whether it is [on], and its [tool]. */
+/** What Edit mode keeps while the activity is recreated: whether it is [on], its [tool], and what is [asking] about redaction. */
 internal class KeptPageEditMode(
     val on: MutableState<Boolean> = mutableStateOf(false),
     val tool: MutableState<PageEditTool> = mutableStateOf(PageEditTool.Text),
+    val asking: MutableState<RedactionDialog?> = mutableStateOf(null),
 )
 
 /**
  * How the reader changes what the pages of [document] themselves show (docs/adr/0079-text-on-pages.md): whether Edit mode
  * [isOn], and with which [tool]. Text is written as text boxes are, in the style the [settings] keep; until the document is
- * saved it can be selected, moved, changed and deleted, then it is part of its page.
+ * saved it can be selected, moved, changed and deleted, then it is part of its page. What is to be taken out of the pages is
+ * marked, looked through and then taken out by its [redaction] (docs/adr/0080-redaction.md).
  *
  * Only used on the main thread; its state is Compose state the screen reads.
  */
@@ -87,8 +95,14 @@ internal class PageEditMode(
     /** The text being written, and what was written that the pages do not show yet. */
     val texts = AnnotateTextBoxes(settings, rightToLeft, written = { TextBoxTool.Page }) { page, content, then -> add(page, content, then) }
 
-    /** The text selected, and how it is moved and deleted. */
-    val select = AnnotateSelect(document, scope, AnnotateSelect.Takes.PageTexts)
+    /** The text or marks selected, and how they are moved and deleted. */
+    val select = AnnotateSelect(document, scope, AnnotateSelect.Takes.PageChanges)
+
+    /** Marking what to take out of the document, and taking it out. */
+    val redaction = PageRedaction(document, kept.asking, ::change)
+
+    /** Whether marking for redaction is on, with its bar over the tools. */
+    val isRedacting: Boolean get() = isOn && tool.redacts
 
     /** The fonts the reader added. */
     val fonts: AddedFonts get() = document.changes.fonts
@@ -101,6 +115,8 @@ internal class PageEditMode(
             PageEditTool.Select -> if (select.selection == null) R.string.viewer_page_select_hint else null
             PageEditTool.Text ->
                 if (texts.draft != null && style.text.font is PageFont.Added) R.string.viewer_page_text_stand_in else texts.hint
+            PageEditTool.RedactText -> R.string.viewer_redact_text_hint
+            PageEditTool.RedactArea -> R.string.viewer_redact_area_hint
         }
 
     val stylusOnly: Boolean get() = settings.now().stylusOnly
@@ -108,10 +124,16 @@ internal class PageEditMode(
     /** How text is written from now on, the one being written too. */
     val style: ToolStyle get() = settings.now().styleOf(AnnotatingTool.PageText)
 
-    /** Turns Edit mode on, once the pages may change: a signed document asks first (docs/adr/0036-saving.md). */
-    fun start() {
+    /**
+     * Turns Edit mode on, [with] another tool if given, once the pages may change: a signed document asks first
+     * (docs/adr/0036-saving.md).
+     */
+    fun start(with: PageEditTool? = null) {
         onStart()
-        document.changes.consent.startChangingPages { isOn = true }
+        document.changes.consent.startChangingPages {
+            if (with != null) tool = with
+            isOn = true
+        }
     }
 
     override fun done() {
@@ -156,8 +178,21 @@ internal class PageEditMode(
         val tool = when (tool) {
             PageEditTool.Select -> select.selecting(menu = menu)
             PageEditTool.Text -> texts.typing()
+            PageEditTool.RedactText -> redaction.marking()
+            PageEditTool.RedactArea -> redaction.shaping()
         }
-        return CanvasDrawing(StrokeStyle(style.color, style.width, style.opacity), stylusOnly, PendingDrawings(), onStroke = {}, tool)
+        val stroke = StrokeStyle(style.color, style.width, style.opacity)
+        return CanvasDrawing(stroke, stylusOnly, redaction.pending(), onStroke = {}, tool)
+    }
+
+    /** The marks for redaction on the pages, for TalkBack and a tap, which selects one; null while the mode is off. */
+    fun marksToTap(): CanvasStamps? = if (!isOn) {
+        null
+    } else {
+        redaction.marksToTap { page, mark ->
+            tool = PageEditTool.Select
+            select.select(AnnotationSelection.of(page, listOf(mark)))
+        }
     }
 
     /** Puts [content] on [page], in the document's scope, so it is made even if the screen goes away at once. */
@@ -196,12 +231,17 @@ internal class PageEditMode(
 
 /** Edit mode for [document], on again after the activity is recreated if it was on; [onStart] runs as it starts. */
 @Composable
-internal fun rememberPageEditMode(document: ShownDocument, settings: AnnotatingSettings, onStart: () -> Unit = {}): PageEditMode {
+internal fun rememberPageEditMode(
+    document: ShownDocument,
+    settings: AnnotatingSettings,
+    onStart: () -> Unit = {},
+): PageEditMode {
     val scope = rememberCoroutineScope()
     val current: Annotating by rememberUpdatedState(settings.value)
     val change by rememberUpdatedState(settings.change)
     val on = rememberModeOn(document) { changingPagesAllowed }
     val tool = rememberSaveable(document) { mutableStateOf(PageEditTool.Text) }
+    val asking = rememberSaveable(document) { mutableStateOf<RedactionDialog?>(null) }
     val starting by rememberUpdatedState(onStart)
     val rightToLeft by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     return remember(document, scope) {
@@ -209,13 +249,13 @@ internal fun rememberPageEditMode(document: ShownDocument, settings: AnnotatingS
             document,
             scope,
             AnnotatingSource({ current }, { change(it) }),
-            KeptPageEditMode(on, tool),
+            KeptPageEditMode(on, tool, asking),
             { rightToLeft }
         ) { starting() }
     }
 }
 
-/** While Edit mode is on, Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes, and Delete deletes the text selected. */
+/** While Edit mode is on, Ctrl+Z undoes, Ctrl+Shift+Z or Ctrl+Y redoes, and Delete deletes what is selected. */
 internal fun Modifier.pageEditKeys(mode: PageEditMode): Modifier = onPreviewKeyEvent { event ->
     val command = if (mode.isOn) commandOf(event, mode) else null
     if (command != null && event.type == KeyEventType.KeyDown) command()

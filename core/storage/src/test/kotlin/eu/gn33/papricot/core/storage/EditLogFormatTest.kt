@@ -137,6 +137,10 @@ class EditLogFormatTest {
         val HELD = ByteArraySource("pages.pdf", ByteArray(3))
 
         val FIRST = EditStep.Edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE), added = AnnotationId(17))
+        val MARKED = DocumentEdit.RedactionArea(
+            PageIndex(0),
+            listOf(Quad(Point(1f, 2f), Point(3f, 2f), Point(1f, 4.5f), Point(3f, 4.5f))),
+        )
         val SECOND = EditStep.Edit(DocumentEdit.DeleteAnnotations(PageIndex(3), listOf(AnnotationId(17))))
 
         val EVERY_VALUE = AnnotationContent(
@@ -187,6 +191,7 @@ class EditLogFormatTest {
             EditStep.Edit(DocumentEdit.SetDetails("A title 📚", "", "כותרת", "one, two")),
             EditStep.Edit(DocumentEdit.RemoveHiddenData(setOf(HiddenData.Scripts, HiddenData.EarlierVersions))),
             EditStep.Edit(DocumentEdit.RemoveHiddenData(HiddenData.entries.toSet())),
+            EditStep.Edit(DocumentEdit.MarkForRedaction(listOf(DocumentEdit.RedactionArea(PageIndex(2)), MARKED))),
             EditStep.Edit(DocumentEdit.ApplyRedactions()),
             EditStep.Edit(DocumentEdit.ApplyRedactions(titles = true, hidden = setOf(HiddenData.Details, HiddenData.Links))),
             EditStep.Edit(DocumentEdit.FlattenForm),

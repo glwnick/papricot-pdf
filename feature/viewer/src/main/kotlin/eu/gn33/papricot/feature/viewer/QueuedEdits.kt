@@ -20,6 +20,10 @@ internal fun DocumentEdit.following(then: PageIds, now: PageIds): DocumentEdit? 
         val kept = entries.mapNotNull { entry -> now.follow(entry.page.value, then)?.let { entry.copy(page = PageIndex(it)) } }
         if (kept.isEmpty()) null else copy(entries = kept)
     }
+    this is DocumentEdit.MarkForRedaction -> {
+        val kept = areas.mapNotNull { area -> now.follow(area.page.value, then)?.let { area.copy(page = PageIndex(it)) } }
+        if (kept.isEmpty()) null else copy(areas = kept)
+    }
     else -> this
 }
 

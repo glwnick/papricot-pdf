@@ -5,7 +5,8 @@
 under the marks.
 
 Of redact.pdf, no text or picture that was marked may be left in any object of the file, used or not, with its streams
-uncompressed, and none of what lies beside may be missing. In each corpus file, PDFium and Poppler must find no letter under a mark, and
+uncompressed, and none of what lies beside may be missing; the same goes for the one RedactionEndToEndTest redacted through the
+app's screens, where it marked one more word it searched for. In each corpus file, PDFium and Poppler must find no letter under a mark, and
 PDFium must draw nothing there once the black areas are taken off again; a marked word that the original has once must be
 nowhere in the file; and the file has no earlier version of itself.
 
@@ -30,6 +31,8 @@ FIXTURE = os.path.join(PROJECT, "core/testing/src/main/assets/papricot-fixtures/
 PDFIUM = os.path.join(PROJECT, "tools/interop/marks-pdfium.py")
 DIFFERENCES = os.path.join(HERE, "redacted-known-differences.tsv")
 ON_DEVICE = "/data/local/tmp/papricot-redacted"
+ON_DEVICE_IN_APP = "/data/local/tmp/papricot-redacted-in-app"
+SEARCHED = "Kept-before"
 IN_FIXTURE = os.path.join("fixture", "redact.pdf")
 MIN_FILES = 3700
 
@@ -79,7 +82,7 @@ def has(contents, word):
     return plain in contents or wide in contents or any(form in lower for form in digits)
 
 
-def problems_of_fixture(path):
+def problems_of_fixture(path, searched=None):
     if not os.path.isfile(path):
         return ["redact.pdf is missing"]
     before, after = contents_of(FIXTURE), contents_of(path)
@@ -91,7 +94,12 @@ def problems_of_fixture(path):
     if has(after, "Secret"):
         near = after.find(b"Secret")
         problems.append(f"redact.pdf: still has {after[near:near + 24]!r}")
-    for word in sorted(set(re.findall(rb"Kept-[a-z-]*[a-z]", before))):
+    kept = set(re.findall(rb"Kept-[a-z-]*[a-z]", before))
+    if searched:
+        kept.remove(searched.encode())
+        if has(after, searched) or has(shown_text(path), searched):
+            problems.append(f"redact.pdf: still has {searched}")
+    for word in sorted(kept):
         if not has(after, word.decode()) and not has(shown_text(path), word.decode()):
             problems.append(f"redact.pdf: lost {word.decode()}")
     if run("qpdf", "--check", path).returncode != 0:
@@ -235,6 +243,7 @@ def main(arguments):
     serials = [line.split()[0] for line in listed if line.endswith("\tdevice")]
     if not serials:
         sys.exit("FAIL: no device is connected")
+    failed = False
     with tempfile.TemporaryDirectory() as root:
         folders = {}
         for serial in serials:
@@ -242,7 +251,14 @@ def main(arguments):
             if run(ADB, "-s", serial, "pull", ON_DEVICE, folder, timeout=900).returncode != 0:
                 sys.exit(f"FAIL: {serial}: it left no documents")
             folders[serial] = folder
-        return report(folders, MIN_FILES)
+            in_app = os.path.join(root, serial + "-in-app")
+            pulled = run(ADB, "-s", serial, "pull", ON_DEVICE_IN_APP, in_app).returncode == 0
+            problems = problems_of_fixture(os.path.join(in_app, "redact.pdf"), SEARCHED) if pulled else ["it left no document"]
+            for problem in problems:
+                print(f"      {problem}")
+            print(f"{'FAIL' if problems else 'OK  '}  {serial}: nothing is left of what was redacted in the app")
+            failed |= bool(problems)
+        return report(folders, MIN_FILES) or int(failed)
 
 
 def report(folders, least):

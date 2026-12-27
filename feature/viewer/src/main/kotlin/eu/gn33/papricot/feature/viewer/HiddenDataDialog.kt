@@ -101,7 +101,7 @@ internal fun HiddenDataDialog(document: ShownDocument, messages: SnackbarHostSta
                         for ((kind, count) in kinds) {
                             // Whatever goes leaves the file only with the versions before it, which hold it still.
                             val isForced = kind == HiddenData.EarlierVersions && (chosen - kind).isNotEmpty()
-                            Kind(kind, count, isChosen = kind in chosen || isForced, isEnabled = !isForced && !isRemoving) {
+                            HiddenDataRow(kind, count, isChosen = kind in chosen || isForced, isEnabled = !isForced && !isRemoving) {
                                 left = if (it) left - kind else left + kind
                             }
                         }
@@ -149,8 +149,14 @@ private fun Summary(found: Found) {
     if (found == Found.Looking) LinearProgressIndicator(Modifier.fillMaxWidth())
 }
 
+/** [kind] of hidden data, of which there are [count], to choose. */
 @Composable
-private fun Kind(kind: HiddenData, count: Int, isChosen: Boolean, isEnabled: Boolean, onChange: (Boolean) -> Unit) {
+internal fun HiddenDataRow(kind: HiddenData, count: Int, isChosen: Boolean, isEnabled: Boolean, onChange: (Boolean) -> Unit) =
+    CheckRow(nameOf(kind, count), hintOf(kind)?.let { stringResource(it) }, isChosen, isEnabled, onChange)
+
+/** A row to choose something with: its [name], and a [hint] of what a reader may need to know of it. */
+@Composable
+internal fun CheckRow(name: String, hint: String?, isChosen: Boolean, isEnabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -161,8 +167,8 @@ private fun Kind(kind: HiddenData, count: Int, isChosen: Boolean, isEnabled: Boo
     ) {
         Checkbox(checked = isChosen, onCheckedChange = null, enabled = isEnabled)
         Column(Modifier.padding(start = 16.dp)) {
-            Text(nameOf(kind, count), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-            hintOf(kind)?.let { Text(stringResource(it), style = MaterialTheme.typography.bodyMedium) }
+            Text(name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
+            hint?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }

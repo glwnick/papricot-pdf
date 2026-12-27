@@ -54,7 +54,9 @@ import eu.gn33.papricot.core.ui.R as UiR
 internal class ToolBench(private val composeRule: ComposeContentTestRule, folder: String) {
     val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
     val engine = FakeDocumentEngine()
-    val files = MemoryFiles(File(context.cacheDir, folder))
+
+    /** Empty, whatever a test that failed left in it. */
+    val files = MemoryFiles(File(context.cacheDir, folder).apply { deleteRecursively() })
     val viewModel = ViewerViewModel(
         engine,
         // What was written, opened again as from its file.

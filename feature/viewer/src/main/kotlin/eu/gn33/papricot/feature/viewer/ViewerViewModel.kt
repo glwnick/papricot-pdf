@@ -18,6 +18,7 @@ import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EngineDiedException
+import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.XfaForm
 import eu.gn33.papricot.core.signing.DocumentToSign
@@ -337,7 +338,7 @@ class ViewerViewModel internal constructor(
             val print = printOf(ready.name, reading, resources, changes)
             val contents = DocumentContents(reading, viewModelScope, workDispatcher, asked, print, changes.pageVersions)
             val document = ShownDocument(file, renderer, previews, sizes.estimated(), contents, ready.place)
-            shows.start(ShownPages(document, renderer, previews, sizes, bookmarks))
+            shows.start(ShownPages(document, renderer, previews, sizes, bookmarks, KeptThumbnail(openHistory, session, ::thumbnailUri)))
             document.haveYetToTell(session.info, newsOnceShown)
             places.has(ready.place)
             mutableState.value = ViewerUiState.Showing(document, bookmarks)
@@ -369,6 +370,9 @@ class ViewerViewModel internal constructor(
             fail(ViewerUiState.Failed.Reason.EngineStopped)
         }
     }
+
+    /** The document whose thumbnail the history keeps, which is none that opened with a password. */
+    private val thumbnailUri: String? get() = lastRequest?.uri.takeUnless { passwordGiven }
 
     private fun fail(reason: ViewerUiState.Failed.Reason) {
         val place = (mutableState.value as? ViewerUiState.Showing)?.document?.filedPlace
@@ -493,7 +497,11 @@ private fun askedOf(late: LateReading, changes: DocumentChanges, runtime: Viewer
     AskedContents(
         DocumentOutline(session, runtime.workDispatcher, { changes.outlineVersion }, onDied),
         DocumentSearch(session, scope, untilIdle, onDied),
-        DocumentAnnotationList(session, scope, untilIdle, changes.pageVersions, onDied),
+        DocumentAnnotationList(session, scope, untilIdle, changes.pageVersions, onEngineDied = onDied),
+        MarkedForRedaction(
+            DocumentAnnotationList(session, scope, untilIdle, changes.pageVersions, AnnotationKind.Redact, onDied),
+            RedactionFinder(session, scope, runtime.workDispatcher, untilIdle, onDied),
+        ),
         DocumentFieldList(session, scope, untilIdle, changes.pageVersions, onDied),
         DocumentSignatures(changes, scope, runtime.settings.signatures, untilIdle, onDied),
     )

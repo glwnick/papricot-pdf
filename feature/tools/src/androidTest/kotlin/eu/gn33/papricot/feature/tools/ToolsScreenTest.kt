@@ -16,6 +16,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.ForcedSize
 import androidx.compose.ui.test.assertIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.waitUntilExactlyOneExists
 import androidx.compose.ui.unit.DpSize
@@ -92,6 +94,8 @@ class ToolsScreenTest {
     }
 
     private fun click(tool: Tool) {
+        // The list has only the tools near the screen.
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText(context.getString(tool.title)))
         composeRule.onNodeWithText(context.getString(tool.title)).performScrollTo().performClick()
         composeRule.waitForIdle()
     }

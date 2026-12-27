@@ -8,10 +8,12 @@ import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.engine.api.PendingRedactions
 import eu.gn33.papricot.core.engine.api.RedactedWords
 import eu.gn33.papricot.core.model.Annotation
+import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.OutlineItem
 import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
 
 /**
@@ -116,15 +118,27 @@ internal class FakeRedactions(val pages: FakePages, val metadata: DocumentMetada
     private fun cleaned(item: OutlineItem): OutlineItem =
         item.copy(title = words.leftOutOf(item.title) ?: item.title, children = item.children.map(::cleaned))
 
-    private companion object {
-        const val BLACK = 0xFF000000.toInt()
+    companion object {
+        /** The mark on [area] of [page]. */
+        fun markOf(area: DocumentEdit.RedactionArea, page: FakePage): AnnotationContent {
+            val quads = area.quads.ifEmpty { listOf(quadOf(Rect(0f, 0f, page.size.width, page.size.height))) }
+            val bounds = quads.map { it.bounds }.reduce { all, one ->
+                Rect(minOf(all.left, one.left), minOf(all.top, one.top), maxOf(all.right, one.right), maxOf(all.bottom, one.bottom))
+            }
+            return AnnotationContent(AnnotationKind.Redact, bounds, quads = quads)
+        }
 
-        fun isMark(annotation: Annotation) = annotation.content.kind == AnnotationKind.Redact
+        private fun quadOf(area: Rect) =
+            with(area) { Quad(Point(left, top), Point(right, top), Point(left, bottom), Point(right, bottom)) }
 
-        fun marksOn(page: FakePage): List<Rect> = page.annotations.filter(::isMark)
+        private const val BLACK = 0xFF000000.toInt()
+
+        private fun isMark(annotation: Annotation) = annotation.content.kind == AnnotationKind.Redact
+
+        private fun marksOn(page: FakePage): List<Rect> = page.annotations.filter(::isMark)
             .flatMap { mark -> mark.content.quads.map { it.bounds }.ifEmpty { listOf(mark.content.bounds) } }
 
-        fun isUnder(bounds: Rect, page: FakePage) = marksOn(page).any { meet(it, bounds) }
+        private fun isUnder(bounds: Rect, page: FakePage) = marksOn(page).any { meet(it, bounds) }
     }
 }
 

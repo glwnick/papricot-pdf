@@ -9,6 +9,7 @@ import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
+import eu.gn33.papricot.feature.viewer.wordsUnder
 import org.junit.Test
 
 /** Pages of letters 10 points wide and lines 12 points high, unless said otherwise. */
@@ -66,6 +67,18 @@ class PageTextTest {
         // The hyphen that was left out stands at the place after it.
         assertThat(passage.indexOf(page.text.indexOf("-"))).isEqualTo(passage.text.indexOf("en end"))
         assertThat(passage.indexOf(passage.end)).isEqualTo(passage.text.length)
+    }
+
+    @Test
+    fun theWordsUnderAMarkAreReadOut() {
+        line("Call Dana Reed", 100f, 100f)
+        line("tomorrow", 100f, 114f)
+        val page = page()
+        // From the middle of a letter on: only letters whose middle is under it.
+        assertThat(page.wordsUnder(listOf(Rect(146f, 100f, 190f, 112f)))).isEqualTo("Dana")
+        assertThat(page.wordsUnder(listOf(Rect(200f, 100f, 240f, 112f), Rect(100f, 114f, 180f, 126f)))).isEqualTo("Reed tomorrow")
+        assertThat(page.wordsUnder(listOf(Rect(400f, 100f, 440f, 112f)))).isEmpty()
+        assertThat(PageText(TextLayout.Builder().build()).wordsUnder(listOf(Rect(0f, 0f, 9f, 9f)))).isEmpty()
     }
 
     @Test

@@ -86,7 +86,7 @@ internal fun EditModes.drawing(notes: NoteCommands, screens: SigningScreens): Ca
         return fill.signing.boxDrawing(screens.onDigital)
             ?: fill.signing.drawing { AnnotationMenu(fill.signing.placed) {} }
     }
-    return pageEdit.drawing { PageTextMenu(pageEdit.select) } ?: annotate.drawing(LocalResources.current) {
+    return pageEdit.drawing { PageChangesMenu(pageEdit.select) } ?: annotate.drawing(LocalResources.current) {
         AnnotationMenu(annotate.select) { note ->
             notes.notes.ofPages.values.flatten().firstOrNull { it.id == note.id }?.let(notes::open)
         }
@@ -95,7 +95,7 @@ internal fun EditModes.drawing(notes: NoteCommands, screens: SigningScreens): Ca
 
 /**
  * What the edit modes show and take besides their top bars: annotate mode's tools, going through a form's fields and the
- * list of them ([onFieldList]), signing with [screens], and back in either.
+ * list of them ([onFieldList]), signing with [screens], and back in either. What came of redacting is told in [messages].
  */
 @Composable
 internal fun BoxScope.EditControls(
@@ -103,10 +103,11 @@ internal fun BoxScope.EditControls(
     canvas: DocumentCanvasState,
     annotating: AnnotatingSettings,
     screens: SigningScreens,
+    messages: SnackbarHostState,
     onFieldList: () -> Unit,
 ) {
     AnnotateControls(modes.annotate)
-    PageEditControls(modes.pageEdit)
+    PageEditControls(modes.pageEdit, canvas, messages)
     if (modes.fill.signing.drawing) {
         SigningBoxBar(modes.fill.signing, canvas, screens.onDigital)
     } else {

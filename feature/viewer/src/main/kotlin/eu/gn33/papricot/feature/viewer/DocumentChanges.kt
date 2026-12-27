@@ -55,6 +55,9 @@ sealed interface ChangesPrompt {
     /** [count] fields the form requires are empty, which a save, into a [copy] or the file, waits for. */
     data class Missing(val count: Int, val copy: Boolean) : ChangesPrompt
 
+    /** [count] marks for redaction were not applied, which a save, into a [copy] or the file, waits for. */
+    data class Marks(val count: Int, val copy: Boolean) : ChangesPrompt
+
     /** The document has unsaved edits kept from last time: restore or discard them (docs/adr/0037-unsaved-edits.md). */
     data object Restore : ChangesPrompt
 
@@ -85,8 +88,8 @@ internal class ChangesPrompts {
     }
 
     /** Tells the reader what a save waits for; they may still be leaving, after it. */
-    fun warn(missing: ChangesPrompt.Missing) {
-        current = missing
+    fun warn(waitsFor: ChangesPrompt) {
+        current = waitsFor
     }
 
     /** The reader read a warning and goes on, to the question they were asked before it, if they are leaving. */
@@ -203,6 +206,9 @@ internal class DocumentChanges(
     /** Required fields still empty, which the reader is told of before a save. */
     val missing = MissingFieldsCheck(session, prompts, turns)
 
+    /** Marks for redaction not applied, which the reader is told of before the document is saved or leaves the app. */
+    val marks = UnappliedMarks(session, prompts, turns)
+
     /** How many saves reached the reader's file, so the screen can say each one did. */
     var saves: Int by mutableIntStateOf(0)
         private set
@@ -265,8 +271,8 @@ internal class DocumentChanges(
      */
     suspend fun edit(edit: DocumentEdit): EditResult {
         val asked = pageIds
-        return turns.withLock {
-            val now = edit.following(asked, pageIds) ?: return@withLock EditResult(emptyList(), editState)
+        return marks.changing {
+            val now = edit.following(asked, pageIds) ?: return@changing EditResult(emptyList(), editState)
             val make: suspend () -> EditResult = { refused.told { editNow(now) { scripts.make(now) } } }
             (if (now is DocumentEdit.PagesEdit) pageMoves.during(make) else make()).also { scripts.tell(now, it.scripts) }
         }
@@ -276,7 +282,10 @@ internal class DocumentChanges(
         check(consent.allows(edit)) { "The edit would break the signatures, which the reader has not accepted" }
         documentFonts.readyFor(edit)
         val made = make()
-        if (made.result.changedAnything) missing.made(edit)
+        if (made.result.changedAnything) {
+            missing.made(edit)
+            marks.made(edit)
+        }
         // An edit that changed nothing (an eraser that reached no ink, a value the form refused) is no step.
         return if (!made.result.changedAnything) {
             made.result
@@ -293,12 +302,12 @@ internal class DocumentChanges(
      * null if it is not. An offer to take a change back gives it, as an edit on its way when the reader chooses Undo is
      * made first.
      */
-    suspend fun undo(ifLast: Int? = null): EditResult? = turns.withLock {
-        if (ifLast != null && steps != ifLast) return@withLock null
+    suspend fun undo(ifLast: Int? = null): EditResult? = marks.changing {
+        if (ifLast != null && steps != ifLast) return@changing null
         pageMoves.during { refused.told { changed(session.undo()) { EditStep.Undo } } }.also { missing.stepped() }
     }
 
-    suspend fun redo(): EditResult = turns.withLock {
+    suspend fun redo(): EditResult = marks.changing {
         pageMoves.during { refused.told { changed(session.redo()) { EditStep.Redo } } }.also { missing.stepped() }
     }
 
@@ -306,7 +315,7 @@ internal class DocumentChanges(
      * Makes again the edits kept from last time, which the reader chose to restore; editing a signed document was accepted
      * then, as it had to be. Throws [EngineDiedException] if the engine stopped.
      */
-    suspend fun restore() = turns.withLock {
+    suspend fun restore() = marks.changing {
         consent.allowAgain()
         val again: suspend (EditStep.Edit) -> EditResult = { step -> editNow(step.edit) { scripts.makeAgain(step) } }
         pageMoves.during { keeper.restore(again) { savedDocument() != null } }

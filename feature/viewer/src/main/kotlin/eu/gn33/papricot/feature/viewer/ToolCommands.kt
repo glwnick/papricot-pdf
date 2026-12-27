@@ -37,12 +37,14 @@ internal const val TOOLS_SHEET_TAG: String = "tools_sheet"
 
 /**
  * The tools for the open [document] (docs/adr/0073-tools-and-document-details.md), some behind a panel [open] shows, some
- * [wholeEdits] that ask first; [onOrganize] starts organizing its pages, where that can be done.
+ * [wholeEdits] that ask first; [onOrganize] starts organizing its pages, and [onRedact] marking what to take out of them, where
+ * that can be done.
  */
 internal class ToolCommands(
     private val document: ShownDocument,
     val wholeEdits: WholeEditCommands,
     private val onOrganize: (() -> Unit)?,
+    private val onRedact: (() -> Unit)?,
     private val open: (Panel) -> Unit,
 ) {
     /** Those the document can take: only a PDF can be changed, and what has one page is not split. */
@@ -55,6 +57,7 @@ internal class ToolCommands(
             Tool.Organize -> onOrganize != null
             Tool.Split -> isPdf && document.pageCount > 1
             Tool.SaveAsPictures -> true
+            Tool.Redact -> onRedact != null
             Tool.Compress, Tool.Protect, Tool.HiddenData, Tool.Details -> isPdf
             Tool.FlattenAnnotations -> WholeEdit.FlattenAnnotations in wholeEdits.offered
             Tool.FlattenForm -> WholeEdit.FlattenForm in wholeEdits.offered
@@ -67,10 +70,11 @@ internal class ToolCommands(
         if (!canStart(tool)) return false
         when (tool) {
             Tool.Organize -> onOrganize?.invoke()
-            Tool.Split -> open(Panel.Split)
-            Tool.SaveAsPictures -> open(Panel.Pictures)
-            Tool.Compress -> document.changes.consent.startWritingAnew { open(Panel.Compression) }
-            Tool.Protect -> document.changes.consent.startWritingAnew { open(Panel.Protection) }
+            Tool.Split -> document.file.beforeItLeaves { open(Panel.Split) }
+            Tool.SaveAsPictures -> document.file.beforeItLeaves { open(Panel.Pictures) }
+            Tool.Compress -> writeAnew(Panel.Compression)
+            Tool.Protect -> writeAnew(Panel.Protection)
+            Tool.Redact -> onRedact?.invoke()
             Tool.HiddenData -> document.changes.consent.startWritingAnew { open(Panel.HiddenData) }
             Tool.Details -> open(Panel.Details)
             Tool.FlattenAnnotations -> wholeEdits.ask(WholeEdit.FlattenAnnotations)
@@ -80,6 +84,9 @@ internal class ToolCommands(
         }
         return true
     }
+
+    /** Shows [panel], whose tool saves the document anew. */
+    private fun writeAnew(panel: Panel) = document.file.beforeItLeaves { document.changes.consent.startWritingAnew { open(panel) } }
 }
 
 /**
@@ -106,7 +113,10 @@ internal fun rememberTools(
     messages: SnackbarHostState,
     open: (Panel) -> Unit,
 ): ToolCommands {
-    val tools = ToolCommands(document, rememberWholeEditCommands(document, messages), modes.entries(document).onOrganize, open)
+    val tools = modes.entries(document).let { entries ->
+        val onRedact = entries.onEdit?.let { { modes.pageEdit.start(PageEditTool.RedactText) } }
+        ToolCommands(document, rememberWholeEditCommands(document, messages), entries.onOrganize, onRedact, open)
+    }
     val resources = LocalResources.current
     LaunchedEffect(startWith) {
         val tool = startWith?.take() ?: return@LaunchedEffect

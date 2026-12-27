@@ -145,7 +145,7 @@ if $run_device_tests; then
   echo "==> Files without hidden data on all connected devices (docs/adr/0075-removing-hidden-data.md)"
   python3 -I tools/corpus/check-sanitized.py
 
-  # CorpusRedactionTest took out what lies under marks on corpus files; other programs must find nothing of it any more.
+  # CorpusRedactionTest took out what lies under marks on corpus files, RedactionEndToEndTest through the app's screens; other programs must find nothing of it any more.
   echo "==> Redacted files on all connected devices (docs/adr/0080-redaction.md)"
   python3 -I tools/corpus/check-redacted.py
 

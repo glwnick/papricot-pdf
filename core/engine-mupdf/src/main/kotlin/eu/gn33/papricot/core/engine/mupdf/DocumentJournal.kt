@@ -111,6 +111,7 @@ internal class DocumentJournal(
         is DocumentEdit.AddOutlineEntries -> editBesidesPages(edit, document.addingToOutline(edit))
         is DocumentEdit.SetDetails -> editBesidesPages(edit, document.settingDetails(edit))
         is DocumentEdit.RemoveHiddenData -> editBesidesPages(edit, document.removing(edit, pageCount, { earlierVersions }, pageAt))
+        is DocumentEdit.MarkForRedaction -> editBesidesPages(edit, document.marking(edit, pageCount, pageAt))
         is DocumentEdit.ApplyRedactions -> editBesidesPages(edit, document.redacting(edit, pageCount, { earlierVersions }, pageAt))
         is DocumentEdit.PagesEdit -> editPages(edit, pageCount)
         is DocumentEdit.FlattenAllAnnotations, is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm ->
@@ -283,6 +284,7 @@ internal class DocumentJournal(
             is DocumentEdit.FlattenForm -> "Flatten form"
             is DocumentEdit.SetDetails -> "Set details"
             is DocumentEdit.RemoveHiddenData -> "Remove hidden data"
+            is DocumentEdit.MarkForRedaction -> "Mark for redaction"
             is DocumentEdit.ApplyRedactions -> "Apply redactions"
             is DocumentEdit.PagesEdit -> pagesOperationName(edit)
         }
@@ -327,6 +329,12 @@ private fun PDFDocument.removing(
     earlierVersions: () -> Int,
     pageAt: (Int) -> PDFPage,
 ): (() -> JournalSteps.Step)? = readingAll { HiddenDataRemoval(this, pageCount, earlierVersions(), pageAt).removing(edit.kinds) }
+
+/** What marks the areas of [edit]; a page the document does not have throws [IllegalArgumentException]. */
+private fun PDFDocument.marking(edit: DocumentEdit.MarkForRedaction, pageCount: Int, pageAt: (Int) -> PDFPage): () -> JournalSteps.Step {
+    require(edit.areas.all { it.page.value < pageCount }) { "An area on a page that is not there" }
+    return { JournalSteps.Step(RedactionMark.mark(this, edit.areas, pageAt)) }
+}
 
 /** What takes out what lies under the marks of this document, as [Redactions] does; null if it has none. */
 private fun PDFDocument.redacting(

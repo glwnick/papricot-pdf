@@ -21,6 +21,13 @@ class TextMarksTest {
     }
 
     @Test
+    fun aMarkForRedactionIsAFrameAroundItsText() {
+        val shape = markShape(AnnotationKind.Redact, line)
+        val corners = with(line) { listOf(lowerLeft, upperLeft, upperRight, lowerRight, lowerLeft) }
+        assertThat(shape).isEqualTo(MarkShape.Line(corners, width = 1f))
+    }
+
+    @Test
     fun underlineAndStrikeoutAreLinesAsMuPdfDrawsThem() {
         // A seventh and three sevenths of the height up from the bottom, a sixteenth of it wide.
         assertThat(markShape(AnnotationKind.Underline, line))

@@ -61,6 +61,19 @@ internal class OpenHistory(
         val kept = withContext(io) { history.record(uri, name) }
         if (!thumbnail) withContext(io) { history.storeThumbnail(uri, null) }
         if (!kept || !thumbnail || session.pageCount == 0) return
+        drawThumbnail(uri, session)
+    }
+
+    /**
+     * Has the thumbnail of [uri] show page 1 of [session] as it is now, if the history has the document. The old one goes first,
+     * so it does not stay whatever happens meanwhile.
+     */
+    suspend fun renewThumbnail(uri: String, session: DocumentSession) {
+        withContext(io) { history.storeThumbnail(uri, null) }
+        if (session.pageCount > 0) drawThumbnail(uri, session)
+    }
+
+    private suspend fun drawThumbnail(uri: String, session: DocumentSession) {
         val encoded = try {
             firstPage(session)
         } catch (expected: DocumentDamagedException) {
@@ -97,5 +110,25 @@ internal class OpenHistory(
         } finally {
             pixels.close()
         }
+    }
+}
+
+/**
+ * The thumbnail the [history] keeps of the document open in [session]: what was taken out of the document must not stay on it once
+ * the file is saved (docs/adr/0080-redaction.md). [uri] is the document's; null for one that has no thumbnail.
+ */
+internal class KeptThumbnail(private val history: OpenHistory, private val session: DocumentSession, private val uri: () -> String?) {
+    private var showsWhatIsGone = false
+
+    /** Something was taken out of the document, which the thumbnail may show. */
+    fun tookOut() {
+        showsWhatIsGone = true
+    }
+
+    /** The file [target] has every change now. Other changes than [tookOut] says leave the thumbnail, so saves do not wait for it. */
+    suspend fun saved(target: String) {
+        if (!showsWhatIsGone || target != uri()) return
+        showsWhatIsGone = false
+        history.renewThumbnail(target, session)
     }
 }

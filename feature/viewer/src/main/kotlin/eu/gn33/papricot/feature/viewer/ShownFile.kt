@@ -113,6 +113,22 @@ class ShownFile internal constructor(
         private set
 
     /**
+     * Runs [goOn], by which the document leaves the app other than by a save, once the reader knows of marks for redaction that
+     * were not applied, if there are any. What the screen does must be [goOn] of that screen: another one asks again.
+     */
+    internal fun beforeItLeaves(goOn: () -> Unit) {
+        scope.launch {
+            val waits = try {
+                changes.marks.waits(goOn)
+            } catch (expected: EngineDiedException) {
+                engineStopped()
+                true
+            }
+            if (!waits) goOn()
+        }
+    }
+
+    /**
      * Starts signing the document digitally at [place], and [show]s the screen that does (docs/adr/0061-signing-flow.md).
      * One with signatures that writing it breaks, as it is damaged, asks the reader first.
      */
@@ -141,12 +157,12 @@ class ShownFile internal constructor(
 
     /** Saves the document's changes into the reader's file. */
     fun save() {
-        scope.launch { saving { !changes.missing.saveWaits(copy = false) && changes.save(again = ::save) } }
+        scope.launch { saving { !changes.saveWaits(copy = false) && changes.save(again = ::save) } }
     }
 
-    /** Whether saving a copy waits for the reader to read about missing fields, or the engine stopped. */
+    /** Whether saving a copy waits for the reader to read about something first, or the engine stopped. */
     internal suspend fun copyWaits(): Boolean = try {
-        changes.missing.saveWaits(copy = true)
+        changes.saveWaits(copy = true)
     } catch (expected: EngineDiedException) {
         engineStopped()
         true
@@ -173,3 +189,6 @@ class ShownFile internal constructor(
         false
     }
 }
+
+/** Whether a save waits for the reader to read about marks not applied or missing fields. */
+private suspend fun DocumentChanges.saveWaits(copy: Boolean): Boolean = marks.saveWaits(copy) || missing.saveWaits(copy)

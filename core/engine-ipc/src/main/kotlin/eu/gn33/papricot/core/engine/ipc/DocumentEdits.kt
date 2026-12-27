@@ -7,11 +7,14 @@ import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.Quad
 
 /** Edits of the whole document as [DocumentEditParcel]s, each way across the binder. */
 internal object DocumentEdits {
     /** The details an edit sets. */
     private const val DETAILS = 4
+    private const val QUAD_CORNERS = 4
 
     fun encode(edit: DocumentEdit): DocumentEditParcel = DocumentEditParcel().apply {
         when (edit) {
@@ -36,6 +39,12 @@ internal object DocumentEdits {
                 action = EngineProtocol.EDIT_REDACT
                 cleansTitles = edit.titles
                 kinds = edit.hidden.map { it.ordinal }.toIntArray()
+            }
+            is DocumentEdit.MarkForRedaction -> {
+                action = EngineProtocol.EDIT_MARK
+                pages = edit.areas.map { it.page.value }.toIntArray()
+                quadCounts = edit.areas.map { it.quads.size }.toIntArray()
+                corners = edit.areas.flatMap { it.quads }.flatMap(::cornersOf).toFloatArray()
             }
             is DocumentEdit.PagesEdit -> encodePages(edit, this)
             is DocumentEdit.PageEdit -> throw IllegalArgumentException("An edit of a page: $edit")
@@ -74,6 +83,22 @@ internal object DocumentEdits {
     private fun hiddenDataOf(parcel: DocumentEditParcel): Set<HiddenData> =
         parcel.kinds.orEmpty().mapTo(HashSet()) { requireNotNull(HiddenData.entries.getOrNull(it)) { "Unknown hidden data: $it" } }
 
+    private fun cornersOf(quad: Quad): List<Float> =
+        listOf(quad.upperLeft, quad.upperRight, quad.lowerLeft, quad.lowerRight).flatMap { listOf(it.x, it.y) }
+
+    private fun areasOf(parcel: DocumentEditParcel): List<DocumentEdit.RedactionArea> {
+        val pages = parcel.pages.orEmpty()
+        val counts = parcel.quadCounts.orEmpty()
+        val corners = (parcel.corners ?: FloatArray(0)).asList().chunked(2)
+        require(counts.size == pages.size && counts.all { it >= 0 } && corners.all { it.size == 2 }) { "Marks of the wrong shape" }
+        require(corners.size.toLong() == counts.sumOf { it.toLong() } * QUAD_CORNERS) { "Marks with the wrong number of corners" }
+        val quads = corners.map { (x, y) -> Point(x, y) }.chunked(QUAD_CORNERS) { Quad(it[0], it[1], it[2], it[QUAD_CORNERS - 1]) }
+        var next = 0
+        return pages.zip(counts) { page, count ->
+            DocumentEdit.RedactionArea(PageIndex(page), quads.subList(next, next + count)).also { next += count }
+        }
+    }
+
     private fun IntArray?.orEmpty() = this ?: IntArray(0)
 
     /** The edit [parcel] says, in a document of [pageCount] pages; one of the wrong shape throws [IllegalArgumentException]. */
@@ -97,6 +122,7 @@ internal object DocumentEdits {
             DocumentEdit.SetDetails(title, author, subject, keywords = texts.last())
         }
         EngineProtocol.EDIT_HIDDEN_DATA -> DocumentEdit.RemoveHiddenData(hiddenDataOf(parcel))
+        EngineProtocol.EDIT_MARK -> DocumentEdit.MarkForRedaction(areasOf(parcel))
         EngineProtocol.EDIT_REDACT -> DocumentEdit.ApplyRedactions(parcel.cleansTitles, hiddenDataOf(parcel))
         else -> decodePages(parcel)
     }

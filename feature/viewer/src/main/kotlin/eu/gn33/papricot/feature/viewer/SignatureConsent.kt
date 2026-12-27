@@ -57,13 +57,17 @@ internal class SignatureConsent(private val session: DocumentSession) {
 
     /** Whether [edit] may be made. */
     fun allows(edit: DocumentEdit): Boolean {
-        val kind = when (edit) {
-            is DocumentEdit.AddAnnotation -> edit.content.kind
-            is DocumentEdit.ChangeAnnotation -> edit.content.kind
-            else -> null
+        val changesPages = when (edit) {
+            is DocumentEdit.AddAnnotation -> edit.content.kind.changesPages
+            is DocumentEdit.ChangeAnnotation -> edit.content.kind.changesPages
+            is DocumentEdit.PagesEdit, is DocumentEdit.MarkForRedaction, is DocumentEdit.ApplyRedactions -> true
+            else -> false
         }
-        return if (edit is DocumentEdit.PagesEdit || kind == AnnotationKind.PageText) changingPagesAllowed else editingAllowed
+        return if (changesPages) changingPagesAllowed else editingAllowed
     }
+
+    /** Whether annotations of this kind are there to change what the page itself shows. */
+    private val AnnotationKind.changesPages: Boolean get() = this == AnnotationKind.PageText || this == AnnotationKind.Redact
 
     /** What to do once the reader accepted. */
     private var afterAllowing: (() -> Unit)? = null

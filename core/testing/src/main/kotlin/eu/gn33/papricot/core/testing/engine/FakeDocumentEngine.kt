@@ -121,6 +121,10 @@ class FakeDocumentEngine : DocumentEngine {
     @Volatile
     var beforeSearch: suspend (PageIndex) -> Unit = {}
 
+    /** Runs inside every look for hidden data. */
+    @Volatile
+    var beforeHiddenData: suspend () -> Unit = {}
+
     /** Runs before each document added to a new one, given its title. */
     @Volatile
     var beforeAdding: suspend (title: String?) -> Unit = {}
@@ -443,14 +447,12 @@ class FakeDocumentEngine : DocumentEngine {
                     is DocumentEdit.RemoveHiddenData, is DocumentEdit.ApplyRedactions ->
                         Step.takingOut(edit, holds, redactions, pagesWithFlattened)
                     DocumentEdit.FlattenAllAnnotations -> flattenAll()
+                    is DocumentEdit.MarkForRedaction -> Step.ofMarks(edit, pages, annotationsByPage) { nextId++ }
                     is DocumentEdit.AddOutlineEntries -> {
                         require(edit.entries.all { it.page.value < pageCount }) { "An outline entry goes outside the document" }
                         outline.withEntries(edit)?.let { Step(emptyList(), Snapshot(outline = outline), Snapshot(outline = it)) }
                     }
-                    is DocumentEdit.SetDetails ->
-                        metadata.with(edit).takeIf { it != metadata }?.let {
-                            Step(emptyList(), Snapshot(besides = Besides(metadata)), Snapshot(besides = Besides(it)))
-                        }
+                    is DocumentEdit.SetDetails -> Step.ofDetails(metadata, metadata.with(edit))
                     // As the real engine fills, resets and flattens forms ([FakeForms]); an edit that changes nothing is no step.
                     is DocumentEdit.FieldEdit, DocumentEdit.ResetForm, DocumentEdit.FlattenForm ->
                         FakeForms.make(edit, widgetsByPage, document.fieldDefaults)?.let { made ->
@@ -487,6 +489,7 @@ class FakeDocumentEngine : DocumentEngine {
         override suspend fun hiddenData(): Map<HiddenData, Int> {
             currentCoroutineContext().ensureActive()
             checkUsable()
+            beforeHiddenData()
             return synchronized(edits) { holds.found() }
         }
 
@@ -860,6 +863,32 @@ class FakeDocumentEngine : DocumentEngine {
                 is DocumentEdit.RemoveHiddenData -> ofRemoval(holds, edit.kinds, pages)
                 is DocumentEdit.ApplyRedactions -> redactions.applied(edit)?.let { ofRedactions(redactions, it, holds.listed) }
                 else -> error("Takes nothing out: $edit")
+            }
+
+            /** The step from the details [before] to those [after]; null if they are the same. */
+            fun ofDetails(before: DocumentMetadata, after: DocumentMetadata): Step? = if (after == before) {
+                null
+            } else {
+                Step(emptyList(), Snapshot(besides = Besides(before)), Snapshot(besides = Besides(after)))
+            }
+
+            /** The step that puts the marks of [edit] on [pages], which have the annotations [before]. */
+            fun ofMarks(
+                edit: DocumentEdit.MarkForRedaction,
+                pages: List<FakePage>,
+                before: List<List<Annotation>>,
+                newId: () -> Int
+            ): Step {
+                require(edit.areas.all { it.page.value < pages.size }) { "An area on a page that is not there" }
+                val now = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+                val marks = edit.areas.groupBy({ it.page.value }) { area ->
+                    Annotation(AnnotationId(newId()), FakeRedactions.markOf(area, pages[area.page.value]), created = now, modified = now)
+                }
+                return Step(
+                    marks.map { (page, onPage) -> PageChange(PageIndex(page), onPage.map { it.content.bounds }) },
+                    Snapshot(marks.keys.associateWith(before::get)),
+                    Snapshot(marks.mapValues { (page, onPage) -> before[page] + onPage }),
+                )
             }
 
             /** The step that takes [kinds] out of what the document [holds] on [pages] and besides them; null if it has none. */

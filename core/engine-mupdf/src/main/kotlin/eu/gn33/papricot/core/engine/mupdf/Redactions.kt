@@ -59,6 +59,7 @@ internal class Redactions(private val document: PDFDocument, private val pageCou
         val work = NativeRedaction.newRedaction(document)
         try {
             for (index in marks.keys) settleTexts(index)
+            val marks = marks.mapValues { (index, marks) -> pageAt(index).let { page -> marks.map { it.reachingOver(page) } } }
             val touched = marks.mapValues { (index, marks) -> touched(work, index, cornersOf(marks)) }
             val fields = RedactedFields(document, pageCount, pageAt, touched.values.flatMapTo(HashSet()) { it.widgets }).empty()
             val contents = marks.keys.flatMapTo(HashSet(), document::contentsOf)

@@ -34,7 +34,8 @@ internal class DocumentWideEdits(
             }
         }
         is DocumentEdit.PageEdit, is DocumentEdit.PagesEdit, is DocumentEdit.AddOutlineEntries,
-        is DocumentEdit.SetDetails, is DocumentEdit.RemoveHiddenData, is DocumentEdit.ApplyRedactions,
+        is DocumentEdit.SetDetails, is DocumentEdit.RemoveHiddenData, is DocumentEdit.MarkForRedaction,
+        is DocumentEdit.ApplyRedactions,
         -> error("Not an edit of every page: $edit")
     }
 

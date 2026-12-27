@@ -103,7 +103,8 @@ internal data class AnnotationFilter(val kind: AnnotationKind? = null, val autho
  * [open], from the reader's page to the end and then from the start, each page once [untilIdle] says the pages on screen
  * are drawn, and read again where [versions] says
  * a page changed since. Used on the main thread, with [scope] running its coroutines there; kept with the document, so the
- * list and its filter outlive the screen. [onEngineDied] runs if the engine does not survive the reading.
+ * list and its filter outlive the screen. With [only], it has the annotations of that kind alone. [onEngineDied] runs if the
+ * engine does not survive the reading.
  */
 @Stable
 internal class DocumentAnnotationList(
@@ -111,6 +112,7 @@ internal class DocumentAnnotationList(
     private val scope: CoroutineScope,
     private val untilIdle: suspend () -> Unit,
     private val versions: PageVersions,
+    private val only: AnnotationKind? = null,
     private val onEngineDied: () -> Unit,
 ) {
     /** [TooMany]: it stopped at [MAX_ROWS] rows, as nobody goes through more. */
@@ -192,7 +194,7 @@ internal class DocumentAnnotationList(
                 return
             }
             untilIdle()
-            val read = AnnotationRows.of(page, annotationsOn(page))
+            val read = AnnotationRows.of(page, annotationsOn(page)).filter { only == null || it.kind == only }
             // Changed or moved while it was read: it is read again with the rest.
             if (versions.of(page) != version) return
             readAt[page] = version

@@ -12,6 +12,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,23 +59,29 @@ private fun rememberSaveCopy(document: ShownDocument, actions: ChangeActions, me
 }
 
 /**
- * Saving [document], and what the reader is asked and told about it ([SavePrompts]); [showFields] shows the fields still
- * to be filled in. Returns what saves a copy.
+ * Saving [document], and what the reader is asked and told about it ([SavePrompts]), and before it leaves the app another
+ * way; [showFields] shows the fields still to be filled in, and Edit mode of its [modes] the marks not applied. Returns what
+ * saves a copy.
  */
 @Composable
 internal fun rememberSaving(
     document: ShownDocument,
     actions: ChangeActions,
     messages: SnackbarHostState,
-    fill: FillMode,
+    modes: EditModes,
     showFields: () -> Unit,
 ): () -> Unit {
     val saveCopy = rememberSaveCopy(document, actions, messages)
-    SavePrompts(document.name, document.changes, actions, saveCopy, messages, document.file::restore) {
-        fill.start()
+    val showMarks = { modes.pageEdit.start(PageEditTool.RedactText) }
+    SavePrompts(document.name, document.changes, actions, saveCopy, messages, document.file::restore, showMarks) {
+        modes.fill.start()
         document.contents.fieldList.onlyMissing = true
         showFields()
     }
+    val marks = document.changes.marks
+    // What it goes on with is of this screen: the next one starts anew.
+    DisposableEffect(marks) { onDispose(marks::dismiss) }
+    marks.asking?.let { MarksDialog(it.count, R.string.viewer_marks_go_on, marks::dismiss, showMarks, goOn = marks::accept) }
     return saveCopy
 }
 
@@ -82,7 +89,8 @@ internal fun rememberSaving(
  * The questions and answers about the [changes] made to the document called [name]: whether to save before leaving,
  * why a save failed, whether to break its signatures, that it is saving (after a moment) and that it saved, and that a
  * change could not be made as the document is damaged; that required fields are empty, which [showMissing] shows
- * (docs/adr/0054-reset-flatten-xfa.md); and whether to [restore] the edits kept from last time
+ * (docs/adr/0054-reset-flatten-xfa.md), or marks for redaction not applied, which [showMarks] shows
+ * (docs/adr/0080-redaction.md); and whether to [restore] the edits kept from last time
  * (docs/adr/0037-unsaved-edits.md), or why they were not.
  */
 @Composable
@@ -93,6 +101,7 @@ internal fun SavePrompts(
     saveCopy: () -> Unit,
     messages: SnackbarHostState,
     restore: () -> Unit = {},
+    showMarks: () -> Unit = {},
     showMissing: () -> Unit = {},
 ) {
     SaveMessages(changes, messages)
@@ -108,6 +117,10 @@ internal fun SavePrompts(
                 if (prompt.copy) saveCopy() else actions.save()
             },
         )
+        is ChangesPrompt.Marks -> MarksDialog(prompt.count, R.string.viewer_missing_save, actions.dismiss, showMarks) {
+            changes.marks.accept(prompt)
+            if (prompt.copy) saveCopy() else actions.save()
+        }
         ChangesPrompt.Restore -> RestoreDialog(restore, changes.keeper)
         is ChangesPrompt.NotRestored -> NotRestoredDialog(prompt.reason, actions.dismiss)
         null -> changes.consent.asking?.let { SignaturesDialog(it, actions) }

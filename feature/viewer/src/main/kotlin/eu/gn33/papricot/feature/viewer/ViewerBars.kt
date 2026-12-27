@@ -267,7 +267,8 @@ internal fun rememberDocumentBarActions(
     val print = rememberPrint(document)
     return remember(onBack, onOpenClick, onSearch, canvas, scope, print, modes, document) {
         val zoom: (Boolean) -> Unit = { zoomIn -> canvas.zoomStep(scope, if (zoomIn) ZOOM_STEP else 1 / ZOOM_STEP) }
-        DocumentBarActions(onBack, onOpenClick, onSearch, zoom, print, modes.entries(document))
+        val printing = print?.let { { document.file.beforeItLeaves(it) } }
+        DocumentBarActions(onBack, onOpenClick, onSearch, zoom, printing, modes.entries(document))
     }
 }
 
@@ -275,8 +276,8 @@ internal fun rememberDocumentBarActions(
 internal fun EditModes.entries(document: ShownDocument): EditEntries = when {
     document.properties.info.version == null -> EditEntries()
     // The engine changes the pages of no document larger than this.
-    document.pageCount > DocumentEdit.MAX_PAGES -> EditEntries(annotate::start, fill::start, pageEdit::start)
-    else -> EditEntries(annotate::start, fill::start, pageEdit::start, organize::start)
+    document.pageCount > DocumentEdit.MAX_PAGES -> EditEntries(annotate::start, fill::start, { pageEdit.start() })
+    else -> EditEntries(annotate::start, fill::start, { pageEdit.start() }, organize::start)
 }
 
 /** The top bar of [document]: its name and the page [canvas] shows, back, searching, bookmarking it, and the menu. */

@@ -96,8 +96,8 @@ abstract class RedactionContract {
         assertThat(saved.info.repaired).isFalse()
     }
 
-    private suspend fun assertHoldsNothingMarked(session: DocumentSession) {
-        for (page in session.info.pages()) {
+    private suspend fun assertHoldsNothingMarked(session: DocumentSession, except: PageIndex? = null) {
+        for (page in session.info.pages() - setOfNotNull(except)) {
             // Letters set apart read as words of their own.
             val text = session.textLayout(page).text.replace(SPACE, "")
             for (word in RedactDocument.WORDS[page.value]) assertWithMessage("$page").that(text).contains(word)
@@ -107,7 +107,7 @@ abstract class RedactionContract {
         assertThat(session.text(TWO)).doesNotContain(RedactDocument.SHARED)
         assertThat(session.annotations(THREE).map { it.id }).containsExactly(RedactDocument.INK)
         assertThat(session.formWidgets(THREE)).isEmpty()
-        assertThat(session.formWidgets(FOUR).single().value).isEmpty()
+        if (except != FOUR) assertThat(session.formWidgets(FOUR).single().value).isEmpty()
     }
 
     @Test
@@ -206,6 +206,53 @@ abstract class RedactionContract {
         val result = session.edit(DocumentEdit.ApplyRedactions(titles = true, hidden = HiddenData.entries.toSet()))
         assertThat(result.changedAnything).isFalse()
         assertThat(result.state).isEqualTo(EditState.Unchanged)
+    }
+
+    @Test
+    fun manyAreasAreMarkedAsOneStep() = runTest {
+        val session = marked()
+        val before = session.info.pages().map { page -> session.annotations(page).size }
+        val passage = listOf(quadOf(Rect(500f, 810f, 590f, 820f)), quadOf(Rect(500f, 822f, 540f, 832f)))
+        val areas = listOf(
+            DocumentEdit.RedactionArea(FOUR),
+            DocumentEdit.RedactionArea(ONE, passage),
+            DocumentEdit.RedactionArea(ONE, passage.take(1)),
+        )
+        val result = session.edit(DocumentEdit.MarkForRedaction(areas))
+        assertThat(result.changes.map { it.page }).containsExactly(FOUR, ONE)
+        assertThat(session.pendingRedactions().marks).isEqualTo(RedactDocument.PENDING.marks + areas.size)
+        assertThat(session.info.pages().map { session.annotations(it).size - before[it.value] }).containsExactly(2, 0, 0, 1).inOrder()
+        assertThat(session.annotations(ONE).takeLast(2).map { it.content.quads }).containsExactly(passage, passage.take(1)).inOrder()
+
+        val undone = session.undo()
+        assertThat(undone.state.canUndo).isFalse()
+        assertThat(session.pendingRedactions()).isEqualTo(RedactDocument.PENDING)
+
+        session.redo()
+        session.edit(DocumentEdit.ApplyRedactions())
+        val saved = savedAndOpened(session)
+        assertHoldsNothingMarked(saved, except = FOUR)
+        assertThat(saved.text(FOUR)).isEmpty()
+        assertThat(saved.textLayout(FOUR).text).isEmpty()
+    }
+
+    @Test
+    fun aPageThatIsNotThereIsNotMarked() = runTest {
+        val session = smoke()
+        val areas = listOf(DocumentEdit.RedactionArea(ONE), DocumentEdit.RedactionArea(PageIndex(session.pageCount)))
+        assertThrowsSuspending<IllegalArgumentException> { session.edit(DocumentEdit.MarkForRedaction(areas)) }
+        assertThat(session.pendingRedactions()).isEqualTo(PendingRedactions.None)
+    }
+
+    /** They wait to be applied: taken for comments, they would go and leave what they mark. */
+    @Test
+    fun marksAreNoComments() = runTest {
+        val session = smoke()
+        val before = session.hiddenData()[HiddenData.Comments]
+        session.edit(DocumentEdit.MarkForRedaction(listOf(DocumentEdit.RedactionArea(ONE))))
+        assertThat(session.hiddenData()[HiddenData.Comments]).isEqualTo(before)
+        session.edit(DocumentEdit.RemoveHiddenData(HiddenData.entries.toSet()))
+        assertThat(session.pendingRedactions().marks).isEqualTo(1)
     }
 
     /** Drawn into the page, a mark would still be seen, but would hide nothing and could not be applied any more. */

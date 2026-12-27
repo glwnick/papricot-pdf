@@ -3,6 +3,8 @@
 
 package eu.gn33.papricot.feature.viewer
 
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -12,10 +14,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.PageTextStyle
+import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 
-/** While Edit [mode] is on: its tool bar, how text is written when asked for, and back to leave. */
+/**
+ * While Edit [mode] is on over [canvas]: its tool bar, going through the marks for redaction, how text is written when asked for,
+ * and back to leave. What came of it is told in [messages].
+ */
 @Composable
-internal fun PageEditControls(mode: PageEditMode) {
+internal fun BoxScope.PageEditControls(mode: PageEditMode, canvas: DocumentCanvasState, messages: SnackbarHostState) {
     var styling by rememberSaveable { mutableStateOf(false) }
     if (mode.isOn) {
         LaunchedEffect(mode) { mode.fonts.load() }
@@ -34,6 +40,8 @@ internal fun PageEditControls(mode: PageEditMode) {
             }
         }
         SelectedTextDialogs(mode)
+        if (mode.isRedacting) RedactionBar(mode.redaction, canvas)
+        RedactionDialogs(mode.redaction, messages)
     }
     PageEditBackHandler(mode)
 }
@@ -48,10 +56,10 @@ private fun pageEditTools(mode: PageEditMode, onStyle: () -> Unit) = ToolBarItem
         }
     },
     settings = {
-        if (mode.tool == PageEditTool.Text) {
-            StyleButton(stringResource(R.string.viewer_page_text_style), mode.style.color, 1f, onStyle)
-        } else {
-            NoStyle()
+        when {
+            mode.tool == PageEditTool.Text -> StyleButton(stringResource(R.string.viewer_page_text_style), mode.style.color, 1f, onStyle)
+            mode.tool.redacts -> MoreWaysToMark(mode.redaction)
+            else -> NoStyle()
         }
         StylusOnlyButton(mode.stylusOnly, mode::setStylusOnly)
     },

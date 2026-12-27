@@ -319,7 +319,7 @@ private fun DocumentView(
     val side = rememberSidePanel(sidePanel, document, canvas, links, search, modes.tour, bookmarks, goToPage, goingTo(document, goTo))
     LaunchedEffect(modes.fill.isOn) { if (!modes.fill.isOn && sidePanel == Panel.FormFields) sidePanel = Panel.None }
     val togglePanel = { chosen: Panel -> sidePanel = if (sidePanel == chosen) Panel.None else chosen }
-    val saveCopy = rememberSaving(document, changeActions, messages, modes.fill) { sidePanel = Panel.FormFields }
+    val saveCopy = rememberSaving(document, changeActions, messages, modes) { sidePanel = Panel.FormFields }
     // Keys go to the field being typed in first: search's, or a form's.
     val typing = { search.isTyping || modes.fill.open != null }
     val keys = Modifier.selectionKeys(selection, canvas, typing).searchKeys(search, closeSearch).modeKeys(modes)
@@ -339,7 +339,7 @@ private fun DocumentView(
             ) { barsShown = it }
             SearchResultsBar(search, document.pageLabels) { togglePanel(Panel.SearchResults) }
             BackHandlers(search, closeSearch, selection)
-            EditControls(modes, canvas, annotating, signingScreens) { togglePanel(Panel.FormFields) }
+            EditControls(modes, canvas, annotating, signingScreens, messages) { togglePanel(Panel.FormFields) }
             ReadingBottom(modes, document, reads = !search.isOpen && !modes.isOn, barsShown, messages) { cover ->
                 BackToPlace(links.wayBack, canvas, barsShown, document.pageLabels, cover, goTo)
             }
@@ -398,7 +398,8 @@ private fun Document(
         links = rememberCanvasLinks(document, links).takeUnless { editing },
         marks = remember(search, document) {
             val found = document.contents.annotations.marks
-            PageMarks { page -> search.marks.on(page) + found.on(page) }
+            val redactions = document.contents.redactions.marks
+            PageMarks { page -> search.marks.on(page) + found.on(page) + redactions.on(page) }
         },
         selection = selection.selection.takeUnless { editing },
         texts = document.contents.texts,
@@ -410,7 +411,7 @@ private fun Document(
         notes = rememberCanvasNotes(notes),
         fields = fill.canvasFields(),
         filling = fill.filling(stringResource(R.string.viewer_fill_text_field)) { modes.tour.go(forward = true) },
-        stamps = if (fill.isOn) fill.signing.stamps(LocalResources.current) else null,
+        stamps = if (fill.isOn) fill.signing.stamps(LocalResources.current) else modes.pageEdit.marksToTap(),
     )
     SelectionMenu(selection, rememberTextMarker(document, annotate.annotating), canvas, horizontalInsets)
     PageScroller(
@@ -467,13 +468,16 @@ private class BarRoom(val top: Dp, val bottom: Dp, val rowHeight: Dp) {
     fun underPill(): Dp = keyboard() + SearchResultsBar.HEIGHT + SearchResultsBar.MARGIN * 2
 
     /**
-     * What covers the document at the bottom while one of the [modes] with a tool bar is on: the bar along the bottom, which the end of
-     * the document can scroll clear of, and while a text box is written, the keyboard the tool bar rides on.
+     * What covers the document at the bottom while one of the [modes] with a tool bar is on: the bar along the bottom and the
+     * one for redaction over it, which the end of the document can scroll clear of, and while a text box is written, the
+     * keyboard the tool bar rides on.
      */
     @Composable
     fun underToolBar(modes: EditModes): Dp {
         if (!modes.hasToolBar) return 0.dp
-        return keyboard() + if (ToolBarPlace.current() == ToolBarPlace.Bottom) TOOL_BAR_COVER else 0.dp
+        val toolBar = if (ToolBarPlace.current() == ToolBarPlace.Bottom) TOOL_BAR_COVER else 0.dp
+        val redactionBar = if (modes.pageEdit.isRedacting) SearchResultsBar.HEIGHT + SearchResultsBar.MARGIN * 2 else 0.dp
+        return keyboard() + toolBar + redactionBar
     }
 
     /** How much of the document the keyboard covers above the navigation bar, once it is all there. */

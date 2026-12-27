@@ -165,6 +165,7 @@ internal sealed interface MarkShape {
  * The shape MuPDF gives a mark of [kind] over [quad] in its appearance stream (`pdf-appearance.c`), as Acrobat draws it: a
  * highlight fills the quad; an underline and a strikeout are lines 1/7 and 3/7 of the way up from the bottom; a squiggly
  * line zigzags along the bottom, up to 1/7 and down again every 1/7 of the quad's height. Lines are 1/16 of the height wide.
+ * A mark for redaction is a frame, one point wide.
  */
 internal fun markShape(kind: AnnotationKind, quad: Quad): MarkShape {
     val height = hypot(quad.upperLeft.x - quad.lowerLeft.x, quad.upperLeft.y - quad.lowerLeft.y)
@@ -173,6 +174,7 @@ internal fun markShape(kind: AnnotationKind, quad: Quad): MarkShape {
         AnnotationKind.Underline -> MarkShape.Line(quad.lineAt(UNDERLINE_HEIGHT), width)
         AnnotationKind.StrikeOut -> MarkShape.Line(quad.lineAt(STRIKEOUT_HEIGHT), width)
         AnnotationKind.Squiggly -> MarkShape.Line(quad.zigzag(height), width)
+        AnnotationKind.Redact -> with(quad) { MarkShape.Line(listOf(lowerLeft, upperLeft, upperRight, lowerRight, lowerLeft), 1f) }
         else -> MarkShape.Area(listOf(quad.lowerLeft, quad.upperLeft, quad.upperRight, quad.lowerRight))
     }
 }

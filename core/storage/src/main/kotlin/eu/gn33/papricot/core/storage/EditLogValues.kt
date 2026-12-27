@@ -52,6 +52,7 @@ private const val EDIT_INSERT_PAGES = 21
 private const val EDIT_DETAILS = 22
 private const val EDIT_HIDDEN_DATA = 23
 private const val EDIT_REDACT = 24
+private const val EDIT_MARK = 25
 private const val STAMP_WORDS = 1
 private const val STAMP_PICTURE = 2
 private const val STAMP_SIGNATURE = 3
@@ -102,7 +103,7 @@ internal class EditWriter(private val output: DataOutput, private val hold: (Doc
             is DocumentEdit.FlattenAnnotations -> annotations(EDIT_FLATTEN, edit.page, edit.ids)
             DocumentEdit.FlattenAllAnnotations, DocumentEdit.ResetForm, DocumentEdit.FlattenForm -> writeByte(kindOfEveryPage(edit))
             is DocumentEdit.AddOutlineEntries, is DocumentEdit.SetDetails, is DocumentEdit.RemoveHiddenData,
-            is DocumentEdit.ApplyRedactions,
+            is DocumentEdit.MarkForRedaction, is DocumentEdit.ApplyRedactions,
             -> besidesPages(edit)
             is DocumentEdit.FieldEdit -> field(edit)
             is DocumentEdit.PagesEdit -> pages(edit)
@@ -127,6 +128,13 @@ internal class EditWriter(private val output: DataOutput, private val hold: (Doc
             is DocumentEdit.RemoveHiddenData -> {
                 writeByte(EDIT_HIDDEN_DATA)
                 hiddenData(edit.kinds)
+            }
+            is DocumentEdit.MarkForRedaction -> {
+                writeByte(EDIT_MARK)
+                list(edit.areas) { area ->
+                    writeInt(area.page.value)
+                    list(area.quads, quad)
+                }
             }
             is DocumentEdit.ApplyRedactions -> {
                 writeByte(EDIT_REDACT)
@@ -220,6 +228,10 @@ internal class EditWriter(private val output: DataOutput, private val hold: (Doc
         write(bytes)
     }
 
+    private val quad: (Quad) -> Unit = { quad ->
+        listOf(quad.upperLeft, quad.upperRight, quad.lowerLeft, quad.lowerRight).forEach(::point)
+    }
+
     private fun content(content: AnnotationContent) = with(content) {
         // By name, so a kind added to the enum or moved within it does not change what is read.
         text(kind.name)
@@ -231,7 +243,7 @@ internal class EditWriter(private val output: DataOutput, private val hold: (Doc
         text(text)
         text(author)
         writeInt(inReplyTo?.value ?: 0)
-        list(quads) { quad -> listOf(quad.upperLeft, quad.upperRight, quad.lowerLeft, quad.lowerRight).forEach(::point) }
+        list(quads, quad)
         list(ink) { stroke -> list(stroke, ::point) }
         list(vertices, ::point)
         writeBoolean(line != null)
@@ -307,7 +319,7 @@ internal class EditReader(private val input: DataInput, private val held: (name:
         )
         EDIT_ERASE -> DocumentEdit.EraseInk(PageIndex(readInt()), list(::point), readFloat())
         EDIT_FLATTEN -> DocumentEdit.FlattenAnnotations(PageIndex(readInt()), ids())
-        EDIT_FLATTEN_ALL, EDIT_RESET_FORM, EDIT_FLATTEN_FORM, EDIT_DETAILS, EDIT_HIDDEN_DATA, EDIT_REDACT -> wholeDocument(kind)
+        EDIT_FLATTEN_ALL, EDIT_RESET_FORM, EDIT_FLATTEN_FORM, EDIT_DETAILS, EDIT_HIDDEN_DATA, EDIT_MARK, EDIT_REDACT -> wholeDocument(kind)
         EDIT_OUTLINE -> DocumentEdit.AddOutlineEntries(text(), list { DocumentEdit.OutlineEntry(text(), PageIndex(readInt())) })
         EDIT_FILL, EDIT_TOGGLE, EDIT_CHOOSE -> field(kind)
         else -> pages(kind)
@@ -329,6 +341,7 @@ internal class EditReader(private val input: DataInput, private val held: (name:
     private fun wholeDocument(kind: Int): DocumentEdit = when (kind) {
         EDIT_DETAILS -> DocumentEdit.SetDetails(text(), text(), text(), text())
         EDIT_HIDDEN_DATA -> DocumentEdit.RemoveHiddenData(hiddenData())
+        EDIT_MARK -> DocumentEdit.MarkForRedaction(list { DocumentEdit.RedactionArea(PageIndex(readInt()), list(quad)) })
         EDIT_REDACT -> DocumentEdit.ApplyRedactions(titles = readBoolean(), hidden = hiddenData())
         EDIT_RESET_FORM -> DocumentEdit.ResetForm
         EDIT_FLATTEN_FORM -> DocumentEdit.FlattenForm
@@ -345,6 +358,8 @@ internal class EditReader(private val input: DataInput, private val held: (name:
         }
     }
 
+    private val quad: () -> Quad = { Quad(point(), point(), point(), point()) }
+
     private fun content(): AnnotationContent = AnnotationContent(
         kind = AnnotationKind.valueOf(text()),
         bounds = rect(),
@@ -355,7 +370,7 @@ internal class EditReader(private val input: DataInput, private val held: (name:
         text = text(),
         author = text(),
         inReplyTo = readInt().takeIf { it != 0 }?.let(::AnnotationId),
-        quads = list { Quad(point(), point(), point(), point()) },
+        quads = list(quad),
         ink = list { list(::point) },
         vertices = list(::point),
         line = if (readBoolean()) LineSegment(point(), point()) else null,

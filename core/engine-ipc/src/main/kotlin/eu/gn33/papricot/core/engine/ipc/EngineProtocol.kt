@@ -64,6 +64,7 @@ internal object EngineProtocol {
     const val EDIT_DETAILS = 19
     const val EDIT_HIDDEN_DATA = 20
     const val EDIT_REDACT = 21
+    const val EDIT_MARK = 22
 
     /** How many counts pendingRedactions gives. */
     const val REDACTION_COUNTS = 3

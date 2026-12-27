@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.engine.api.HiddenData
+import eu.gn33.papricot.core.engine.api.PendingRedactions
 import eu.gn33.papricot.core.model.DocumentMetadata
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.PageSize
@@ -18,6 +19,7 @@ import eu.gn33.papricot.feature.viewer.canvas.CameraAnchor
 import eu.gn33.papricot.feature.viewer.canvas.DocumentFields
 import eu.gn33.papricot.feature.viewer.canvas.DocumentNotes
 import eu.gn33.papricot.feature.viewer.canvas.PageLinksSource
+import eu.gn33.papricot.feature.viewer.canvas.PageMarks
 import eu.gn33.papricot.feature.viewer.canvas.PagePicturesSource
 import eu.gn33.papricot.feature.viewer.canvas.PagePreviews
 import eu.gn33.papricot.feature.viewer.canvas.PageRenderer
@@ -139,15 +141,22 @@ class ShownDocument internal constructor(
 
 /**
  * What is read of a document only when the reader asks for it: its table of contents, a search, the lists of its
- * annotations and of its form's fields; and its signatures, which are checked as it opens.
+ * annotations, of its marks for redaction and of its form's fields; and its signatures, which are checked as it opens.
  */
 internal class AskedContents(
     val outline: DocumentOutline,
     val search: DocumentSearch,
     val annotations: DocumentAnnotationList,
+    val redactions: MarkedForRedaction,
     val fieldList: DocumentFieldList,
     val signatures: DocumentSignatures,
 )
+
+/** The marks for redaction the document has, as a [list], and what [finder] finds to mark (docs/adr/0080-redaction.md). */
+internal class MarkedForRedaction(val list: DocumentAnnotationList, val finder: RedactionFinder) {
+    /** The mark the reader went to. */
+    val marks: PageMarks get() = list.marks
+}
 
 /**
  * What the viewer reads of a document besides its pages' images, each when it is first needed, from [session] in
@@ -164,6 +173,7 @@ internal class DocumentContents(
     val outline: DocumentOutline = asked.outline
     val search: DocumentSearch = asked.search
     val annotations: DocumentAnnotationList = asked.annotations
+    val redactions: MarkedForRedaction = asked.redactions
     val fieldList: DocumentFieldList = asked.fieldList
     val signatures: DocumentSignatures = asked.signatures
 
@@ -189,6 +199,14 @@ internal class DocumentContents(
         null
     }
 
+    /** How many marks for redaction there are, and what they are on; null if that can no longer be read. */
+    suspend fun readPendingRedactions(): PendingRedactions? = try {
+        session.pendingRedactions()
+    } catch (expected: EngineException) {
+        // If the engine stopped, the viewer says so.
+        null
+    }
+
     /** What was read of the pages, by number: started anew once they move. */
     private var pages by mutableStateOf(PageContents(session, scope, work, versions))
 
@@ -200,9 +218,12 @@ internal class DocumentContents(
     val fields: DocumentFields get() = pages.fields
     val formPages: FormPages get() = pages.formPages
 
+    /** The pages moved, or what they say changed: what was read of them is let go, and searched for again. */
     fun pagesMoved(moved: MovedPages) {
         pages = PageContents(session, scope, work, versions)
         search.pagesMoved(moved)
+        redactions.finder.forget()
+        redactions.list.forgetPages()
         annotations.forgetPages()
         fieldList.forgetPages()
     }

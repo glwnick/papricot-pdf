@@ -11,13 +11,14 @@ import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.feature.viewer.R
 
 /**
- * The stamps on the pages, signatures among them (docs/adr/0058-placing-signatures.md): the annotations of each page read
- * into [notes], how TalkBack names a stamp ([describe]), and what a tap on one does.
+ * The stamps on the pages, signatures among them (docs/adr/0058-placing-signatures.md), or other annotations of one [kind]:
+ * those of each page read into [notes], how TalkBack names one ([describe]), and what a tap on one does.
  */
 class CanvasStamps(
     val notes: DocumentNotes,
-    val describe: (Annotation) -> String,
+    val describe: @Composable (page: Int, stamp: Annotation) -> String,
     val onStamp: (page: Int, stamp: Annotation) -> Unit,
+    val kind: AnnotationKind = AnnotationKind.Stamp,
 )
 
 /**
@@ -28,8 +29,8 @@ class CanvasStamps(
 @Composable
 internal fun PageStamps(page: Int, stamps: CanvasStamps, touches: TouchRecord, geometry: () -> PageGeometry, order: (Point) -> Float) {
     val label = stringResource(R.string.viewer_stamp_select)
-    val on = stamps.notes.annotationsOn(page).orEmpty().filter { it.content.kind == AnnotationKind.Stamp }
+    val on = stamps.notes.annotationsOn(page).orEmpty().filter { it.content.kind == stamps.kind }
     TapAreas(on, { it.content.bounds }, geometry) { stamp ->
-        TapArea(stamps.describe(stamp), label, touches, order(stamp.content.bounds.middle)) { stamps.onStamp(page, stamp) }
+        TapArea(stamps.describe(page, stamp), label, touches, order(stamp.content.bounds.middle)) { stamps.onStamp(page, stamp) }
     }
 }

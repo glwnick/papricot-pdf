@@ -78,9 +78,12 @@ internal fun AnnotationMenu(select: AnnotateSelect, onOpenNote: (Annotation) -> 
     MenuIcon(UiR.drawable.ic_delete_24, stringResource(R.string.viewer_selection_delete), select::delete)
 }
 
-/** What can be done with the text on the page [select] has selected (docs/adr/0079-text-on-pages.md): how one is written, and its words. */
+/**
+ * What can be done with the text on the page and the marks for redaction [select] has selected (docs/adr/0079-text-on-pages.md,
+ * docs/adr/0080-redaction.md): how a text is written and its words, and taking them away.
+ */
 @Composable
-internal fun PageTextMenu(select: AnnotateSelect) = SelectionMenuBar {
+internal fun PageChangesMenu(select: AnnotateSelect) = SelectionMenuBar {
     select.withText?.let { text ->
         MenuButton(stringResource(R.string.viewer_page_text_style), onClick = { select.styling = true }) {
             ColorDot(text.content.color ?: 0, 1f, SWATCH_SIZE)

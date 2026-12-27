@@ -13,6 +13,7 @@ import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.WidgetId
 import java.io.IOException
@@ -264,6 +265,26 @@ sealed interface DocumentEdit {
     data class ApplyRedactions(val titles: Boolean = false, val hidden: Set<HiddenData> = emptySet()) : DocumentEdit
 
     /**
+     * Marks every one of [areas] for redaction, each with a mark of its own, as adding an annotation of kind
+     * [eu.gn33.papricot.core.model.AnnotationKind.Redact] does, but all as one step to undo. Nothing is taken out before
+     * [ApplyRedactions].
+     */
+    data class MarkForRedaction(val areas: List<RedactionArea>) : DocumentEdit {
+        init {
+            require(areas.isNotEmpty()) { "Nothing to mark" }
+            val parts = areas.sumOf { it.parts }
+            require(parts <= MAX_MARKED_PARTS) { "An edit marks at most $MAX_MARKED_PARTS parts: $parts" }
+            require(areas.all { area -> area.quads.all { it.isFinite() } }) { "What is marked is finite" }
+        }
+    }
+
+    /** What one mark covers of [page]: [quads], such as the lines of a passage, or the whole page if there are none. */
+    data class RedactionArea(val page: PageIndex, val quads: List<Quad> = emptyList()) {
+        /** How much it counts towards [MAX_MARKED_PARTS]. */
+        val parts: Int get() = quads.size.coerceAtLeast(1)
+    }
+
+    /**
      * Adds [entries] to the document's outline (its table of contents), in their order, under a top-level entry titled
      * [heading] at its end: the last one of that title already there, or a new one, which goes to the first entry's page.
      * An entry already under it, of the same title and page, is not added again; with none to add, nothing changes and
@@ -365,6 +386,9 @@ sealed interface DocumentEdit {
         /** The most annotations one edit takes. */
         const val MAX_IDS: Int = 1_000
 
+        /** The most parts of areas one [MarkForRedaction] marks: they cross between processes in one call. */
+        const val MAX_MARKED_PARTS: Int = 10_000
+
         /** The most points of one eraser's path. */
         const val MAX_ERASER_POINTS: Int = 10_000
 
@@ -385,6 +409,9 @@ sealed interface DocumentEdit {
 
         private fun Rect.isFiniteBox(): Boolean =
             listOf(left, top, right, bottom).all { it.isFinite() } && width >= 0f && height >= 0f
+
+        private fun Quad.isFinite(): Boolean =
+            listOf(upperLeft, upperRight, lowerLeft, lowerRight).all { it.x.isFinite() && it.y.isFinite() }
 
         private fun requirePages(pages: List<PageIndex>) {
             require(pages.size in 1..MAX_PAGES) { "An edit takes 1 to $MAX_PAGES pages: ${pages.size}" }

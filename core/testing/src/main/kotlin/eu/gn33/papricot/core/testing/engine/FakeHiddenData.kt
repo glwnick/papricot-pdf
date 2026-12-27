@@ -37,7 +37,8 @@ internal data class FakeHiddenData(
             page.copy(
                 annotations = page.annotations.filterNot { annotation ->
                     val isFile = annotation.content.kind == AnnotationKind.FileAttachment
-                    if (isFile) HiddenData.Attachments in kinds else HiddenData.Comments in kinds && !FakePageTexts.isPageText(annotation)
+                    val isComment = isComment(annotation.content.kind) && !FakePageTexts.isPageText(annotation)
+                    if (isFile) HiddenData.Attachments in kinds else isComment && HiddenData.Comments in kinds
                 },
                 links = if (HiddenData.Links in kinds) emptyList() else page.links,
             )
@@ -51,5 +52,8 @@ internal data class FakeHiddenData(
         PageChange(PageIndex(index), listOf(Rect(0f, 0f, pages[index].size.width, pages[index].size.height)))
     }
 
-    private fun isComment(kind: AnnotationKind) = kind != AnnotationKind.FileAttachment && kind != AnnotationKind.PageText
+    private fun isComment(kind: AnnotationKind) = when (kind) {
+        AnnotationKind.FileAttachment, AnnotationKind.PageText, AnnotationKind.Redact -> false
+        else -> true
+    }
 }

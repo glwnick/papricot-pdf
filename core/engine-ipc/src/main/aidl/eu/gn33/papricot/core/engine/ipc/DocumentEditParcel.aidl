@@ -23,4 +23,7 @@ parcelable DocumentEditParcel {
     @nullable int[] kinds;
     /** Whether titles lose what was redacted too. */
     boolean cleansTitles;
+    /** What is marked for redaction on each of pages: how many quads, none for the whole page, and their corners one after another. */
+    @nullable int[] quadCounts;
+    @nullable float[] corners;
 }

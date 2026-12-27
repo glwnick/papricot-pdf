@@ -74,6 +74,37 @@ class OpenHistoryTest {
         assertThat(engine.renderRequests).isEmpty()
     }
 
+    /** The words redacted from page 1 must not stay on the picture of it (docs/adr/0080-redaction.md). */
+    @Test
+    fun aSaveAfterSomethingWasTakenOutDrawsTheThumbnailAgain() = test(FakeDocument(listOf(FakePage(size = A4)))) { session ->
+        var uri: String? = "content://a"
+        val thumbnail = KeptThumbnail(openHistory, session) { uri }
+        thumbnail.saved("content://a")
+        thumbnail.tookOut()
+        thumbnail.saved("content://copy")
+        assertThat(engine.renderRequests).isEmpty()
+
+        thumbnail.saved("content://a")
+        assertThat(history.thumbnails.keys).containsExactly("content://a")
+        thumbnail.saved("content://a")
+        assertThat(engine.renderRequests).hasSize(1)
+
+        // Opened with a password.
+        uri = null
+        thumbnail.tookOut()
+        thumbnail.saved("content://a")
+        assertThat(engine.renderRequests).hasSize(1)
+    }
+
+    @Test
+    fun theOldThumbnailGoesEvenIfNoNewOneCanBeDrawn() = test(FakeDocument(listOf(FakePage(damaged = true)))) { session ->
+        history.thumbnails["content://a"] = byteArrayOf(1)
+        val thumbnail = KeptThumbnail(openHistory, session) { "content://a" }
+        thumbnail.tookOut()
+        thumbnail.saved("content://a")
+        assertThat(history.thumbnails).isEmpty()
+    }
+
     private companion object {
         val A4 = PageSize(595f, 842f)
     }

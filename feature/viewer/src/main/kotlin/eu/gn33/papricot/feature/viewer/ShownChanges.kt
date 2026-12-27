@@ -23,6 +23,7 @@ internal class ShownPages(
     val previews: PagePreviews<*>,
     val sizes: PageSizeReader,
     val bookmarks: DocumentBookmarks,
+    val thumbnail: KeptThumbnail,
 )
 
 /**
@@ -43,6 +44,12 @@ internal class ShownChanges(private val scope: CoroutineScope, private val trace
     fun settled(session: DocumentSession): DocumentSession = SettledSession(session) { shown?.document?.changes?.pageMoves }
 
     override fun redraw(result: EditResult) {
+        if (result.hiddenDataRemoved) {
+            // It may have been on the pages too (docs/adr/0080-redaction.md), and nothing kept of them outlives it.
+            shown?.document?.run { contents.pagesMoved(MovedPages(changes.pageIds, changes.pageIds)) }
+            shown?.previews?.forgetPages()
+            shown?.thumbnail?.tookOut()
+        }
         shown?.renderer?.redrawTraced(result, scope, trace)
     }
 
@@ -52,13 +59,16 @@ internal class ShownChanges(private val scope: CoroutineScope, private val trace
         shown.sizes.pagesMoved(change)
         shown.renderer.movePages(shown.sizes.known(), pages::of)
         shown.previews.forgetPages()
+        shown.thumbnail.tookOut()
         shown.bookmarks.pagesMoved(pages, now)
         shown.document.pagesMoved(pages, shown.sizes)
         readLabels()
     }
 
     override suspend fun saved(target: String, now: PageIds) {
-        shown?.bookmarks?.saved(target, now)
+        val shown = shown ?: return
+        shown.bookmarks.saved(target, now)
+        shown.thumbnail.saved(target)
     }
 
     /** Reads the page labels, which are numbers until then; again, if pages move meanwhile. */

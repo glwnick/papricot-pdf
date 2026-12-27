@@ -44,14 +44,21 @@ internal class AnnotateSelect(
     private val scope: CoroutineScope,
     private val takes: Takes = Takes.Annotations,
 ) : SelectionChanges {
-    /** What can be selected: annotations, or text added to the page, which is one only until the document is saved. */
+    /**
+     * What can be selected: annotations, or what is there only until it changes the page, which is text added to it, until the
+     * document is saved, and marks for redaction, until they are applied.
+     */
     enum class Takes {
         Annotations,
-        PageTexts,
+        PageChanges,
         ;
 
         fun of(annotations: List<Annotation>): List<Annotation> =
-            annotations.filter { (it.content.kind == AnnotationKind.PageText) == (this == PageTexts) }
+            annotations.filter { (it.content.kind in PAGE_CHANGES) == (this == PageChanges) }
+
+        private companion object {
+            val PAGE_CHANGES = setOf(AnnotationKind.PageText, AnnotationKind.Redact)
+        }
     }
 
     /** What was selected last, whether it is still there or not. */

@@ -6,8 +6,15 @@ package eu.gn33.papricot.core.engine.mupdf
 import com.artifex.mupdf.fitz.PDFDocument
 import com.artifex.mupdf.fitz.PDFObject
 import com.artifex.mupdf.fitz.PDFPage
+import eu.gn33.papricot.core.engine.api.DocumentEdit
+import eu.gn33.papricot.core.engine.api.PageChange
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.Quad
+import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
+import java.util.Date
 import com.artifex.mupdf.fitz.Rect as FitzRect
 
 /**
@@ -17,9 +24,35 @@ import com.artifex.mupdf.fitz.Rect as FitzRect
 internal class RedactionMark(val corners: List<Point>, val color: Int) {
     val parts: Int get() = corners.size / PART
 
+    /**
+     * This mark as it is applied to [page]: a part that covers all a reader sees of the page covers all that is drawn beside it
+     * too, which other programs could still find.
+     */
+    fun reachingOver(page: PDFPage): RedactionMark {
+        val seen = page.bounds
+        val toPage = page.transform
+        fun isPast(x: Float, y: Float) = (x <= seen.x0 + EDGE || x >= seen.x1 - EDGE) && (y <= seen.y0 + EDGE || y >= seen.y1 - EDGE)
+        return RedactionMark(
+            corners.chunked(PART).flatMap { part ->
+                val shown = part.map { with(toPage) { Point(it.x * a + it.y * c + e, it.x * b + it.y * d + f) } }
+                val isAround = shown.all { isPast(it.x, it.y) } &&
+                    shown.maxOf { it.x } > shown.minOf { it.x } + EDGE && shown.maxOf { it.y } > shown.minOf { it.y } + EDGE
+                if (isAround) EVERYWHERE else part
+            },
+            color,
+        )
+    }
+
     companion object {
         /** How many corners a part has. */
         const val PART = 4
+
+        /** How near to the page's edge a mark counts as reaching it, in points. */
+        private const val EDGE = 0.5f
+
+        /** Farther than any page reaches. */
+        private const val FAR = 100_000f
+        private val EVERYWHERE = listOf(Point(-FAR, FAR), Point(FAR, FAR), Point(-FAR, -FAR), Point(FAR, -FAR))
         private const val BLACK = 0
 
         /** The marks on page [index], as its annotations say; one that says nowhere marks nothing. */
@@ -27,6 +60,31 @@ internal class RedactionMark(val corners: List<Point>, val color: Int) {
             document.forEachAnnotation(index) { _, annotation ->
                 if (isMark(annotation)) cornersOf(annotation)?.let { add(RedactionMark(it, colorOf(annotation))) }
             }
+        }
+
+        /** Marks [areas], each with a mark of its own, on the pages [pageAt] loads, inside a journal operation. */
+        fun mark(document: PDFDocument, areas: List<DocumentEdit.RedactionArea>, pageAt: (Int) -> PDFPage): List<PageChange> {
+            val now = Date()
+            return areas.groupBy { it.page }.map { (index, onPage) ->
+                val page = pageAt(index.value)
+                val annotations = PageAnnotations(page)
+                val whole = page.bounds.run { Rect(0f, 0f, x1 - x0, y1 - y0) }
+                PageChange(
+                    index,
+                    onPage.mapNotNull { area ->
+                        val quads = area.quads.ifEmpty { listOf(quadOf(whole)) }
+                        val content = AnnotationContent(AnnotationKind.Redact, boundsOf(quads), quads = quads)
+                        annotations.add(document, content, now).second
+                    },
+                )
+            }
+        }
+
+        private fun quadOf(area: Rect) =
+            with(area) { Quad(Point(left, top), Point(right, top), Point(left, bottom), Point(right, bottom)) }
+
+        private fun boundsOf(quads: List<Quad>): Rect = quads.map { it.bounds }.reduce { all, one ->
+            Rect(minOf(all.left, one.left), minOf(all.top, one.top), maxOf(all.right, one.right), maxOf(all.bottom, one.bottom))
         }
 
         fun isMark(annotation: PDFObject): Boolean = annotation.get("Subtype").using { it.isNamed("Redact") }

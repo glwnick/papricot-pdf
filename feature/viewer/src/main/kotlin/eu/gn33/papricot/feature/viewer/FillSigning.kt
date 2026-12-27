@@ -196,7 +196,7 @@ internal class FillSigning(
 
     private fun sign(place: SigningPlace, show: () -> Unit) {
         drawing = false
-        scope.launch { document.file.startSigning(place, show) }
+        document.file.beforeItLeaves { scope.launch { document.file.startSigning(place, show) } }
     }
 
     /** What the box for a digital signature is drawn with, then [show]ing the screen that signs. */
@@ -239,7 +239,7 @@ internal class FillSigning(
     /** The stamps on the pages, to select with a tap, named as [resources] say. */
     fun stamps(resources: Resources): CanvasStamps = CanvasStamps(
         document.contents.notes,
-        describe = { stamp ->
+        describe = { _, stamp ->
             val words = stamp.content.text.lines().filter { it.isNotBlank() }
             if (words.isEmpty()) resources.getString(R.string.viewer_sign_stamp) else words.joinToString()
         },

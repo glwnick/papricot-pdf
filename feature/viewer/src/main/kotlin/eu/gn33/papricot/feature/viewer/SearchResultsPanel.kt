@@ -134,7 +134,7 @@ private fun ResultRow(found: FoundHit, labels: PageLabels, isCurrent: Boolean, o
     }
 }
 
-private fun SearchExcerpt.withMatchInBold() = buildAnnotatedString {
+internal fun SearchExcerpt.withMatchInBold() = buildAnnotatedString {
     append(text.substring(0, start))
     withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(text.substring(start, end)) }
     append(text.substring(end))

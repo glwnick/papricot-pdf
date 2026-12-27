@@ -63,6 +63,8 @@ internal class HiddenAnnotations(private val document: PDFDocument, private val 
     private fun kindOf(annotation: PDFObject): HiddenData? =
         when (annotation.get("Subtype").using { if (it.isName) FormValues.nameOf(it) else null }) {
             null, "Widget", "Popup", "PrinterMark", "TrapNet", "Watermark", "Screen", "Movie", "3D", "RichMedia" -> null
+            // Marks for redaction wait to be applied, and taking them out would leave what they mark.
+            "Redact" -> null
             "Link" -> HiddenData.Links
             "FileAttachment" -> HiddenData.Attachments
             // Text added to the page is no comment, though a stamp until it is saved.

@@ -230,11 +230,13 @@ internal fun rememberExtracting(document: ShownDocument, pages: () -> List<Int>)
         if (target != null) export.extract(asked.value, target.toString())
     }
     return {
-        asked.value = pages()
-        try {
-            create.launch(fileNamesOf(listOf(DocumentPart(asked.value)), document.name, document.pageCount).single())
-        } catch (expected: ActivityNotFoundException) {
-            export.noPicker()
+        document.file.beforeItLeaves {
+            asked.value = pages()
+            try {
+                create.launch(fileNamesOf(listOf(DocumentPart(asked.value)), document.name, document.pageCount).single())
+            } catch (expected: ActivityNotFoundException) {
+                export.noPicker()
+            }
         }
     }
 }

@@ -39,8 +39,9 @@ object EditLogFormat {
      * 9: resetting and flattening the form (2026-12-24). 10: signatures drawn, typed or from a picture (2026-12-24).
      * 11: moving, turning, deleting, copying and inserting pages (2026-12-26). 12: inserting pages of another file (2026-12-26).
      * 13: text added to pages (2026-12-27). 14: applying redactions (2026-12-27).
+     * 15: marking many areas for redaction (2026-12-27).
      */
-    private const val VERSION = 14
+    private const val VERSION = 15
 
     /** Far beyond the largest step ([AnnotationContent.MAX_TEXT] characters and [AnnotationContent.MAX_POINTS] points). */
     internal const val MAX_RECORD_BYTES = 8 * 1024 * 1024

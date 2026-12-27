@@ -606,7 +606,7 @@
     <string name="viewer_edit">Edit</string>
     <string name="viewer_page_text">Add text</string>
     <string name="viewer_page_text_style">Font and style</string>
-    <string name="viewer_page_select_hint">Tap added text to change it</string>
+    <string name="viewer_page_select_hint">Tap added text or a mark</string>
     <string name="viewer_page_text_stand_in">Your font shows once you finish</string>
     <string name="viewer_style_font">Font</string>
     <string name="viewer_style_letters">Letters</string>
@@ -844,4 +844,67 @@
     <string name="viewer_details_keywords_hint">With commas between them</string>
     <string name="viewer_details_change">Change</string>
     <string name="viewer_details_changed">Details changed</string>
+    <!-- Redaction (docs/adr/0080-redaction.md) -->
+    <string name="viewer_redact_text">Mark text to redact</string>
+    <string name="viewer_redact_area">Mark an area to redact</string>
+    <string name="viewer_redact_text_hint">Drag over text to redact</string>
+    <string name="viewer_redact_area_hint">Drag across an area to redact</string>
+    <string name="viewer_redact_more">More ways to mark</string>
+    <string name="viewer_redact_find_menu">Find and mark…</string>
+    <string name="viewer_redact_pages_menu">Mark pages…</string>
+    <string name="viewer_redact_none">No marks yet</string>
+    <string name="viewer_redact_looking">Looking for marks…</string>
+    <plurals name="viewer_redact_marks">
+        <item quantity="one">%1$,d mark</item>
+        <item quantity="other">%1$,d marks</item>
+    </plurals>
+    <!-- Which mark of how many, its page and the words it covers -->
+    <string name="viewer_redact_spoken">Mark %1$s, page %2$s: %3$s</string>
+    <!-- The same of a mark on a picture or a drawing -->
+    <string name="viewer_redact_spoken_place">Mark %1$s, page %2$s</string>
+    <string name="viewer_redact_previous">Previous mark</string>
+    <string name="viewer_redact_next">Next mark</string>
+    <string name="viewer_redact_apply">Apply</string>
+    <string name="viewer_redact_mark">Mark for redaction</string>
+    <string name="viewer_redact_mark_on">Mark for redaction on: %1$s</string>
+    <string name="viewer_redact_mark_button">Mark</string>
+    <string name="viewer_redact_pages_title">Mark pages</string>
+    <string name="viewer_redact_pages_text">Everything on these pages will be marked. The pages themselves stay, all black.</string>
+    <string name="viewer_redact_find_title">Find and mark</string>
+    <string name="viewer_redact_find_words">Words</string>
+    <string name="viewer_redact_find_emails">Email addresses</string>
+    <string name="viewer_redact_find_phones">Phone numbers</string>
+    <string name="viewer_redact_find_cards">Card numbers</string>
+    <string name="viewer_redact_find_all">All matches</string>
+    <string name="viewer_redact_find_too_many">There is more than this list can hold. Mark and apply this, then look again.</string>
+    <plurals name="viewer_redact_find_marked">
+        <item quantity="one">%1$,d match is marked already.</item>
+        <item quantity="other">%1$,d matches are marked already.</item>
+    </plurals>
+    <plurals name="viewer_redact_find_unread">
+        <item quantity="one">%1$,d page is damaged and couldn’t be searched.</item>
+        <item quantity="other">%1$,d pages are damaged and couldn’t be searched.</item>
+    </plurals>
+    <string name="viewer_redact_find_pictures">Text in pictures, such as scans, isn’t found. Mark it as an area.</string>
+    <string name="viewer_redact_apply_title">Apply redaction</string>
+    <plurals name="viewer_redact_apply_text">
+        <item quantity="one">Everything under %1$,d mark will be taken out of the document and covered in black. Once you save, it can’t be brought back.</item>
+        <item quantity="other">Everything under %1$,d marks will be taken out of the document and covered in black. Once you save, it can’t be brought back.</item>
+    </plurals>
+    <string name="viewer_redact_apply_copy">To keep the original too, use “Save a copy” afterwards.</string>
+    <string name="viewer_redact_unreadable">The document is damaged, so its marks can’t be read.</string>
+    <string name="viewer_redact_others">Choose what else to take out:</string>
+    <plurals name="viewer_redact_titles">
+        <item quantity="one">The same words in %1$,d title</item>
+        <item quantity="other">The same words in %1$,d titles</item>
+    </plurals>
+    <string name="viewer_redact_titles_hint">In the table of contents and the details</string>
+    <string name="viewer_redact_applied">Redacted. Save the document to take it out of the file.</string>
+    <string name="viewer_marks_title">Redaction not applied</string>
+    <plurals name="viewer_marks_text">
+        <item quantity="one">%1$,d mark hides nothing yet: what is under it is still in the document, for anyone to read. Apply redaction first to take it out.</item>
+        <item quantity="other">%1$,d marks hide nothing yet: what is under them is still in the document, for anyone to read. Apply redaction first to take it out.</item>
+    </plurals>
+    <string name="viewer_marks_show">Show marks</string>
+    <string name="viewer_marks_go_on">Continue anyway</string>
 </resources>
