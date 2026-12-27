@@ -88,11 +88,23 @@ internal class Stamps(private val page: PDFPage, private val origin: FitzRect = 
                 val frame = look.bounds
                 annotation.rect = fitted(bounds, frame.x1 - frame.x0, frame.y1 - frame.y0).toFitz(origin)
                 annotation.setAppearance(look)
+                if (stamp.date.isNotEmpty()) keepWithDate(annotation)
             } finally {
                 look.destroy()
             }
         } finally {
             image.destroy()
+        }
+    }
+
+    /**
+     * Has MuPDF keep the look of [annotation]: it takes a stamp whose look names one picture, and no more, for that picture alone,
+     * and draws it again without the date. So the picture has a second name, which nothing uses.
+     */
+    private fun keepWithDate(annotation: PDFAnnotation) = annotation.getObject().using { stamp ->
+        stamp.get("AP").using { it.get("N") }.using { look -> look.get("Resources") }.using { it.get("XObject") }.using { pictures ->
+            val picture = pictures.valueAt(0)
+            picture.using { pictures.put(SIGNATURE_NAME, it) }
         }
     }
 
@@ -268,7 +280,9 @@ internal object StampWords {
 
     /** A little more room than the widest line, so that no line breaks when laid out as wide as that. */
     private const val WIDTH_SLACK = 0.25f
-    private const val UNBOUNDED = 100_000f
+
+    /** Longer than any line; PDF/A-1 knows no number above 32,767, and where text ends is written. */
+    private const val UNBOUNDED = 30_000f
     private const val KAPPA = 0.5522848f
     private const val BYTE = 0xFF
     private const val RED_SHIFT = 16

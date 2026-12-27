@@ -76,9 +76,15 @@ internal object DocumentDetails {
 
     /** Writes [changes] into both, inside an operation of the journal; the rest of both stays as it is. */
     fun write(document: PDFDocument, changes: Map<Detail, String>) {
-        document.withInfo { info ->
-            for ((detail, text) in changes) {
-                if (text.isEmpty()) info.forget(detail.key) else document.newString(text).using { info.put(detail.key, it) }
+        // PDF/A-4 allows them in the XMP only: a dictionary it has all the same loses them, and it gets none.
+        val isInXmpOnly = document.archivePart() == LAST_ARCHIVE_PART
+        val hasInfo = document.trailer.using { trailer -> trailer.get(INFO).using { it.isDictionary } }
+        if (hasInfo || !isInXmpOnly) {
+            document.withInfo { info ->
+                for ((detail, text) in changes) {
+                    val goes = isInXmpOnly || text.isEmpty()
+                    if (goes) info.forget(detail.key) else document.newString(text).using { info.put(detail.key, it) }
+                }
             }
         }
         val packet = XmpPacket.write(packetOf(document), changes)
@@ -116,7 +122,7 @@ internal object DocumentDetails {
     }
 
     /** The document's XMP metadata as its stream holds it; null if there is none, or none that can be read. */
-    private fun packetOf(document: PDFDocument): ByteArray? = try {
+    fun packetOf(document: PDFDocument): ByteArray? = try {
         document.trailer.using { trailer ->
             trailer.get("Root").using { root ->
                 root.get(METADATA).using { stream -> if (stream.isStream) stream.readStream() else null }
@@ -138,4 +144,5 @@ internal object DocumentDetails {
 
     private const val INFO = "Info"
     private const val METADATA = "Metadata"
+    private const val LAST_ARCHIVE_PART = 4
 }

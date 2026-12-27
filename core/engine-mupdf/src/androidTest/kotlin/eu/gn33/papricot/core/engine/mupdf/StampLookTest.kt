@@ -13,6 +13,7 @@ import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.Stamp
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.testing.engine.SmokeDocument
 import eu.gn33.papricot.core.testing.engine.TestPictures
@@ -102,6 +103,12 @@ class StampLookTest {
                         assertWithMessage(name).that(part.right).isAtMost(bounds.right + 1)
                         assertWithMessage(name).that(part.bottom).isAtMost(bounds.bottom + 1)
                     }
+
+                    // MuPDF draws a stamp it takes for a picture alone again without the rest, once it changes.
+                    val stamp = session.annotations(PAGE).single().id
+                    val moved = Placement(bounds, bounds.copy(top = bounds.top + MOVED, bottom = bounds.bottom + MOVED))
+                    session.edit(DocumentEdit.MoveAnnotations(PAGE, listOf(stamp), moved))
+                    assertWithMessage("$name, moved").that(boundsOf(session, DATE_COLOR).top).isWithin(1f).of(written.top + MOVED)
                 }
             }
         }
@@ -182,6 +189,7 @@ class StampLookTest {
         const val ZOOM = 4f
         const val DATE_COLOR = 0xC62828
         const val PICTURE_SIDE = 20
+        const val MOVED = 100f
         const val SIGNATURE_RATIO = 3
         const val SHAPE_TOLERANCE = 0.25f
         const val MIN_SHARE = 0.05f

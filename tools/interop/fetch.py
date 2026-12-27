@@ -8,7 +8,9 @@
   - pdf.js, as Firefox draws PDFs, with the canvas it draws on in Node: installed by `npm ci` from package-lock.json,
     whose integrity hashes npm checks, with no install scripts run;
   - pyHanko, which validates digital signatures: its wheel and those it needs, listed with their sha256 in pyhanko.json,
-    unpacked into one folder (they fit Python 3.14 on x86-64 Linux).
+    unpacked into one folder (they fit Python 3.14 on x86-64 Linux);
+  - veraPDF, which tells whether a document is made for archives (PDF/A): one jar, checked against the sha256 below, which
+    needs Java 11 or later.
 
 All go to $PAPRICOT_INTEROP, or ~/papricot-interop, outside the source tree. Running it again only checks what is there
 and fetches what is missing or does not match.
@@ -34,6 +36,12 @@ PYPDFIUM2_VERSION = "5.15.2"
 PYPDFIUM2_WHEEL = f"pypdfium2-{PYPDFIUM2_VERSION}-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
 PYPDFIUM2_URL = f"https://files.pythonhosted.org/packages/py3/p/pypdfium2/{PYPDFIUM2_WHEEL}"
 PYPDFIUM2_SHA256 = "dc31aea5b0fb9fefc9b537a65f4113980b2c40798445736a7e6565bc85161e37"
+VERAPDF_VERSION = "1.28.2"
+VERAPDF_JAR = {
+    "file": f"greenfield-apps-{VERAPDF_VERSION}.jar",
+    "url": f"https://repo1.maven.org/maven2/org/verapdf/apps/greenfield-apps/{VERAPDF_VERSION}/greenfield-apps-{VERAPDF_VERSION}.jar",
+    "sha256": "687d4d8bcfec48c9f7e931cf78ed061f1eeccfba55d4cdc000ba9b4d8aa46ce6",
+}
 # The canvas pdf.js draws on, built for this machine.
 NODE_PACKAGES = ("pdfjs-dist", "@napi-rs/canvas", "@napi-rs/canvas-linux-x64-gnu")
 
@@ -70,6 +78,11 @@ def pyhanko_dir():
     return os.path.join(interop_dir(), f"pyhanko-{pyhanko()['version']}")
 
 
+def verapdf_command():
+    """What starts veraPDF; its options and files follow."""
+    return ["java", "-cp", wheel_path(VERAPDF_JAR), "org.verapdf.apps.GreenfieldCliWrapper"]
+
+
 def pypdfium2_wheels():
     return [{"file": PYPDFIUM2_WHEEL, "url": PYPDFIUM2_URL, "sha256": PYPDFIUM2_SHA256}]
 
@@ -95,8 +108,8 @@ def unpacked_ok(wheels, folder):
     return True
 
 
-def fetch_wheels(wheels, folder):
-    """Downloads the wheels that are missing and unpacks them all into folder."""
+def download(wheels):
+    """Downloads the wheels, or other files, that are missing."""
     os.makedirs(interop_dir(), exist_ok=True)
     for wheel in wheels:
         if not wheel_ok(wheel):
@@ -107,6 +120,11 @@ def fetch_wheels(wheels, folder):
                 os.remove(partial)
                 raise SystemExit(f"FAIL  {wheel['file']} does not match its checksum")
             os.replace(partial, wheel_path(wheel))
+
+
+def fetch_wheels(wheels, folder):
+    """Downloads the wheels that are missing and unpacks them all into folder."""
+    download(wheels)
     shutil.rmtree(folder, ignore_errors=True)
     unpacking = tempfile.mkdtemp(prefix="unpacking-", dir=interop_dir())
     for wheel in wheels:
@@ -156,6 +174,7 @@ def main(args):
         ("pypdfium2", lambda: unpacked_ok(pypdfium2_wheels(), pypdfium2_dir()), lambda: fetch_wheels(pypdfium2_wheels(), pypdfium2_dir())),
         ("pdf.js", pdfjs_ok, fetch_pdfjs),
         ("pyHanko", lambda: unpacked_ok(pyhanko()["wheels"], pyhanko_dir()), lambda: fetch_wheels(pyhanko()["wheels"], pyhanko_dir())),
+        ("veraPDF", lambda: wheel_ok(VERAPDF_JAR), lambda: download([VERAPDF_JAR])),
     )
     for name, ok, fetch in tools:
         if not ok() and not verify_only:
@@ -166,7 +185,7 @@ def main(args):
         hint = "run python3 -I tools/interop/fetch.py" if verify_only else "the download did not match"
         print(f"FAIL  missing or changed in {interop_dir()}: {', '.join(problems)} ({hint})")
         return 1
-    print(f"OK    pypdfium2 {PYPDFIUM2_VERSION}, pdf.js and pyHanko {pyhanko()['version']} in {interop_dir()}")
+    print(f"OK    pypdfium2 {PYPDFIUM2_VERSION}, pdf.js, pyHanko {pyhanko()['version']} and veraPDF {VERAPDF_VERSION} in {interop_dir()}")
     return 0
 
 

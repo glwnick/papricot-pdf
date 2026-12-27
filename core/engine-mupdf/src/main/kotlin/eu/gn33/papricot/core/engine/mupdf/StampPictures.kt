@@ -53,7 +53,7 @@ internal class StampPictures(private val document: PDFDocument) {
     private companion object {
         const val FILTER = "Filter"
 
-        /** A dated signature's picture is in one group. */
+        /** A look may draw its picture in a group, as other programs write it. */
         const val NESTING = 2
     }
 }

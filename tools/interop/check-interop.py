@@ -4,7 +4,7 @@
 """Checks that other readers draw the annotations and form fields the app writes as the app draws them (docs/adr/0047-interoperability.md).
 
 InteropFilesTest saves one file per kind of annotation and option on a blank page, and per kind of form field filled in
-(field-NAME, docs/adr/0055-saving-filled-forms.md), as NAME.pdf in
+(field-NAME, docs/adr/0055-saving-filled-forms.md), and per tool for whole documents (document-NAME), as NAME.pdf in
 /data/local/tmp/papricot-interop on each device, with MuPDF's image of its page as NAME.png. This script pulls them and
 checks each file:
   - qpdf finds no problem in it;
@@ -50,7 +50,7 @@ COLOR_TOLERANCE = 24
 # Fewest pixels inside a drawing, away from its edges, for its colors to be compared.
 MIN_INSIDE = 50
 # Every file InteropFilesTest writes: a run that wrote fewer has failed.
-MIN_FILES = 74
+MIN_FILES = 82
 
 
 def devices():

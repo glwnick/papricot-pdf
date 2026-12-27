@@ -25,6 +25,10 @@ internal object Notes {
         if (iconOf(annotation) != content.icon) annotation.icon = content.icon.name
         if (content.inReplyTo == null) {
             annotation.popup = windowBeside(content.bounds, origin).toFitz(origin)
+            // PDF/A-1 asks it of every annotation, and readers never print a window.
+            annotation.getObject().using { note -> note.get(POPUP) }.using { window ->
+                if (window.get(FLAGS).using { it.isNull }) window.put(FLAGS, PDFAnnotation.IS_PRINT)
+            }
         } else {
             removeWindow(page, annotation)
         }
@@ -140,6 +144,7 @@ internal object Notes {
     private const val STATE = "State"
     private const val STATE_MODEL = "StateModel"
     private const val POPUP = "Popup"
+    private const val FLAGS = "F"
     private const val ANNOTS = "Annots"
     private const val REVIEW = "Review"
     private const val MARKED = "Marked"

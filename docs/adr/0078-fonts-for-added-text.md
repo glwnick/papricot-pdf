@@ -17,6 +17,7 @@ Three things were missing:
 ### Only the letters used
 
 `text_fonts.c` (in `third_party/mupdf-android/src/main/c`) watches what MuPDF draws when it makes an appearance or page content out of laid out text, collects the glyphs of each font with the characters they stand for, and embeds a font cut to them.
+  A document that follows PDF/A-1 also gets the list of the letters it wants (`/CIDSet`, ADR 0081).
 
 - **Cutting is HarfBuzz's** (`hb_subset`), which MuPDF already brings and uses to shape text, so no code is added to the library's sources.
   Glyphs keep their numbers; a CFF font numbered by character gets a list of those numbers instead (`cff_numbers.c`), as its tables for 65,000 glyphs would weigh 84 KB for one word.

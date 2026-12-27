@@ -61,7 +61,9 @@ internal object TextFitting {
 
     private const val WIDTH_SLACK = 0.25f
     private const val HEIGHT_TOLERANCE = 0.01f
-    private const val UNBOUNDED = 100_000f
+
+    /** Longer than any line; PDF/A-1 knows no number above 32,767. */
+    private const val UNBOUNDED = 30_000f
 }
 
 /** Draws into this list with [draw]. */

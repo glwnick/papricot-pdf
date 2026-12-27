@@ -72,6 +72,7 @@ class NoteWindowsTest {
             assertThat(reply.flags and PDFAnnotation.IS_HIDDEN).isEqualTo(0)
             // Windows only for the two notes: the ones MuPDF made for the replies are gone from the page.
             assertThat(page.windows()).isEqualTo(2)
+            for (note in listOf(leftNote, rightNote)) assertThat(note.windowFlags()).isEqualTo(PDFAnnotation.IS_PRINT)
         }
     }
 
@@ -109,6 +110,10 @@ class NoteWindowsTest {
             annotations.destroy()
             page.destroy()
         }
+    }
+
+    private fun PDFAnnotation.windowFlags(): Int = getObject().using { note ->
+        note.get("Popup").using { window -> window.get("F").using { it.asInteger() } }
     }
 
     private fun PDFAnnotation.hasPopupObject(): Boolean {

@@ -491,7 +491,79 @@ static float per_thousand(FT_Face face, int units)
 	return face->units_per_EM ? units * 1000.0f / face->units_per_EM : units;
 }
 
-static void put_descriptor(fz_context *ctx, pdf_document *doc, pdf_obj *owner, fz_font *font, const char *name, fz_buffer *file, font_file_kind kind)
+// Whether the document says that it follows PDF/A-1, as an element or an attribute of its XMP.
+static int is_first_archive_part(fz_context *ctx, pdf_document *doc)
+{
+	pdf_obj *metadata = pdf_dict_getl(ctx, pdf_trailer(ctx, doc), PDF_NAME(Root), PDF_NAME(Metadata), NULL);
+	fz_buffer *packet = NULL;
+	int found = 0;
+
+	if (!pdf_is_stream(ctx, metadata))
+		return 0;
+	fz_var(packet);
+	fz_try(ctx)
+	{
+		const char *at;
+		packet = pdf_load_stream(ctx, metadata);
+		at = strstr(fz_string_from_buffer(ctx, packet), "pdfaid:part");
+		if (at != NULL)
+		{
+			at += strlen("pdfaid:part");
+			at += strspn(at, " \t\r\n=>\"'");
+			found = at[0] == '1' && (at[1] < '0' || at[1] > '9');
+		}
+	}
+	fz_always(ctx)
+		fz_drop_buffer(ctx, packet);
+	fz_catch(ctx)
+		// Metadata that cannot be read says nothing.
+		fz_ignore_error(ctx);
+	return found;
+}
+
+// Which characters the font file has, a bit for each: PDF/A-1 asks for it, and later versions of PDF no longer know it.
+static void put_characters(fz_context *ctx, pdf_document *doc, pdf_obj *descriptor, fz_buffer *file, font_file_kind kind, const int *gids, int len)
+{
+	fz_buffer *bits = NULL;
+	fz_font *cut = NULL;
+
+	fz_var(bits);
+	fz_var(cut);
+	fz_try(ctx)
+	{
+		int i, count = gids[len - 1] + 1;
+		if (kind == TRUETYPE_FILE)
+		{
+			cut = fz_new_font_from_buffer(ctx, NULL, file, 0, 0);
+			count = fz_maxi(count, cut->glyph_count);
+		}
+		bits = fz_new_buffer(ctx, count / 8 + 1);
+		memset(bits->data, 0, count / 8 + 1);
+		bits->len = count / 8 + 1;
+		// There is always one for what is missing.
+		bits->data[0] |= 0x80;
+		for (i = 0; i < len; i++)
+			bits->data[gids[i] / 8] |= 0x80 >> gids[i] % 8;
+		// Letters are made of others, such as accents, which are there under their own numbers.
+		for (i = 0; cut != NULL && i < cut->glyph_count; i++)
+		{
+			fz_ft_lock(ctx);
+			if (!FT_Load_Glyph(cut->ft_face, i, FT_LOAD_NO_SCALE) && ((FT_Face)cut->ft_face)->glyph->outline.n_points > 0)
+				bits->data[i / 8] |= 0x80 >> i % 8;
+			fz_ft_unlock(ctx);
+		}
+		pdf_dict_puts_drop(ctx, descriptor, "CIDSet", add_packed(ctx, doc, bits, pdf_new_dict(ctx, doc, 2)));
+	}
+	fz_always(ctx)
+	{
+		fz_drop_font(ctx, cut);
+		fz_drop_buffer(ctx, bits);
+	}
+	fz_catch(ctx)
+		fz_rethrow(ctx);
+}
+
+static void put_descriptor(fz_context *ctx, pdf_document *doc, pdf_obj *owner, fz_font *font, const char *name, fz_buffer *file, font_file_kind kind, const int *gids, int len)
 {
 	FT_Face face = font->ft_face;
 	pdf_obj *descriptor = pdf_add_new_dict(ctx, doc, 11);
@@ -526,6 +598,8 @@ static void put_descriptor(fz_context *ctx, pdf_document *doc, pdf_obj *owner, f
 			pdf_dict_put(ctx, dict, PDF_NAME(Subtype), PDF_NAME(CIDFontType0C));
 		pdf_dict_put_drop(ctx, descriptor, kind == TRUETYPE_FILE ? PDF_NAME(FontFile2) : PDF_NAME(FontFile3),
 			add_packed(ctx, doc, file, dict));
+		if (is_first_archive_part(ctx, doc))
+			put_characters(ctx, doc, descriptor, file, kind, gids, len);
 		pdf_dict_put(ctx, owner, PDF_NAME(FontDescriptor), descriptor);
 	}
 	fz_always(ctx)
@@ -593,7 +667,7 @@ static pdf_obj *write_font(fz_context *ctx, pdf_document *doc, const text_letter
 		pdf_dict_put_int(ctx, info, PDF_NAME(Supplement), 0);
 		if (kind == TRUETYPE_FILE)
 			pdf_dict_put(ctx, descendant, PDF_NAME(CIDToGIDMap), PDF_NAME(Identity));
-		put_descriptor(ctx, doc, descendant, font, name, file, kind);
+		put_descriptor(ctx, doc, descendant, font, name, file, kind, gids, len);
 		put_widths(ctx, doc, descendant, font, gids, len);
 
 		pdf_dict_put(ctx, written, PDF_NAME(Type), PDF_NAME(Font));

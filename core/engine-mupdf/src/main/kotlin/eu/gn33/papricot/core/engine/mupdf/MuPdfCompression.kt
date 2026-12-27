@@ -122,14 +122,8 @@ internal class MuPdfCompression(
      * knows no packed objects, and a document that says it is one is to stay one.
      */
     private fun optionsFor(document: PDFDocument): String {
-        val packed = if (isArchive(document)) "no" else "yes"
+        val packed = if (document.archivePart() == 1) "no" else "yes"
         return "encrypt=keep,garbage=compact,objstms=$packed,compress=yes,compress-fonts=yes,compress-images=yes,compression-effort=100"
-    }
-
-    private fun isArchive(document: PDFDocument): Boolean = document.trailer.using { trailer ->
-        trailer.get("Root").using { root ->
-            root.get("Metadata").using { it.isStream && ARCHIVE.containsMatchIn(String(it.readStream(), Charsets.ISO_8859_1)) }
-        }
     }
 
     /** Runs [block] alone, with what throws once the caller gave up. */
@@ -150,9 +144,6 @@ internal class MuPdfCompression(
 
     private companion object {
         const val MOST_HELD_BYTES = 32L shl 20
-
-        /** What the XMP of a PDF/A-1 file says, as an element or an attribute. */
-        val ARCHIVE = Regex("pdfaid:part\\s*(=\\s*[\"']|>)\\s*1\\s*[\"'<]")
     }
 }
 

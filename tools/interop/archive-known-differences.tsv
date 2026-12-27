@@ -1,0 +1,29 @@
+# Changes after which a document made for archives (PDF/A) no longer is one: the change, the part, the rule and why, with tabs between.
+# A name that ends in * is the start of several; "drawing" is every change that draws something; "unclaimed" stands for a document
+# that no longer says it is one, and "unread" for one that veraPDF gives up on.
+extracted	PDF/A-*	unclaimed	Chosen pages are a new document, which says nothing of itself yet.
+hidden-details	PDF/A-*	unclaimed	What the document says of itself is what was to go, and that it is made for archives with it.
+hidden-others	PDF/A-4F	6.9-5	This part is for documents with files in them, which were to go.
+drawing	PDF/A-1*	6.2.3.3-1	The document has no color profile for red, green and blue, in which the app draws.
+drawing	PDF/A-1*	6.2.3.3-3	The same for gray, in a document without any profile.
+drawing	PDF/A-1*	6.5.3-3	The same for the color an annotation says it has.
+drawing	PDF/A-2*	6.2.4.3-2	The document has no color profile for red, green and blue, in which the app draws.
+drawing	PDF/A-2*	6.2.4.3-4	The same for gray, in a document without any profile.
+drawing	PDF/A-2*	6.2.10-2	The same for what can be seen through, whose colors are mixed.
+drawing	PDF/A-3*	6.2.4.3-2	The document has no color profile for red, green and blue, in which the app draws.
+drawing	PDF/A-3*	6.2.4.3-4	The same for gray, in a document without any profile.
+drawing	PDF/A-4*	6.2.4.3-2	The document has no color profile for red, green and blue, in which the app draws.
+drawing	PDF/A-4*	6.2.4.3-4	The same for gray, in a document without any profile.
+drawing	PDF/A-4*	6.2.9-2	The same for what can be seen through, whose colors are mixed.
+flattened-*	PDF/A-3B	6.8-4	A file belonged to an annotation, which is none any more.
+redacted	PDF/A-3B	6.8-4	A file belonged to what was taken out.
+drawing	PDF/A-1*	6.4-2	A picture with a transparent background, which this part does not allow.
+drawing	PDF/A-1*	6.4-5	Drawn so that the page shows through, which this part does not allow.
+drawing	PDF/A-1*	6.4-6	Drawn so that the page shows through, which this part does not allow.
+drawing	PDF/A-1*	6.5.3-1	Drawn so that the page shows through, which this part does not allow.
+drawing	PDF/A-1*	6.5.2-1	A kind of annotation that came to PDF after this part.
+drawing	PDF/A-1*	6.2.3.2-1	A picture whose color profile is of a newer version than this part knows.
+mark-highlight	PDF/A-1*	unread	veraPDF 1.28.2 fails in its own rule on how colors are mixed, which this part does not allow anyway.
+flattened-mark-highlight	PDF/A-1*	unread	veraPDF 1.28.2 fails in its own rule on how colors are mixed, which this part does not allow anyway.
+filled	PDF/A-2B	6.2.11.4.1-1	A form has its fields written in a font it names, and this one names Helvetica without having it in the file.
+filled	PDF/A-4*	6.2.10.4.1-1	A form has its fields written in a font it names, and this one names Helvetica without having it in the file.

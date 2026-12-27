@@ -15,8 +15,9 @@ What is placed must look the same in every reader, stay small in the file, and r
   Flattening it, from its menu, makes it part of the page.
 - **The date is text, not pixels**, drawn below the signature or beside it, whichever is larger in the box (`SignatureLook`), in the font text boxes are written in.
   It is the day's date as the reader's language writes it; where that takes ideographs it is written in numbers, as MuPDF embeds a font whole and a Chinese one adds megabytes to the file.
-- **The picture of a dated signature is in a group of its own.**
+- **The picture of a dated signature has a second name in the look.**
   MuPDF takes any stamp whose look holds exactly one picture for a picture stamp and draws it again without the rest, so the date would vanish.
+  Until 2026-12-27 the picture was in a group instead, which a PDF/A document may not have (ADR 0081).
 - **Pictures are compressed when they are placed** (`StampPictures`).
   MuPDF writes the pixels of a picture with a transparent background as they are: a signature of 10 KB made the file 2 MB larger.
 - **Two ways in.**

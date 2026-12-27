@@ -9,12 +9,17 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertWithMessage
 import eu.gn33.papricot.core.engine.api.ByteArraySource
+import eu.gn33.papricot.core.engine.api.CompressionLevel
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.RenderRequest
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.NoteState
+import eu.gn33.papricot.core.model.Point
+import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.testing.engine.argbAt
 import eu.gn33.papricot.core.testing.engine.openOrFail
 import kotlinx.coroutines.test.runTest
@@ -24,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.RandomAccessFile
 import kotlin.time.Duration.Companion.minutes
 
 /**
@@ -65,6 +71,37 @@ class InteropFilesTest {
         }
     }
 
+    /** What the tools make of a whole document, drawn on by hand first: other readers must draw its first page alike too. */
+    @Test
+    fun documentsMadeByTheToolsAreSavedToo() = runTest {
+        val page = listOf(InteropSamples.PAGE)
+        val drawn = DRAWN.flatMap(InteropSamples.all::getValue)
+        val under = AnnotationContent(AnnotationKind.Redact, REDACTED.bounds, quads = listOf(REDACTED))
+        for ((name, edits) in mapOf(
+            "document-turned" to listOf(DocumentEdit.RotatePages(page, 1)),
+            "document-copied" to listOf(DocumentEdit.DuplicatePages(page), DocumentEdit.DeletePages(page)),
+            "document-redacted" to listOf(InteropSamples.add(under), DocumentEdit.ApplyRedactions()),
+        )) {
+            write(name) { session -> (drawn + edits).forEach { session.edit(it) } }
+        }
+        val made = File(files, "document-turned.pdf").readBytes()
+        engine.openOrFail(ByteArraySource("made", made)).use { session ->
+            into("document-extracted") { session.extractPages(page, it) }
+            into("document-merged") { target ->
+                engine.create(target).use { merged ->
+                    repeat(2) { merged.add(session, "Part $it") }
+                    merged.finish()
+                }
+            }
+            for (level in CompressionLevel.entries) {
+                into("document-${level.name.lowercase()}") { target ->
+                    writable(File(files, "work")).use { work -> session.startCompressing(work).use { val _ = it.write(level, target) } }
+                }
+            }
+            check(File(files, "work").delete())
+        }
+    }
+
     /** A field of every kind, filled in: its file must show the value in every reader, as they are given nothing to draw. */
     @Test
     fun everyKindOfFieldIsFilledInAFileOfItsOwn() = runTest {
@@ -87,6 +124,22 @@ class InteropFilesTest {
             edit(session)
             save(session, "$name.pdf")
         }
+        draw(name)
+    }
+
+    /** Has [make] write a document called [name] of its own. */
+    private suspend fun into(name: String, make: suspend (FileDescriptorFile) -> Unit) {
+        writable(File(files, "$name.pdf")).use { make(it) }
+        draw(name)
+    }
+
+    private fun writable(file: File): FileDescriptorFile {
+        val access = RandomAccessFile(file, "rw")
+        access.setLength(0)
+        return FileDescriptorFile(file.name, access.fd, access)
+    }
+
+    private suspend fun draw(name: String) {
         // MuPDF's image of the saved file, as the app shows it.
         val saved = File(files, "$name.pdf")
         engine.openOrFail(ByteArraySource(saved.name, saved.readBytes())).use { session ->
@@ -143,6 +196,13 @@ class InteropFilesTest {
 
         /** Kinds flattened together into one page. */
         private val FLATTENED = listOf("ink-pen", "mark-highlight", "shape-ellipse-filled", "line-closedarrow", "textbox-latin")
+
+        /** Kinds drawn on the document the tools work on. */
+        private val DRAWN =
+            listOf("ink-pen", "shape-ellipse-filled", "textbox-latin", "stamp-picture-jpeg", "stamp-picture-png", "pagetext-sans")
+
+        /** Across the middle of what is drawn. */
+        private val REDACTED = Quad(Point(150f, 280f), Point(400f, 280f), Point(150f, 340f), Point(400f, 340f))
 
         /** check-interop.py renders at the same resolution. */
         private const val DPI = 150f

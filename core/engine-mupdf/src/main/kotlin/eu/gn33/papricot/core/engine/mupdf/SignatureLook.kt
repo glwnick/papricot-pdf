@@ -3,8 +3,6 @@
 
 package eu.gn33.papricot.core.engine.mupdf
 
-import com.artifex.mupdf.fitz.ColorSpace
-import com.artifex.mupdf.fitz.Device
 import com.artifex.mupdf.fitz.DisplayList
 import com.artifex.mupdf.fitz.DisplayListDevice
 import com.artifex.mupdf.fitz.Image
@@ -45,11 +43,7 @@ internal object SignatureLook {
             // At the foot of the signature, as a date is written on the same line.
             val _ = story.place(FitzRect(dateLeft, all.height - DATE_HEIGHT, dateLeft + dateWidth, all.height + DATE_HEIGHT), FitzRect())
             return drawn(all.width, all.height) {
-                // In a group: MuPDF takes a stamp that holds one picture for a picture alone, and draws it again without the rest.
-                val area = FitzRect(left, top, left + width, top + height)
-                it.beginGroup(area, ColorSpace.DeviceRGB, false, false, Device.BLEND_NORMAL, 1f)
                 it.fillImage(image, Matrix(width, 0f, 0f, height, left, top), 1f, 0)
-                it.endGroup()
                 story.draw(it, Matrix.Identity())
             }
         } finally {

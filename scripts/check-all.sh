@@ -161,6 +161,10 @@ if $run_device_tests; then
   echo "==> Annotations in other readers on all connected devices (docs/adr/0047-interoperability.md)"
   python3 -I tools/interop/check-interop.py
 
+  # CorpusArchiveTest made every kind of change to files made for archives; veraPDF must find them valid still, but for what is explained.
+  echo "==> PDF/A after changes on all connected devices (docs/adr/0081-pdf-a-after-changes.md)"
+  python3 -I tools/interop/check-archive.py
+
   # CorpusFormScriptsTest filled in the corpus forms that calculate; pdf.js must calculate the same from the same values.
   echo "==> Calculated forms on all connected devices (docs/adr/0053-form-scripts.md)"
   python3 -I tools/interop/check-scripts.py
