@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Compressed corpus files that check-compressed.py rejects, with the reason.
 # path<TAB>problem<TAB>reason
-Balanced/verapdf/PDF_UA-1/7.1 General/7.1-t02-pass-b.pdf	pdfjs: page 1 differs (mean 4.3 gray levels)	A pattern of fine lines drawn 39 times side by side at 300 pixels to the inch, which pdf.js shrinks coarsely; it has 150 now, and the other readers show no difference.
-Smallest/qpdf/qpdf/minimal-linearize-pass1.pdf	page count 1, original has None	The original's table of objects is broken, and Poppler cannot count its pages; the written file is whole.
-Smallest/qpdf/qpdf/shared-images-errors.pdf	qpdf --check reports problems in the written file (exit 2, original 2)	A content stream of the original is damaged and stays as it was; qpdf names it by its new number.
+Lossless/pdfium/bug_901654.pdf	pdfium: page 1 differs (mean 0.1 gray levels)	The original names its font without the slash a name begins with; MuPDF reads past that, and the written file has no such fault.
+Lossless/qpdf/qpdf/bad-xref-entry.pdf	ghostscript: page 1 differs (mean 0.2 gray levels)	The original's table of objects is broken, and Ghostscript does not find its text; the written file is whole.
+Lossless/qpdf/qpdf/shared-images-errors.pdf	qpdf --check reports problems in the written file (exit 2, original 2)	A content stream of the original is damaged and stays as it was; qpdf names it by its new number.
+Lossless/qpdf/qpdf/split-exp-1.pdf	qpdf --check reports problems in the written file (exit 2, original 2)	The same as in shared-images-errors.pdf.
+Smallest/qpdf/qpdf/fax-decode-parms.pdf	poppler: page 5 differs (mean 2.6 gray levels)	A photograph of a carpet, whose grain a JPEG of this level smooths; nothing else can be seen to differ.

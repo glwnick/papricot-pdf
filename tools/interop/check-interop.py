@@ -50,7 +50,7 @@ COLOR_TOLERANCE = 24
 # Fewest pixels inside a drawing, away from its edges, for its colors to be compared.
 MIN_INSIDE = 50
 # Every file InteropFilesTest writes: a run that wrote fewer has failed.
-MIN_FILES = 73
+MIN_FILES = 74
 
 
 def devices():

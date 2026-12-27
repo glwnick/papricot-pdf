@@ -21,6 +21,9 @@ interface DocumentContents {
      */
     suspend fun hiddenData(): Map<HiddenData, Int>
 
+    /** What the marks for redaction in the document would take out (docs/adr/0080-redaction.md), as edits left them. */
+    suspend fun pendingRedactions(): PendingRedactions
+
     /** The document outline; empty if the document has none. */
     suspend fun outline(): List<OutlineItem>
 

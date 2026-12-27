@@ -46,7 +46,11 @@ internal class HiddenDataRemoval(
             val pages = HiddenAnnotations(document, pageCount).remove(found).toMutableSet()
             if (HiddenData.Layers in found) pages += HiddenLayers(document, pageCount, pageAt).remove()
             touch()
-            JournalSteps.Step(pages.sorted().map(::whole), details = HiddenData.Details in found, removes = JournalSteps.Removal.HiddenData)
+            JournalSteps.Step(
+                pages.sorted().map { document.wholePage(it, pageAt) },
+                details = HiddenData.Details in found,
+                removes = JournalSteps.Removal.HiddenData,
+            )
         }
     }
 
@@ -54,11 +58,12 @@ internal class HiddenDataRemoval(
     private fun touch() = document.trailer.using { trailer ->
         trailer.get("Root").using { catalog -> document.newName("Catalog").using { catalog.put("Type", it) } }
     }
+}
 
-    private fun whole(page: Int): PageChange {
-        val bounds = pageAt(page).bounds
-        return PageChange(PageIndex(page), listOf(Rect(0f, 0f, bounds.x1 - bounds.x0, bounds.y1 - bounds.y0)))
-    }
+/** All of page [index], which [pageAt] loads, as changed. */
+internal fun PDFDocument.wholePage(index: Int, pageAt: (Int) -> PDFPage): PageChange {
+    val bounds = pageAt(index).bounds
+    return PageChange(PageIndex(index), listOf(Rect(0f, 0f, bounds.x1 - bounds.x0, bounds.y1 - bounds.y0)))
 }
 
 /** What [read] finds in the whole document; anything MuPDF fails at on the way is damage. */

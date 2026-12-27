@@ -111,6 +111,7 @@ internal class DocumentJournal(
         is DocumentEdit.AddOutlineEntries -> editBesidesPages(edit, document.addingToOutline(edit))
         is DocumentEdit.SetDetails -> editBesidesPages(edit, document.settingDetails(edit))
         is DocumentEdit.RemoveHiddenData -> editBesidesPages(edit, document.removing(edit, pageCount, { earlierVersions }, pageAt))
+        is DocumentEdit.ApplyRedactions -> editBesidesPages(edit, document.redacting(edit, pageCount, { earlierVersions }, pageAt))
         is DocumentEdit.PagesEdit -> editPages(edit, pageCount)
         is DocumentEdit.FlattenAllAnnotations, is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm ->
             editAll(edit, scripts, pageCount, pageAt)
@@ -282,6 +283,11 @@ internal class DocumentJournal(
             is DocumentEdit.FlattenForm -> "Flatten form"
             is DocumentEdit.SetDetails -> "Set details"
             is DocumentEdit.RemoveHiddenData -> "Remove hidden data"
+            is DocumentEdit.ApplyRedactions -> "Apply redactions"
+            is DocumentEdit.PagesEdit -> pagesOperationName(edit)
+        }
+
+        fun pagesOperationName(edit: DocumentEdit.PagesEdit): String = when (edit) {
             is DocumentEdit.MovePages -> "Move pages"
             is DocumentEdit.RotatePages -> "Rotate pages"
             is DocumentEdit.DeletePages -> "Delete pages"
@@ -321,6 +327,18 @@ private fun PDFDocument.removing(
     earlierVersions: () -> Int,
     pageAt: (Int) -> PDFPage,
 ): (() -> JournalSteps.Step)? = readingAll { HiddenDataRemoval(this, pageCount, earlierVersions(), pageAt).removing(edit.kinds) }
+
+/** What takes out what lies under the marks of this document, as [Redactions] does; null if it has none. */
+private fun PDFDocument.redacting(
+    edit: DocumentEdit.ApplyRedactions,
+    pageCount: Int,
+    earlierVersions: () -> Int,
+    pageAt: (Int) -> PDFPage,
+): (() -> JournalSteps.Step)? = readingAll {
+    Redactions(this, pageCount, pageAt).applying(edit) { kinds ->
+        HiddenDataRemoval(this, pageCount, earlierVersions(), pageAt).removing(kinds)
+    }
+}
 
 /** What adds the entries of [edit] the outline does not have yet; null if it has them all. */
 private fun PDFDocument.addingToOutline(edit: DocumentEdit.AddOutlineEntries): (() -> JournalSteps.Step)? {

@@ -88,6 +88,7 @@ internal object InteropSamples {
         "mark-underline" to AnnotationKind.Underline to BLUE,
         "mark-strikeout" to AnnotationKind.StrikeOut to RED,
         "mark-squiggly" to AnnotationKind.Squiggly to GREEN,
+        "mark-redact" to AnnotationKind.Redact to RED,
     ).entries.associate { (named, color) ->
         val (name, kind) = named
         name to listOf(add(AnnotationContent(kind, MARKED.bounds, color = color, quads = listOf(MARKED))))

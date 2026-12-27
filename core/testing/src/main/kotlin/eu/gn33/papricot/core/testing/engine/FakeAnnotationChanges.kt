@@ -26,7 +26,10 @@ internal object FakeAnnotationChanges {
         fun named(ids: List<AnnotationId>) = ids.map { id -> requireNotNull(byId[id]) { "No annotation $id on page ${edit.page.number}" } }
         return when (edit) {
             is DocumentEdit.DeleteAnnotations -> threadsOf(page, named(edit.ids).map { it.id }).associateWith { null }
-            is DocumentEdit.FlattenAnnotations -> threadsOf(page, named(edit.ids).map { it.id }).associateWith { null }
+            is DocumentEdit.FlattenAnnotations -> {
+                val flattened = named(edit.ids).filter { it.content.kind != AnnotationKind.Redact }
+                threadsOf(page, flattened.map { it.id }).associateWith { null }
+            }
             is DocumentEdit.MoveAnnotations -> {
                 for (annotation in named(edit.ids)) {
                     val kind = annotation.content.kind

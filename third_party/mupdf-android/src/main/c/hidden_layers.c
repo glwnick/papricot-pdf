@@ -13,6 +13,8 @@
 // sends that call, and every question whether a layer is hidden, here (--wrap in build.gradle.kts), so MuPDF stays unmodified.
 
 #include "compressing.h"
+#include "cut_paths.h"
+#include "shown_text.h"
 
 #define HIDDEN_LAYERS (-2)
 
@@ -34,13 +36,6 @@ enum
 // How far up a document's structure descriptions are looked for.
 #define MAX_STRUCTURE_DEPTH 32
 
-// A step of a path: the operator that adds it, and its numbers.
-struct path_step
-{
-	char op;
-	float n[6];
-};
-
 // The filter at work on one stream of content after the other.
 typedef struct
 {
@@ -53,8 +48,7 @@ typedef struct
 	pdf_obj **open;
 	int len, max;
 	// The hidden path being built, which is written only if it clips what follows.
-	struct path_step *path;
-	int path_len, path_max;
+	path_steps path;
 	int clips;
 	int removing;
 	int found;
@@ -166,21 +160,10 @@ static void op_EMC(fz_context *ctx, pdf_processor *proc)
 		active->len--;
 }
 
-static void add_step(fz_context *ctx, layer_filter *f, char op, float a, float b, float c, float d, float e, float g)
-{
-	if (f->path_len == f->path_max)
-	{
-		int max = f->path_max ? f->path_max * 2 : 32;
-		f->path = fz_realloc_array(ctx, f->path, max, struct path_step);
-		f->path_max = max;
-	}
-	f->path[f->path_len++] = (struct path_step) { op, { a, b, c, d, e, g } };
-}
-
 static void op_m(fz_context *ctx, pdf_processor *proc, float x, float y)
 {
 	if (proc->hidden)
-		add_step(ctx, active, 'm', x, y, 0, 0, 0, 0);
+		add_step(ctx, &active->path, 'm', x, y, 0, 0, 0, 0);
 	else
 		active->filter.op_m(ctx, proc, x, y);
 }
@@ -188,7 +171,7 @@ static void op_m(fz_context *ctx, pdf_processor *proc, float x, float y)
 static void op_l(fz_context *ctx, pdf_processor *proc, float x, float y)
 {
 	if (proc->hidden)
-		add_step(ctx, active, 'l', x, y, 0, 0, 0, 0);
+		add_step(ctx, &active->path, 'l', x, y, 0, 0, 0, 0);
 	else
 		active->filter.op_l(ctx, proc, x, y);
 }
@@ -196,7 +179,7 @@ static void op_l(fz_context *ctx, pdf_processor *proc, float x, float y)
 static void op_c(fz_context *ctx, pdf_processor *proc, float x1, float y1, float x2, float y2, float x3, float y3)
 {
 	if (proc->hidden)
-		add_step(ctx, active, 'c', x1, y1, x2, y2, x3, y3);
+		add_step(ctx, &active->path, 'c', x1, y1, x2, y2, x3, y3);
 	else
 		active->filter.op_c(ctx, proc, x1, y1, x2, y2, x3, y3);
 }
@@ -204,7 +187,7 @@ static void op_c(fz_context *ctx, pdf_processor *proc, float x1, float y1, float
 static void op_v(fz_context *ctx, pdf_processor *proc, float x2, float y2, float x3, float y3)
 {
 	if (proc->hidden)
-		add_step(ctx, active, 'v', x2, y2, x3, y3, 0, 0);
+		add_step(ctx, &active->path, 'v', x2, y2, x3, y3, 0, 0);
 	else
 		active->filter.op_v(ctx, proc, x2, y2, x3, y3);
 }
@@ -212,7 +195,7 @@ static void op_v(fz_context *ctx, pdf_processor *proc, float x2, float y2, float
 static void op_y(fz_context *ctx, pdf_processor *proc, float x1, float y1, float x3, float y3)
 {
 	if (proc->hidden)
-		add_step(ctx, active, 'y', x1, y1, x3, y3, 0, 0);
+		add_step(ctx, &active->path, 'y', x1, y1, x3, y3, 0, 0);
 	else
 		active->filter.op_y(ctx, proc, x1, y1, x3, y3);
 }
@@ -220,7 +203,7 @@ static void op_y(fz_context *ctx, pdf_processor *proc, float x1, float y1, float
 static void op_h(fz_context *ctx, pdf_processor *proc)
 {
 	if (proc->hidden)
-		add_step(ctx, active, 'h', 0, 0, 0, 0, 0, 0);
+		add_step(ctx, &active->path, 'h', 0, 0, 0, 0, 0, 0);
 	else
 		active->filter.op_h(ctx, proc);
 }
@@ -228,7 +211,7 @@ static void op_h(fz_context *ctx, pdf_processor *proc)
 static void op_re(fz_context *ctx, pdf_processor *proc, float x, float y, float w, float h)
 {
 	if (proc->hidden)
-		add_step(ctx, active, 'r', x, y, w, h, 0, 0);
+		add_step(ctx, &active->path, 'r', x, y, w, h, 0, 0);
 	else
 		active->filter.op_re(ctx, proc, x, y, w, h);
 }
@@ -238,7 +221,7 @@ static void op_W(fz_context *ctx, pdf_processor *proc)
 	if (proc->hidden)
 	{
 		active->clips = 1;
-		add_step(ctx, active, 'W', 0, 0, 0, 0, 0, 0);
+		add_step(ctx, &active->path, 'W', 0, 0, 0, 0, 0, 0);
 	}
 	else
 		active->filter.op_W(ctx, proc);
@@ -249,7 +232,7 @@ static void op_Wstar(fz_context *ctx, pdf_processor *proc)
 	if (proc->hidden)
 	{
 		active->clips = 1;
-		add_step(ctx, active, '*', 0, 0, 0, 0, 0, 0);
+		add_step(ctx, &active->path, '*', 0, 0, 0, 0, 0, 0);
 	}
 	else
 		active->filter.op_Wstar(ctx, proc);
@@ -259,27 +242,13 @@ static void op_Wstar(fz_context *ctx, pdf_processor *proc)
 static void end_hidden_path(fz_context *ctx, pdf_processor *proc)
 {
 	layer_filter *f = active;
-	int i;
 
-	for (i = 0; f->clips && i < f->path_len; i++)
-	{
-		const float *n = f->path[i].n;
-		switch (f->path[i].op)
-		{
-		case 'm': f->filter.op_m(ctx, proc, n[0], n[1]); break;
-		case 'l': f->filter.op_l(ctx, proc, n[0], n[1]); break;
-		case 'c': f->filter.op_c(ctx, proc, n[0], n[1], n[2], n[3], n[4], n[5]); break;
-		case 'v': f->filter.op_v(ctx, proc, n[0], n[1], n[2], n[3]); break;
-		case 'y': f->filter.op_y(ctx, proc, n[0], n[1], n[2], n[3]); break;
-		case 'h': f->filter.op_h(ctx, proc); break;
-		case 'r': f->filter.op_re(ctx, proc, n[0], n[1], n[2], n[3]); break;
-		case 'W': f->filter.op_W(ctx, proc); break;
-		case '*': f->filter.op_Wstar(ctx, proc); break;
-		}
-	}
 	if (f->clips)
+	{
+		write_steps(ctx, &f->path, &f->filter, proc);
 		f->filter.op_n(ctx, proc);
-	f->path_len = 0;
+	}
+	f->path.len = 0;
 	f->clips = 0;
 }
 
@@ -334,8 +303,7 @@ static void op_DP(fz_context *ctx, pdf_processor *proc, const char *tag, pdf_obj
 		active->filter.op_DP(ctx, proc, tag, raw, cooked);
 }
 
-static int is_text_hidden(fz_context *ctx, void *opaque, int *ucsbuf, int ucslen, fz_matrix trm, fz_matrix ctm, fz_rect bbox,
-	int tr, float ca, float CA)
+static int is_letter_hidden(fz_context *ctx, void *arg, int cid)
 {
 	return active->proc->hidden > 0;
 }
@@ -361,10 +329,11 @@ static pdf_processor *new_layer_filter(fz_context *ctx, pdf_document *doc, pdf_p
 	pdf_processor *proc = pdf_new_sanitize_filter(ctx, doc, chain, struct_parents, transform, options, sanitize);
 	layer_filter *f = active;
 
+	leave_out_letters(ctx, doc, proc, 0, is_letter_hidden, NULL);
 	f->proc = proc;
 	f->filter = *proc;
 	f->len = 0;
-	f->path_len = 0;
+	f->path.len = 0;
 	f->clips = 0;
 	f->descriptions = struct_parents < 0 ? NULL :
 		pdf_lookup_number(ctx, pdf_dict_getp(ctx, pdf_trailer(ctx, doc), "Root/StructTreeRoot/ParentTree"), struct_parents);
@@ -404,7 +373,7 @@ static pdf_processor *new_layer_filter(fz_context *ctx, pdf_document *doc, pdf_p
 // Goes through the content of the page, or of the annotation if there is one; returns whether anything in it is hidden.
 static int filter_content(fz_context *ctx, pdf_page *page, pdf_annot *annot, int removing)
 {
-	pdf_sanitize_filter_options sanitize = { NULL, NULL, is_text_hidden, NULL, NULL };
+	pdf_sanitize_filter_options sanitize = { 0 };
 	pdf_filter_factory filters[2] = { { new_layer_filter, &sanitize }, { NULL, NULL } };
 	pdf_filter_options options = { 0 };
 	layer_filter state = { 0 };
@@ -427,7 +396,7 @@ static int filter_content(fz_context *ctx, pdf_page *page, pdf_annot *annot, int
 	{
 		active = NULL;
 		fz_free(ctx, state.open);
-		fz_free(ctx, state.path);
+		fz_free(ctx, state.path.steps);
 	}
 	fz_catch(ctx)
 		fz_rethrow(ctx);

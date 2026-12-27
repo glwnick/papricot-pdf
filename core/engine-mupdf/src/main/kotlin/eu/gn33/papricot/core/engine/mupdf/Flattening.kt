@@ -18,8 +18,8 @@ import eu.gn33.papricot.core.model.Rect
  * app's ink is drawn through its outline), and stretches a note's icon over its whole rectangle; so it is not used.
  *
  * Only what a reader sees is flattened: what is hidden, seen only when printing, or in optional content stays an
- * annotation. A flattened note takes its thread with it, replies drawn as they are, statuses deleted. Called under the
- * document lock; [flatten] inside a journal operation.
+ * annotation, and so does a mark for redaction. A flattened note takes its thread with it, replies drawn as they are,
+ * statuses deleted. Called under the document lock; [flatten] inside a journal operation.
  */
 internal class Flattening(
     document: PDFDocument,
@@ -56,7 +56,8 @@ internal class Flattening(
         ids?.forEach { id -> annotations.withAnnotation(id) {} }
         val listed = page.annotations.orEmpty().toList()
         try {
-            val reported = listed.filter { it.type !in AnnotationValues.UNREPORTED }
+            // A mark that became part of the page would be seen, but would never be applied to what is under it.
+            val reported = listed.filter { it.type !in AnnotationValues.UNREPORTED && it.type != PDFAnnotation.TYPE_REDACT }
             val named = ids?.toSet()
             val direct = reported.filter { annotation ->
                 content.isShown(annotation) && (named == null || idOf(annotation)?.let { it in named } == true)

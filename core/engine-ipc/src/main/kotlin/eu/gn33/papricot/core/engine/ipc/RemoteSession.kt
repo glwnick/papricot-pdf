@@ -28,6 +28,7 @@ import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.engine.api.NewSignature
 import eu.gn33.papricot.core.engine.api.PageAreaKind
+import eu.gn33.papricot.core.engine.api.PendingRedactions
 import eu.gn33.papricot.core.engine.api.PixelRegion
 import eu.gn33.papricot.core.engine.api.Protection
 import eu.gn33.papricot.core.engine.api.RenderRequest
@@ -91,6 +92,13 @@ internal class RemoteSession(
         val counts = IntArray(HiddenData.entries.size)
         check(null, call { remote.hiddenData(counts) })
         return HiddenData.entries.associateWith { counts[it.ordinal] }.filterValues { it > 0 }
+    }
+
+    override suspend fun pendingRedactions(): PendingRedactions {
+        val counts = IntArray(EngineProtocol.REDACTION_COUNTS)
+        check(null, call { remote.pendingRedactions(counts) })
+        val (marks, pages, titles) = counts
+        return PendingRedactions(marks, pages, titles)
     }
 
     override suspend fun metadata(): DocumentMetadata =

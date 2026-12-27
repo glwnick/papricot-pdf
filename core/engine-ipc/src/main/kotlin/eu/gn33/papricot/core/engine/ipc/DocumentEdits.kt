@@ -32,6 +32,11 @@ internal object DocumentEdits {
                 action = EngineProtocol.EDIT_HIDDEN_DATA
                 kinds = edit.kinds.map { it.ordinal }.toIntArray()
             }
+            is DocumentEdit.ApplyRedactions -> {
+                action = EngineProtocol.EDIT_REDACT
+                cleansTitles = edit.titles
+                kinds = edit.hidden.map { it.ordinal }.toIntArray()
+            }
             is DocumentEdit.PagesEdit -> encodePages(edit, this)
             is DocumentEdit.PageEdit -> throw IllegalArgumentException("An edit of a page: $edit")
         }
@@ -66,6 +71,9 @@ internal object DocumentEdits {
         }
     }
 
+    private fun hiddenDataOf(parcel: DocumentEditParcel): Set<HiddenData> =
+        parcel.kinds.orEmpty().mapTo(HashSet()) { requireNotNull(HiddenData.entries.getOrNull(it)) { "Unknown hidden data: $it" } }
+
     private fun IntArray?.orEmpty() = this ?: IntArray(0)
 
     /** The edit [parcel] says, in a document of [pageCount] pages; one of the wrong shape throws [IllegalArgumentException]. */
@@ -88,9 +96,8 @@ internal object DocumentEdits {
             val (title, author, subject) = texts
             DocumentEdit.SetDetails(title, author, subject, keywords = texts.last())
         }
-        EngineProtocol.EDIT_HIDDEN_DATA -> DocumentEdit.RemoveHiddenData(
-            parcel.kinds.orEmpty().mapTo(HashSet()) { requireNotNull(HiddenData.entries.getOrNull(it)) { "Unknown hidden data: $it" } }
-        )
+        EngineProtocol.EDIT_HIDDEN_DATA -> DocumentEdit.RemoveHiddenData(hiddenDataOf(parcel))
+        EngineProtocol.EDIT_REDACT -> DocumentEdit.ApplyRedactions(parcel.cleansTitles, hiddenDataOf(parcel))
         else -> decodePages(parcel)
     }
 }

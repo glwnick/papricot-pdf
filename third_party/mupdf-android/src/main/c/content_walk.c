@@ -17,7 +17,7 @@
 #define SET_BYTES ((MAX_CODE + 1) / 8)
 
 // How deep forms may lie in each other, and how often one is gone through again because it is shown larger.
-#define MAX_DEPTH 32
+#define MAX_DEPTH 64
 #define MAX_VISITS 8
 // How many forms are gone through in all: only a document made to keep readers busy has more.
 #define MAX_FORMS 1000000
@@ -54,6 +54,8 @@ struct state
 	int placed;
 	// The place of the font, or -1.
 	int face;
+	// The letters shown of a Type 3 font, or NULL.
+	unsigned char *letters;
 };
 
 typedef struct
@@ -85,9 +87,11 @@ struct content_walk
 	fz_hash_table *file_of;
 	// How each form and pattern was gone through, by its number and the font it began with.
 	fz_hash_table *visits;
-	// The numbers of all of these, and of the Type 3 fonts.
+	// The numbers of all of these, and of the Type 3 fonts and gradients.
 	fz_hash_table *seen;
 	fz_hash_table *pictures;
+	// The letters shown of each Type 3 font, by its number.
+	fz_hash_table *letters;
 	int forms;
 	// Part of the content could not be read, so nobody knows all it uses.
 	int unsure;
@@ -122,6 +126,7 @@ content_walk *new_content_walk(fz_context *ctx, pdf_document *doc)
 		walk->visits = fz_new_hash_table(ctx, 256, sizeof(form_key), -1, drop_visit);
 		walk->seen = fz_new_hash_table(ctx, 256, sizeof(int), -1, NULL);
 		walk->pictures = fz_new_hash_table(ctx, 256, sizeof(int), -1, drop_visit);
+		walk->letters = fz_new_hash_table(ctx, 16, sizeof(int), -1, drop_visit);
 	}
 	fz_catch(ctx)
 	{
@@ -155,6 +160,7 @@ void drop_content_walk(fz_context *ctx, content_walk *walk)
 	fz_drop_hash_table(ctx, walk->visits);
 	fz_drop_hash_table(ctx, walk->seen);
 	fz_drop_hash_table(ctx, walk->pictures);
+	fz_drop_hash_table(ctx, walk->letters);
 	pdf_drop_document(ctx, walk->doc);
 	fz_free(ctx, walk);
 }
@@ -510,16 +516,38 @@ static void walk_gs_SMask(fz_context *ctx, pdf_processor *proc, pdf_obj *smask, 
 		walk_form(ctx, (walker *)proc, smask);
 }
 
+// Where the letters shown of the Type 3 font with this number are noted.
+static unsigned char *letters_of(fz_context *ctx, content_walk *walk, int num)
+{
+	unsigned char *letters = fz_hash_find(ctx, walk->letters, &num);
+
+	if (letters || !num)
+		return letters;
+	letters = fz_calloc(ctx, 1, 256 / 8);
+	fz_try(ctx)
+		fz_hash_insert(ctx, walk->letters, &num, letters);
+	fz_catch(ctx)
+	{
+		fz_free(ctx, letters);
+		fz_rethrow(ctx);
+	}
+	return letters;
+}
+
 static void walk_Tf(fz_context *ctx, pdf_processor *proc, const char *name, pdf_font_desc *font, float size)
 {
 	walker *w = (walker *)proc;
 	pdf_obj *dict = w->state_font ? w->state_font : pdf_lookup_resource(ctx, proc->rstack, PDF_NAME(Font), name);
 
 	w->gs->face = -1;
+	w->gs->letters = NULL;
 	if (!font || !dict)
 		return;
 	if (pdf_name_eq(ctx, pdf_dict_get(ctx, dict, PDF_NAME(Subtype)), PDF_NAME(Type3)))
+	{
+		w->gs->letters = letters_of(ctx, w->walk, pdf_to_num(ctx, dict));
 		walk_letters(ctx, w, dict, font);
+	}
 	else
 		w->gs->face = find_face(ctx, w->walk, dict, font);
 }
@@ -530,6 +558,9 @@ static void walk_string(fz_context *ctx, walker *w, unsigned char *text, size_t 
 	font_file *file;
 	size_t at = 0;
 
+	// Each byte is a letter of its own there.
+	for (; w->gs->letters && at < len; at++)
+		add_to(w->gs->letters, text[at]);
 	if (w->gs->face < 0)
 		return;
 	face = &w->walk->faces[w->gs->face];
@@ -583,6 +614,26 @@ static void walk_sc_pattern(fz_context *ctx, pdf_processor *proc, const char *na
 {
 	if (pattern && pattern->contents)
 		walk_pattern(ctx, (walker *)proc, pattern->contents, pattern->resources, pattern->matrix);
+}
+
+static void see_gradient(fz_context *ctx, walker *w, pdf_obj *gradient)
+{
+	int num = pdf_to_num(ctx, gradient);
+
+	if (num)
+		fz_hash_insert(ctx, w->walk->seen, &num, w->walk);
+}
+
+static void walk_sh(fz_context *ctx, pdf_processor *proc, const char *name, fz_shade *shade)
+{
+	see_gradient(ctx, (walker *)proc, pdf_lookup_resource(ctx, proc->rstack, PDF_NAME(Shading), name));
+}
+
+static void walk_sc_shade(fz_context *ctx, pdf_processor *proc, const char *name, fz_shade *shade)
+{
+	pdf_obj *pattern = pdf_lookup_resource(ctx, proc->rstack, PDF_NAME(Pattern), name);
+
+	see_gradient(ctx, (walker *)proc, pdf_dict_get(ctx, pattern, PDF_NAME(Shading)));
 }
 
 static void walk_Do_image(fz_context *ctx, pdf_processor *proc, const char *name, fz_image *image)
@@ -640,6 +691,9 @@ static walker *new_walker(fz_context *ctx, content_walk *walk, fz_matrix ctm, in
 	w->super.op_dquote = walk_dquote;
 	w->super.op_SC_pattern = walk_sc_pattern;
 	w->super.op_sc_pattern = walk_sc_pattern;
+	w->super.op_SC_shade = walk_sc_shade;
+	w->super.op_sc_shade = walk_sc_shade;
+	w->super.op_sh = walk_sh;
 	w->super.op_Do_image = walk_Do_image;
 	w->super.op_Do_form = walk_Do_form;
 	w->walk = walk;
@@ -745,6 +799,16 @@ void walk_object(fz_context *ctx, content_walk *walk, int num)
 		walk->unsure = 1;
 		fz_rethrow(ctx);
 	}
+}
+
+int is_drawn(fz_context *ctx, content_walk *walk, int num)
+{
+	return fz_hash_find(ctx, walk->seen, &num) || fz_hash_find(ctx, walk->pictures, &num);
+}
+
+const unsigned char *drawn_letters(fz_context *ctx, content_walk *walk, int num)
+{
+	return fz_hash_find(ctx, walk->letters, &num);
 }
 
 // Fonts new text in form fields is written with stay whole.

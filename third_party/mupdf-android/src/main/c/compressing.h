@@ -36,6 +36,12 @@ typedef void picture_size_fn(fz_context *ctx, void *arg, int num, float width, f
 void picture_sizes(fz_context *ctx, content_walk *walk, picture_size_fn *fn, void *arg);
 int count_pictures(fz_context *ctx, content_walk *walk);
 
+// Whether anything the walk came to draws the picture, form, pattern or gradient with this number.
+int is_drawn(fz_context *ctx, content_walk *walk, int num);
+
+// The letters shown of the Type 3 font with this number, a bit for each of 256; NULL if there are none.
+const unsigned char *drawn_letters(fz_context *ctx, content_walk *walk, int num);
+
 // Encodes the picture with this number anew: the very same if quality is 0, else as a JPEG with at most width times height
 // pixels where that is worth it. Returns its new length, or 0 if it would not get smaller; it is replaced only if replace.
 size_t encode_picture(fz_context *ctx, pdf_document *doc, int num, int width, int height, int quality, int replace);

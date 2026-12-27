@@ -35,7 +35,7 @@ The pin of an attached file on a page goes with the file.
 What a page draws only while a hidden layer is on is cut out of its content, not covered.
 `hidden_layers.c` runs MuPDF's own sanitizing filter over the page, with one more rule: what is inside marked content of a hidden layer is not copied, neither the marks that name the layer.
 A hidden shape goes with its outline, unless the outline also clips what is drawn after the layer; then it is kept, but not painted.
-Text after a cut keeps its place, and forms and pictures that belong to a hidden layer are not referred to any more.
+Text after a cut keeps its place, also where it is stretched or turned (`shown_text.c`, since ADR 0080), and forms and pictures that belong to a hidden layer are not referred to any more.
 Layers that are shown stay layers.
 A layer the content still asks about ("show this while that layer is off") stays, without its name, and switched off, or what depends on it would vanish or appear.
 

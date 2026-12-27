@@ -32,19 +32,23 @@ internal fun PDFDocument.listsAnnotations(index: Int): Boolean = try {
     false
 }
 
+/** Runs [block] with the dictionary of every annotation of page [index], and its place in the page's list, without loading the page. */
+internal inline fun PDFDocument.forEachAnnotation(index: Int, block: (place: Int, annotation: PDFObject) -> Unit) {
+    if (!listsAnnotations(index)) return
+    findPage(index).using { page ->
+        page.get("Annots").using { annotations ->
+            for (place in 0 until annotations.size()) annotations.get(place).using { if (it.isDictionary) block(place, it) }
+        }
+    }
+}
+
 /**
  * Runs [block] with the dictionary of every form widget of page [index], without loading the page: MuPDF draws the widgets
  * that have no appearance each time it loads one, which takes long in a form of thousands. Under the document lock.
  */
 internal inline fun PDFDocument.forEachWidget(index: Int, block: (PDFObject) -> Unit) {
-    findPage(index).using { page ->
-        page.get("Annots").using { annotations ->
-            for (position in 0 until if (annotations.isArray) annotations.size() else 0) {
-                annotations.get(position).using { annotation ->
-                    if (annotation.isDictionary && annotation.get("Subtype").using { FormValues.nameOf(it) } == "Widget") block(annotation)
-                }
-            }
-        }
+    forEachAnnotation(index) { _, annotation ->
+        if (annotation.get("Subtype").using { FormValues.nameOf(it) } == "Widget") block(annotation)
     }
 }
 

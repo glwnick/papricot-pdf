@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: 2026 The Papricot Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Encodes the pictures of a document anew, smaller (docs/adr/0076-compressing.md).
+// Encodes the pictures of a document anew: smaller (docs/adr/0076-compressing.md), or without what lies under marks
+// (docs/adr/0080-redaction.md).
 //
 // MuPDF has pdf_rewrite_images for that, which is not used: it converts colors, writes the content of every page again, and
 // leaves soft masks as they are. Here a picture's own samples are encoded, whatever their colors mean, and nothing else of the
 // document changes. They are read row by row, so a large scan takes little memory.
 
 #include "compressing.h"
+#include "redacting.h"
 
 #include <limits.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -21,6 +24,13 @@
 #define MAX_JPEG_SIDE 65500
 // Pictures with fewer pixels in one direction are icons, lines and gradients, which a JPEG would blur.
 #define MIN_JPEG_SIDE 32
+// The quality of a JPEG that is coded once more only because part of it goes: what stays is to look the same.
+#define STRUCK_QUALITY 95
+// How much of a pixel a mark must cover to take it.
+#define COVERED_SHARE 0.25
+// Pixels wider or higher than this many points are looked at more closely: at this many places in each direction.
+#define COARSE_PIXEL 2
+#define SIGHTS 8
 // Above this many bytes of samples, the most thorough compression takes too long for what it brings.
 #define MAX_THOROUGH_BYTES (1 << 20)
 // So little is not worth the time to save some of it.
@@ -57,6 +67,13 @@ typedef struct
 	size_t length;
 	// A JPEG 2000 picture, which can only be read as a whole.
 	fz_pixmap *pixmap;
+	// The object the new samples go to: the picture itself, or a copy of it.
+	pdf_obj *target;
+	// What is taken out of it, in pixels from its top left.
+	const area *holes;
+	int hole_len;
+	// Its pixels are shown so large that one can be seen beside a mark that covers a good part of it.
+	int is_coarse;
 } picture;
 
 // The rows of a picture, one after the other.
@@ -65,6 +82,9 @@ typedef struct
 	const picture *pic;
 	fz_stream *stream;
 	int next;
+	// The row before, and the parts of this one that are taken out, two numbers for each.
+	unsigned char *above;
+	int *gaps;
 } row_reader;
 
 // The parameters of the last filter.
@@ -188,7 +208,7 @@ static int describe(fz_context *ctx, picture *pic, int num)
 	is_mask = pdf_dict_get_bool(ctx, pic->dict, PDF_NAME(ImageMask));
 	if (is_mask)
 		pic->bpc = 1;
-	if (pic->coding == CODING_OTHER || pic->w <= 0 || pic->h <= 0 || pdf_dict_get(ctx, pic->dict, PDF_NAME(F)))
+	if ((pic->coding == CODING_OTHER && !pic->hole_len) || pic->w <= 0 || pic->h <= 0 || pdf_dict_get(ctx, pic->dict, PDF_NAME(F)))
 		return 0;
 	obj = pdf_dict_get(ctx, pic->dict, PDF_NAME(ColorSpace));
 
@@ -241,26 +261,168 @@ static void open_rows(fz_context *ctx, row_reader *rows, const picture *pic)
 {
 	memset(rows, 0, sizeof *rows);
 	rows->pic = pic;
+	if (pic->hole_len)
+	{
+		rows->above = fz_calloc(ctx, 1, pic->row_bytes);
+		rows->gaps = fz_malloc_array(ctx, 2 * (size_t)pic->hole_len, int);
+	}
 	if (!pic->pixmap)
 		rows->stream = pdf_open_stream(ctx, pic->dict);
+}
+
+// Finds from which pixel to which the hole takes part of row y; returns 0 if it takes nothing. A pixel goes if a quarter of it is
+// covered: what more of it shows beside the mark tells its color anyway, and it may be a large one, but where marks touch
+// each other, one of them has to take it.
+static int find_gap(const area *hole, int y, int width, int *gap)
+{
+	double top = fmax(y, hole->box.y0), bottom = fmin(y + 1, hole->box.y1), left = INFINITY, right = -INFINITY, least;
+	int i, j;
+
+	if (bottom - top < COVERED_SHARE)
+		return 0;
+	for (i = 0; i < 4; i++)
+	{
+		fz_point p = hole->corners[i], q = hole->corners[(i + 1) % 4];
+		double levels[2] = { top, bottom };
+		if (p.y >= top && p.y <= bottom)
+		{
+			left = fmin(left, p.x);
+			right = fmax(right, p.x);
+		}
+		for (j = 0; j < 2; j++)
+			if ((p.y < levels[j]) != (q.y < levels[j]))
+			{
+				double x = p.x + (levels[j] - p.y) / ((double)q.y - p.y) * ((double)q.x - p.x);
+				left = fmin(left, x);
+				right = fmax(right, x);
+			}
+	}
+	// How much of a pixel's width has to be covered.
+	least = COVERED_SHARE / (bottom - top);
+	left = fmax(left, 0);
+	right = fmin(right, width);
+	if (!(right - left >= least))
+		return 0;
+	gap[0] = (int)floor(left);
+	gap[1] = (int)ceil(right);
+	if (fmin(gap[0] + 1, right) - left < least)
+		gap[0]++;
+	if (right - fmax(gap[1] - 1, left) < least)
+		gap[1]--;
+	return gap[0] < gap[1];
+}
+
+static int compare_gaps(const void *one, const void *other)
+{
+	return ((const int *)one)[0] - ((const int *)other)[0];
+}
+
+// Gives the pixel at to what the one at from has.
+static void copy_pixel(const picture *pic, unsigned char *row, int to, const unsigned char *source, int from)
+{
+	int bits = pic->n * pic->bpc, i;
+
+	if (bits % 8 == 0)
+	{
+		memmove(row + (size_t)to * (bits / 8), source + (size_t)from * (bits / 8), bits / 8);
+		return;
+	}
+	for (i = 0; i < bits; i++)
+	{
+		size_t at = (size_t)to * bits + i, source_at = (size_t)from * bits + i;
+		int bit = source[source_at >> 3] >> (7 - (source_at & 7)) & 1;
+		row[at >> 3] = (row[at >> 3] & ~(1 << (7 - (at & 7)))) | bit << (7 - (at & 7));
+	}
+}
+
+static int is_in_hole(const picture *pic, float x, float y)
+{
+	fz_quad point = fz_make_quad(x, y, x, y, x, y, x, y);
+	int i;
+
+	for (i = 0; i < pic->hole_len; i++)
+		if (areas_meet(&pic->holes[i], &point))
+			return 1;
+	return 0;
+}
+
+// Whether next to nothing of the pixel can be seen beside the holes.
+static int is_out_of_sight(const picture *pic, int x, int y)
+{
+	int i, seen = 0;
+
+	for (i = 0; i < SIGHTS * SIGHTS && seen <= SIGHTS; i++)
+		seen += !is_in_hole(pic, x + (i % SIGHTS + 0.5f) / SIGHTS, y + (i / SIGHTS + 0.5f) / SIGHTS);
+	return seen <= SIGHTS;
+}
+
+// Takes the holes out of the row. What is beside a gap goes on over it, so nothing stands out where part of a pixel still
+// shows; a gap from end to end looks like the row above.
+static void strike_row(row_reader *rows, unsigned char *row)
+{
+	const picture *pic = rows->pic;
+	int *gaps = rows->gaps;
+	int i, x, count = 0, merged = 0;
+
+	for (i = 0; i < pic->hole_len; i++)
+		count += find_gap(&pic->holes[i], rows->next, pic->w, &gaps[2 * count]);
+	qsort(gaps, count, 2 * sizeof *gaps, compare_gaps);
+	for (i = 0; i < count; i++)
+	{
+		if (merged && gaps[2 * i] <= gaps[2 * merged - 1])
+			gaps[2 * merged - 1] = fz_maxi(gaps[2 * merged - 1], gaps[2 * i + 1]);
+		else
+		{
+			gaps[2 * merged] = gaps[2 * i];
+			gaps[2 * merged + 1] = gaps[2 * i + 1];
+			merged++;
+		}
+	}
+	for (i = 0; i < merged; i++)
+	{
+		int from = gaps[2 * i], to = gaps[2 * i + 1];
+		for (x = from; x < to; x++)
+		{
+			if (pic->is_coarse && !is_out_of_sight(pic, x, rows->next))
+				continue;
+			if (from > 0)
+				copy_pixel(pic, row, x, row, from - 1);
+			else if (to < pic->w)
+				copy_pixel(pic, row, x, row, to);
+			else
+				copy_pixel(pic, row, x, rows->above, x);
+		}
+	}
+	memcpy(rows->above, row, pic->row_bytes);
 }
 
 static void read_row(fz_context *ctx, row_reader *rows, unsigned char *row)
 {
 	const picture *pic = rows->pic;
+	size_t len;
 
 	if (pic->pixmap)
 		memcpy(row, pic->pixmap->samples + (size_t)rows->next * pic->pixmap->stride, pic->row_bytes);
-	// Readers make up what is missing in different ways, so such a picture stays as it is.
-	else if (fz_read(ctx, rows->stream, row, pic->row_bytes) < (size_t)pic->row_bytes)
-		fz_throw(ctx, FZ_ERROR_FORMAT, "a picture is cut off");
+	else if ((len = fz_read(ctx, rows->stream, row, pic->row_bytes)) < (size_t)pic->row_bytes)
+	{
+		// Readers make up what is missing in different ways, so such a picture stays as it is, unless that is no choice.
+		if (!pic->hole_len)
+			fz_throw(ctx, FZ_ERROR_FORMAT, "a picture is cut off");
+		memset(row + len, 0, pic->row_bytes - len);
+	}
+	if (pic->hole_len)
+		strike_row(rows, row);
 	rows->next++;
 }
 
 static void close_rows(fz_context *ctx, row_reader *rows)
 {
 	fz_drop_stream(ctx, rows->stream);
+	fz_free(ctx, rows->above);
+	fz_free(ctx, rows->gaps);
 	rows->stream = NULL;
+	rows->above = NULL;
+	rows->gaps = NULL;
 }
 
 static int paeth(int left, int up, int corner)
@@ -552,11 +714,11 @@ static fz_buffer *make_jpeg(fz_context *ctx, const picture *pic, int width, int 
 // Puts data in place of the picture; parms belongs to its filter, if any.
 static void put_data(fz_context *ctx, const picture *pic, fz_buffer *data, pdf_obj *filter, pdf_obj *parms)
 {
-	pdf_update_stream(ctx, pic->doc, pic->dict, data, 1);
-	pdf_dict_put(ctx, pic->dict, PDF_NAME(Filter), filter);
-	pdf_dict_del(ctx, pic->dict, PDF_NAME(DecodeParms));
+	pdf_update_stream(ctx, pic->doc, pic->target, data, 1);
+	pdf_dict_put(ctx, pic->target, PDF_NAME(Filter), filter);
+	pdf_dict_del(ctx, pic->target, PDF_NAME(DecodeParms));
 	if (parms)
-		pdf_dict_put(ctx, pic->dict, PDF_NAME(DecodeParms), parms);
+		pdf_dict_put(ctx, pic->target, PDF_NAME(DecodeParms), parms);
 }
 
 static void put_exact(fz_context *ctx, const picture *pic, fz_buffer *data, int predicted, int fax, int ones_are_black)
@@ -631,20 +793,27 @@ static size_t encode_exact(fz_context *ctx, const picture *pic, size_t limit, in
 	return len;
 }
 
-static void put_jpeg(fz_context *ctx, const picture *pic, fz_buffer *data, int width, int height)
+// Says what the new samples are, in place of what the old ones were.
+static void put_shape(fz_context *ctx, const picture *pic, int width, int height)
 {
-	pdf_dict_put_int(ctx, pic->dict, PDF_NAME(Width), width);
-	pdf_dict_put_int(ctx, pic->dict, PDF_NAME(Height), height);
-	pdf_dict_put_int(ctx, pic->dict, PDF_NAME(BitsPerComponent), 8);
+	pdf_dict_put_int(ctx, pic->target, PDF_NAME(Width), width);
+	pdf_dict_put_int(ctx, pic->target, PDF_NAME(Height), height);
+	pdf_dict_put_int(ctx, pic->target, PDF_NAME(BitsPerComponent), pic->bpc);
 	if (pic->coding == CODING_JPX)
 	{
 		// What readers take from the picture itself, or do not look at, in JPEG 2000.
-		pdf_dict_del(ctx, pic->dict, PDF_NAME(SMaskInData));
-		pdf_dict_del(ctx, pic->dict, PDF_NAME(Decode));
-		if (!pdf_dict_get(ctx, pic->dict, PDF_NAME(ColorSpace)))
-			pdf_dict_put(ctx, pic->dict, PDF_NAME(ColorSpace),
+		pdf_dict_del(ctx, pic->target, PDF_NAME(SMaskInData));
+		pdf_dict_del(ctx, pic->target, PDF_NAME(Decode));
+		if (!pdf_dict_get(ctx, pic->target, PDF_NAME(ColorSpace)))
+			pdf_dict_put(ctx, pic->target, PDF_NAME(ColorSpace),
 				pic->n == 1 ? PDF_NAME(DeviceGray) : pic->n == 3 ? PDF_NAME(DeviceRGB) : PDF_NAME(DeviceCMYK));
 	}
+}
+
+static void put_jpeg(fz_context *ctx, const picture *pic, fz_buffer *data, int width, int height)
+{
+	put_shape(ctx, pic, width, height);
+	pdf_dict_put_int(ctx, pic->target, PDF_NAME(BitsPerComponent), 8);
 	put_data(ctx, pic, data, PDF_NAME(DCTDecode), NULL);
 }
 
@@ -734,7 +903,7 @@ size_t encode_picture(fz_context *ctx, pdf_document *doc, int num, int width, in
 
 	fz_var(len);
 	pic.doc = doc;
-	pic.dict = pdf_new_indirect(ctx, doc, num, 0);
+	pic.dict = pic.target = pdf_new_indirect(ctx, doc, num, 0);
 	fz_try(ctx)
 	{
 		if (describe(ctx, &pic, num) && pic.length >= MIN_LENGTH)
@@ -755,4 +924,203 @@ size_t encode_picture(fz_context *ctx, pdf_document *doc, int num, int width, in
 		return 0;
 	}
 	return len;
+}
+
+/* Taking out what is marked. */
+
+// What a picture says besides its samples, where the whole old one may be.
+static void forget_origins(fz_context *ctx, pdf_obj *dict)
+{
+	static const char *const keys[] = { "Alternates", "OPI", "Metadata", "PieceInfo", "Name", "ID", "Measure", "PtData", "LastModified" };
+	int i;
+
+	for (i = 0; i < (int)nelem(keys); i++)
+		if (pdf_dict_gets(ctx, dict, keys[i]))
+			pdf_dict_dels(ctx, dict, keys[i]);
+}
+
+// The areas in pixels of a picture of this size, of which the first row is the top one.
+static area *holes_in(fz_context *ctx, const area *areas, int count, int width, int height)
+{
+	area *holes = fz_malloc_array(ctx, count, area);
+	int i;
+
+	for (i = 0; i < count; i++)
+		holes[i] = moved_area(&areas[i], fz_make_matrix(width, 0, 0, -height, 0, height));
+	return holes;
+}
+
+static int is_coarse(const picture *pic, float width, float height)
+{
+	return width > COARSE_PIXEL * (float)pic->w || height > COARSE_PIXEL * (float)pic->h;
+}
+
+// The picture without the holes, as an object of its own, its samples as they are; or NULL if this file cannot read it.
+static pdf_obj *strike_samples(fz_context *ctx, pdf_document *doc, pdf_obj *dict, const area *areas, int count, float width, float height)
+{
+	picture pic = { 0 };
+	area *holes = NULL;
+	fz_buffer *jpeg = NULL;
+	pdf_obj *copy = NULL;
+
+	fz_var(holes);
+	fz_var(jpeg);
+	fz_var(copy);
+	pic.doc = doc;
+	pic.dict = dict;
+	pic.hole_len = count;
+	fz_try(ctx)
+	{
+		if (describe(ctx, &pic, pdf_to_num(ctx, dict)) && (pic.coding != CODING_JPEG || is_as_described(ctx, &pic, pdf_to_num(ctx, dict))))
+		{
+			copy = pdf_add_object_drop(ctx, doc, pdf_copy_dict(ctx, dict));
+			pic.target = copy;
+			pic.holes = holes = holes_in(ctx, areas, count, pic.w, pic.h);
+			pic.is_coarse = is_coarse(&pic, width, height);
+			forget_origins(ctx, copy);
+			if ((pic.coding == CODING_JPEG || pic.coding == CODING_JPX) && pic.tones && (pic.n == 1 || pic.n == 3 || pic.n == 4) &&
+				pic.w <= MAX_JPEG_SIDE && pic.h <= MAX_JPEG_SIDE && (int64_t)pic.w * pic.h * pic.n <= MAX_JPEG_SAMPLES)
+			{
+				jpeg = make_jpeg(ctx, &pic, pic.w, pic.h, STRUCK_QUALITY);
+				put_jpeg(ctx, &pic, jpeg, pic.w, pic.h);
+			}
+			else
+			{
+				put_shape(ctx, &pic, pic.w, pic.h);
+				(void) encode_exact(ctx, &pic, SIZE_MAX, 1);
+			}
+		}
+	}
+	fz_always(ctx)
+	{
+		fz_drop_buffer(ctx, jpeg);
+		fz_drop_pixmap(ctx, pic.pixmap);
+		fz_free(ctx, holes);
+	}
+	fz_catch(ctx)
+	{
+		pdf_drop_obj(ctx, copy);
+		fz_rethrow(ctx);
+	}
+	return copy;
+}
+
+// The same from the picture as MuPDF shows it, in plain colors; or NULL if that is no picture but a stencil.
+static pdf_obj *strike_shown(fz_context *ctx, pdf_document *doc, pdf_obj *dict, const area *areas, int count, float width, float height)
+{
+	fz_image *image = pdf_load_image(ctx, doc, dict), *struck = NULL;
+	fz_pixmap *shown = NULL, *plain = NULL;
+	area *holes = NULL;
+	pdf_obj *copy = NULL;
+
+	fz_var(struck);
+	fz_var(shown);
+	fz_var(plain);
+	fz_var(holes);
+	fz_var(copy);
+	fz_try(ctx)
+	{
+		if (!image->imagemask)
+		{
+			picture pic = { 0 };
+			row_reader rows = { 0 };
+			int y;
+			shown = fz_get_pixmap_from_image(ctx, image, NULL, NULL, NULL, NULL);
+			plain = fz_convert_pixmap(ctx, shown, fz_device_rgb(ctx), NULL, NULL, fz_default_color_params, 1);
+			pic.w = plain->w;
+			pic.h = plain->h;
+			pic.n = plain->n;
+			pic.bpc = 8;
+			pic.row_bytes = plain->w * plain->n;
+			pic.pixmap = plain;
+			pic.hole_len = count;
+			pic.holes = holes = holes_in(ctx, areas, count, pic.w, pic.h);
+			pic.is_coarse = is_coarse(&pic, width, height);
+			open_rows(ctx, &rows, &pic);
+			fz_try(ctx)
+				for (y = 0; y < pic.h; y++)
+				{
+					rows.next = y;
+					strike_row(&rows, plain->samples + (size_t)y * plain->stride);
+				}
+			fz_always(ctx)
+				close_rows(ctx, &rows);
+			fz_catch(ctx)
+				fz_rethrow(ctx);
+			struck = fz_new_image_from_pixmap(ctx, plain, NULL);
+			copy = pdf_add_image(ctx, doc, struck);
+		}
+	}
+	fz_always(ctx)
+	{
+		fz_drop_image(ctx, image);
+		fz_drop_image(ctx, struck);
+		fz_drop_pixmap(ctx, shown);
+		fz_drop_pixmap(ctx, plain);
+		fz_free(ctx, holes);
+	}
+	fz_catch(ctx)
+		fz_rethrow(ctx);
+	return copy;
+}
+
+// Strikes the picture or the mask alone; NULL if there is no reading it, so nobody can say what of it is marked.
+static pdf_obj *strike_alone(fz_context *ctx, pdf_document *doc, pdf_obj *dict, const area *areas, int count, float width, float height)
+{
+	pdf_obj *copy = NULL;
+
+	fz_var(copy);
+	fz_try(ctx)
+		copy = strike_samples(ctx, doc, dict, areas, count, width, height);
+	fz_catch(ctx)
+	{
+		fz_rethrow_if(ctx, FZ_ERROR_SYSTEM);
+		fz_report_error(ctx);
+	}
+	if (copy)
+		return copy;
+	fz_try(ctx)
+		copy = strike_shown(ctx, doc, dict, areas, count, width, height);
+	fz_catch(ctx)
+	{
+		fz_rethrow_if(ctx, FZ_ERROR_SYSTEM);
+		fz_report_error(ctx);
+	}
+	return copy;
+}
+
+pdf_obj *strike_picture(fz_context *ctx, pdf_document *doc, pdf_obj *dict, const area *areas, int count, float width, float height)
+{
+	pdf_obj *const keys[] = { PDF_NAME(SMask), PDF_NAME(Mask) };
+	pdf_obj *copy = strike_alone(ctx, doc, dict, areas, count, width, height);
+	pdf_obj *mask = NULL;
+	int i;
+
+	fz_var(mask);
+	fz_var(copy);
+	fz_try(ctx)
+		for (i = 0; copy && i < (int)nelem(keys); i++)
+		{
+			pdf_obj *old = pdf_dict_get(ctx, dict, keys[i]);
+			if (!pdf_is_stream(ctx, old))
+				continue;
+			mask = strike_alone(ctx, doc, old, areas, count, width, height);
+			if (mask)
+				pdf_dict_put(ctx, copy, keys[i], mask);
+			else
+			{
+				pdf_drop_obj(ctx, copy);
+				copy = NULL;
+			}
+			pdf_drop_obj(ctx, mask);
+			mask = NULL;
+		}
+	fz_always(ctx)
+		pdf_drop_obj(ctx, mask);
+	fz_catch(ctx)
+	{
+		pdf_drop_obj(ctx, copy);
+		fz_rethrow(ctx);
+	}
+	return copy;
 }

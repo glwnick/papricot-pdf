@@ -228,7 +228,7 @@ private fun DocumentEdit.withIds(ids: Map<Int, Int>): DocumentEdit {
         is DocumentEdit.FieldEdit -> on(ids[widget.value]?.let(::WidgetId) ?: widget)
         is DocumentEdit.EraseInk, is DocumentEdit.AddStamp, is DocumentEdit.AddOutlineEntries, is DocumentEdit.FlattenAllAnnotations,
         is DocumentEdit.FlattenForm, is DocumentEdit.ResetForm, is DocumentEdit.SetDetails, is DocumentEdit.RemoveHiddenData,
-        is DocumentEdit.PagesEdit,
+        is DocumentEdit.ApplyRedactions, is DocumentEdit.PagesEdit,
         -> this
     }
 }

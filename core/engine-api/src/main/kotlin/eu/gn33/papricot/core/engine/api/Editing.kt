@@ -152,7 +152,8 @@ sealed interface DocumentEdit {
     /**
      * Flattens the annotations [ids] on [page] into its content (docs/adr/0046-outline-stamps-flattening.md): each is drawn
      * as it is now, as part of the page, and is no longer an annotation; notes with their replies and pop-up windows.
-     * Hidden ones and those drawn only when printing are kept as they are. One that is drawn as nothing is only deleted.
+     * Hidden ones and those drawn only when printing are kept as they are, and so are marks for redaction, which wait to be
+     * applied ([ApplyRedactions]). One that is drawn as nothing is only deleted.
      */
     data class FlattenAnnotations(override val page: PageIndex, val ids: List<AnnotationId>) : PageEdit {
         init {
@@ -251,6 +252,16 @@ sealed interface DocumentEdit {
             require(kinds.isNotEmpty()) { "Nothing to remove" }
         }
     }
+
+    /**
+     * Takes what lies under the document's marks for redaction ([eu.gn33.papricot.core.model.AnnotationKind.Redact]) out of it
+     * (docs/adr/0080-redaction.md), with the marks, whose areas are filled with their inner color, or black: text letter by letter,
+     * parts of pictures and shapes, and whole annotations, links and form fields, whose value is then shown nowhere. What lies
+     * beside a mark stays as it is. With [titles], text that was marked is also left out of the titles in the outline and of
+     * the document's details, and [hidden] goes as [RemoveHiddenData] takes it out. The next save writes the document in full,
+     * without its earlier versions. Without any marks nothing changes and it is no step to undo.
+     */
+    data class ApplyRedactions(val titles: Boolean = false, val hidden: Set<HiddenData> = emptySet()) : DocumentEdit
 
     /**
      * Adds [entries] to the document's outline (its table of contents), in their order, under a top-level entry titled
@@ -403,6 +414,7 @@ object AnnotationKinds {
         AnnotationKind.StrikeOut,
         AnnotationKind.Ink,
         AnnotationKind.PageText,
+        AnnotationKind.Redact,
     )
 }
 

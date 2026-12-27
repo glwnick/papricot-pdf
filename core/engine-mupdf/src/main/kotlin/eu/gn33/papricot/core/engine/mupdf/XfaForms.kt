@@ -50,6 +50,9 @@ internal object XfaForms {
         if (!document.withForm { catalog, _ -> isAllThereIs(catalog) }) dropUnlessSigned(document)
     }
 
+    /** Takes the XFA form out of [document], signed or not, unless it is all there is to show. */
+    fun dropUnlessNeeded(document: PDFDocument) = document.withForm { catalog, form -> if (!isAllThereIs(catalog)) drop(form) }
+
     /** Whether the XFA form of [document] has scripts and is not all there is to show, so that it can go with them. */
     fun hasScripts(document: PDFDocument): Boolean = document.withForm { catalog, form ->
         if (isAllThereIs(catalog)) return@withForm false

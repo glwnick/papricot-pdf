@@ -28,6 +28,8 @@ internal class TextLayoutReader(
     private val structured: Boolean,
     private val aborted: () -> Boolean,
     private val toModel: (FitzQuad) -> Quad,
+    /** Whether to read the letters as drawn, rather than the words that stand for them. */
+    private val asDrawn: Boolean = false,
 ) : StructuredTextWalker {
     private val layout = TextLayout.Builder()
     private val line = mutableListOf<LineChar>()
@@ -35,7 +37,7 @@ internal class TextLayoutReader(
     private var direction = FitzPoint(1f, 0f)
 
     fun read(page: Page): TextLayout {
-        val text = page.toStructuredText(if (structured) STRUCTURED else SEGMENTED)
+        val text = page.toStructuredText((if (structured) STRUCTURED else SEGMENTED) + if (asDrawn) AS_DRAWN else "")
         try {
             text.walk(this)
             writeLine()
@@ -119,6 +121,7 @@ internal class TextLayoutReader(
 
     private companion object {
         const val SEGMENTED = "segment"
+        const val AS_DRAWN = ",ignore-actualtext"
 
         /** MuPDF segments only pages without structure. */
         const val STRUCTURED = "structured,segment"

@@ -16,7 +16,7 @@ internal class HiddenAnnotations(private val document: PDFDocument, private val 
     fun count(): Map<HiddenData, Int> {
         val counts = HashMap<HiddenData, Int>()
         for (page in 0 until pageCount) {
-            forEachOf(page) { _, annotation ->
+            document.forEachAnnotation(page) { _, annotation ->
                 val kind = kindOf(annotation)
                 if (kind != null && annotation.get("StateModel").using { it.isNull }) counts[kind] = (counts[kind] ?: 0) + 1
             }
@@ -39,8 +39,8 @@ internal class HiddenAnnotations(private val document: PDFDocument, private val 
         val gone = HashSet<Int>()
         val pages = (0 until pageCount).filter { page ->
             val going = HashSet<Int>()
-            forEachOf(page) { place, annotation ->
-                if (!goes(page, place, annotation)) return@forEachOf
+            document.forEachAnnotation(page) { place, annotation ->
+                if (!goes(page, place, annotation)) return@forEachAnnotation
                 going += place
                 if (annotation.isIndirect) gone += annotation.asIndirect()
             }
@@ -56,15 +56,6 @@ internal class HiddenAnnotations(private val document: PDFDocument, private val 
             document.newArray().using { left ->
                 for (place in 0 until list.size()) if (place !in places) list.get(place).using(left::append)
                 if (left.size() > 0) holder.put(ANNOTATIONS, left) else holder.delete(ANNOTATIONS)
-            }
-        }
-    }
-
-    private inline fun forEachOf(page: Int, block: (place: Int, annotation: PDFObject) -> Unit) {
-        if (!document.listsAnnotations(page)) return
-        document.findPage(page).using { holder ->
-            holder.get(ANNOTATIONS).using { list ->
-                for (place in 0 until list.size()) list.get(place).using { if (it.isDictionary) block(place, it) }
             }
         }
     }

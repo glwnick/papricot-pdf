@@ -21,4 +21,6 @@ parcelable DocumentEditParcel {
     boolean scripts;
     /** The kinds of hidden data to remove, as ordinals of HiddenData. */
     @nullable int[] kinds;
+    /** Whether titles lose what was redacted too. */
+    boolean cleansTitles;
 }

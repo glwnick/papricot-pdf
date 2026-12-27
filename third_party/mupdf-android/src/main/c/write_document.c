@@ -10,6 +10,8 @@
 // It must also stay protected as it is when only the written file gets another protection (docs/adr/0074-password-protection.md):
 // MuPDF puts the new one, or none, in the open document too, whose text and pictures are still read with the old one.
 //
+// Nor may MuPDF repair a document with edits while it writes it, as a repair reads the file anew and drops every edit.
+//
 // The linker sends the binding's calls of pdf_write_document here (--wrap in build.gradle.kts), so MuPDF stays unmodified.
 
 #include "mupdf/fitz.h"
@@ -56,7 +58,7 @@ void __wrap_pdf_write_document(fz_context *ctx, pdf_document *doc, fz_output *ou
 {
 	pdf_write_options opts;
 	pdf_journal *journal;
-	int changed_sections, sections, old_style;
+	int changed_sections, sections, old_style, may_repair;
 
 	// A signature is finished only by a save that counts as one, and that document is given up right after it.
 	if (!doc || !in_opts || pdf_has_unsaved_sigs(ctx, doc))
@@ -73,10 +75,17 @@ void __wrap_pdf_write_document(fz_context *ctx, pdf_document *doc, fz_output *ou
 		changed_sections = doc->num_incremental_sections;
 		sections = doc->num_xref_sections;
 		doc->journal = NULL;
+		// Written in full, every object is read, also those nothing refers to. The others were read before the first edit
+		// (DanglingReferences), so what cannot be read now is missed by nobody and is left out.
+		may_repair = changed_sections > 0 && !doc->repair_attempted;
+		if (may_repair)
+			doc->repair_attempted = 1;
 		fz_try(ctx)
 			write_whole(ctx, doc, out, in_opts);
 		fz_always(ctx)
 		{
+			if (may_repair)
+				doc->repair_attempted = 0;
 			doc->journal = journal;
 			// Counted as saved, the changes would stay where an undo no longer reaches them.
 			if (doc->num_xref_sections == sections)

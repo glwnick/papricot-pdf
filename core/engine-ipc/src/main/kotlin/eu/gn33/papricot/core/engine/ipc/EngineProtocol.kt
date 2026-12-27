@@ -63,6 +63,10 @@ internal object EngineProtocol {
     const val EDIT_BLANK_PAGE = 18
     const val EDIT_DETAILS = 19
     const val EDIT_HIDDEN_DATA = 20
+    const val EDIT_REDACT = 21
+
+    /** How many counts pendingRedactions gives. */
+    const val REDACTION_COUNTS = 3
 
     /** Page label styles in PageLabelsReply: the names the PDF format uses, as characters. */
     private val LABEL_STYLES = mapOf(

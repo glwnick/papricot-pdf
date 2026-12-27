@@ -89,6 +89,8 @@ internal class PageAnnotations(
         val annotation = page.createAnnotation(AnnotationValues.typeOf(content.kind))
         try {
             annotation.creationDate = now
+            // What other programs leave where they apply the mark; without a color they leave nothing to be seen.
+            if (content.kind == AnnotationKind.Redact) annotation.getObject().using { RedactionMark.blacken(document, it) }
             write(document, annotation, content, now)
             val id = checkNotNull(idOf(annotation)) { "A new annotation has no object of its own" }
             return id to coverOf(annotation)

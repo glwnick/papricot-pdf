@@ -32,6 +32,7 @@ import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.HiddenData
 import eu.gn33.papricot.core.engine.api.NewSignature
 import eu.gn33.papricot.core.engine.api.PageAreaKind
+import eu.gn33.papricot.core.engine.api.PendingRedactions
 import eu.gn33.papricot.core.engine.api.Protection
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
@@ -314,7 +315,7 @@ class MuPdfSession internal constructor(
     override suspend fun textLayout(page: PageIndex): TextLayout = onPage(page, damagedIsFatal = true) { loaded, abort ->
         val origin = loaded.bounds
         val structured = isStructureReadable ?: StructureNames.areReadable(document) { abort.requested }?.also { isStructureReadable = it }
-        TextLayoutReader(structured == true, { abort.requested }) { it.toModel(origin) }.read(loaded)
+        TextLayoutReader(structured == true, { abort.requested }, { it.toModel(origin) }).read(loaded)
     }
 
     override suspend fun search(page: PageIndex, query: SearchQuery): List<SearchHit> =
@@ -347,6 +348,11 @@ class MuPdfSession internal constructor(
     override suspend fun hiddenData(): Map<HiddenData, Int> = access(cancellable = true) {
         val pdf = document as? PDFDocument ?: return@access emptyMap()
         readingAll { HiddenDataRemoval(pdf, pageCount, editableJournal.earlierVersions) { pages.toEdit(pdf, it) }.find() }
+    }
+
+    override suspend fun pendingRedactions(): PendingRedactions = access(cancellable = true) {
+        val pdf = document as? PDFDocument ?: return@access PendingRedactions.None
+        readingAll { Redactions(pdf, pageCount) { pages.toEdit(pdf, it) }.pending() }
     }
 
     override suspend fun pageLabels(): PageLabels = access(cancellable = true) { abort ->
@@ -382,7 +388,7 @@ class MuPdfSession internal constructor(
             (if (scripts == FormScripts.Off) make() else setup.scriptLimit(make)).also { result ->
                 result.changes.forEach { displayLists.retire(it.page.value) }
                 // The pages loaded still list the fields, or the annotations, that went.
-                if (edit is DocumentEdit.FlattenForm || edit is DocumentEdit.RemoveHiddenData) pages.letGo()
+                if (edit is DocumentEdit.FlattenForm || result.hiddenDataRemoved) pages.letGo()
                 saves.edited(result)?.let { count -> currentPageCount = count }
             }
         }

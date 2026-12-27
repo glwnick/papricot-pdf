@@ -187,6 +187,8 @@ class EditLogFormatTest {
             EditStep.Edit(DocumentEdit.SetDetails("A title 📚", "", "כותרת", "one, two")),
             EditStep.Edit(DocumentEdit.RemoveHiddenData(setOf(HiddenData.Scripts, HiddenData.EarlierVersions))),
             EditStep.Edit(DocumentEdit.RemoveHiddenData(HiddenData.entries.toSet())),
+            EditStep.Edit(DocumentEdit.ApplyRedactions()),
+            EditStep.Edit(DocumentEdit.ApplyRedactions(titles = true, hidden = setOf(HiddenData.Details, HiddenData.Links))),
             EditStep.Edit(DocumentEdit.FlattenForm),
             EditStep.Edit(DocumentEdit.MovePages(listOf(PageIndex(4), PageIndex(1)), before = 7)),
             EditStep.Edit(DocumentEdit.RotatePages(listOf(PageIndex(2)), quarterTurns = 3)),

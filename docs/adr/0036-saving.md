@@ -47,6 +47,7 @@ MuPDF also reads files with bytes before their `%PDF-` header, but its stream wr
   The engine says so when the document opens (`DocumentInfo.savedInFull`: it was repaired, or has bytes before its header) and the viewer asks when that is set and one of its signature fields is signed (`signedCount`).
   Every way into editing goes through `SignatureConsent.startEditing` in the viewer, which asks once per opened document ("Edit a signed document?"); an edit before the reader accepted is refused, so no tool can skip the question.
   MuPDF may also find damage later, while reading a page, and repair the document then; from that moment it saves in full.
+  It may not do so while it writes a document with edits, as a repair reads the file anew and drops them all: writing in full reads every object, and an unreadable one that no page reaches set that off (`write_document.c`, `DanglingReferencesTest`).
   So every `EditState` says whether a save now writes in full (`savesInFull`), and before saving a signed document whose reader was not asked yet, the viewer asks the engine and, if so, asks the reader first ("Save a signed document?") and makes the same save again once they accept.
 - **Printing** sends the original file only while the document has never been edited in this viewer; after an edit it prints the pages as drawn (ADR 0028).
 

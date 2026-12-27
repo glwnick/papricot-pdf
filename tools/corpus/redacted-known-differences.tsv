@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: 2026 The Papricot Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
+# Corpus files check-redacted.py finds a difference in that is explained: the file, then why.
+pdfium/bug_452455.pdf	a damaged stream of the original holds the end of the original file, with nothing of what was marked in it
+pdfium/bug_972518.pdf	a damaged stream of the original holds the end of the original file, with nothing of what was marked in it
+pdfium/weblinks.pdf	its font is missing from the file, so PDFium sets the text in another width than MuPDF and has other words under the marks
+verapdf/PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-b.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-c.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-f.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-fail-g.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-2b/6.2 Graphics/6.2.10 Transparency/veraPDF test suite 6-2-10-t06-pass-a.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-2b/6.2 Graphics/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t01-fail-f.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-2b/6.2 Graphics/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t02-pass-d.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-2b/6.2 Graphics/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t02-pass-f.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-4/6.1 File structure/6.1.6 Stream objects/6.1.6.1 General/veraPDF test suite 6-1-6-1-t01-fail-a.pdf	a damaged stream of the original holds the end of the original file, with nothing of what was marked in it
+verapdf/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t01-fail-f.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t02-pass-d.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t02-pass-f.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t04-fail-f.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-4/6.2 Graphics/6.2.4 Colour spaces/6.2.4.3 Uncalibrated -Device colour spaces/veraPDF test suite 6-2-4-3-t04-fail-r.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t06-fail-b.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t06-fail-c.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t06-fail-f.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t06-fail-g.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_A-4/6.2 Graphics/6.2.9 Transparency/veraPDF test suite 6-2-9-t06-pass-a.pdf	a pattern fills the whole page, and what surrounds a mark on every side stays as the page's background
+verapdf/PDF_UA-1/7.2 Text/7.2-t22-fail-a.pdf	the marked word is also the name of a kind of structure, /Figure

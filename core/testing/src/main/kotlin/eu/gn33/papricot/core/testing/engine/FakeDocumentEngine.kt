@@ -30,6 +30,7 @@ import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.PageChange
 import eu.gn33.papricot.core.engine.api.PagesChange
 import eu.gn33.papricot.core.engine.api.PagesPlan
+import eu.gn33.papricot.core.engine.api.PendingRedactions
 import eu.gn33.papricot.core.engine.api.Protection
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
@@ -439,12 +440,13 @@ class FakeDocumentEngine : DocumentEngine {
             if (outcome.refused || outcome.question != null) return EditResult(emptyList(), editState(), scripts = outcome)
             return synchronized(edits) {
                 val step = when (edit) {
+                    is DocumentEdit.RemoveHiddenData, is DocumentEdit.ApplyRedactions ->
+                        Step.takingOut(edit, holds, redactions, pagesWithFlattened)
                     DocumentEdit.FlattenAllAnnotations -> flattenAll()
                     is DocumentEdit.AddOutlineEntries -> {
                         require(edit.entries.all { it.page.value < pageCount }) { "An outline entry goes outside the document" }
                         outline.withEntries(edit)?.let { Step(emptyList(), Snapshot(outline = outline), Snapshot(outline = it)) }
                     }
-                    is DocumentEdit.RemoveHiddenData -> Step.ofRemoval(holds, edit.kinds, pagesNow)
                     is DocumentEdit.SetDetails ->
                         metadata.with(edit).takeIf { it != metadata }?.let {
                             Step(emptyList(), Snapshot(besides = Besides(metadata)), Snapshot(besides = Besides(it)))
@@ -468,10 +470,18 @@ class FakeDocumentEngine : DocumentEngine {
             }
         }
 
+        private val redactions: FakeRedactions get() = FakeRedactions(pagesWithFlattened, metadata)
+
+        override suspend fun pendingRedactions(): PendingRedactions {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            return synchronized(edits) { redactions.pending() }
+        }
+
         private val holds: FakeHiddenData
             get() {
                 val leavesBehind = undoSteps.isNotEmpty() && !savesWithoutRemains
-                return FakeHiddenData(pagesNow.pages, metadata, hiddenData, leavesBehind)
+                return FakeHiddenData(pagesWithFlattened.pages, metadata, hiddenData, leavesBehind)
             }
 
         override suspend fun hiddenData(): Map<HiddenData, Int> {
@@ -487,13 +497,16 @@ class FakeDocumentEngine : DocumentEngine {
             labels,
         )
 
+        /** As [pagesNow], with what was flattened part of the pages, so it goes and turns with them. */
+        private val pagesWithFlattened: FakePages
+            get() = pagesNow.let { now ->
+                now.copy(pages = now.pages.mapIndexed { i, page -> page.copy(boxes = page.boxes + flattenedByPage[i]) })
+            }
+
         private fun editPages(edit: DocumentEdit.PagesEdit): EditResult {
             val plan = PagesPlan.of(edit, pageCount)
             if (plan == null && edit !is DocumentEdit.RotatePages) return EditResult(emptyList(), state())
-            // What was flattened is part of the page from here on, so it goes and turns with it.
-            val before = pagesNow.let { now ->
-                now.copy(pages = now.pages.mapIndexed { i, page -> page.copy(boxes = page.boxes + flattenedByPage[i]) })
-            }
+            val before = pagesWithFlattened
             val copied = mutableListOf<Int>()
             val foreign = if (edit is DocumentEdit.InsertPages) savedDocuments.pagesOf(edit) else null
             val after = before.after(edit, plan, foreign) { nextId++.also(copied::add) }
@@ -560,14 +573,16 @@ class FakeDocumentEngine : DocumentEngine {
 
         /** Flattens every annotation, as the real engine: what each covered changes; null if there are none. */
         private fun flattenAll(): Step? {
-            val pages = annotationsByPage.indices.filter { annotationsByPage[it].isNotEmpty() }
+            // Marks for redaction wait to be applied.
+            val parts = annotationsByPage.map { all -> all.partition { it.content.kind == AnnotationKind.Redact } }
+            val pages = parts.indices.filter { parts[it].second.isNotEmpty() }
             if (pages.isEmpty()) return null
             return Step(
-                pages.map { page -> PageChange(PageIndex(page), annotationsByPage[page].map { coverOf(it.content) }) },
+                pages.map { page -> PageChange(PageIndex(page), parts[page].second.map { coverOf(it.content) }) },
                 Snapshot(pages.associateWith { annotationsByPage[it] }, pages.associateWith { flattenedByPage[it] }),
                 Snapshot(
-                    pages.associateWith { emptyList() },
-                    pages.associateWith { flattenedByPage[it] + flattenedBoxes(annotationsByPage[it], emptyList()) },
+                    pages.associateWith { parts[it].first },
+                    pages.associateWith { flattenedByPage[it] + flattenedBoxes(parts[it].second, emptyList()) },
                 ),
             )
         }
@@ -840,13 +855,33 @@ class FakeDocumentEngine : DocumentEngine {
         val changesOutline: Boolean get() = after.outline != null || pages?.order?.isUnchanged == false
 
         companion object {
+            /** The step that takes out what [edit] says; null if the document has none of it. */
+            fun takingOut(edit: DocumentEdit, holds: FakeHiddenData, redactions: FakeRedactions, pages: FakePages): Step? = when (edit) {
+                is DocumentEdit.RemoveHiddenData -> ofRemoval(holds, edit.kinds, pages)
+                is DocumentEdit.ApplyRedactions -> redactions.applied(edit)?.let { ofRedactions(redactions, it, holds.listed) }
+                else -> error("Takes nothing out: $edit")
+            }
+
             /** The step that takes [kinds] out of what the document [holds] on [pages] and besides them; null if it has none. */
-            fun ofRemoval(holds: FakeHiddenData, kinds: Set<HiddenData>, pages: FakePages): Step? {
+            private fun ofRemoval(holds: FakeHiddenData, kinds: Set<HiddenData>, pages: FakePages): Step? {
                 if (holds.found().keys.none(kinds::contains)) return null
                 val left = holds.without(kinds)
                 fun snapshot(data: FakeHiddenData) =
                     Snapshot(besides = Besides(data.metadata, data.listed), pages = pages.copy(pages = data.pages))
                 return Step(left.changesFrom(holds), snapshot(holds), snapshot(left))
+            }
+
+            /** The step from what a document holds [before] its marks are applied, with [listed] besides, to what is left [after]. */
+            private fun ofRedactions(before: FakeRedactions, after: FakeRedactions.Made, listed: Map<HiddenData, Int>): Step {
+                val changesOutline = after.pages.outline != before.pages.outline
+                fun snapshot(pages: FakePages, metadata: DocumentMetadata, listed: Map<HiddenData, Int>) =
+                    Snapshot(outline = pages.outline.takeIf { changesOutline }, besides = Besides(metadata, listed), pages = pages)
+                val left = FakeHiddenData(after.pages.pages, after.metadata, listed).without(after.hidden)
+                return Step(
+                    left.changesFrom(FakeHiddenData(before.pages.pages, before.metadata, listed)),
+                    snapshot(before.pages, before.metadata, listed),
+                    snapshot(after.pages.copy(pages = left.pages), left.metadata, left.listed),
+                )
             }
 
             /** The step from the widgets of every page, [before], to those [made] gives, with the changes it gives. */

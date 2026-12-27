@@ -123,6 +123,12 @@ internal class EngineSessionBinder(val session: MuPdfSession, private val source
         for ((kind, count) in session.hiddenData()) if (kind.ordinal < counts.size) counts[kind.ordinal] = count
     }
 
+    override fun pendingRedactions(counts: IntArray): Int = call {
+        val pending = session.pendingRedactions()
+        val values = intArrayOf(pending.marks, pending.pages, pending.titles)
+        for (place in counts.indices.intersect(values.indices)) counts[place] = values[place]
+    }
+
     override fun text(page: Int): TextReply {
         val reply = TextReply()
         reply.error = call { reply.text = session.text(PageIndex(page)) }

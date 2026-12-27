@@ -145,6 +145,10 @@ if $run_device_tests; then
   echo "==> Files without hidden data on all connected devices (docs/adr/0075-removing-hidden-data.md)"
   python3 -I tools/corpus/check-sanitized.py
 
+  # CorpusRedactionTest took out what lies under marks on corpus files; other programs must find nothing of it any more.
+  echo "==> Redacted files on all connected devices (docs/adr/0080-redaction.md)"
+  python3 -I tools/corpus/check-redacted.py
+
   # CorpusCompressionTest made corpus files smaller; other readers must find the same text in them and nearly the same looks.
   echo "==> Compressed files on all connected devices (docs/adr/0076-compressing.md)"
   python3 -I tools/corpus/check-compressed.py

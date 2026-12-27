@@ -16,6 +16,7 @@ import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.testing.engine.bytes
 import eu.gn33.papricot.core.testing.engine.openOrFail
@@ -111,6 +112,33 @@ class DanglingReferencesTest {
             assertThat(document.countObjects()).isEqualTo(count)
         } finally {
             document.destroy()
+        }
+    }
+
+    /**
+     * Written in full, every object of the file is read, also those nothing refers to; if MuPDF repaired the file over such a one
+     * then, it would lose every edit and write the document as it was. Seen in the corpus's `pdfium/bug_757705.pdf`.
+     */
+    @Test
+    fun editsSurviveABrokenObjectNothingReachesWhenWrittenInFull() = runTest {
+        val saved = File.createTempFile("broken-", ".pdf", InstrumentationRegistry.getInstrumentation().targetContext.cacheDir)
+        try {
+            MuPdfDocumentEngine().openOrFail(ByteArraySource("broken.pdf", unreachableBrokenObject())).use { session ->
+                val outline = DocumentEdit.OutlineEntry("Added", PAGE)
+                val _ = session.edit(DocumentEdit.AddOutlineEntries("Notes", listOf(outline)))
+                val _ = session.edit(DocumentEdit.InsertBlankPage(before = 1, PageSize(100f, 100f)))
+                val _ = session.edit(DocumentEdit.InsertBlankPage(before = 1, PageSize(100f, 100f)))
+                val _ = session.edit(DocumentEdit.DeletePages(listOf(PageIndex(1))))
+                val access = RandomAccessFile(saved, "rw")
+                assertThat(session.save(FileDescriptorFile(saved.name, access.fd, access)).incremental).isFalse()
+                assertThat(session.outline()).hasSize(1)
+            }
+            MuPdfDocumentEngine().openOrFail(ByteArraySource(saved.name, saved.readBytes())).use { session ->
+                assertThat(session.outline()).hasSize(1)
+                assertThat(session.info.pageCount).isEqualTo(2)
+            }
+        } finally {
+            val _ = saved.delete()
         }
     }
 

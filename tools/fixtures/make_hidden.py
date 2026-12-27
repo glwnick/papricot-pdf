@@ -8,10 +8,10 @@ Two pages (A4) with a line of text each, and in every place a document can hold 
 starts with "Secret-" and the kind of data it is: details, scripts, attachments, layers, thumbnails, private (what apps keep for
 themselves), versions, links and comments. tools/corpus/check-sanitized.py searches files for them.
 
-The awkward places: both pages share their resources; hidden text stands between shown words on one line; a form shown on
-the page holds hidden text; one text shows only while the hidden layer is off; a hidden drawing is described in the
-document's structure, as are a link and a comment; a script goes on to another action, which stays; and an earlier version of
-page 2 is still in the file, before an update.
+The awkward places: both pages share their resources; hidden text stands between shown words on one line, one line
+stretched and another turned; a form shown on the page holds hidden text; one text shows only while the hidden layer
+is off; a hidden drawing is described in the document's structure, as are a link and a comment; a script goes on to
+another action, which stays; and an earlier version of page 2 is still in the file, before an update.
 
     python3 -I tools/fixtures/make_hidden.py core/testing/src/main/assets/papricot-fixtures
 """
@@ -44,6 +44,8 @@ PAGE_1 = """/P << /MCID 0 >> BDC BT /F1 18 Tf 72 760 Td (Before ) Tj
 /Figure << /MCID 1 >> BDC /OC /Off BDC 0.8 g 72 600 100 80 re f BT /F1 12 Tf 0 g 80 640 Td (Secret-layers-figure) Tj ET EMC EMC
 /OC /WhileOff BDC BT /F1 18 Tf 0 g 72 560 Td (Shown while the layer is off) Tj ET EMC
 /OC /On BDC BT /F1 18 Tf 72 520 Td (On a layer that is shown) Tj ET EMC
+q BT /F1 14 Tf 60 Tz 2 Tc 72 480 Td (Narrow ) Tj /OC /Off BDC [(Secret-lay) -300 (ers-narrow )] TJ EMC (and on) Tj ET
+BT /F1 14 Tf 0.9 0.4 -0.4 0.9 320 400 Tm (Turned ) Tj /OC /Off BDC (Secret-layers-turned ) Tj EMC (and on) Tj ET Q
 q /HiddenForm Do Q q /Form Do Q q /OC /Off BDC 50 0 0 50 300 600 cm /Image Do EMC Q
 """
 PAGE_2 = "BT /F1 18 Tf 72 760 Td (Page two) Tj ET\n"
