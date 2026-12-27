@@ -5,7 +5,7 @@ Papricot parses untrusted documents with native code, so security reports are ta
 ## Reporting a vulnerability
 
 Please do not open a public issue for a security problem.
-Once the repository is published, use its private vulnerability reporting feature ("Report a vulnerability" on the Security tab).
+Use the repository's private vulnerability reporting feature ("Report a vulnerability" on the Security tab).
 Include the app version, Android version and device, and, if possible, a PDF that triggers the problem.
 Only share sample files you are allowed to share, and never real personal documents.
 

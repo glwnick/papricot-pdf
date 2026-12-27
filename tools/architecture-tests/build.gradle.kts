@@ -16,5 +16,6 @@ tasks.withType<Test>().configureEach {
             include("**/*.kt", "**/*.kts")
             exclude("**/build/**", "**/.gradle/**", "third_party/mupdf/**")
         },
+        rootProject.file("docs/testing.md"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)
 }

@@ -140,6 +140,15 @@ interface IEngineSession {
         in @nullable String openPassword, in @nullable String ownerPassword, in int[] denied, in @nullable String currentOwner,
         in ParcelFileDescriptor target);
 
+    /** Sets found[0] to whether anything but links lies over the pages; returns an error code. */
+    int hasMoreThanPages(out boolean[] found);
+
+    /**
+     * Writes the document into target for a printer, with its annotations or without, by way of work, both empty private files
+     * open for reading and writing (docs/adr/0028-print.md). Returns an error code.
+     */
+    int writeForPrint(in ParcelFileDescriptor work, in ParcelFileDescriptor target, boolean annotations);
+
     /**
      * Writes the document into work, an empty private file open for reading and writing, to make it smaller there while this
      * session goes on as before (docs/adr/0076-compressing.md).

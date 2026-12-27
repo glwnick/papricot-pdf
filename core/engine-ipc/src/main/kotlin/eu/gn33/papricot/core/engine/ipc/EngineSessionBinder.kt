@@ -391,6 +391,16 @@ internal class EngineSessionBinder(val session: MuPdfSession, private val source
         if (error == EngineProtocol.OK && !allowed) EngineProtocol.ERROR_OWNER_ONLY else error
     }
 
+    override fun hasMoreThanPages(found: BooleanArray): Int = call { found[0] = session.hasMoreThanPages() }
+
+    /** The caller owns the files, and this process their descriptors, which are closed here. */
+    override fun writeForPrint(work: ParcelFileDescriptor, target: ParcelFileDescriptor, annotations: Boolean): Int =
+        FileDescriptorFile("work", work.fileDescriptor, work).use { made ->
+            FileDescriptorFile("print", target.fileDescriptor, target).use { file ->
+                call { session.writeForPrint(made, file, annotations) }
+            }
+        }
+
     /** The caller owns the file [work] refers to; this process closes its descriptor with the compression. */
     override fun startCompressing(work: ParcelFileDescriptor): CompressionReply {
         val reply = CompressionReply()

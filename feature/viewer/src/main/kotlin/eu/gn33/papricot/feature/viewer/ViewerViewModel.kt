@@ -335,8 +335,8 @@ class ViewerViewModel internal constructor(
                 (mutableState.value as? ViewerUiState.Showing)?.let { places.keep(copy, it.document.filedPlace) }
             }.also { this.file = it }
             val asked = askedOf(late, changes, runtime).also { this.search = it.search }
-            val print = printOf(ready.name, reading, resources, changes)
-            val contents = DocumentContents(reading, viewModelScope, workDispatcher, asked, print, changes.pageVersions)
+            val prints = printsOf(ready.name, reading, resources, changes, PrintFiles(tools.files, workDispatcher))
+            val contents = DocumentContents(reading, viewModelScope, workDispatcher, asked, prints, changes.pageVersions)
             val document = ShownDocument(file, renderer, previews, sizes.estimated(), contents, ready.place)
             shows.start(ShownPages(document, renderer, previews, sizes, bookmarks, KeptThumbnail(openHistory, session, ::thumbnailUri)))
             document.haveYetToTell(session.info, newsOnceShown)
@@ -475,13 +475,19 @@ class ViewerSettings(
 class NewFiles(val folders: DocumentFolders = DocumentFolders.None, val shared: SharedFiles = SharedFiles.None)
 
 /**
- * Prints the document [name] open in [session]: its original file, read through [opened], if it can go as it is, else
- * its pages rendered (docs/adr/0028-print.md).
+ * Prints the document [name] open in [session]: its original file, read through [opened], if it can go as it is, else a copy
+ * made in [files] (docs/adr/0028-print.md).
  */
-private fun printOf(name: String, session: DocumentSession, opened: OpenResources?, changes: DocumentChanges): DocumentPrint {
-    val original = opened?.takeIf { PrintPlan.sendsOriginal(session.info) }?.let { OriginalFile(it::readSource) }
+private fun printsOf(
+    name: String,
+    session: DocumentSession,
+    opened: OpenResources?,
+    changes: DocumentChanges,
+    files: PrintFiles,
+): DocumentPrints {
+    val original = opened?.takeIf { PrintPlan.sendsOriginal(session.info) }?.let { PrintableFile(it::readSource) }
     // An edited document no longer is its original file (docs/adr/0036-saving.md).
-    return DocumentPrint(PrintPlan.jobName(name), session, original, JpegStripEncoder) { !changes.everEdited }
+    return DocumentPrints(PrintPlan.jobName(name), session, original, files, JpegStripEncoder) { !changes.everEdited }
 }
 
 /** Reads [session] in [scope] once the pages on screen are drawn ([untilIdle]), telling [onDied] if the engine stops. */

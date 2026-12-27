@@ -8,7 +8,6 @@ import com.artifex.mupdf.fitz.StructuredText
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.TextLayout
-import kotlin.math.hypot
 
 /** A character of a line, a code point, and where it is, in points from the page's top left. */
 internal class LineChar(val code: Int, val quad: Quad)
@@ -45,8 +44,7 @@ internal class TextLayoutReader(
     }
 
     override fun beginLine(mode: Int, direction: Point) {
-        // MuPDF makes a line of every character of a vertical one, which are joined again here.
-        if (!isVertical || mode != VERTICAL) writeLine()
+        writeLine()
         isVertical = mode == VERTICAL
         this.direction = direction
     }
@@ -59,16 +57,8 @@ internal class TextLayoutReader(
             Character.isWhitespace(code) || Character.isISOControl(code) -> ' '.code
             else -> code
         }
-        val quad = NativeLetters.quad(places, at, origin.x, origin.y).let { if (isVertical) it.inVerticalLine().lowerOnTheRight() else it }
-        if (isVertical && line.isNotEmpty() && !quad.continues(line.last().quad)) writeLine()
+        val quad = NativeLetters.quad(places, at, origin.x, origin.y).let { if (isVertical) it.lowerOnTheRight() else it }
         line += LineChar(shown, quad)
-    }
-
-    /** MuPDF takes the advance of most vertical fonts the wrong way round, which puts a character where the next one is. */
-    private fun Quad.inVerticalLine(): Quad {
-        val advance = (upperRight.x - upperLeft.x) * direction.x + (upperRight.y - upperLeft.y) * direction.y
-        fun mirrored(start: Point, end: Point) = Point(2 * end.x - start.x, 2 * end.y - start.y)
-        return if (advance < 0) copy(upperLeft = mirrored(upperLeft, upperRight), lowerLeft = mirrored(lowerLeft, lowerRight)) else this
     }
 
     /**
@@ -82,12 +72,6 @@ internal class TextLayoutReader(
         val lowerSide = (lowerLeft.x - upperLeft.x) * alongY - (lowerLeft.y - upperLeft.y) * alongX
         if (lowerSide >= 0) return this
         return Quad(upperLeft = lowerLeft, upperRight = lowerRight, lowerLeft = upperLeft, lowerRight = upperRight)
-    }
-
-    /** Whether this comes right after [last] in a vertical line. */
-    private fun Quad.continues(last: Quad): Boolean {
-        val size = hypot(upperLeft.x - lowerLeft.x, upperLeft.y - lowerLeft.y)
-        return hypot(upperLeft.x - last.upperRight.x, upperLeft.y - last.upperRight.y) < size * MAX_GAP
     }
 
     private fun writeLine() {
@@ -109,9 +93,6 @@ internal class TextLayoutReader(
         /** MuPDF segments only pages without structure. */
         private const val STRUCTURED = "structured,segment"
         private const val VERTICAL = 1
-
-        /** Between the characters of a vertical line, as a share of their size. */
-        private const val MAX_GAP = 0.5f
 
         /** What Unicode has for a character that is not known. */
         private const val UNKNOWN = 0xFFFD

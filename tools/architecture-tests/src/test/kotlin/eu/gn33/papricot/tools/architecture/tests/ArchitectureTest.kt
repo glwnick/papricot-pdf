@@ -99,6 +99,14 @@ class ArchitectureTest {
         assertThat(offenders.map { it.path }).isEmpty()
     }
 
+    /** What the app promises is listed with the tests that prove it, so a test that is renamed or removed must be missed there. */
+    @Test
+    fun theTestsNamedInTheTestingGuideExist() {
+        val named = TEST_NAME.findAll(File(SourceFile.root, TESTING_GUIDE).readText()).map { it.groupValues[1] }.toSet()
+        assertThat(named.size).isAtLeast(50)
+        assertThat(named - files.map { it.path.substringAfterLast('/').removeSuffix(".kt") }.toSet()).isEmpty()
+    }
+
     /** A Kotlin file with its location expressed in this repository's terms. */
     private class SourceFile(declaration: KoFileDeclaration) {
         val path: String = relativePath(declaration.path)
@@ -110,7 +118,7 @@ class ArchitectureTest {
         val expectedPackagePrefix: String = OWN_PACKAGE + module.replace(':', '.').replace('-', '.')
 
         companion object {
-            private val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
+            val root: File = generateSequence(File("").absoluteFile) { it.parentFile }
                 .first { File(it, "settings.gradle.kts").isFile && File(it, "gradle/libs.versions.toml").isFile }
 
             fun relativePath(path: String): String = File(path).relativeTo(root).invariantSeparatorsPath
@@ -126,6 +134,8 @@ class ArchitectureTest {
 
     private companion object {
         const val OWN_PACKAGE = "eu.gn33.papricot"
+        const val TESTING_GUIDE = "docs/testing.md"
+        val TEST_NAME = Regex("""`(\w+(?:Test|Contract))`""")
         const val MATERIAL3 = "androidx.compose.material3"
         val BUTTON_NAMES = listOf("Button", "TextButton", "FilledTonalButton", "OutlinedButton", "ElevatedButton")
         val MATERIAL_BUTTONS = BUTTON_NAMES.map { "$MATERIAL3.$it" }

@@ -15,11 +15,21 @@ import android.print.PrintDocumentAdapter
 import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.util.Log
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.graphics.createBitmap
 import eu.gn33.papricot.core.engine.api.RenderedPixels
+import eu.gn33.papricot.core.ui.DialogButtons
+import eu.gn33.papricot.core.ui.PlainButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -33,19 +43,46 @@ import java.io.FileOutputStream
 import java.io.IOException
 
 /**
- * Prints [document] from Android's print dialog (docs/adr/0028-print.md); null on a device that cannot print, whose
- * menu has no "Print…". Needs an activity's context, as Android's print dialog does.
+ * Prints [document] from Android's print dialog (docs/adr/0028-print.md), once the reader said whether its annotations, if it
+ * has any, are printed too; null on a device that cannot print, whose menu has no "Print…". Needs an activity's context, as
+ * Android's print dialog does.
  */
 @Composable
 internal fun rememberPrint(document: ShownDocument): (() -> Unit)? {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isAsking by rememberSaveable(document) { mutableStateOf(false) }
+    val prints = document.contents.prints
+    if (isAsking) {
+        PrintAnnotationsDialog(dismiss = { isAsking = false }) { annotations ->
+            isAsking = false
+            context.print(prints.job(annotations))
+        }
+    }
     return remember(context, document) {
         if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_PRINTING)) {
-            { context.print(document.contents.print) }
+            { val _ = scope.launch { if (prints.hasAnnotations()) isAsking = true else context.print(prints.job()) } }
         } else {
             null
         }
     }
+}
+
+/** Asks whether the annotations are printed too, and [print]s with them or without. */
+@Composable
+internal fun PrintAnnotationsDialog(dismiss: () -> Unit, print: (annotations: Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(stringResource(R.string.viewer_print_annotations_title)) },
+        text = { Text(stringResource(R.string.viewer_print_annotations_text)) },
+        confirmButton = {
+            DialogButtons {
+                PlainButton(onClick = dismiss) { Text(stringResource(R.string.viewer_cancel)) }
+                PlainButton(onClick = { print(false) }) { Text(stringResource(R.string.viewer_print_without)) }
+                PlainButton(onClick = { print(true) }) { Text(stringResource(R.string.viewer_print_with)) }
+            }
+        },
+    )
 }
 
 private fun Context.print(print: DocumentPrint) {
@@ -77,8 +114,8 @@ internal class DocumentPrintAdapter(private val print: DocumentPrint, private va
             .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
             .setPageCount(print.pageCount)
             .build()
-        // Rendered pages depend on the paper and the resolution; the original file does not.
-        val changed = !print.sendsOriginal &&
+        // Rendered pages depend on the paper and the resolution; a whole file does not.
+        val changed = print.dependsOnPaper &&
             (oldAttributes?.mediaSize != newAttributes.mediaSize || oldAttributes?.resolution != newAttributes.resolution)
         callback.onLayoutFinished(info, changed)
     }
@@ -118,11 +155,15 @@ internal class DocumentPrintAdapter(private val print: DocumentPrint, private va
         cancellationSignal.setOnCancelListener { job.cancel() }
     }
 
-    override fun onFinish() = scope.cancel()
+    override fun onFinish() {
+        scope.cancel()
+        print.close()
+    }
 
     private fun message(failure: PrintFailure): String = when (failure) {
         is PrintFailure.PageDamaged -> context.getString(R.string.viewer_print_page_damaged, failure.number)
         is PrintFailure.EngineStopped -> context.getString(R.string.viewer_print_engine_stopped)
+        is PrintFailure.AnnotationsKept -> context.getString(R.string.viewer_print_annotations_kept)
         is PrintFailure.Unreadable -> context.getString(R.string.viewer_print_unreadable)
     }
 

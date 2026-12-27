@@ -8,6 +8,7 @@ Status: accepted, 2026-11-26.
 Writing our own JNI layer would be large, error-prone native code.
 MuPDF ships official Java bindings (`com.artifex.mupdf.fitz`, JNI in `platform/java/jni/`), built by `:third_party:mupdf-android`.
 This ADR records what was checked in the actual 1.28.6 source, not from memory.
+Version 1.28.7 (vendored since 2026-12-27) changes nothing in the bindings but `StructuredText.search`, which no longer crashes (ADR 0022).
 
 ## Coverage found in the 1.28.6 bindings
 

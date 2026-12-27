@@ -223,6 +223,11 @@
     </plurals>
     <string name="viewer_missing_show">Show fields</string>
     <string name="viewer_missing_save">Save anyway</string>
+    <string name="viewer_print_annotations_title">Print the annotations too?</string>
+    <string name="viewer_print_annotations_text">This document has comments, drawings or other marks on its pages.</string>
+    <string name="viewer_print_without">Leave out</string>
+    <string name="viewer_print_with">Print them</string>
+    <string name="viewer_print_annotations_kept">The annotations couldn’t be left out. Try again, or print the document with them.</string>
     <string name="viewer_print_page_damaged">Page %1$d is damaged and can’t be printed.</string>
     <string name="viewer_print_engine_stopped">The PDF engine stopped while preparing the pages. Try again.</string>
     <string name="viewer_print_unreadable">The file can’t be read any more. Open it again to print it.</string>

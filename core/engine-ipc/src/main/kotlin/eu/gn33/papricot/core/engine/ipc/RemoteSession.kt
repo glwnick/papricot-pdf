@@ -362,6 +362,25 @@ internal class RemoteSession(
         return true
     }
 
+    override suspend fun hasMoreThanPages(): Boolean {
+        val found = BooleanArray(1)
+        check(null, call { remote.hasMoreThanPages(found) })
+        return found.single()
+    }
+
+    override suspend fun writeForPrint(work: WritableDocumentFile, target: WritableDocumentFile, annotations: Boolean) {
+        require(work is FileDescriptorFile && target is FileDescriptorFile) { "The isolated engine writes only into file descriptors" }
+        val error = withContext(NonCancellable) {
+            call {
+                ParcelFileDescriptor.dup(work.fileDescriptor).use { made ->
+                    ParcelFileDescriptor.dup(target.fileDescriptor).use { remote.writeForPrint(made, it, annotations) }
+                }
+            }
+        }
+        if (error == EngineProtocol.ERROR_NOT_WRITTEN) throw IOException("The document cannot be written for a printer")
+        check(null, error)
+    }
+
     override suspend fun startCompressing(work: WritableDocumentFile): Compression {
         require(work is FileDescriptorFile) { "The isolated engine writes only into a file descriptor" }
         return openUninterruptibly(Dispatchers.IO, close = Compression::close) {

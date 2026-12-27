@@ -1,6 +1,6 @@
 # ADR 0028: Printing
 
-Status: accepted, 2026-12-08 (Phase 1 item 22).
+Status: accepted, 2026-12-08 (Phase 1 item 22); what is sent changed on 2026-12-27 (Phase 4 item 21), as told below.
 
 ## Context
 
@@ -12,10 +12,16 @@ The spooler and the print services then read that PDF with their own parsers (th
 
 ### What is sent
 
-- **The original file, when any reader can take it as it is**: a PDF (the engine knows its version) that is not encrypted and was not repaired to open.
+- **The original file, when any reader shows it as the app does**: a PDF (the engine knows its version) that is not encrypted, was not repaired to open and is not edited, with nothing but links over its pages (`hasMoreThanPages`).
   The bytes go as they are, so the printout is the document itself, with its vector text and images at the printer's full resolution, and nothing is parsed in the app's process.
   The adapter reports every page written, and the spooler removes the pages the reader did not choose, as it does for every app that prints a file.
-- **Rendered pages otherwise**: an encrypted file (the spooler and many print services cannot open it, and one opened with a password must not leave the app still needing it), a damaged file that the engine repaired (other parsers may fail on it or show it differently), and any format other than PDF in the future.
+- **A copy made for the printer otherwise** (`DocumentPrinting.writeForPrint`): in it, annotations, what is filled into a form and the look of digital signatures are part of the pages, and it has no password.
+  The printer's reader is Android's own, and it left annotations and filled fields out of the printout: on Android 9 all of them, on Android 17 those without a drawing of their own (`PrintEndToEndTest` showed it with files of other apps).
+  The copy is as sharp as the document, so an encrypted, repaired or edited one now prints with its text as text too, where it used to be rendered.
+  What is only for the screen stays off the paper: an empty place to sign, and a button that does not say it is to be printed.
+  The engine writes the document into one private file, opens that, flattens it with the same code as the tools do (ADR 0046, ADR 0054) and writes it anew, without anything that was left out, into a second one, which it checks; the open document, its unsaved edits and undo steps are not touched.
+  The copy is made once, when the print dialog first asks for pages, and goes when the dialog is done with it.
+- **Rendered pages where no copy can be made**: a page too damaged to change, no room for the files, and any format other than PDF in the future.
   The engine renders only the pages asked for, and the app writes them into a new PDF of images, one page for each page at the page's own size.
 - **Rendered pages are sharp on paper and light in memory**: each page renders at the printer's resolution (300 dpi at most, 300 dpi when the printer does not say) for the size it will have on the chosen paper, fitted to it unturned as the print dialog lays it out (the reader turns the paper with the dialog's orientation), so a poster printed on A4 is not rendered at poster size.
   A page renders in strips of at most 4 megapixels, each encoded as a JPEG (quality 90) and written at once, so a page never needs more than 16 MB of pixels, and a long document streams to the spooler instead of collecting in memory, as `android.graphics.pdf.PdfDocument` would (it keeps every page until it writes the file).
@@ -25,6 +31,10 @@ The spooler and the print services then read that PDF with their own parsers (th
 - **Pages print in their own colors**: reading modes change how pages are drawn on screen (ADR 0025), not the document.
 - **The document's restriction on printing is not enforced**, as the restriction on copying is not (ADR 0027): the reader has the file, and any other app would print it.
   The properties sheet still tells the reader about it.
+
+- **The reader decides about annotations**: a document with comments, drawings, marks or attached files asks "Print the annotations too?" before the print dialog opens.
+  Left out, they are deleted from the copy; form fields are printed either way, as they are the document's own.
+  If that copy cannot be made, the print dialog says so, rather than printing what the reader wanted left out.
 
 ### In the viewer
 
@@ -39,17 +49,22 @@ The spooler and the print services then read that PDF with their own parsers (th
 
 - Readers get the printout their printer would make from the file itself whenever that is safe, and a faithful raster otherwise.
 - Rendered printouts lose vector sharpness and selectable text; 300 dpi is the usual resolution of office printers, and text at that resolution reads as printed text.
-- A 300-page encrypted document makes a file of a few hundred megabytes for the spooler; it is written page by page as the spooler asks.
-- Annotations print as the engine draws them on screen in rendered printouts, and as the printer's parser draws them in original ones.
+- A document whose pages have to be rendered makes a large file for the spooler, a few hundred megabytes for 300 pages; it is written page by page as the spooler asks.
+- A copy needs twice the document's size in private storage for as long as the print dialog is open; a plain document without annotations or fields needs none.
+- The copy of a protected document has no password, as what the print spooler is given never could have one; it stays in private storage, and one left by a stopped app is removed when the app starts.
+- Annotations and fields print as the engine draws them on screen, whatever the printer's reader makes of them.
 
 ## Tests
 
 - JVM: `DocumentPrintTest` (original or rendered for each kind of document, page ranges, zoom on paper, strips) and `ImagePdfWriterTest` (the file's structure and cross-reference offsets).
-- Device, from outside the app (`:e2e`): `PrintEndToEndTest` prints through the real print dialog to a print service of the test app (`TestPrintService`), which keeps the PDF it receives, and checks its pages: the original file's bytes for a plain document, and for an encrypted one a chosen range of rendered pages, each with its size and the mark that tells which page it is.
+- Device, from outside the app (`:e2e`): `PrintEndToEndTest` prints through the real print dialog to a print service of the test app (`TestPrintService`), which keeps the PDF it receives, and checks its pages, each with its size and the mark that tells which page it is: of a plain and an encrypted document, of one with annotations, printed and left out, and of a filled form.
+- Device: `DocumentPrintingContract` for every engine, `MuPdfDocumentPrintingTest` for signatures and buttons, `PrintAnnotationsTest` for the question and rendered pages, and `CorpusPrintingTest`, which writes the 437 corpus files with annotations or fields for a printer and compares their pages with what is shown.
 
 ## Alternatives considered
 
 - **Always rendered pages**: simple, but blurs vector text and makes large files for documents any printer could take as they are.
-- **Having the engine write a decrypted or repaired copy of the PDF**: vector quality for every document, but it needs saving in the engine (Phase 2), leaves a decrypted copy of a protected document for other parsers, and a repaired file may still trouble them.
+- **Having the engine write a copy of the PDF** was put aside in Phase 1, as the engine could not save yet; it is what is done since Phase 4.
+- **Rendering every document with annotations**: right too, but blurs the text of the whole document for one comment.
+- **Extracting all pages into a new document** (ADR 0067) for the copy: leaves out the look of signatures, which copied pages must not have but a printout must.
 - **`android.graphics.pdf.PdfDocument` for rendered pages**: keeps every page in memory until the file is written, which a long document on a low-end phone cannot afford.
 - **`PrintHelper` from AndroidX**: prints bitmaps or nothing; it has no page ranges or original files.

@@ -23,35 +23,29 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Prints a document (docs/adr/0028-print.md): writes the PDF the print dialog asks for, either the [original] file as it
- * is, when there is one to send, or the pages asked for, rendered by [session] and encoded by [encoder].
- * [name] is the print job's name.
+ * One print job of a document (docs/adr/0028-print.md), called [name]: writes the PDF the print dialog asks for, either the file
+ * [source] has to send, or the pages asked for, rendered by [session] and encoded by [encoder]. [close] it once it is over.
  */
 internal class DocumentPrint(
     val name: String,
     private val session: DocumentSession,
-    original: OriginalFile?,
+    private val source: PrintSource,
     private val encoder: StripEncoder,
-    /** Whether the document still is its original file: not once it is edited (docs/adr/0036-saving.md). */
-    private val isOriginal: () -> Boolean = { true },
-) {
-    private val original = original
-        get() = field?.takeIf { isOriginal() }
-
+) : AutoCloseable {
     /** How many pages there are to print now. */
     val pageCount: Int get() = session.pageCount
 
-    /** Whether the original file is sent, whatever the paper; rendered pages depend on it. */
-    val sendsOriginal: Boolean get() = original != null
+    /** Whether what is sent depends on the paper, as rendered pages do, or that is not known yet. */
+    val dependsOnPaper: Boolean get() = !source.isFile
 
     /**
      * Writes the pages in [ranges] (zero-based, as the print framework gives them) to [out], for [paper] at [dpi] if the
      * print dialog says what they are, and returns the pages written: every page ([PrintPlan.ALL_PAGES]) for the
-     * original file, which the print dialog cuts down itself. Throws [PrintFailure] if the document cannot be read, and
+     * whole file, which the print dialog cuts down itself. Throws [PrintFailure] if the document cannot be read, and
      * [IOException] if [out] cannot be written.
      */
     suspend fun write(ranges: List<IntRange>, paper: PrintPaper?, dpi: Int?, out: OutputStream): List<IntRange> {
-        val file = original
+        val file = source.file()
         if (file != null) {
             copy(file, out)
             return listOf(PrintPlan.ALL_PAGES)
@@ -63,13 +57,15 @@ internal class DocumentPrint(
         return PrintPlan.ranges(pages)
     }
 
-    private suspend fun copy(original: OriginalFile, out: OutputStream) {
+    override fun close() = source.close()
+
+    private suspend fun copy(file: PrintableFile, out: OutputStream) {
         val chunk = ByteArray(COPY_CHUNK_BYTES)
         var position = 0L
         while (true) {
             currentCoroutineContext().ensureActive()
             val count = try {
-                original.read(position, chunk)
+                file.read(position, chunk)
             } catch (e: IOException) {
                 throw PrintFailure.Unreadable(e)
             }
@@ -118,8 +114,8 @@ internal class DocumentPrint(
     }
 }
 
-/** The bytes of the file a document was opened from. */
-internal fun interface OriginalFile {
+/** The bytes of a file that is printed as it is. */
+internal fun interface PrintableFile {
     /** Reads into [buffer] from [position]: the number of bytes read, or -1 at the end. Throws [IOException] if it cannot. */
     fun read(position: Long, buffer: ByteArray): Int
 }
@@ -138,6 +134,9 @@ internal sealed class PrintFailure(cause: Throwable? = null) : Exception(cause) 
     class PageDamaged(val number: Int) : PrintFailure()
 
     class EngineStopped(cause: Throwable) : PrintFailure(cause)
+
+    /** The document could not be written without its annotations, which the reader wanted left out. */
+    class AnnotationsKept : PrintFailure()
 
     /** The file could not be read, or the document was closed. */
     class Unreadable(cause: Throwable) : PrintFailure(cause)

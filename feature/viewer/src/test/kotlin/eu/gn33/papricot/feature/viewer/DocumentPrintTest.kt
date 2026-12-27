@@ -4,13 +4,20 @@
 package eu.gn33.papricot.feature.viewer
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
+import eu.gn33.papricot.core.engine.api.ByteArraySource
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.RenderRequest
 import eu.gn33.papricot.core.engine.api.RenderedPixels
+import eu.gn33.papricot.core.model.Annotation
+import eu.gn33.papricot.core.model.AnnotationContent
+import eu.gn33.papricot.core.model.AnnotationId
+import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.DocumentSecurity
 import eu.gn33.papricot.core.model.Encryption
 import eu.gn33.papricot.core.model.EncryptionMethod
+import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.PdfVersion
 import eu.gn33.papricot.core.model.Rect
@@ -18,14 +25,19 @@ import eu.gn33.papricot.core.testing.engine.FakeBox
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
+import eu.gn33.papricot.core.testing.engine.FormsDocument
 import eu.gn33.papricot.core.testing.engine.openOrFail
+import eu.gn33.papricot.core.testing.storage.MemoryFiles
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import kotlin.math.max
@@ -33,6 +45,9 @@ import kotlin.math.min
 import kotlin.random.Random
 
 class DocumentPrintTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
     private val engine = FakeDocumentEngine()
     private lateinit var session: DocumentSession
 
@@ -40,6 +55,7 @@ class DocumentPrintTest {
     fun closeAndCheck() {
         if (::session.isInitialized) session.close()
         engine.assertNoLeaks()
+        assertWithMessage("private files left behind").that(folder.root.list()).isEmpty()
     }
 
     @Test
@@ -111,7 +127,7 @@ class DocumentPrintTest {
         val print = print(FakeDocument(List(3) { FakePage() }), original = { position, buffer -> read(bytes, position, buffer) })
         val out = ByteArrayOutputStream()
         val written = print.write(listOf(1..1), PrintPaper(8_500, 11_000), dpi = 300, out)
-        assertThat(print.sendsOriginal).isTrue()
+        assertThat(print.dependsOnPaper).isFalse()
         assertThat(out.toByteArray()).isEqualTo(bytes)
         // The print dialog takes out the pages not chosen.
         assertThat(written).containsExactly(PrintPlan.ALL_PAGES)
@@ -136,7 +152,7 @@ class DocumentPrintTest {
             FakePage(size = PageSize(842f, 595f)),
             FakePage(size = PageSize(612f, 792f)),
         )
-        val print = print(FakeDocument(pages), original = null)
+        val print = print(noPdf(pages), original = null)
         val out = ByteArrayOutputStream()
         val written = print.write(listOf(1..2), PrintPaper(8_500, 11_000), dpi = 300, out)
         assertThat(written).containsExactly(1..2)
@@ -154,7 +170,7 @@ class DocumentPrintTest {
 
     @Test
     fun aDamagedPageSaysWhichItIs() = runTest {
-        val print = print(FakeDocument(listOf(FakePage(), FakePage(damaged = true))), original = null)
+        val print = print(noPdf(listOf(FakePage(), FakePage(damaged = true))), original = null)
         val failure = failureOf { print.write(listOf(PrintPlan.ALL_PAGES), null, null, ByteArrayOutputStream()) }
         assertThat((failure as PrintFailure.PageDamaged).number).isEqualTo(2)
     }
@@ -166,7 +182,7 @@ class DocumentPrintTest {
             rendering.complete(Unit)
             awaitCancellation()
         }
-        val print = print(FakeDocument(listOf(FakePage())), original = null)
+        val print = print(noPdf(listOf(FakePage())), original = null)
         var outcome: Throwable? = null
         val write = launch { outcome = failureOf { print.write(listOf(0..0), null, null, ByteArrayOutputStream()) } }
         rendering.await()
@@ -179,9 +195,7 @@ class DocumentPrintTest {
 
     @Test
     fun aMistakeOfTheAppIsNotReportedAsTheDocumentsFault() = runTest {
-        session = engine.openOrFail(FakeDocument(listOf(FakePage())).asSource())
-        val failing = StripEncoder { error("Cannot encode") }
-        val print = DocumentPrint("fake.pdf", session, original = null, failing)
+        val print = prints(noPdf(listOf(FakePage())), original = null, encoder = { error("Cannot encode") }).job()
         val failure = failureOf { print.write(listOf(0..0), null, null, ByteArrayOutputStream()) }
         assertThat(failure).isInstanceOf(IllegalStateException::class.java)
         assertThat(failure).isNotInstanceOf(PrintFailure::class.java)
@@ -196,6 +210,82 @@ class DocumentPrintTest {
         ).isInstanceOf(PrintFailure.Unreadable::class.java)
     }
 
+    @Test
+    fun whatIsOverThePagesGoesAsPartOfThemInACopy() = runTest {
+        val prints = prints(FakeDocument(listOf(MARKED)), original = { _, _ -> error("Other readers may leave the mark out") })
+        assertThat(prints.hasAnnotations()).isTrue()
+        assertThat(copyOf(prints.job())).isEqualTo(Copy(pages = 1, overPages = 0, middle = "#00ff00"))
+    }
+
+    @Test
+    fun annotationsAreLeftOutIfTheReaderSaysSo() = runTest {
+        val copy = copyOf(prints(FakeDocument(listOf(MARKED)), original = null).job(annotations = false))
+        assertThat(copy).isEqualTo(Copy(pages = 1, overPages = 0, middle = "#ffffff"))
+    }
+
+    @Test
+    fun aFormAndAnEditedDocumentGoAsACopyToo() = runTest {
+        val unread = PrintableFile { _, _ -> error("The file does not show what is printed") }
+        val form = prints(FormsDocument.fake, original = unread)
+        assertThat(form.hasAnnotations()).isFalse()
+        assertThat(copyOf(form.job()).overPages).isEqualTo(0)
+        session.close()
+        assertThat(copyOf(prints(FakeDocument(listOf(FakePage())), original = unread, isOriginal = false).job()).pages).isEqualTo(1)
+    }
+
+    @Test
+    fun aDocumentThatCannotBeCopiedIsRenderedWithItsAnnotationsOnly() = runTest {
+        val prints = prints(FakeDocument(listOf(FakePage(), MARKED.copy(damaged = true))), original = null)
+        val out = ByteArrayOutputStream()
+        val print = prints.job()
+        assertThat(print.write(listOf(0..0), null, null, out)).containsExactly(0..0)
+        assertThat(print.dependsOnPaper).isTrue()
+        print.close()
+        assertThat(out.toString(Charsets.ISO_8859_1.name())).contains("/Count 1")
+
+        val without = prints.job(annotations = false)
+        assertThat(
+            failureOf { without.write(listOf(0..0), null, null, ByteArrayOutputStream()) }
+        ).isInstanceOf(PrintFailure.AnnotationsKept::class.java)
+        without.close()
+    }
+
+    @Test
+    fun aCopyIsMadeOnceAndGoesWithThePrintJob() = runTest {
+        val print = prints(FakeDocument(listOf(MARKED)), original = null).job()
+        assertThat(print.dependsOnPaper).isTrue()
+        val (first, second) = List(2) { ByteArrayOutputStream().also { print.write(listOf(PrintPlan.ALL_PAGES), null, null, it) } }
+        assertThat(second.toByteArray()).isEqualTo(first.toByteArray())
+        assertThat(print.dependsOnPaper).isFalse()
+        assertThat(folder.root.list()).hasLength(1)
+        print.close()
+        assertThat(folder.root.list()).isEmpty()
+        // One the print dialog still asks for is not kept either.
+        val _ = failureOf { print.write(listOf(PrintPlan.ALL_PAGES), null, null, ByteArrayOutputStream()) }
+    }
+
+    /** A copy sent to a printer: how many annotations and fields are over its pages, and the color of the middle of page one. */
+    private data class Copy(val pages: Int, val overPages: Int, val middle: String)
+
+    /** The document [print] sends, whose files are gone afterwards. */
+    private suspend fun copyOf(print: DocumentPrint): Copy {
+        val out = ByteArrayOutputStream()
+        assertThat(print.write(listOf(0..0), PrintPaper(8_500, 11_000), dpi = 300, out)).containsExactly(PrintPlan.ALL_PAGES)
+        print.close()
+        return engine.openOrFail(ByteArraySource("copy.pdf", out.toByteArray())).use { copy ->
+            val pages = (0 until copy.pageCount).map(::PageIndex)
+            val request = RenderRequest.wholePage(pages.first(), copy.pageSize(pages.first()), zoom = 1f)
+            Copy(
+                pages.size,
+                pages.sumOf { copy.annotations(it).size + copy.formWidgets(it).size },
+                copy.render(request).use { DescribingEncoder.encode(it) }.decodeToString().substringAfter(' '),
+            )
+        }
+    }
+
+    /** What is no PDF, which is rendered. */
+    private fun noPdf(pages: List<FakePage>) = FakeDocument(pages, version = null)
+
     private suspend fun failureOf(block: suspend () -> Unit): Throwable? = try {
         block()
         null
@@ -203,9 +293,17 @@ class DocumentPrintTest {
         e
     }
 
-    private suspend fun print(document: FakeDocument, original: OriginalFile?): DocumentPrint {
+    private suspend fun print(document: FakeDocument, original: PrintableFile?) = prints(document, original).job()
+
+    private suspend fun prints(
+        document: FakeDocument,
+        original: PrintableFile?,
+        isOriginal: Boolean = true,
+        encoder: StripEncoder = DescribingEncoder,
+    ): DocumentPrints {
         session = engine.openOrFail(document.asSource())
-        return DocumentPrint("fake.pdf", session, original, DescribingEncoder)
+        val files = PrintFiles(MemoryFiles(folder.root), Dispatchers.Unconfined)
+        return DocumentPrints("fake.pdf", session, original, files, encoder) { isOriginal }
     }
 
     private fun read(bytes: ByteArray, position: Long, buffer: ByteArray): Int {
@@ -214,6 +312,17 @@ class DocumentPrintTest {
         val count = min(min(buffer.size, 1000), bytes.size - position.toInt())
         bytes.copyInto(buffer, 0, position.toInt(), position.toInt() + count)
         return count
+    }
+
+    private companion object {
+        val MARKED = FakePage(
+            annotations = listOf(
+                Annotation(
+                    AnnotationId(7),
+                    AnnotationContent(AnnotationKind.Square, Rect(10f, 10f, 600f, 780f), color = 0xFF0000, interiorColor = 0x00FF00),
+                )
+            )
+        )
     }
 
     /** "Encodes" a strip as its size and the color of its middle pixel. */

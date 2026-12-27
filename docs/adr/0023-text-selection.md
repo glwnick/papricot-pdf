@@ -20,7 +20,8 @@ The accessibility pass (item 18) needs the same: the text in reading order, and 
   MuPDF only turns runs of right-to-left letters around, so a Hebrew sentence with a number in it reads wrongly.
   We sort a line's characters by their place and undo the Unicode bidirectional algorithm.
   Android has the algorithm in one direction only (`java.text.Bidi`; ICU's class is missing on Android 9), which is what the JVM tests check our inverse against.
-- **Vertical text is put together again**: MuPDF makes a line of each of its characters and places each one character too far down.
+- **Vertical text is put together again** once MuPDF has read a page (`joined_letters.c`): MuPDF makes a line of each of its characters and places each one character too far down.
+  Until 2026-12-27 this was done for selecting only; search found no word of more than one character in a vertical line, and marked it in the wrong place.
 - **A page's layout crosses binder in as many replies as it needs**, like its matches, and replies that make no sense or never end are treated as damage (ADR 0004).
 
 ### In the viewer
@@ -66,14 +67,13 @@ The accessibility pass (item 18) needs the same: the text in reading order, and 
 
 - Text that was written against the bidirectional algorithm, or is ambiguous in it (Latin letters with percent signs and brackets inside Hebrew), can come out in another order than it was typed.
 - Pages without text, such as scans, have nothing to select until text recognition comes (Phase 5).
-- Search still uses MuPDF's own places, so matches in vertical text are marked one character too far down.
 - Changing a selection with the keyboard or with TalkBack belongs to item 18, which builds on `textLayout`.
 - Marks on text are drawn along the lower edges of areas (ADR 0039), so an area takes its upper and lower edges from its characters, and a vertical character has its lower edge on the right.
 
 ## Verification
 
 - `DocumentEngineContract` on the fake, the real engine and the engine across processes: each character's place, lines, columns, pages that do not exist, closed sessions.
-- `CorpusTextLayoutTest`: a Hebrew file, a Chinese one and a vertical Japanese one, with the real engine across processes.
+- `CorpusTextLayoutTest`: a Hebrew file, a Chinese one and a vertical Japanese one, selected and searched, with the real engine across processes.
 - `ReadingOrderTest` on the JVM: our order against `java.text.Bidi`, on random mixtures too.
 - `ManyMatchesTest` and `HostileEngineTest`: a page with more text than a reply holds; replies that make no sense or never end.
 - JVM: `PageTextTest` (places, words, columns, vertical and right-to-left lines), `TextSelectionTest` (selections over pages, what is read, what other apps get).

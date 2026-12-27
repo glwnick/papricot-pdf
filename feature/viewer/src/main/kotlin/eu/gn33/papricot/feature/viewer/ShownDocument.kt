@@ -167,7 +167,7 @@ internal class DocumentContents(
     private val scope: CoroutineScope,
     private val work: CoroutineDispatcher,
     asked: AskedContents,
-    val print: DocumentPrint,
+    val prints: DocumentPrints,
     private val versions: PageVersions,
 ) {
     val outline: DocumentOutline = asked.outline

@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: 2026 The Papricot Authors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+#
 # Changes after which a document made for archives (PDF/A) no longer is one: the change, the part, the rule and why, with tabs between.
 # A name that ends in * is the start of several; "drawing" is every change that draws something; "unclaimed" stands for a document
 # that no longer says it is one, and "unread" for one that veraPDF gives up on.

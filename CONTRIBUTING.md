@@ -11,7 +11,7 @@ These are product requirements and are not negotiable in contributions:
 - No feature gates, watermarks, limits or nag screens.
 - No broad storage permissions; files are accessed through the Storage Access Framework.
 
-See [PLAN.md](PLAN.md) for the full scope and architecture.
+See [PLAN.md](PLAN.md) for the full scope, [ARCHITECTURE.md](ARCHITECTURE.md) for how the app is put together, [docs/testing.md](docs/testing.md) for how it is tested, and [docs/translating.md](docs/translating.md) to translate it.
 
 ## Licensing and sign-off
 
@@ -30,7 +30,8 @@ New source files start with an SPDX header:
 ## Before you open a pull request
 
 - Run `scripts/doctor.sh` once to check your environment.
-- Run every check locally (the command will be listed here once the build exists) and make sure it passes.
+- Run every check locally with `scripts/check-all.sh`, or with `scripts/check-all.sh --device` if you changed what runs on a device, and make sure it passes.
+  Nothing runs on GitHub, so this is the only check.
 - Add tests for every change; bug fixes start with a test that reproduces the bug.
 - Check UI changes in light and dark mode, right-to-left layout, large font and on a tablet.
 - Never weaken lint rules, disable tests or lower thresholds to make a change pass.

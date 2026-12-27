@@ -1,6 +1,6 @@
 version = 1
 SPDX-PackageName = "Papricot PDF"
-SPDX-PackageDownloadLocation = "Not published yet"
+SPDX-PackageDownloadLocation = "https://github.com/glwnick/papricot-pdf"
 
 # Source files carry their own SPDX headers.
 # This file covers files that cannot carry a header (documentation, configuration, generated and binary files).

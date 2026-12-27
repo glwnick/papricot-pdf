@@ -39,6 +39,20 @@ class FlatteningStateTest {
         }
     }
 
+    /** MuPDF draws such a stamp on screen, as "DRAFT" or with its name, but did not write that into a file. */
+    @Test
+    fun aStampWithoutALookOrAStandardNameIsFlattenedAsShown() = runTest {
+        for (name in listOf("", "/Name /Paid")) {
+            MuPdfDocumentEngine().openOrFail(ByteArraySource("stamp.pdf", stampedPage(name))).use { session ->
+                val before = redPixels(session)
+                assertThat(before).isNotEmpty()
+                session.edit(DocumentEdit.FlattenAllAnnotations)
+                assertThat(session.annotations(PAGE)).isEmpty()
+                assertThat(redPixels(session)).isEqualTo(before)
+            }
+        }
+    }
+
     /** Where the page shows red, as (x, y) in pixels from its top left. */
     private suspend fun redPixels(session: DocumentSession): List<Pair<Int, Int>> =
         session.render(RenderRequest.wholePage(PAGE, session.pageSize(PAGE), zoom = 1f)).use { rendered ->
@@ -64,6 +78,16 @@ class FlatteningStateTest {
         const val DARK = 60
         const val SHARE = 0.05f
         const val PIXELS = 2
+
+        /** A 200-point page with a red stamp without an appearance stream, called [name]. */
+        fun stampedPage(name: String): ByteArray = buildString {
+            append("%PDF-1.7\n")
+            append("1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n")
+            append("2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n")
+            append("3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Annots [4 0 R] >> endobj\n")
+            append("4 0 obj << /Type /Annot /Subtype /Stamp $name /Rect [10 100 190 160] /C [1 0 0] >> endobj\n")
+            append("trailer << /Root 1 0 R >>\n%%EOF\n")
+        }.encodeToByteArray()
 
         /**
          * A 200-point page whose content turns it upside down outside any `q` and paints blue, with a red square near its

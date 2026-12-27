@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import eu.gn33.papricot.core.engine.api.ByteArraySource
+import eu.gn33.papricot.core.engine.api.SearchQuery
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
@@ -80,6 +81,25 @@ class CorpusTextLayoutTest {
         // Left is the top, where reading starts, and lower the right, where lines beside vertical text go.
         assertThat(layout.quad(0).upperLeft.y).isLessThan(layout.quad(0).upperRight.y)
         assertThat(layout.quad(0).lowerLeft.x).isGreaterThan(layout.quad(0).upperLeft.x + 9f)
+    }
+
+    @Test
+    fun aMatchInAVerticalLineIsMarkedWhereItsTextIs() = runTest {
+        val path = "verapdf/TWG test files/TWG test suite A008-pdfa1-pass-a.pdf"
+        val file = File("/data/local/tmp/papricot-corpus", path)
+        val layout = layoutOf(path)
+        engine.openOrFail(ByteArraySource(file.name, file.readBytes())).use { session ->
+            for (word in listOf("封筒", "コンピュータ", "た")) {
+                val hit = session.search(PageIndex(0), SearchQuery(word)).first()
+                val area = layout.areaOf(word)
+                assertThat(hit.bounds.top).isWithin(TOLERANCE).of(area.top)
+                assertThat(hit.bounds.bottom).isWithin(TOLERANCE).of(area.bottom)
+                assertThat(hit.bounds.left).isWithin(TOLERANCE).of(area.left)
+                assertThat(hit.quads).hasSize(1)
+            }
+            val excerpt = session.search(PageIndex(0), SearchQuery("コンピュータ")).single().excerpt
+            assertThat(excerpt.text).isEqualTo("パーソナルコンピュータを用いたＤＴＰが普及した。")
+        }
     }
 
     private companion object {

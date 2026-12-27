@@ -17,12 +17,15 @@ import eu.gn33.papricot.core.model.Rect
  * as it is shown ([FlattenedContent]), and its widgets go, with those of hidden fields. Signature fields stay, and so do
  * widgets only seen when printing or in optional content, in a form with nothing else in it. Called under the document lock;
  * [make] inside a journal operation.
+ *
+ * [forPrint], signatures that show something are drawn too, and buttons that say they are not for paper go.
  */
 internal class FormFlattening(
     private val document: PDFDocument,
     /** The pages that list annotations. */
     private val pages: List<Int>,
     private val pageAt: (Int) -> PDFPage,
+    private val forPrint: Boolean = false,
 ) {
     /** The widgets that stay, by object number, found while flattening. */
     private val staying = HashSet<Int>()
@@ -76,7 +79,8 @@ internal class FormFlattening(
         return page.withWidgets { widgets ->
             // A page loaded before may still list those that went.
             val chosen = widgets.filter { widget -> widget.getObject().using { goes(it) && !showsNothing(it, anew) } }
-            content.writeAppearances(chosen, anew)
+            // What a signature looks like is in the file, or it has no look.
+            content.writeAppearances(chosen.filterNot { it.getObject().using(::isSignature) }, anew)
             content.draw(chosen)
             page.getObject().using { remove(it, chosen.mapNotNullTo(HashSet()) { widget -> PageForm.idOf(widget)?.value }) }
             val origin = page.bounds
@@ -89,8 +93,17 @@ internal class FormFlattening(
 
     /** Whether [widget] goes: a field that is shown, or one that never is, which other readers might show. */
     private fun goes(widget: PDFObject): Boolean {
-        if (fieldTypeOf(widget) == PDFWidget.TYPE_SIGNATURE) return false
+        if (!forPrint && isSignature(widget)) return false
         return isNeverShown(widget) || FlattenedContent.isShown(widget)
+    }
+
+    private fun isSignature(widget: PDFObject): Boolean = fieldTypeOf(widget) == PDFWidget.TYPE_SIGNATURE
+
+    /** Whether [widget] is on screen only: a button without the flag to print it, or an empty place to sign. */
+    private fun isOnlyOnScreen(widget: PDFObject): Boolean = when (fieldTypeOf(widget)) {
+        PDFWidget.TYPE_BUTTON -> widget.get("F").using { !it.isNumber || it.asInteger() and PDFAnnotation.IS_PRINT == 0 }
+        PDFWidget.TYPE_SIGNATURE -> FlattenedContent.appearanceOf(document, widget)?.using { false } ?: true
+        else -> false
     }
 
     /** Whether [widget] is hidden, or no field at all, as MuPDF draws none without a type or a name. */
@@ -102,7 +115,7 @@ internal class FormFlattening(
      * [anew], and there is nothing to draw, as for an empty text field or a button that is off, without border or background.
      */
     private fun showsNothing(widget: PDFObject, anew: Boolean): Boolean {
-        if (isNeverShown(widget)) return true
+        if (isNeverShown(widget) || forPrint && isOnlyOnScreen(widget)) return true
         val isDrawn = anew || FlattenedContent.appearanceOf(document, widget)?.using { false } ?: true
         return isDrawn && isEmpty(widget) && widget.get("MK").using { look ->
             COLORS.all { name -> look.get(name).using { !it.isArray || it.size() == 0 } }

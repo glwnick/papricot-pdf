@@ -20,7 +20,7 @@ The engine does one thing at a time, so a search must not keep it from drawing t
   Only the text near a match is copied for its excerpt: copying the paragraph each time took 54 seconds on one of 67,000 characters.
 - **The areas of letters that follow each other to the left are joined** (`PageSearch`): MuPDF does so only to the right, which gave Hebrew and Arabic matches an area for each letter.
 - **At most 10,000 matches per page, in as many replies as they need**: one reply holds about 700, and a dense page has more for a single letter.
-- **`StructuredText.search` is not used**: it would need only one extraction, but its binding in MuPDF 1.28.6 crashes the process on the first match (it calls `toArray(T[])` without the argument).
+- **`StructuredText.search` is not used**: it would need only one extraction, but its binding in MuPDF 1.28.6 crashed the process on the first match (it called `toArray(T[])` without the argument; 1.28.7 has it right).
   `Page.search` works and extracts the text the same way.
 
 ### In the viewer

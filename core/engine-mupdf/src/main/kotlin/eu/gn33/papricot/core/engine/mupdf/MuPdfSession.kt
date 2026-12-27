@@ -452,6 +452,25 @@ class MuPdfSession internal constructor(
             }
         }
 
+    override suspend fun hasMoreThanPages(): Boolean = access(cancellable = true) {
+        val pdf = document as? PDFDocument ?: return@access false
+        readingAll { (0 until pageCount).any { PrintedDocument.hasMoreThanPage(pdf, it) } }
+    }
+
+    override suspend fun writeForPrint(work: WritableDocumentFile, target: WritableDocumentFile, annotations: Boolean) {
+        access(cancellable = false) {
+            check(document is PDFDocument) { NOT_EDITABLE }
+            writing {
+                val (copy, _) = settled.writeChecked(work, password)
+                try {
+                    PrintedDocument(copy).write(target, annotations)
+                } finally {
+                    copy.destroy()
+                }
+            }
+        }
+    }
+
     override suspend fun startCompressing(work: WritableDocumentFile): Compression {
         // Kept outside, as a caller cancelled meanwhile would lose what the call returns.
         var started: Compression? = null

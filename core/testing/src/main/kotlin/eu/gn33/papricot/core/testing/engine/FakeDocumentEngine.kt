@@ -542,6 +542,22 @@ class FakeDocumentEngine : DocumentEngine {
             return true
         }
 
+        override suspend fun hasMoreThanPages(): Boolean {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            return written.pages.any { it.annotations.isNotEmpty() || it.widgets.isNotEmpty() }
+        }
+
+        override suspend fun writeForPrint(work: WritableDocumentFile, target: WritableDocumentFile, annotations: Boolean) {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            // Only pages with something over them are read.
+            val now = written
+            val damaged = now.pages.indexOfFirst { it.damaged && (it.annotations.isNotEmpty() || it.widgets.isNotEmpty()) }
+            if (damaged >= 0) throw DocumentDamagedException(PageIndex(damaged))
+            savedDocuments.write(now.forPrint(annotations), target)
+        }
+
         override suspend fun startCompressing(work: WritableDocumentFile): Compression {
             currentCoroutineContext().ensureActive()
             checkUsable()
@@ -1107,6 +1123,15 @@ private fun <T> MutableList<T>.replaceWith(items: List<T>) {
 }
 
 /** The boxes of the annotations in [before] and not in [after], as rendering painted them. */
+/** This as the real engine writes it for a printer, without anything over its pages but marks for redaction. */
+private fun FakeDocument.forPrint(annotations: Boolean): FakeDocument = with(Protection.None).copy(
+    pages = pages.map { page ->
+        val left = page.annotations.filter { it.content.kind == AnnotationKind.Redact }
+        val drawn = if (annotations) flattenedBoxes(page.annotations, left) else emptyList()
+        page.copy(annotations = left, widgets = emptyList(), boxes = page.boxes + drawn)
+    },
+)
+
 private fun flattenedBoxes(before: List<Annotation>, after: List<Annotation>): List<FakeBox> {
     val kept = after.map { it.id }.toSet()
     return before.filter { it.id !in kept }.mapNotNull { annotation ->

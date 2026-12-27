@@ -36,6 +36,7 @@ Neither does what a reader would expect:
   The page's content is wrapped so that what it leaves of the graphics state does not reach the drawing: as many `q` before it as it has unopened `Q`, and as many `Q` after it as it leaves `q` open (`ContentBalance`, counted as `pdf_count_q_balance` counts, skipping strings, comments, dictionaries and inline image data), and always one pair more around it all.
   Many writers turn the page upside down with a `cm` outside any `q`, which balanced content still leaves behind; MuPDF adds the pair only when it finds such an operator, the app always, which costs nothing.
   An annotation whose appearance MuPDF draws without one in the file (it keeps those out of the file, in its local objects, where an operation does not see them) is first given one written into the file (`requestSynthesis`, then `PDFPage.update`).
+  MuPDF wrote none for a stamp whose name is not one of the standard's, so another app's stamp without a look, shown as "DRAFT" or by its name, was gone once flattened; `stamp_looks.c` has it written (2026-12-27).
   What a reader does not see stays an annotation: hidden, invisible or print-only (`NoView`) annotations, those in optional content (`/OC`), pop-ups, links and form fields.
   A flattened note takes its thread with it: replies are drawn as they are, and a reply's hidden status is deleted.
   Flattening nothing makes no step.

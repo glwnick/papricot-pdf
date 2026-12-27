@@ -1,11 +1,16 @@
 // SPDX-FileCopyrightText: 2026 The Papricot Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Keeps letters that are drawn as one in their order where a line runs right to left (docs/adr/0078-fonts-for-added-text.md).
+// Puts right what MuPDF gets wrong about the letters of a page it reads.
 //
+// Letters that are drawn as one keep their order where a line runs right to left (docs/adr/0078-fonts-for-added-text.md).
 // Most files draw such a line from left to right, so MuPDF turns its characters round to read it. The letters of a joined
 // glyph were in the order they are read in already: turned round with the rest, every Arabic word with a joined lam and alef
 // was misspelt, and no search found it. They are put back here, once MuPDF has read the page.
+//
+// Vertical lines are put together again (docs/adr/0023-text-selection.md). MuPDF takes the advance of most vertical fonts the
+// wrong way round, so it puts each character where the next one is, finds the next one far from there, and makes a line of
+// every one: no search found a word of more than one character.
 
 #include "mupdf/fitz.h"
 #include "mupdf/ucdn.h"
@@ -94,6 +99,83 @@ static int was_turned(const fz_stext_line *line)
 	return 0;
 }
 
+// Between the characters of a vertical line, as a share of their size.
+#define MAX_VERTICAL_GAP 0.5f
+
+static fz_point mirrored(fz_point start, fz_point end)
+{
+	return fz_make_point(2 * end.x - start.x, 2 * end.y - start.y);
+}
+
+// MuPDF's place of a character whose advance it took the wrong way round begins where the next one does.
+static void put_characters_right(fz_stext_line *line)
+{
+	fz_stext_char *ch;
+
+	line->bbox = fz_empty_rect;
+	for (ch = line->first_char; ch != NULL; ch = ch->next)
+	{
+		float x = ch->quad.ur.x - ch->quad.ul.x;
+		float y = ch->quad.ur.y - ch->quad.ul.y;
+
+		if (x * line->dir.x + y * line->dir.y < 0)
+		{
+			ch->quad.ul = mirrored(ch->quad.ul, ch->quad.ur);
+			ch->quad.ll = mirrored(ch->quad.ll, ch->quad.lr);
+			ch->origin.x += 2 * x;
+			ch->origin.y += 2 * y;
+		}
+		line->bbox = fz_union_rect(line->bbox, fz_rect_from_quad(ch->quad));
+	}
+}
+
+static int goes_on(const fz_stext_line *line, const fz_stext_line *next)
+{
+	const fz_stext_char *last = line->last_char;
+	const fz_stext_char *first = next->first_char;
+
+	return next->wmode == 1 && last != NULL && first != NULL &&
+		line->dir.x * next->dir.x + line->dir.y * next->dir.y > 0.999f &&
+		hypotf(first->quad.ul.x - last->quad.ur.x, first->quad.ul.y - last->quad.ur.y) < first->size * MAX_VERTICAL_GAP;
+}
+
+static void put_vertical_lines_right(fz_stext_block *block)
+{
+	fz_stext_line *line;
+
+	for (line = block->u.t.first_line; line != NULL; line = line->next)
+		if (line->wmode == 1)
+			put_characters_right(line);
+	for (line = block->u.t.first_line; line != NULL; line = line->next)
+	{
+		// The lines taken in lie in the page's own memory, which goes with the page.
+		while (line->wmode == 1 && line->next != NULL && goes_on(line, line->next))
+		{
+			fz_stext_line *next = line->next;
+
+			line->last_char->next = next->first_char;
+			line->last_char = next->last_char;
+			line->flags = next->flags;
+			line->bbox = fz_union_rect(line->bbox, next->bbox);
+			line->next = next->next;
+			if (next->next != NULL)
+				next->next->prev = line;
+			else
+				block->u.t.last_line = line;
+		}
+	}
+}
+
+static int is_vertical(const fz_stext_block *block)
+{
+	const fz_stext_line *line;
+
+	for (line = block->u.t.first_line; line != NULL; line = line->next)
+		if (line->wmode == 1)
+			return 1;
+	return 0;
+}
+
 static void put_right(fz_stext_block *block)
 {
 	fz_stext_line *line;
@@ -104,6 +186,13 @@ static void put_right(fz_stext_block *block)
 			put_right(block->u.s.down->first_block);
 		if (block->type != FZ_STEXT_BLOCK_TEXT)
 			continue;
+		if (is_vertical(block))
+		{
+			put_vertical_lines_right(block);
+			block->bbox = fz_empty_rect;
+			for (line = block->u.t.first_line; line != NULL; line = line->next)
+				block->bbox = fz_union_rect(block->bbox, line->bbox);
+		}
 		for (line = block->u.t.first_line; line != NULL; line = line->next)
 			if (was_turned(line))
 				put_line_right(line);
