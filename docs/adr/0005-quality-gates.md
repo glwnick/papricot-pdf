@@ -26,6 +26,8 @@ None may use a baseline, and every one must be shown to fail when it should.
 - **Gradle dependency verification** with SHA-256 checksums in `gradle/verification-metadata.xml` (generated, never edited by hand).
   Corrupting one recorded checksum made the build refuse that library.
   After adding or upgrading a dependency, regenerate it with `./gradlew --write-verification-metadata sha256 build assembleAndroidTest detekt`, review the new entries, and run the device tests.
+  A cache filled by earlier builds hides an entry that is missing, and Gradle does not write it then either.
+  Before a release, build once with a new, empty `GRADLE_USER_HOME`; if an entry is missing, empty its `caches/modules-2` again and let Gradle write it from there.
 - **Tracker scan**: `scripts/check-trackers.py` reads every class defined in an APK's dex files and matches it against the code signatures of the Exodus Privacy tracker list, stored offline in `tools/trackers/` (see its README).
   Its `--self-test` builds a tiny APK with a planted `com.appsflyer` class and must detect it.
   The debug APK is the meaningful target because R8 renames classes in release builds; both are scanned.

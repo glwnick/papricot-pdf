@@ -13,6 +13,8 @@ import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
 import eu.gn33.papricot.core.engine.api.FileDescriptorSource
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.Quad
+import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.testing.engine.RedactDocument
 import eu.gn33.papricot.core.testing.engine.RedactionContract
 import eu.gn33.papricot.core.testing.engine.SmokeDocument
@@ -52,19 +54,42 @@ class MuPdfRedactionTest : RedactionContract() {
     /** What is drawn beside the page is not seen, but other programs find it. */
     @Test
     fun aWholePageGoesWithWhatIsDrawnBesideIt() = runBlocking<Unit> {
-        val original = File.createTempFile("beside-", ".pdf", instrumentation.targetContext.cacheDir)
+        redactsAll(textBesideThePage(), DocumentEdit.RedactionArea(PageIndex(0)))
+    }
+
+    /** Applies a mark on [area] of the document [content], and looks into every object of what is saved. */
+    private suspend fun redactsAll(content: ByteArray, area: DocumentEdit.RedactionArea) {
+        val original = File.createTempFile("original-", ".pdf", instrumentation.targetContext.cacheDir)
         try {
-            original.writeBytes(textBesideThePage())
+            original.writeBytes(content)
             assertHoldsNothingMarked { target ->
                 val access = RandomAccessFile(original, "r")
                 MuPdfDocumentEngine().openOrFail(FileDescriptorSource(original.name, access.fd, access)).use { session ->
-                    val _ = session.edit(DocumentEdit.MarkForRedaction(listOf(DocumentEdit.RedactionArea(PageIndex(0)))))
+                    val _ = session.edit(DocumentEdit.MarkForRedaction(listOf(area)))
                     val _ = session.edit(DocumentEdit.ApplyRedactions())
                     val _ = session.save(target)
                 }
             }
         } finally {
             val _ = original.delete()
+        }
+    }
+
+    /** MuPDF draws nothing of a form that does not say how large it is, but other readers draw all of it. */
+    @Test
+    fun whatAFormWithoutASizeDrawsUnderAMarkGoes() = runBlocking<Unit> {
+        redactsAll(textInAFormWithoutASize(), DocumentEdit.RedactionArea(PageIndex(0), listOf(Quad.of(Rect(90f, 180f, 200f, 210f)))))
+    }
+
+    /** What is listed by every page, as the resources of these are, goes too where only pages marked whole draw it. */
+    @Test
+    fun wholePagesGoWithAllTheyDraw() = runBlocking<Unit> {
+        assertHoldsNothingMarked { target ->
+            MuPdfDocumentEngine().openOrFail(redactSource()).use { session ->
+                val _ = session.edit(DocumentEdit.MarkForRedaction((0..2).map { DocumentEdit.RedactionArea(PageIndex(it)) }))
+                val _ = session.edit(DocumentEdit.ApplyRedactions(titles = true))
+                val _ = session.save(target)
+            }
         }
     }
 
@@ -109,6 +134,23 @@ class MuPdfRedactionTest : RedactionContract() {
                 "/Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> >> endobj",
             "4 0 obj << /Length ${words.length} >> stream\n$words\nendstream endobj",
             "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
+            "trailer << /Root 1 0 R >>\n%%EOF\n",
+        ).joinToString("\n").encodeToByteArray()
+    }
+
+    /** A page whose only text is drawn by a form without a /BBox, at 100, 100 from the lower left corner. */
+    private fun textInAFormWithoutASize(): ByteArray {
+        val words = "BT /F 10 Tf 100 100 Td (${RedactDocument.MARK}-form) Tj ET"
+        return listOf(
+            "%PDF-1.7",
+            "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj",
+            "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj",
+            "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R " +
+                "/Resources << /XObject << /X 6 0 R >> >> >> endobj",
+            "4 0 obj << /Length 5 >> stream\n/X Do\nendstream endobj",
+            "5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj",
+            "6 0 obj << /Type /XObject /Subtype /Form /Resources << /Font << /F 5 0 R >> >> /Length ${words.length} >> " +
+                "stream\n$words\nendstream endobj",
             "trailer << /Root 1 0 R >>\n%%EOF\n",
         ).joinToString("\n").encodeToByteArray()
     }

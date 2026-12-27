@@ -36,6 +36,7 @@ Until the document is saved the step can be undone, as any other; the save that 
   A picture that cannot be read goes whole, as does a gradient made of a net of colors.
 - Forms, patterns, masks and the letters of fonts that are drawn by content are gone through where they are drawn, and what changes is a copy for that place.
   A form that another page shows too stays there.
+  One that does not say how large it is (no `/BBox`) counts as under every mark of its page: MuPDF draws nothing of it, but other readers draw all of it.
 - Words that stand for what is drawn (`/ActualText`, `/Alt`), in the content and in the structure, go with it.
 - The area is then painted in the mark's color.
 

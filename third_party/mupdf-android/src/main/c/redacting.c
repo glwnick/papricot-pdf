@@ -432,12 +432,14 @@ pdf_obj *__wrap_pdf_filter_xobject_instance(fz_context *ctx, pdf_obj *form, pdf_
 	redaction *work = active;
 	pdf_obj *copy = NULL, *none = NULL;
 	fz_matrix matrix;
+	fz_rect box = pdf_dict_get_rect(ctx, form, PDF_NAME(BBox));
 	int i, num = pdf_to_num(ctx, form);
 
 	if (!work)
 		return __real_pdf_filter_xobject_instance(ctx, form, resources, transform, options, cycle_up);
 	matrix = fz_concat(pdf_dict_get_matrix(ctx, form, PDF_NAME(Matrix)), transform);
-	if (!is_marked(work, moved_rect(pdf_dict_get_rect(ctx, form, PDF_NAME(BBox)), matrix)))
+	// MuPDF draws nothing of one that does not say how large it is, but other readers draw all of it.
+	if (!fz_is_empty_rect(box) && !is_marked(work, moved_rect(box, matrix)))
 		return pdf_keep_obj(ctx, form);
 	add_replaced(ctx, work, num);
 	// One that draws itself is not drawn again by readers either.
