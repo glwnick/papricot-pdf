@@ -46,6 +46,8 @@ class SignByHandEndToEndTest {
 
         app.find(By.desc(app.string("viewer_fill_described", "Signature", app.string("viewer_fill_kind_signature")))).click()
         app.find(By.text(app.string("sign_new_title"))).click()
+        // Whoever cannot draw hears at the pad what else there is.
+        app.find(By.desc(app.string("sign_pad")))
         app.find(By.text(app.string("sign_type"))).click()
         app.find(By.clazz("android.widget.EditText")).text = "Ana Pop"
         app.find(By.text(app.string("sign_use")).enabled(true)).click()

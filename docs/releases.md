@@ -14,6 +14,14 @@ Version code 2 (0.1.1) was built but never uploaded.
 
 The "What's new" text for each version, as entered in the Play Console (at most 500 characters).
 
+### 1.0.0
+
+- Organize pages: move, turn, delete, insert and extract them, merge PDFs and pictures, and split documents.
+- Redact text and pictures for good, and remove hidden data.
+- Write on pages, compress, set passwords, and turn pictures into PDFs and back.
+- Text, notes and stamps can be placed with a keyboard, TalkBack or Switch Access.
+- Better search in Arabic and vertical text, printing just as shown, and many fixes to saving and undo.
+
 ### 0.3.5
 
 - Fill in PDF forms: text, checkboxes, lists and dates, with the form's own calculations and a check for missing fields.

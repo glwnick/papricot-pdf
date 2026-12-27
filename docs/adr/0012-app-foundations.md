@@ -12,6 +12,7 @@ The app was wired by hand in `PapricotApplication`.
 
 - **Hilt** builds the app's objects from one module, `AppModule` in `:app` (`PLAN.md` section 5.2: the app holds the dependency graph): the isolated engine, document sources, the page image factory, the image budget, settings and the database.
   Feature modules use Hilt for their ViewModels (the feature convention plugin applies it); core modules stay free of it, so they remain plain classes that tests create directly.
+  Its annotation processor runs for one module at a time: started for several at once in a new Gradle process, it could wait for itself forever.
   Nothing is created eagerly, because the isolated engine process runs the application class too.
 - **Settings** live in `:core:settings`: a Protobuf message (`settings.proto`) stored with Proto DataStore in app-private storage, read through `SettingsRepository` as a plain Kotlin `Settings`.
   Every field's zero value is the default the app ships with, so new fields need no migration; a damaged file is replaced by the defaults instead of stopping the app.

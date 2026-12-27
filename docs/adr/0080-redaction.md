@@ -62,7 +62,7 @@ The same words elsewhere in the text stay: a reader marks them by searching for 
 
 - **Marking.** Dragging over text or across an area, whole pages by their numbers, and `RedactionFinder`, which finds words, email addresses, phone numbers and card numbers on every page.
   What it finds is listed with the words around it, and the reader leaves out what is not meant, before anything is marked.
-  `RedactionPattern` finds rather too much than too little; card numbers have to pass their check digit, and a number is also found where it goes on in the next line.
+  `RedactionPattern` finds rather too much than too little; card numbers have to pass their check digit, and a number is also found where it goes on in the next line, unless it is whole before and a word follows, as in a date.
   Many marks are one step to undo (`DocumentEdit.MarkForRedaction`), and a mark on a whole page reaches what is drawn beside it too.
 - **Looking through.** A bar over the tools counts the marks and goes from one to the next; TalkBack reads the words under each, there and on the page.
 - **Applying.** The dialog says that a save makes it final and suggests a copy.

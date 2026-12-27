@@ -93,6 +93,11 @@ class RedactionPatternTest {
         assertThat(found(RedactionPattern.Phone, "555-0173\n555-0174\n555-0175"))
             .containsExactly("555-0173", "555-0174", "555-0175").inOrder()
         assertThat(found(RedactionPattern.Phone, "1000\n2000\n3000")).isEmpty()
+        // A whole number ends with its line, whatever the next one begins with.
+        assertThat(found(RedactionPattern.Phone, "+1 555 0142 368\n12 March 2027")).containsExactly("+1 555 0142 368")
+        assertThat(found(RedactionPattern.Phone, "+40 722 123 456\n14 Orchard Lane")).containsExactly("+40 722 123 456")
+        // Some are longer, so what follows belongs to them unless a word comes after it.
+        assertThat(found(RedactionPattern.Phone, "Call +49 151 23 45 67\n89.")).containsExactly("+49 151 23 45 67\n89")
     }
 
     /** A page may hold a million characters without a space, which a careless pattern goes through a million times. */

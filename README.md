@@ -12,13 +12,16 @@ Papricot is on [Google Play](https://play.google.com/store/apps/details?id=eu.gn
 
 ## Features
 
-Version 0.1 is a fast, private reader: recent files, continuous and page-by-page layouts, smart zoom, search, text selection, table of contents and links, thumbnails, bookmarks, night and sepia reading modes, printing, incognito mode, and documents of thousands of pages.
-Version 0.3 annotates: pen and highlighter with stylus pressure and palm rejection, text markup, shapes, text boxes, notes with replies, stamps, selecting, moving, restyling and erasing, an annotation list, bookmarks into the outline, and flattening.
-Version 0.3.5 fills in forms, with their calculations and a list of what is missing, and signs: handwritten signatures kept encrypted on the device, and digital signatures with a certificate, made and checked.
-Saving writes a checked file into the original or a copy, unsaved edits survive the app stopping, and other PDF readers show the annotations as Papricot draws them.
+- **Read:** recent files, continuous, single and two-page layouts, smart zoom, search, text selection, table of contents and links, thumbnails, bookmarks, night and sepia modes, printing, incognito mode, and documents of thousands of pages.
+- **Annotate:** pen and highlighter with stylus pressure and palm rejection, text markup, shapes, text boxes, notes with replies, stamps, an annotation list, and undo for every step.
+- **Fill in and sign:** forms with their calculations and a list of what is missing; handwritten signatures kept encrypted on the device; digital signatures with a certificate, made and checked.
+- **Organize pages:** move, turn, duplicate, delete, insert, extract, merge and split; pictures to PDF and pages to pictures.
+- **Whole documents:** write text on pages in embedded fonts, redact so that nothing is left in the file, remove hidden data, compress, protect with AES-256, edit the details, flatten.
+
+Saving writes a checked file into the original or a copy, unsaved edits survive the app stopping, and other PDF readers show the result as Papricot does.
 Every PDF is parsed in an isolated process with no access to the app's data.
 
-Next, following [the plan](PLAN.md): page organization (merge, split, reorder, rotate), compression, encryption, true redaction, scanning and OCR.
+Next, following [the plan](PLAN.md): scanning and text recognition.
 
 ## Building
 

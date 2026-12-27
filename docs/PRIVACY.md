@@ -13,7 +13,7 @@ Everything below the line is the page itself.
 
 # Papricot PDF - Privacy Policy
 
-Last updated: 25 December 2026
+Last updated: 27 December 2026
 
 ## Who is responsible
 
@@ -30,13 +30,19 @@ Your documents stay where they are, and what the app remembers about them stays 
 ## Your documents
 
 The app opens only the files you choose: in Android's file picker, from another app that sends or opens a file with it, or from your list of recent files.
-It reads the file where it is and does not copy it elsewhere.
+It reads the file where it is and keeps no copy of it, other than those described here.
 When another app hands it a file it can only stream, the app keeps a temporary copy in its own private storage while the document is open and deletes it when you leave.
 Documents are read in a separate, isolated part of the app that has no access to anything but the file it is given.
 
 The app changes a file only when you save.
 It first writes the new version in its own private storage and checks it, then writes it into your file, or into a new file you choose with "Save a copy", and deletes its own.
+Merging, splitting, compressing, protecting and turning pages into pictures work the same way: the app reads the files you pick, prepares the result in its own private storage, and writes it only where you say.
 A picture you pick for a stamp is read once, through Android's picker, and kept in memory until you leave the document; once you place it, it is part of your document.
+Of pictures you turn into pages the app writes only the picture itself, without the place, time or camera noted in the file.
+When you share pages as pictures with another app, those pictures stay in the app's private storage for about a day, so that the other app has time to read them, and are then deleted the next time you start the app or share.
+
+What you redact or remove as hidden data is gone from the file once you save it, but not from other copies you have, the original included if you saved a copy.
+Marking something for redaction does not take it out yet, and the app says so before you save, print or share.
 
 If a document has a password, you type it in the app, which uses it only to open that document and keeps it in memory until you close it.
 The same holds for a password you protect a document with: it goes into the document you save, as the PDF standard describes, and nowhere else.
@@ -70,8 +76,9 @@ So that you can find your way back to your documents, the app saves a few things
 - your settings, such as the theme, reading colors, how pages are laid out, and the colors and sizes of your annotating tools;
 - your recent files: each file's name, where it is, when you last opened it, a small picture of its first page, whether you marked it as a favorite, the page and zoom where you left it, and your bookmarks in it;
 - the permission Android gives the app to open those files again, and to save into them where you allowed it;
-- the changes you made to a document and have not saved yet, including what you typed into notes, text boxes and form fields (but never into a form's password field), so that they are not lost if the app stops; they are deleted when you save or discard them, or when the file leaves your recent files;
+- the changes you made to a document and have not saved yet, including what you typed into notes, text boxes and form fields (but never into a form's password field) and the pages you inserted, so that they are not lost if the app stops; they are deleted when you save or discard them, or when the file leaves your recent files;
 - the signatures you save, and the certificates you add or choose to trust (see above);
+- the fonts you add for writing on pages: a cleaned copy of each, which you can remove in the app;
 - crash reports, if the app ever crashes (see below).
 
 You can turn the history off, or use incognito mode, in which the app remembers nothing new about the files you open and keeps no unsaved changes.
@@ -88,7 +95,7 @@ It leaves your device only if you choose to share it, through Android's share me
 ## Android's backup
 
 Nothing the app keeps is copied to your Google account by Android's cloud backup.
-When you move to a new device with a cable or directly from your old one, Android carries over your settings, and nothing else: your recent files, places, bookmarks, signatures and certificates stay behind.
+When you move to a new device with a cable or directly from your old one, Android carries over your settings, and nothing else: your recent files, places, bookmarks, signatures, certificates and fonts stay behind.
 
 ## Things other apps do
 
@@ -98,6 +105,7 @@ Some features hand something to another app on your device, only when you ask fo
 - Text you select can be copied to the clipboard, shared with an app you pick, or sent to an app that offers to process it, such as a dictionary or a translator.
 - Signing with a certificate kept in Android asks Android, which shows you its list and signs with the one you choose.
 - Printing sends the document to the print service you choose.
+- Pages you share as pictures go to the app you pick.
 - A file you open from a cloud storage app is fetched by that app.
 
 What those apps do with it is covered by their own privacy policies.

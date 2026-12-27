@@ -7,7 +7,9 @@ Every word and picture is the project's own, so the screenshots name no real pro
 - The Apricot Orchard.pdf: a small illustrated handbook with a printed table of contents that links to its chapters,
   a nested outline, pictures (painted here as raster images, so night mode keeps them as they are), a table and two
   columns of text;
-- six shorter documents with covers of their own, so home shows a varied list of recent files.
+- six shorter documents with covers of their own, so home shows a varied list of recent files;
+- Workshop sign-up.pdf: a form with fields to fill in and a place to sign;
+- Letter to the landlord.pdf: a letter with a name, an address and numbers to redact, all of them invented.
 
 It needs pycairo and the Noto Sans and Noto Serif fonts.
 
@@ -16,6 +18,7 @@ It needs pycairo and the Noto Sans and Noto Serif fonts.
 
 import math
 import random
+import re
 import sys
 from pathlib import Path
 
@@ -437,6 +440,133 @@ def short_document(path: Path, title: str, subtitle: str, color: str, picture):
     surface.finish()
 
 
+# The fields of the form: name, label, what it holds, and where it is on the page, from its top left corner.
+FORM_ROWS = [
+    ("name", "Full name", "Ana Popescu", MARGIN, 150, WIDTH - 2 * MARGIN),
+    ("email", "Email", "ana@example.org", MARGIN, 200, 196),
+    ("phone", "Phone", "555 0142", MARGIN + 212, 200, WIDTH - 2 * MARGIN - 212),
+    ("day", "Day", "12 June 2027", MARGIN, 250, 196),
+    ("places", "Places", "2", MARGIN + 212, 250, WIDTH - 2 * MARGIN - 212),
+]
+FORM_CHECKS = [("prune", "Pruning in summer", True), ("harvest", "Picking and storing", True), ("bake", "Baking with apricots", False)]
+FIELD_HEIGHT, BOX = 24, 14
+SIGNATURE_PLACE = (MARGIN, 462, 220, 58)
+
+
+def form(path: Path):
+    """A sign-up form: drawn by cairo, its fields added behind that as an update of the file."""
+    surface = cairo.PDFSurface(str(path), WIDTH, HEIGHT)
+    # With a plain list of objects, which the update can go on from.
+    surface.restrict_to_version(cairo.PDFVersion.VERSION_1_4)
+    surface.set_metadata(cairo.PDF_METADATA_TITLE, "Workshop sign-up")
+    c = cairo.Context(surface)
+    c.set_source_rgb(*rgb("#FFF1E9"))
+    c.rectangle(0, 0, WIDTH, 108)
+    c.fill()
+    w = Writer(c, top=26)
+    w.label("The Apricot Orchard", color=ACCENT)
+    w.heading("Workshop sign-up", 22, after=2)
+    w.paragraph("A day among the trees, from pruning to the first tart.", SANS, 9.5, 1.4, MUTED, after=0, justify=False)
+    for _, label, _, x, y, _ in FORM_ROWS:
+        Writer(c, x, 200, y - 15).label(label, 8)
+    Writer(c, MARGIN, 300, 296).label("I would like to join", 8)
+    for index, (_, label, _) in enumerate(FORM_CHECKS):
+        Writer(c, MARGIN + 24, 300, 315 + index * 24).paragraph(label, SANS, 10.5, 1.2, justify=False)
+    x, y, width, height = SIGNATURE_PLACE
+    Writer(c, x, 200, y - 28).label("Signature", 8)
+    c.set_source_rgb(*MUTED)
+    c.rectangle(x, y + height, width, 0.8)
+    c.fill()
+    Writer(c, MARGIN, WIDTH - 2 * MARGIN, 538).paragraph(
+        "Bring gloves and a hat. Tools, lunch and as many apricots as you can eat are there.", SANS, 8.5, 1.4, MUTED, justify=False
+    )
+    c.show_page()
+    surface.finish()
+    add_fields(path)
+
+
+def add_fields(path: Path):
+    data = path.read_bytes()
+
+    def dictionary(number):
+        start = data.index(b"\n%d 0 obj" % number)
+        return data[data.index(b"<<", start):data.index(b"endobj", start)].rstrip()
+
+    page = int(re.search(rb"(\d+) 0 obj\s*<< /Type /Page\b(?!s)", data).group(1))
+    root = int(re.search(rb"/Root (\d+) 0 R", data).group(1))
+    body, catalog = dictionary(page), dictionary(root)
+    size = int(re.search(rb"/Size (\d+)", data).group(1))
+    before = int(data.rsplit(b"startxref", 1)[1].split()[0])
+
+    def rect(x, y, width, height):
+        return f"[{x} {HEIGHT - y - height} {x + width} {HEIGHT - y}]"
+
+    colors = "/BG [1 0.98 0.965] /BC [0.85 0.76 0.7]"
+    objects = {}
+    fields = []
+    for name, label, value, x, y, width in FORM_ROWS:
+        number = size + len(objects)
+        fields.append(number)
+        objects[number] = (f"<< /Type /Annot /Subtype /Widget /FT /Tx /T ({name}) /TU ({label}) /V ({value}) /F 4 /MK << {colors} >> /BS << /W 0.8 >> "
+                           f"/DA (/Helv 11 Tf 0.13 0.1 0.08 rg) /Rect {rect(x, y, width, FIELD_HEIGHT)} >>").encode()
+    for index, (name, label, on) in enumerate(FORM_CHECKS):
+        state = "/Yes" if on else "/Off"
+        number = size + len(objects)
+        fields.append(number)
+        objects[number] = (f"<< /Type /Annot /Subtype /Widget /FT /Btn /T ({name}) /TU ({label}) /V {state} /AS {state} "
+                           f"/F 4 /MK << {colors} /CA (4) >> /DA (/ZaDb 0 Tf 0.56 0.3 0.04 rg) /AP << /N << /Yes {size + 100} 0 R /Off {size + 101} 0 R >> >> "
+                           f"/Rect {rect(MARGIN, 317 + index * 24, BOX, BOX)} >>").encode()
+    number = size + len(objects)
+    fields.append(number)
+    objects[number] = f"<< /Type /Annot /Subtype /Widget /FT /Sig /T (signature) /TU (Signature) /F 4 /Rect {rect(*SIGNATURE_PLACE)} >>".encode()
+    box = f"0.99 0.97 0.95 rg 0.85 0.76 0.7 RG 0.8 w 0.4 0.4 {BOX - 0.8} {BOX - 0.8} re B"
+    for offset, drawing in ((100, f"{box} 0.56 0.3 0.04 RG 1.8 w 1 J 1 j 3.4 7 m 6 4.4 l 10.8 10 l S"), (101, box)):
+        objects[size + offset] = (f"<< /Type /XObject /Subtype /Form /BBox [0 0 {BOX} {BOX}] /Length {len(drawing)} >>\n"
+                                  f"stream\n{drawing}\nendstream").encode()
+    references = " ".join(f"{field} 0 R" for field in fields)
+    objects[page] = body[:-2] + f"/Annots [{references}] >>".encode()
+    objects[root] = catalog[:-2] + (
+        f"/AcroForm << /Fields [{references}] /DA (/Helv 11 Tf 0 g) /DR << /Font << "
+        "/Helv << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> "
+        "/ZaDb << /Type /Font /Subtype /Type1 /BaseFont /ZapfDingbats >> >> >> >> >>").encode()
+    offsets = {}
+    for number, content in sorted(objects.items()):
+        offsets[number] = len(data)
+        data += b"%d 0 obj\n%s\nendobj\n" % (number, content)
+    xref = len(data)
+    data += b"xref\n" + b"".join(b"%d 1\n%010d 00000 n \n" % item for item in sorted(offsets.items()))
+    data += b"trailer\n<< /Size %d /Root %d 0 R /Prev %d >>\nstartxref\n%d\n%%%%EOF\n" % (size + 102, root, before, xref)
+    path.write_bytes(data)
+
+
+def letter(path: Path):
+    surface = cairo.PDFSurface(str(path), WIDTH, HEIGHT)
+    surface.set_metadata(cairo.PDF_METADATA_TITLE, "Letter")
+    c = cairo.Context(surface)
+    w = Writer(c, top=40)
+    for line in ("Ana Popescu", "14 Orchard Lane, Northfield", "ana@example.org", "+1 555 0142 368"):
+        w.paragraph(line, SANS, 10, 1.45, INK, bold=line == "Ana Popescu", after=0, justify=False)
+    w.y += 20
+    w.paragraph("12 March 2027", SERIF, 11, 1.4, MUTED, after=14, justify=False)
+    w.heading("Repairs to the kitchen window", 15, after=8)
+    for text in (
+        "Dear Mr. Marin,",
+        "The window in the kitchen no longer closes, and rain has come in twice this month. The frame is swollen on the "
+        "left side, and the lock does not reach its plate any more.",
+        "Please send someone to repair it before the end of the month. I am at home on most afternoons. To agree on a day, "
+        "call me on +1 555 0142 368 or write to ana@example.org.",
+        "If it helps, my neighbour Radu Marin, on the second floor, has a key and can let the carpenter in. His number is "
+        "+1 555 0177 204.",
+        "The rent for March was paid on the first, from the account that ends in 4471.",
+        "Thank you for your help,",
+    ):
+        w.paragraph(text, SERIF, 11, 1.5, after=8)
+    w.y += 6
+    w.paragraph("Ana Popescu", SERIF, 12, 1.4, italic=True, after=0, justify=False)
+    c.show_page()
+    surface.finish()
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print(__doc__, file=sys.stderr)
@@ -446,6 +576,8 @@ def main() -> int:
     orchard(folder / "The Apricot Orchard.pdf")
     for name, title, subtitle, color, picture in SHORT_DOCUMENTS:
         short_document(folder / name, title, subtitle, color, picture)
+    form(folder / "Workshop sign-up.pdf")
+    letter(folder / "Letter to the landlord.pdf")
     for path in sorted(folder.glob("*.pdf")):
         print(path)
     return 0

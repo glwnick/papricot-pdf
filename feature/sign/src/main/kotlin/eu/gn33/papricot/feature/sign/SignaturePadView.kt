@@ -46,7 +46,9 @@ internal class SignaturePadView(context: Context) : FrameLayout(context), InProg
         addView(live)
         live.addFinishedStrokesListener(this)
         live.eagerInit()
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        // Its label is this view's own, as Compose hands what is in the view over to Android as it is; the layers say nothing.
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
+        for (layer in listOf(finished, live)) layer.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
     /** From the strokes' coordinates to the pad's pixels. */

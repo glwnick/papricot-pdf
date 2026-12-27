@@ -81,9 +81,9 @@ internal fun Drawing(draft: SignatureDraft) {
                 .fillMaxSize()
                 // A stroke started at the screen's edge is not Android's back gesture.
                 .systemGestureExclusion()
-                .testTag(PAD_TAG)
-                .semantics { contentDescription = pad },
+                .testTag(PAD_TAG),
             update = { view ->
+                view.contentDescription = pad
                 view.color = draft.color.rgb
                 view.onDrawn = draft::addStroke
                 view.strokes = draft.strokes

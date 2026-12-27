@@ -19,8 +19,8 @@ import java.util.regex.Pattern
 /**
  * Takes the pictures of the Google Play listing (docs/STORE.md), in the order of its captions, as a user would see
  * them: it opens the made-up documents of `tools/store/make_demo_documents.py` through the system picker, so home
- * lists them, then reads, searches, opens the table of contents, turns night mode on, marks up a page with the
- * annotating tools and shows the privacy settings.
+ * lists them, then goes to a chapter by the table of contents, turns night mode on, searches, marks up a page with the
+ * annotating tools, organizes pages, signs a form, redacts a letter and shows the privacy settings.
  *
  * Not a check: it runs only when `scripts/store-shots.sh` asks for it (`-e storeShots true`), which puts the
  * documents in Downloads, tidies the status bar and pulls the pictures from this app's `files/store`.
@@ -29,12 +29,13 @@ import java.util.regex.Pattern
 class StoreScreenshots {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app = InstalledApp(instrumentation)
+    private val requested = InstrumentationRegistry.getArguments().getString("storeShots") == "true"
     private val output = File(instrumentation.context.filesDir, "store")
 
     /** On a failure, what the screen showed, for scripts/store-shots.sh to keep; then the app as installed. */
     @After
     fun leaveAsInstalled() {
-        if (!requested()) return
+        if (!requested) return
         if (SHOTS.any { !File(output, "${SHOTS.indexOf(it) + 1}_$it.png").exists() }) {
             File(output, "failure.png").outputStream().use { app.screenshot().compress(Bitmap.CompressFormat.PNG, PNG_QUALITY, it) }
         }
@@ -43,7 +44,7 @@ class StoreScreenshots {
 
     @Test
     fun takeStoreScreenshots() {
-        assumeTrue("Only scripts/store-shots.sh takes the store screenshots", requested())
+        assumeTrue("Only scripts/store-shots.sh takes the store screenshots", requested)
         output.deleteRecursively()
         output.mkdirs()
         app.clear()
@@ -51,6 +52,8 @@ class StoreScreenshots {
         homeShot()
         documentShots()
         annotateShot()
+        goHome()
+        toolShots()
         privacyShot()
     }
 
@@ -81,10 +84,14 @@ class StoreScreenshots {
         menu("viewer_outline")
         app.find(By.text(FIRST_CHAPTER))
         settle()
-        save("outline")
 
         // Dragged from above the system's gesture area at the bottom: the sheet opens up, then its list scrolls.
-        repeat(MAX_SWIPES) { if (!app.shows(By.text(PRUNING))) swipeUp() }
+        repeat(MAX_SWIPES) {
+            if (!app.shows(By.text(PRUNING))) {
+                app.swipeUp()
+                settle()
+            }
+        }
         app.find(By.text(PRUNING)).click()
         app.find(By.desc(app.string("viewer_page_of", PRUNING_PAGE, HANDBOOK_PAGES)))
         // On a wide screen the contents stay beside the page; the next pictures show the page alone.
@@ -94,10 +101,6 @@ class StoreScreenshots {
             app.device.wait(Until.gone(By.text(PRUNING).pkg(PACKAGE)), SETTLE_MS)
         }
         settle()
-        showBars()
-        settle()
-        save("reading")
-
         menu("viewer_reading_mode_menu")
         app.find(By.text(app.string("viewer_reading_night"))).click()
         app.device.pressBack()
@@ -140,7 +143,33 @@ class StoreScreenshots {
         app.find(By.desc(app.string("viewer_annotate_done"))).click()
     }
 
-    private fun privacyShot() {
+    /** Pages organized, a form signed and a letter redacted (ToolScenes). */
+    private fun toolShots() {
+        val scenes = ToolScenes(app, SETTLE_MS)
+        app.find(By.text(HANDBOOK)).click()
+        app.find(By.desc(app.string("viewer_more_options")))
+        settle()
+        showBars()
+        scenes.choosePages(CHOSEN_PAGES, HANDBOOK_PAGES)
+        settle()
+        save("organize")
+        goHome()
+
+        openFromHome(FORM, 1)
+        scenes.sign()
+        settle()
+        save("sign")
+        goHome()
+
+        openFromHome(LETTER, 1)
+        menu("ui_tools")
+        scenes.redact(NAME)
+        settle()
+        save("redact")
+        goHome()
+    }
+
+    private fun goHome() {
         // Back goes back from the jumps made, then leaves the document, whose marks are not saved; home is there once it
         // lists the handbook. Selectors change as they are used (`pkg`), so each check makes its own.
         val home = { By.desc(app.string("home_document_options", HANDBOOK)) }
@@ -153,10 +182,18 @@ class StoreScreenshots {
             }
         }
         app.find(home())
+    }
+
+    private fun privacyShot() {
         openSettings()
         // The privacy section from its heading down, scrolled by touch as a user does, so the bar takes its scrolled tone:
         // the heading is dragged to just below the top bar, slowly, and the drag ends where it is.
-        repeat(MAX_SWIPES) { if (!app.shows(By.text(app.string("settings_privacy")))) swipeUp() }
+        repeat(MAX_SWIPES) {
+            if (!app.shows(By.text(app.string("settings_privacy")))) {
+                app.swipeUp()
+                settle()
+            }
+        }
         settle()
         val heading = app.find(By.text(app.string("settings_privacy"))).visibleBounds
         val top = (app.device.displayHeight * PRIVACY_TOP).toInt()
@@ -196,13 +233,6 @@ class StoreScreenshots {
         }
     }
 
-    /** Drags the screen's content up by about a third of its height, as a finger does, slowly enough not to fling. */
-    private fun swipeUp() {
-        val (width, height) = app.device.displayWidth to app.device.displayHeight
-        app.device.swipe(width / 2, (height * SWIPE_FROM).toInt(), width / 2, (height * SWIPE_TO).toInt(), SWIPE_STEPS)
-        settle()
-    }
-
     /** Lets pages render sharp and animations end before a picture is taken. */
     private fun settle() {
         app.device.waitForIdle()
@@ -216,15 +246,10 @@ class StoreScreenshots {
         }
     }
 
-    private fun requested() = InstrumentationRegistry.getArguments().getString("storeShots") == "true"
-
     private companion object {
         const val PACKAGE = "eu.gn33.papricot"
-        const val BACK_PRESSES = 8
+        const val BACK_PRESSES = 10
         const val BACK_WAIT_MS = 1_000L
-        const val SWIPE_FROM = 0.75f
-        const val SWIPE_TO = 0.4f
-        const val SWIPE_STEPS = 40
         const val PRIVACY_TOP = 0.17f
         const val MAX_SWIPES = 3
         const val ABOVE_KEYBOARD = 0.25f
@@ -235,6 +260,10 @@ class StoreScreenshots {
         const val PRUNING_PAGE = 5
         const val CHOOSING_PAGE = 3
         const val FAVORITE = "Northern Ridge trails.pdf"
+        const val FORM = "Workshop sign-up.pdf"
+        const val LETTER = "Letter to the landlord.pdf"
+        const val NAME = "Ana Popescu"
+        val CHOSEN_PAGES = listOf(3, 4)
         const val SEARCH = "apricot"
         val SEARCH_COUNT: Pattern = Pattern.compile("\\d+ of \\d+")
         const val SETTLE_MS = 1_500L
@@ -242,6 +271,8 @@ class StoreScreenshots {
 
         /** The made-up documents, as `tools/store/make_demo_documents.py` names them, with their page counts. */
         val DOCUMENTS = listOf(
+            FORM to 1,
+            LETTER to 1,
             "Budget 2027.pdf" to 2,
             "City cycling routes.pdf" to 2,
             "Optics lecture notes.pdf" to 2,
@@ -252,6 +283,16 @@ class StoreScreenshots {
         )
 
         /** The pictures, in the order of the captions in docs/STORE.md. */
-        val SHOTS = listOf("home", "annotate", "reading", "search", "outline", "night", "privacy")
+        val SHOTS = listOf("home", "annotate", "organize", "sign", "redact", "search", "night", "privacy")
     }
 }
+
+/** Drags the screen's content up by about a third of its height, as a finger does, slowly enough not to fling. */
+internal fun InstalledApp.swipeUp() {
+    val (width, height) = device.displayWidth to device.displayHeight
+    device.swipe(width / 2, (height * SWIPE_FROM).toInt(), width / 2, (height * SWIPE_TO).toInt(), SWIPE_STEPS)
+}
+
+private const val SWIPE_FROM = 0.75f
+private const val SWIPE_TO = 0.4f
+private const val SWIPE_STEPS = 40

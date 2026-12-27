@@ -6,14 +6,14 @@ Rules: the title stays within 30 characters, the short description within 80 and
 `scripts/check-store-listing.py` (part of `scripts/check-all.sh`) checks the lengths, the brands and the pictures.
 The pictures are in `store/`: `icon_512.png`, `feature_graphic.png` (drawn by `scripts/store-art.sh`), and the screenshots in `store/screenshots/phone/` and `store/screenshots/tablet/` (taken by `scripts/store-shots.sh`), in the order of the captions below.
 
-Papricot was a reader until 0.2.1; 0.3.0 annotates and 0.3.5 fills in forms and signs, and the texts say what it does in that version alone.
-Page organization, scanning and the rest of `PLAN.md` section 15 are named only in the version that brings them: a store listing that promises what the app cannot do breaks Google Play's metadata policy.
+The texts are those of 1.0: reading, annotating, forms and signing, organizing pages, and tools for whole documents.
+Scanning, text recognition and the rest of `PLAN.md` section 15 are named only in the version that brings them: a store listing that promises what the app cannot do breaks Google Play's metadata policy.
 
 ## English
 
 **Title:** Papricot PDF: Reader & Editor
 
-**Short description:** Read, annotate, fill in and sign PDFs privately. No ads, no internet access.
+**Short description:** Read, edit, sign, merge and redact PDFs privately. No ads, no internet access.
 
 **Full description:**
 
@@ -21,53 +21,51 @@ Papricot is a PDF reader and editor that keeps your documents to yourself.
 It has no permission to use the internet, so nothing you read or write can leave your device through it.
 No ads, no account, no tracking, no payments and no limits: every feature is free for everyone.
 
-It is built to be fast: documents open in a moment, pages stay sharp at any zoom, and scrolling through a thousand pages stays smooth, with thousands of annotations on them.
+It is built to be fast: documents open in a moment, pages stay sharp at any zoom, and a thousand pages scroll smoothly.
 
 Reading
-- Scroll continuously, turn single pages, or see two pages side by side, with right-to-left page order for books that need it.
-- Double tap to zoom into the column or paragraph under your finger.
-- See where you are beside the scroll bar, and jump to any page with its previews, or by page number and label.
-- Page thumbnails, the table of contents, and links that jump within the document, with a way back.
-- Search the whole document as you type.
-- Select text to copy, share, or look up in a dictionary or translator app you have.
-- Night mode that keeps photos in their true colors, sepia, and your own paper and ink colors.
+- Scroll continuously, turn single pages, or see two side by side, from right to left too.
+- Double tap to zoom into a column or paragraph.
+- Search, select and copy text, and jump by page previews, contents and links.
+- Night mode that keeps photos in their true colors, sepia, and your own colors.
 - Bookmarks, and every document reopens where you left it.
-- Document properties, and printing through your device's print services.
-- Turn pages with the volume keys, keep the screen on, and lock the orientation while reading.
+- Printing through your device's print services.
 
 Annotating
-- Draw with a pen or a highlighter; with a stylus, the line follows your pressure, your palm is ignored, and you can let only the stylus draw.
-- Highlight, underline, strike out or squiggle the text you select.
-- Rectangles, ellipses, lines, arrows, polygons and clouds.
-- Text boxes, and notes with replies and a status.
-- Stamps with your own words or a picture.
-- Select, move, resize, recolor and erase what you added, and undo and redo every step.
-- See every annotation in the document in one list, and jump to any of them.
-- Add bookmarks to the document's table of contents, and flatten annotations into the pages.
+- Draw with a pen or highlighter; a stylus follows your pressure and your palm is ignored.
+- Highlight, underline or strike out text.
+- Shapes, text boxes, notes with replies, and stamps.
+- Move, resize, recolor and erase what you added, and undo every step.
 
 Filling in and signing
-- Fill in form fields, checkboxes, lists and dates, and go from field to field.
-- Forms calculate their totals as you fill them in, and you see which required fields are missing.
-- Draw or type your signature, or take it from a picture, and place it on the page; saved signatures are encrypted, and can be locked with your fingerprint, face or screen lock.
-- Sign digitally with a certificate from a file, from Android, or one you make in the app.
-- Check digital signatures: who signed, and whether the document was changed since.
+- Fill in forms, with their own calculations and a check for missing fields.
+- Draw, type or import your signature; saved ones are encrypted and can be locked with your fingerprint, face or screen lock.
+- Sign digitally with a certificate, and check who signed a document and whether it was changed since.
+
+Organizing pages
+- Move, turn, duplicate, delete, insert and extract pages.
+- Merge PDFs and pictures into one document, or split one into several.
+- Turn pictures into a PDF, and pages into JPEG or PNG pictures.
+
+Tools for whole documents
+- Write text on a page, in fonts for many scripts or your own.
+- Redact: text and pictures under a mark are taken out of the file, not just covered. Find words, email addresses, phone and card numbers to mark.
+- Find and remove hidden data, such as the author, scripts, attached files and earlier versions.
+- Set, change or remove a password, with AES-256 encryption.
+- Compress a document, without any loss or as small as it gets.
+- Edit its title, author and keywords, and flatten annotations and forms.
 
 Your documents, your business
-- Opens the files you pick, anywhere Android can reach them: your device, a memory card, or a cloud storage app you use.
-- Opens password-protected PDFs; the password is never saved.
-- Changes go into the file only when you save, once the new file is checked, or into a copy you choose; other PDF apps show your annotations.
-- Changes not saved yet are kept if the app or your device stops, and offered back the next time you open the document.
-- Digital signatures stay valid where the file allows, and you are asked before a save would break them.
-- Repairs damaged files where it can, and tells you when it did.
-- Incognito mode remembers nothing about the files you open.
-- Hide the app's content from screenshots and the recent apps screen.
-- Nothing goes into cloud backups, crash reports stay on your device unless you share one, and one tap deletes everything the app keeps.
+- Opens the files you pick, from your device, a memory card or a cloud storage app you use.
+- Changes go into the file only when you save, once the new file is checked, or into a copy; other PDF apps show them.
+- Changes not saved yet are kept if the app stops, and offered back the next time.
+- Incognito mode remembers nothing about the files you open, and one tap deletes everything the app keeps.
+- Nothing goes into cloud backups, and crash reports stay on your device unless you share one.
 - Every document is read in an isolated part of the app that can reach nothing else, so a harmful file gets nowhere.
 
 Built for everyone
 - Screen readers read the pages, in the right order when the document is tagged.
 - Works with a keyboard, with large text, and on phones, tablets and foldables.
-- A light and a dark theme, with colors from your wallpaper on Android 12 and newer.
 
 Papricot is free and open source software under the GNU Affero General Public License, version 3 or later; its source code is linked from the About screen.
 It needs Android 9 or newer.
@@ -76,11 +74,12 @@ It needs Android 9 or newer.
 
 1. Your documents, on your device alone
 2. Highlight, draw and add notes
-3. Sharp pages, smooth scrolling
-4. Find any word in seconds
-5. Jump anywhere with the table of contents
-6. Night mode keeps photos true
-7. Private by design, with incognito mode
+3. Move, turn, merge and split pages
+4. Fill in forms and sign them
+5. Redact for good, not just cover up
+6. Find any word in seconds
+7. Night mode keeps photos true
+8. Private by design, with incognito mode
 
 ## Play Console answers
 
@@ -139,6 +138,6 @@ Check each against the console's own help when filling it in, as Google changes 
 ### Account and policy
 
 - **Trader status (EU Digital Services Act):** non-trader, while the app is free, has no ads, earns nothing and is not part of a business. Donations or a business registration may change that; check the console's guidance then.
-- **Export compliance:** the app uses only standard, published encryption (reading encrypted PDFs, digital signatures, and Android's keystore for saved signatures and certificates); it is open source and publicly available, which usually qualifies for the publicly available exemption. Confirm for the publisher's country when the console asks.
+- **Export compliance:** the app uses only standard, published encryption (reading and writing encrypted PDFs, digital signatures, and Android's keystore for saved signatures and certificates); it is open source and publicly available, which usually qualifies for the publicly available exemption. Confirm for the publisher's country when the console asks.
 - **Source code:** the app is AGPL; the repository must be public (or the source otherwise offered) by the time the first build reaches anyone outside the publisher's own testing, as the About screen links to it.
 - **Trademark:** "PDF" is used descriptively only; a TMview search for "Papricot" (classes 9 and 42) is due before the listing goes public.

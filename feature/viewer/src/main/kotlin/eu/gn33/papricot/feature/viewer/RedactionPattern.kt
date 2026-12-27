@@ -19,14 +19,27 @@ internal enum class RedactionPattern(private val inLines: (String) -> List<IntRa
         if (this == Email || LINE_END !in text) return inLines
         // Only what is surely one number: those below each other in a table are not.
         val wrapped = inLines(text.replace(LINE_END, ' ')).filter { found ->
-            text.substring(found).count { it == LINE_END } == 1 && (this == Card || text[found.first] == '+')
+            text.substring(found).count { it == LINE_END } == 1 && (this == Card || goesOn(text, found))
         }
         val single = inLines.filter { one -> wrapped.none { it.first <= one.last && one.first <= it.last } }
         return (single + wrapped).sortedBy { it.first }
     }
 
+    /**
+     * Whether the phone number [found] in [text] is one, not a whole number and what the next line begins with: that has a
+     * word after it, as a date or an address does.
+     */
+    private fun goesOn(text: String, found: IntRange): Boolean {
+        val isWhole = text.substring(found).substringBefore(LINE_END).count { it.isDigit() } >= WHOLE_NUMBER
+        val hasWordAfter = text.getOrNull(found.last + 1) == ' ' && text.getOrNull(found.last + 2)?.isLetter() == true
+        return text[found.first] == '+' && !(isWhole && hasWordAfter)
+    }
+
     private companion object {
         const val LINE_END = '\n'
+
+        /** What most numbers with their country's code have, or more. */
+        const val WHOLE_NUMBER = 11
     }
 }
 
