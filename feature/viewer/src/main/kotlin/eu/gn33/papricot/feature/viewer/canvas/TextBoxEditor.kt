@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
 import kotlin.math.roundToInt
@@ -85,9 +87,9 @@ private fun TextBox(
     placeholder: String,
 ) {
     val origin = state.screenPlaceOf(draft.page, Point(0f, 0f)) ?: return
-    val place = BoxPlace(origin, state.pointScale(draft.page), draft.room, style)
+    val place = BoxPlace(origin, state.pointScale(draft.page), draft.room(style), style)
     val paint = BoxPaint(style, colors)
-    val keepsRight = draft.keepsRight
+    val keeps = draft.keeps(style)
     var height by remember(draft) { mutableFloatStateOf(0f) }
     CalloutLine(draft, style, place, colors)
     val density = LocalDensity.current
@@ -96,18 +98,22 @@ private fun TextBox(
             .absoluteOffset { IntOffset(place.left.roundToInt(), place.top.roundToInt()) }
             .width(with(density) { place.width.toDp() }),
         // Where it is on the page, whichever way the screen's layout goes.
-        contentAlignment = if (keepsRight) AbsoluteAlignment.TopRight else AbsoluteAlignment.TopLeft,
+        contentAlignment = when (keeps) {
+            KeptSide.Left -> AbsoluteAlignment.TopLeft
+            KeptSide.Middle -> Alignment.TopCenter
+            KeptSide.Right -> AbsoluteAlignment.TopRight
+        },
     ) {
         Box(
             Modifier
                 .widthIn(min = with(density) { place.leastWidth.toDp() }, max = with(density) { place.width.toDp() })
                 .onSizeChanged { size ->
                     height = size.height.toFloat()
-                    draft.shown = place.shown(size.width.toFloat(), size.height.toFloat(), keepsRight)
+                    draft.size = PageSize(size.width / place.scale, size.height / place.scale)
                 }
                 .boxFrame(place, paint, editing, density),
         ) {
-            val textStyle = textStyleOf(style.fontSize * place.scale, density, paint.text)
+            val textStyle = textStyleOf(style, place.scale, density, paint.text, keeps)
             if (editing) {
                 Field(draft, textStyle, paint.text, label, placeholder)
             } else {
@@ -120,22 +126,18 @@ private fun TextBox(
 
 /**
  * Where a box goes on screen: its [room] on the page at [origin], [scale] pixels a point, starting [left] and [top] and
- * [width] wide, its text [inset] from its edges, in [style].
+ * [width] wide, its text from its edges as its [style] says.
  */
-private class BoxPlace(val origin: Offset, val scale: Float, val room: Rect, style: TextBoxStyle) {
+private class BoxPlace(val origin: Offset, val scale: Float, val room: Rect, private val style: TextBoxStyle) {
     val left = origin.x + room.left * scale
     val top = origin.y + room.top * scale
     val width = room.width * scale
     val inset = style.inset * scale
+    val insetLeft = style.insetLeft * scale
+    val insetRight = style.insetRight * scale
 
     /** The narrowest a box is: a letter wide, inside its padding. */
-    val leastWidth = style.fontSize * scale + INSETS_ACROSS * inset
-
-    /** The box [boxWidth] by [boxHeight] pixels as it is on the page, on the room's right side if it [keepsRight]. */
-    fun shown(boxWidth: Float, boxHeight: Float, keepsRight: Boolean): Rect {
-        val boxLeft = (if (keepsRight) left + width - boxWidth else left) - origin.x
-        return Rect(boxLeft / scale, room.top, (boxLeft + boxWidth) / scale, room.top + boxHeight / scale)
-    }
+    val leastWidth = style.fontSize * scale + insetLeft + insetRight
 }
 
 /** The colors a box in [style] is drawn in, in the reading mode's [colors]: its [text] and border, and its [fill]. */
@@ -151,7 +153,7 @@ private class BoxPaint(style: TextBoxStyle, private val colors: PageColors?) {
 @Composable
 private fun CalloutLine(draft: TextBoxDraft, style: TextBoxStyle, place: BoxPlace, colors: PageColors?) {
     val target = draft.callout ?: return
-    val box = draft.shown ?: return
+    val box = draft.shown(style) ?: return
     val filter = remember(colors) { colors?.let { ColorFilter.colorMatrix(ColorMatrix(it.matrix())) } }
     Box(Modifier.fillMaxSize().drawBehind { drawLook(calloutLook(box, target, style), place.origin, place.scale, filter) })
 }
@@ -162,10 +164,12 @@ private fun CalloutLine(draft: TextBoxDraft, style: TextBoxStyle, place: BoxPlac
  */
 private fun Modifier.boxFrame(place: BoxPlace, paint: BoxPaint, editing: Boolean, density: Density): Modifier {
     val inset = with(density) { place.inset.toDp() }
+    val left = with(density) { place.insetLeft.toDp() }
+    val right = with(density) { place.insetRight.toDp() }
     return this
         .then(paint.fill?.let { Modifier.background(it) } ?: Modifier)
         .borderOf(paint.border * place.scale, paint.text, editing, density)
-        .absolutePadding(left = inset, top = inset, right = inset * 2, bottom = inset)
+        .absolutePadding(left = left, top = inset, right = right, bottom = inset)
 }
 
 /** The field [draft] is written in, focused with the keyboard as soon as it is placed. */
@@ -237,17 +241,23 @@ private fun Modifier.borderOf(width: Float, color: Color, editing: Boolean, dens
 }
 
 /**
- * Text [pixels] high, as MuPDF lays out a text box's: lines 1.2 times as high with the text in their middle, in the
- * direction the text starts in, from its start.
+ * Text in [style] at [scale] pixels a point, as the engine lays it out: lines as high as the style says with the text in
+ * their middle, in the direction the text starts in, from its start, or on the page at the side it [keeps].
  */
-private fun textStyleOf(pixels: Float, density: Density, color: Color): TextStyle {
-    val size: TextUnit = (pixels / (density.density * density.fontScale)).sp
+@Composable
+private fun textStyleOf(style: TextBoxStyle, scale: Float, density: Density, color: Color, keeps: KeptSide): TextStyle {
+    val size: TextUnit = (style.fontSize * scale / (density.density * density.fontScale)).sp
     return TextStyle(
         color = color,
         fontSize = size,
-        lineHeight = size * LINE_HEIGHT,
-        fontFamily = FontFamily.SansSerif,
-        textAlign = TextAlign.Start,
+        lineHeight = size * style.lineHeight,
+        fontFamily = style.page?.let { pageFontFamily(it) } ?: FontFamily.SansSerif,
+        textAlign = when {
+            style.page == null -> TextAlign.Start
+            keeps == KeptSide.Left -> TextAlign.Left
+            keeps == KeptSide.Middle -> TextAlign.Center
+            else -> TextAlign.Right
+        },
         textDirection = TextDirection.Content,
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
         platformStyle = PlatformTextStyle(includeFontPadding = false),
@@ -268,8 +278,6 @@ internal fun startsRightToLeft(text: CharSequence): Boolean? {
 
 private const val OPAQUE = -0x1000000
 
-/** How many insets across a box has: one before its text, and two after, as MuPDF counts. */
-private const val INSETS_ACROSS = 3
 private const val PLACEHOLDER_ALPHA = 0.5f
 private const val OUTLINE_ALPHA = 0.6f
 private val EDIT_OUTLINE: Dp = 1.dp

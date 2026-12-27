@@ -56,6 +56,9 @@ import eu.gn33.papricot.core.ui.R as UiR
 /** Test tag of the bar with the ways to change the document. */
 internal const val MODE_BAR_TAG: String = "mode_bar"
 
+/** Test tag of the way into editing what the pages show. */
+internal const val EDIT_BUTTON_TAG: String = "edit_button"
+
 /** Test tag of the way into organizing pages. */
 internal const val ORGANIZE_BUTTON_TAG: String = "organize_button"
 
@@ -73,6 +76,7 @@ internal class BarItem(
 internal fun modeItems(entries: EditEntries): List<BarItem> = listOfNotNull(
     entries.onAnnotate?.let { BarItem(R.string.viewer_annotate, UiR.drawable.ic_draw_24, ANNOTATE_BUTTON_TAG, onClick = it) },
     entries.onFill?.let { BarItem(R.string.viewer_fill, UiR.drawable.ic_signature_24, FILL_BUTTON_TAG, onClick = it) },
+    entries.onEdit?.let { BarItem(R.string.viewer_edit, UiR.drawable.ic_edit_24, EDIT_BUTTON_TAG, onClick = it) },
     entries.onOrganize?.let { BarItem(R.string.viewer_organize, UiR.drawable.ic_grid_view_24, ORGANIZE_BUTTON_TAG, onClick = it) },
 )
 

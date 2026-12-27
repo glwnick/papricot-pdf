@@ -23,10 +23,19 @@ internal data class Picture(
     val pixels: Long get() = width.toLong() * height
 
     /** How many pixels a side keeps at [level], as a share of those it has: all of them, or enough for how large it is shown. */
-    fun scaleAt(level: CompressionLevel): Double {
+    fun scaleAt(level: CompressionLevel): Double = neededAt(level).let { if (it < WORTH_SHRINKING) it else 1.0 }
+
+    /** How many pixels a side needs at [level] for how large it is shown, as a share of those it has. */
+    private fun neededAt(level: CompressionLevel): Double {
         val perPoint = level.pixelsPerInch / POINTS_PER_INCH
-        val scale = maxOf(shown.width * perPoint / width, shown.height * perPoint / height)
-        return if (scale < WORTH_SHRINKING) scale else 1.0
+        return maxOf(shown.width * perPoint / width, shown.height * perPoint / height)
+    }
+
+    /** The JPEG quality at [level], 0 for none. What a low one spoils in a picture shown much enlarged is enlarged with it. */
+    private fun qualityAt(level: CompressionLevel): Int = when {
+        level.quality == 0 || shown == ShownSize.Unknown -> level.quality
+        neededAt(level) > ENLARGED -> maxOf(level.quality, QUALITY_ENLARGED)
+        else -> level.quality
     }
 
     /** Encodes it in [document] for [level]; returns its new length, or null if it stays as it is. It changes only if [replace]. */
@@ -34,9 +43,9 @@ internal data class Picture(
         val scale = scaleAt(level)
         val (newWidth, newHeight) = listOf(width, height).map { ceil(it * scale).toInt() }
         val length = if (replace) {
-            NativeCompression.encodePicture(document, number, newWidth, newHeight, level.quality)
+            NativeCompression.encodePicture(document, number, newWidth, newHeight, qualityAt(level))
         } else {
-            NativeCompression.measurePicture(document, number, newWidth, newHeight, level.quality)
+            NativeCompression.measurePicture(document, number, newWidth, newHeight, qualityAt(level))
         }
         return length.takeIf { it > 0 }
     }
@@ -46,6 +55,10 @@ internal data class Picture(
 
         /** Pictures only a little too large would lose more sharpness than bytes. */
         const val WORTH_SHRINKING = 0.8
+
+        /** A picture is shown much enlarged with fewer than a third of the pixels a side should have. */
+        const val ENLARGED = 3.0
+        const val QUALITY_ENLARGED = 90
     }
 }
 

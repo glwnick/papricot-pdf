@@ -86,6 +86,24 @@ internal class JournalSteps(private val document: PDFDocument) {
         return step
     }
 
+    /** Runs [work] and takes back whatever it changed, which is no step. What can be undone and redone stays. */
+    fun temporarily(work: () -> Unit) {
+        // MuPDF drops the steps that could be redone at the first change, also one that is taken back.
+        val own = NativeJournal.setAside(document)
+        try {
+            document.beginOperation("Write")
+            try {
+                danglingReferences.reserve()
+                work()
+            } finally {
+                abandonOperation()
+            }
+        } finally {
+            NativeJournal.putBack(document, own)
+            information.moved(document.undoRedoPosition())
+        }
+    }
+
     /** MuPDF brings the pages it has loaded up to date itself. */
     private inline fun move(step: () -> Unit) {
         try {
@@ -98,11 +116,13 @@ internal class JournalSteps(private val document: PDFDocument) {
 
     /** Takes back a failed operation; if even that fails, the journal is in no state to say more. */
     private fun abandon() {
-        try {
-            document.abandonOperation()
-        } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
-            // The edit's own failure is what the caller hears about.
-        }
+        abandonOperation()
         information.moved(document.undoRedoPosition())
+    }
+
+    private fun abandonOperation() = try {
+        document.abandonOperation()
+    } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
+        // The edit's own failure is what the caller hears about.
     }
 }

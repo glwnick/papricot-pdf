@@ -26,6 +26,9 @@ import eu.gn33.papricot.core.ui.R as UiR
 internal enum class TextBoxTool(val tool: AnnotatingTool, val kind: TextBoxKind, @DrawableRes val icon: Int, @StringRes val label: Int) {
     Box(AnnotatingTool.TextBox, TextBoxKind.Box, UiR.drawable.ic_text_fields_24, R.string.viewer_text_box_box),
     Callout(AnnotatingTool.Callout, TextBoxKind.Callout, UiR.drawable.ic_chat_bubble_24, R.string.viewer_text_box_callout),
+
+    /** Text that becomes part of the page, which Edit mode writes (docs/adr/0079-text-on-pages.md). */
+    Page(AnnotatingTool.PageText, TextBoxKind.Page, UiR.drawable.ic_title_24, R.string.viewer_page_text),
     ;
 
     companion object {
@@ -42,17 +45,19 @@ internal fun ToolStyle.textBoxStyle(tool: AnnotatingTool): TextBoxStyle = TextBo
     fill = fill,
     borderWidth = if (tool.hasWidth) width else 0f,
     ending = if (tool.hasLineEndings) lineStart else LineEnding.None,
+    page = text.takeIf { tool == AnnotatingTool.PageText },
 )
 
 /**
- * The text box tool of annotate mode: what it writes and in what style, as the [settings] say; the box being written
- * ([draft]), in a right-to-left layout from the right ([rightToLeft]); and the boxes made into annotations through
- * [annotate] that the pages do not show yet ([pending]). Only used on the main thread.
+ * The text box tool of annotate mode, and the text tool of Edit mode: what it writes ([written]) and in what style, as the
+ * [settings] say; the box being written ([draft]), in a right-to-left layout from the right ([rightToLeft]); and the boxes made
+ * into annotations through [annotate] that the pages do not show yet ([pending]). Only used on the main thread.
  */
 @Stable
 internal class AnnotateTextBoxes(
     private val settings: AnnotatingSource,
     private val rightToLeft: () -> Boolean,
+    private val written: () -> TextBoxTool = { TextBoxTool.of(settings.now().textBox) },
     private val annotate: (page: Int, content: AnnotationContent, then: () -> Unit) -> Unit,
 ) : TextBoxPlacing {
     var draft: TextBoxDraft? by mutableStateOf(null)
@@ -63,7 +68,7 @@ internal class AnnotateTextBoxes(
     private var calloutTapped by mutableStateOf(false)
 
     /** What the tool writes now. */
-    val textBox: TextBoxTool get() = TextBoxTool.of(settings.now().textBox)
+    val textBox: TextBoxTool get() = written()
 
     private val style: TextBoxStyle get() = settings.now().styleOf(textBox.tool).textBoxStyle(textBox.tool)
 

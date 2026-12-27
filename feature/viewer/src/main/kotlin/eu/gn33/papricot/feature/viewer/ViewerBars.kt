@@ -242,8 +242,13 @@ internal class DocumentBarActions(
     val entries: EditEntries,
 )
 
-/** The ways into the edit modes: annotating, filling in and signing, and organizing the pages; none for what is no PDF. */
-internal class EditEntries(val onAnnotate: (() -> Unit)? = null, val onFill: (() -> Unit)? = null, val onOrganize: (() -> Unit)? = null)
+/** The ways into the edit modes: annotating, filling in and signing, editing and organizing the pages; none for what is no PDF. */
+internal class EditEntries(
+    val onAnnotate: (() -> Unit)? = null,
+    val onFill: (() -> Unit)? = null,
+    val onEdit: (() -> Unit)? = null,
+    val onOrganize: (() -> Unit)? = null,
+)
 
 /**
  * The top bar's actions, zooming [canvas], printing [document], and starting its edit [modes]; remembered, so the bar
@@ -270,8 +275,8 @@ internal fun rememberDocumentBarActions(
 internal fun EditModes.entries(document: ShownDocument): EditEntries = when {
     document.properties.info.version == null -> EditEntries()
     // The engine changes the pages of no document larger than this.
-    document.pageCount > DocumentEdit.MAX_PAGES -> EditEntries(annotate::start, fill::start)
-    else -> EditEntries(annotate::start, fill::start, organize::start)
+    document.pageCount > DocumentEdit.MAX_PAGES -> EditEntries(annotate::start, fill::start, pageEdit::start)
+    else -> EditEntries(annotate::start, fill::start, pageEdit::start, organize::start)
 }
 
 /** The top bar of [document]: its name and the page [canvas] shows, back, searching, bookmarking it, and the menu. */

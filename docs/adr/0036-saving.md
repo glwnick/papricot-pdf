@@ -21,6 +21,7 @@ MuPDF also reads files with bytes before their `%PDF-` header, but its stream wr
   The app passes an empty private file, open for reading and writing (`WritableDocumentFile`; through binder, its descriptor).
   The engine writes incrementally where MuPDF allows it and the file has nothing before its header, else in full, then opens what it wrote as a new document and checks it: it parses, it has the same number of pages, and every annotation on every page edited since the last save is there as the session has it.
   A file written in full is without the objects nothing refers to, or a comment deleted before would stay in it unseen.
+  A document with a page that cannot be read at all is never written in full: MuPDF would drop the page's object for good, and an older copy or another program may still have a use for it.
   Only then does the session continue on the new document, dropping the old one, so what the engine reads is byte for byte what the reader has; a check that fails leaves the session as it was and reports the file as damaged.
   MuPDF takes a document it wrote for saved, and would leave the edits out of the next file.
   `write_document.c`, linked into MuPDF's library with `--wrap`, keeps the document as unsaved as it was, so a save that failed can be made again, and a document can be written for signing while it stays open (ADR 0059).

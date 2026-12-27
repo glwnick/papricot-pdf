@@ -17,14 +17,21 @@ internal object FakeTextBoxes {
         val size = content.fontSize
         val inset = 2 * content.borderWidth
         val widest = (content.bounds.width - 3 * inset).coerceAtLeast(size)
-        val perLine = (widest / (size * CHARACTER_EMS)).toInt().coerceAtLeast(1)
-        val lines = content.text.split('\n').map { line -> wrapped(line, perLine) }
-        val longest = lines.flatten().maxOfOrNull { it.length } ?: 0
-        val width = (longest * size * CHARACTER_EMS + size / 4).coerceIn(size, widest) + 3 * inset
-        val height = lines.sumOf { it.size } * size * LINE_EMS + 2 * inset
+        val lines = linesOf(content.text, size, widest)
+        val width = widthOf(lines, size).coerceIn(size, widest) + 3 * inset
+        val height = lines.size * size * LINE_EMS + 2 * inset
         val left = if (startsRightToLeft(content.text)) content.bounds.right - width else content.bounds.left
         return Rect(left, content.bounds.top, left + width, content.bounds.top + height)
     }
+
+    /** [text], [size] points high, broken into lines at most [widest] points wide. */
+    fun linesOf(text: String, size: Float, widest: Float): List<String> {
+        val perLine = (widest / (size * CHARACTER_EMS)).toInt().coerceAtLeast(1)
+        return text.split('\n').flatMap { line -> wrapped(line, perLine) }
+    }
+
+    /** How wide the longest of [lines] is, and a little more. */
+    fun widthOf(lines: List<String>, size: Float): Float = (lines.maxOfOrNull { it.length } ?: 0) * size * CHARACTER_EMS + size / 4
 
     /** [line] broken at spaces into lines of at most [perLine] characters, and within words longer than that. */
     private fun wrapped(line: String, perLine: Int): List<String> {
@@ -47,7 +54,7 @@ internal object FakeTextBoxes {
         return lines
     }
 
-    private fun startsRightToLeft(text: String): Boolean = text.firstNotNullOfOrNull { c ->
+    fun startsRightToLeft(text: String): Boolean = text.firstNotNullOfOrNull { c ->
         when (Character.getDirectionality(c)) {
             Character.DIRECTIONALITY_RIGHT_TO_LEFT, Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC -> true
             Character.DIRECTIONALITY_LEFT_TO_RIGHT -> false

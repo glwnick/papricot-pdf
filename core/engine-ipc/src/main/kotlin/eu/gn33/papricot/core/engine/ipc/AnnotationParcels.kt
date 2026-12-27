@@ -11,8 +11,11 @@ import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.NoteIcon
 import eu.gn33.papricot.core.model.NoteState
+import eu.gn33.papricot.core.model.PageFont
+import eu.gn33.papricot.core.model.PageTextStyle
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.TextAlignment
 import java.time.Instant
 
 /**
@@ -63,13 +66,19 @@ internal object AnnotationParcels {
         callout = encodePoints(listOfNotNull(content.callout))
         icon = content.icon.ordinal
         state = content.state?.ordinal ?: NONE
+        content.textStyle?.let { style ->
+            font = style.font.key
+            bold = style.bold
+            italic = style.italic
+            alignment = style.alignment.ordinal
+        }
         created = NO_DATE
         modified = NO_DATE
     }
 
     /** What [parcel] costs in a reply. */
     fun bytesOf(parcel: AnnotationParcel): Long = PARCEL_BYTES +
-        ((parcel.text?.length ?: 0) + (parcel.author?.length ?: 0)).toLong() * Char.SIZE_BYTES +
+        listOf(parcel.text, parcel.author, parcel.font).sumOf { it?.length ?: 0 }.toLong() * Char.SIZE_BYTES +
         listOf(parcel.quads, parcel.ink, parcel.vertices, parcel.line, parcel.outline, parcel.callout).sumOf { (it?.size ?: 0).toLong() } *
         Float.SIZE_BYTES +
         ((parcel.inkSizes?.size ?: 0) + (parcel.outlineSizes?.size ?: 0)).toLong() * Int.SIZE_BYTES
@@ -113,6 +122,7 @@ internal object AnnotationParcels {
             state = parcel.state.takeIf { it != NONE }?.let { state ->
                 requireNotNull(NoteState.entries.getOrNull(state)) { "Unknown note status: $state" }
             },
+            textStyle = parcel.font?.let { styleOf(it, parcel) },
         )
     }
 
@@ -126,6 +136,13 @@ internal object AnnotationParcels {
 
     private fun endingOf(ordinal: Int): LineEnding =
         requireNotNull(LineEnding.entries.getOrNull(ordinal)) { "Unknown line ending: $ordinal" }
+
+    private fun styleOf(font: String, parcel: AnnotationParcel) = PageTextStyle(
+        font = requireNotNull(PageFont.of(font)) { "Unknown font" },
+        bold = parcel.bold,
+        italic = parcel.italic,
+        alignment = requireNotNull(TextAlignment.entries.getOrNull(parcel.alignment)) { "Unknown alignment: ${parcel.alignment}" },
+    )
 
     private fun instantOf(milliseconds: Long): Instant? = milliseconds.takeIf { it != NO_DATE }?.let(Instant::ofEpochMilli)
 }

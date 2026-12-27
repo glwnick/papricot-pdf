@@ -3,9 +3,6 @@
 
 package eu.gn33.papricot.core.engine.mupdf
 
-import com.artifex.mupdf.fitz.DisplayList
-import com.artifex.mupdf.fitz.DisplayListDevice
-import com.artifex.mupdf.fitz.Matrix
 import com.artifex.mupdf.fitz.PDFAnnotation
 import com.artifex.mupdf.fitz.Story
 import eu.gn33.papricot.core.model.AnnotationContent
@@ -84,55 +81,13 @@ internal object TextBoxes {
         val css = cssOf(styleOf(content, text))
         val rich = RichText.richTextOf(text)
         val widest = (content.bounds.width - inset - HORIZONTAL_PADDINGS * inset).coerceAtLeast(size)
-        val laidOut = layOut(rich, css, size, widest)
-        // As wide as its longest line, and a little more, so that no word moves to the next line at that width.
-        var width = (laidOut.inkWidth + size * WIDTH_SLACK).coerceIn(size, widest)
-        if (width < widest && layOut(rich, css, size, width).height > laidOut.height + HEIGHT_TOLERANCE) width = widest
-        val boxWidth = width + inset + HORIZONTAL_PADDINGS * inset
-        val boxHeight = laidOut.height.coerceAtLeast(size * LINE_HEIGHT) + 2 * inset
+        val fitted = TextFitting.fit(TextFitting.Text(rich, css, size), widest)
+        val boxWidth = fitted.width + inset + HORIZONTAL_PADDINGS * inset
+        val boxHeight = fitted.height.coerceAtLeast(size * LINE_HEIGHT) + 2 * inset
         val bounds = content.bounds
         val left = if (RichText.rightToLeft(text)) bounds.right - boxWidth else bounds.left
         return Rect(left, bounds.top, left + boxWidth, bounds.top + boxHeight)
     }
-
-    /** How high [rich] is laid out [width] points wide in [css] at [size], and how wide its ink is. */
-    private fun layOut(rich: String, css: String, size: Float, width: Float): LaidOut {
-        val story = Story(rich, css, size)
-        try {
-            val filled = FitzRect()
-            val _ = story.place(FitzRect(0f, 0f, width, UNBOUNDED), filled)
-            val list = DisplayList(FitzRect(0f, 0f, width, UNBOUNDED))
-            try {
-                val device = DisplayListDevice(list)
-                try {
-                    story.draw(device, Matrix.Identity())
-                    device.close()
-                } finally {
-                    device.destroy()
-                }
-                val height = if (filled.isEmpty) 0f else filled.y1 - filled.y0
-                return LaidOut(height, linesWidth(list))
-            } finally {
-                list.destroy()
-            }
-        } finally {
-            story.destroy()
-        }
-    }
-
-    /** How wide the lines drawn in [list] are, from the start of the first to the end of the last across. */
-    private fun linesWidth(list: DisplayList): Float {
-        val text = list.toStructuredText()
-        try {
-            val lines = text.blocks.orEmpty().flatMap { it.lines.orEmpty().asList() }.map { it.bbox }
-            if (lines.isEmpty()) return 0f
-            return lines.maxOf { it.x1 } - lines.minOf { it.x0 }
-        } finally {
-            text.destroy()
-        }
-    }
-
-    private class LaidOut(val height: Float, val inkWidth: Float)
 
     /** The style of [content]'s [text] as `/DS` gives it: as MuPDF writes one for a text box without rich text. */
     private fun styleOf(content: AnnotationContent, text: String): String =
@@ -143,7 +98,7 @@ internal object TextBoxes {
     private fun cssOf(style: String) = "$MUPDF_CSS body{$style}"
 
     /** [value] as `%g` writes it for the sizes used here: without a fraction when it has none. */
-    private fun number(value: Float): String =
+    fun number(value: Float): String =
         if (value == value.toInt().toFloat()) value.toInt().toString() else value.toBigDecimal().stripTrailingZeros().toPlainString()
 
     private fun rgbFloats(rgb: Int) = floatArrayOf(
@@ -165,9 +120,6 @@ internal object TextBoxes {
     private const val HORIZONTAL_PADDINGS = 2f
 
     private const val LINE_HEIGHT = 1.2f
-    private const val WIDTH_SLACK = 0.25f
-    private const val HEIGHT_TOLERANCE = 0.01f
-    private const val UNBOUNDED = 100_000f
 
     private const val BLACK = 0x000000
     private const val BYTE = 0xFF

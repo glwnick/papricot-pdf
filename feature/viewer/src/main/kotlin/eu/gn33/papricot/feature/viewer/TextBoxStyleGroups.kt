@@ -18,7 +18,7 @@ import java.text.NumberFormat
 @Composable
 internal fun TextBoxGroup(chosen: TextBoxTool, onChoose: (TextBoxTool) -> Unit) {
     Group(R.string.viewer_style_text_box) {
-        for (textBox in TextBoxTool.entries) {
+        for (textBox in TextBoxTool.entries.filter { it.tool.writesText }) {
             val selected = chosen == textBox
             Choice(stringResource(textBox.label), selected = selected, onSelect = { onChoose(textBox) }) {
                 val tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
@@ -29,19 +29,19 @@ internal fun TextBoxGroup(chosen: TextBoxTool, onChoose: (TextBoxTool) -> Unit) 
 }
 
 /**
- * The sizes text is written in, [style]'s chosen: each shown by a letter as large as the size is on a page at zoom 1, or
+ * The sizes text is written in, [chosen] now: each shown by a letter as large as the size is on a page at zoom 1, or
  * all less in step, for the largest to fit its choice; whatever the font size, as a picture is, since its name is its label.
  */
 @Composable
-internal fun FontSizeGroup(style: ToolStyle, onChange: ((ToolStyle) -> ToolStyle) -> Unit) {
+internal fun FontSizeGroup(chosen: Float, onChoose: (Float) -> Unit) {
     val numbers = NumberFormat.getInstance()
     val density = LocalDensity.current
     val dpPerPoint = minOf(DP_PER_POINT, MAX_SAMPLE_SIZE / ToolStyle.FONT_SIZES.max())
     Group(R.string.viewer_style_font_size) {
         for (size in ToolStyle.FONT_SIZES) {
             val label = stringResource(R.string.viewer_font_size_points, numbers.format(size))
-            val selected = style.fontSize == size
-            Choice(label, selected = selected, onSelect = { onChange { it.copy(fontSize = size) } }) {
+            val selected = chosen == size
+            Choice(label, selected = selected, onSelect = { onChoose(size) }) {
                 val shown = (size * dpPerPoint).dp
                 Text(
                     text = stringResource(R.string.viewer_font_size_sample),

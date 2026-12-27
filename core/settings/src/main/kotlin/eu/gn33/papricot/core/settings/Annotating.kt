@@ -5,11 +5,15 @@ package eu.gn33.papricot.core.settings
 
 import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.NoteIcon
+import eu.gn33.papricot.core.model.PageTextStyle
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
-/** What a tool does: draws freehand, marks text, draws a shape, writes text in a box, leaves a note, erases ink, or stamps. */
+/**
+ * What a tool does: draws freehand, marks text, draws a shape, writes text in a box, leaves a note, erases ink, stamps, or writes
+ * on the page.
+ */
 enum class ToolKind {
     Freehand,
     TextMark,
@@ -18,6 +22,7 @@ enum class ToolKind {
     Note,
     Eraser,
     Stamp,
+    PageText,
 }
 
 /**
@@ -49,13 +54,16 @@ enum class AnnotatingTool(val key: String, val shipped: ToolStyle, val kind: Too
 
     /** Stamps have their own colors (docs/adr/0046-outline-stamps-flattening.md): this style is never drawn. */
     Stamp("stamp", ToolStyle(color = 0x1565C0, width = 1f, opacity = 1f), ToolKind.Stamp),
+
+    /** Writes text that becomes part of the page (docs/adr/0079-text-on-pages.md), as its [ToolStyle.text] says too. */
+    PageText("page-text", ToolStyle(color = 0x000000, width = 1f, opacity = 1f), ToolKind.PageText),
     ;
 
     /** Whether this tool marks text rather than drawing. */
     val marksText: Boolean get() = kind == ToolKind.TextMark
 
     /** Whether this tool draws lines of its own width: a text box has none, a callout its border and line. */
-    val hasWidth: Boolean get() = kind != ToolKind.TextMark && kind != ToolKind.Note && kind != ToolKind.Stamp && this != TextBox
+    val hasWidth: Boolean get() = kind !in WITHOUT_LINES && this != TextBox
 
     /** Whether this tool draws a shape. */
     val drawsShape: Boolean get() = kind == ToolKind.Shape
@@ -73,6 +81,9 @@ enum class AnnotatingTool(val key: String, val shipped: ToolStyle, val kind: Too
     val startOnly: Boolean get() = this == Callout
 }
 
+/** The kinds of tools that draw no lines of a width of their own. */
+private val WITHOUT_LINES = setOf(ToolKind.TextMark, ToolKind.Note, ToolKind.Stamp, ToolKind.PageText)
+
 /** Review markings are red, by long habit. */
 private const val SHAPE_RED = 0xD32F2F
 
@@ -82,7 +93,7 @@ private const val NOTE_YELLOW = 0xFFEB3B
 /**
  * How a tool draws: in [color], opaque RGB (`0xRRGGBB`), lines [width] points wide, with [opacity] above 0 and at most 1;
  * a closed shape filled with [fill] (opaque RGB, null for none), a line ending in [lineStart] and [lineEnd], text
- * [fontSize] points high, one of [FONT_SIZES]; a note drawn as [icon].
+ * [fontSize] points high, one of [FONT_SIZES]; a note drawn as [icon]; text on the page written as [text] says.
  */
 data class ToolStyle(
     val color: Int,
@@ -93,6 +104,7 @@ data class ToolStyle(
     val lineEnd: LineEnding = LineEnding.None,
     val fontSize: Float = DEFAULT_FONT_SIZE,
     val icon: NoteIcon = NoteIcon.Note,
+    val text: PageTextStyle = PageTextStyle(),
 ) {
     init {
         require(color in 0..RGB_MAX) { "Color must be 0xRRGGBB: $color" }

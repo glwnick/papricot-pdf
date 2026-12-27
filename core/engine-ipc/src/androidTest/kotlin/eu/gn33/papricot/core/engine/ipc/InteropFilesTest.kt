@@ -47,6 +47,7 @@ class InteropFilesTest {
         for ((name, edits) in InteropSamples.all) write(name) { session -> edits.forEach { session.edit(it) } }
         // What other programs must read in it.
         File(files, "scripts.txt").writeText(InteropSamples.SCRIPTS.joinToString("\n"))
+        for ((name, content) in InteropSamples.pageTexts) File(files, "$name.txt").writeText(content.text)
     }
 
     /** A note with a reply and a status, which are hidden, and everything flattened into the page. */

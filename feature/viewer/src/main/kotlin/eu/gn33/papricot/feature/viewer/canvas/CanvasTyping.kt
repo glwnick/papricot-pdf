@@ -24,17 +24,24 @@ import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
+import eu.gn33.papricot.core.model.PageFont
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.PageTextStyle
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.TextAlignment
 import kotlin.math.abs
 
-/** What the text box tool writes (docs/adr/0042-text-boxes.md): a text box, or a callout, with a line to what it points to. */
-enum class TextBoxKind { Box, Callout }
+/**
+ * What is written (docs/adr/0042-text-boxes.md): a text box, or a callout, with a line to what it points to, or text that
+ * becomes part of the page (docs/adr/0079-text-on-pages.md).
+ */
+enum class TextBoxKind { Box, Callout, Page }
 
 /**
  * How a text box is written: its text in [color], opaque RGB, with [opacity], [fontSize] points high, on [fill] (null for
- * none), in a border [borderWidth] points wide (0 for none) in its text's color; a callout's line ends in [ending].
+ * none), in a border [borderWidth] points wide (0 for none) in its text's color; a callout's line ends in [ending]. Text on
+ * the page is written as [page] says, and has no box to be seen.
  */
 data class TextBoxStyle(
     val color: Int,
@@ -43,26 +50,43 @@ data class TextBoxStyle(
     val fill: Int? = null,
     val borderWidth: Float = 0f,
     val ending: LineEnding = LineEnding.None,
+    val page: PageTextStyle? = null,
 ) {
-    /** How far a box's text is from its edges, as MuPDF lays it out: inside its border, as much again of padding. */
+    /**
+     * How far a box's text is from its top, bottom and left, as MuPDF lays it out: inside its border, as much again of
+     * padding; twice that from its right. Text on the page has room on its sides only, as much on each.
+     */
     val inset: Float get() = 2 * borderWidth
+    val insetLeft: Float get() = if (page == null) inset else fontSize * PageTextStyle.SIDE_PADDING
+    val insetRight: Float get() = if (page == null) 2 * inset else insetLeft
+
+    /** How far apart its lines are, in sizes of the text. */
+    val lineHeight: Float get() = if (page == null) LINE_HEIGHT else PageTextStyle.LINE_HEIGHT
 
     /** How high one line of text is, with its padding: a box's least height. */
-    val lineBoxHeight: Float get() = fontSize * LINE_HEIGHT + 2 * inset
+    val lineBoxHeight: Float get() = fontSize * lineHeight + 2 * inset
 }
+
+/** What a box narrower than its room keeps of it. */
+enum class KeptSide { Left, Middle, Right }
 
 /**
  * Where a text box's text goes on its page, in points: in [leftToRight] when it is written left to right, in
  * [rightToLeft] when right to left. A box narrower than its room keeps the side of it its text starts on, or the right
- * side if [keptSide] says so (true), the left if it says false.
+ * side if [keptSide] says so (true), the left if it says false. Text whose lines stand in the middle goes in [centered].
  */
-data class TextBoxRoom(val leftToRight: Rect, val rightToLeft: Rect = leftToRight, val keptSide: Boolean? = null)
+data class TextBoxRoom(
+    val leftToRight: Rect,
+    val rightToLeft: Rect = leftToRight,
+    val keptSide: Boolean? = null,
+    val centered: Rect = leftToRight,
+)
 
 /**
  * A text box being written on [page], a [kind] in [style], the tool's as it was when the box was finished; a callout
  * points to [callout]. Its text starts at the top of its [room] and wraps within its width, for the way it is written,
  * as its first character with a direction says (the layout's, [layoutRightToLeft], while it has none). [text] is what is
- * written, and [shown] the box as it is on screen, in points of the page, once it is laid out.
+ * written. While it is being written its style is still the tool's, so where the box is depends on the one asked with.
  */
 @Stable
 class TextBoxDraft(
@@ -78,17 +102,41 @@ class TextBoxDraft(
         internal set
 
     val text = TextFieldState()
-    var shown: Rect? by mutableStateOf(null)
+
+    /** How large the box is on screen, in points of the page, once it is laid out. */
+    var size: PageSize? by mutableStateOf(null)
     var style: TextBoxStyle by mutableStateOf(style)
 
     /** Whether the text is written right to left, as it starts; as the layout is while that is not known. */
     val rightToLeft: Boolean get() = startsRightToLeft(text.text) ?: layoutRightToLeft
 
-    /** Where the text goes, for the way it is written. */
-    val room: Rect get() = if (rightToLeft) rooms.rightToLeft else rooms.leftToRight
+    /** Which side of its room the box keeps in [style], as it is narrower than that. */
+    fun keeps(style: TextBoxStyle = this.style): KeptSide = when {
+        style.alignment == TextAlignment.Center -> KeptSide.Middle
+        rooms.keptSide ?: (rightToLeft == (style.alignment == TextAlignment.Start)) -> KeptSide.Right
+        else -> KeptSide.Left
+    }
 
-    /** Whether the box keeps the right side of its room, as it is narrower than that. */
-    val keepsRight: Boolean get() = rooms.keptSide ?: rightToLeft
+    /** Where the text goes in [style], for the way it is written: away from the side it keeps. */
+    fun room(style: TextBoxStyle = this.style): Rect = when {
+        style.alignment == TextAlignment.Center -> rooms.centered
+        rightToLeft == (style.alignment == TextAlignment.Start) -> rooms.rightToLeft
+        else -> rooms.leftToRight
+    }
+
+    /** The box in [style] as it is on screen, in points of the page, once it is laid out: as large as it is there, in its room. */
+    fun shown(style: TextBoxStyle = this.style): Rect? {
+        val size = size ?: return null
+        val room = room(style)
+        val left = when (keeps(style)) {
+            KeptSide.Left -> room.left
+            KeptSide.Middle -> (room.left + room.right - size.width) / 2
+            KeptSide.Right -> room.right - size.width
+        }
+        return Rect(left, room.top, left + size.width, room.top + size.height)
+    }
+
+    private val TextBoxStyle.alignment: TextAlignment get() = page?.alignment ?: TextAlignment.Start
 
     /**
      * The annotation this draft makes, under [author]; null while there is nothing written but space. Its bounds are the
@@ -98,12 +146,26 @@ class TextBoxDraft(
     fun content(author: String): AnnotationContent? {
         val written = text.text.toString().trimEnd()
         if (written.isBlank()) return null
-        val box = shown
+        val box = shown()
+        val room = room()
+        val keeps = keeps()
         val slack = (box?.width ?: 0f) * WIDTH_SLACK + style.fontSize
+        // In a font only the engine opens, the text is as wide as it is there.
         val (left, right) = when {
-            box == null -> room.left to room.right
-            keepsRight -> maxOf(room.left, box.left - slack) to box.right
-            else -> box.left to minOf(room.right, box.right + slack)
+            box == null || style.page?.font is PageFont.Added -> room.left to room.right
+            keeps == KeptSide.Right -> maxOf(room.left, box.left - slack) to box.right
+            keeps == KeptSide.Left -> box.left to minOf(room.right, box.right + slack)
+            else -> minOf(slack / 2, box.left - room.left, room.right - box.right).coerceAtLeast(0f).let { box.left - it to box.right + it }
+        }
+        style.page?.let { page ->
+            return AnnotationContent(
+                kind = AnnotationKind.PageText,
+                bounds = Rect(left, room.top, right, room.top + style.lineBoxHeight),
+                color = style.color,
+                text = written,
+                fontSize = style.fontSize,
+                textStyle = page,
+            )
         }
         return AnnotationContent(
             kind = AnnotationKind.FreeText,
@@ -152,10 +214,19 @@ class CanvasTyping(
      * the text goes, as far as a box opened by a tap is wide; or as wide as a drag [to].
      */
     fun roomFor(size: PageSize, at: Point, rightToLeft: Boolean, to: Point? = null): Rect {
-        if (to != null && kind == TextBoxKind.Box && abs(to.x - at.x) >= MIN_WIDTH) {
+        if (to != null && kind != TextBoxKind.Callout && abs(to.x - at.x) >= MIN_WIDTH) {
             return Rect(minOf(at.x, to.x), minOf(at.y, to.y), maxOf(at.x, to.x), minOf(at.y, to.y) + style.lineBoxHeight)
         }
         return towards(size, at, rightwards = !rightToLeft)
+    }
+
+    /** Where text whose lines stand in the middle goes when it is opened [at] there: as far on both sides, or as wide as a drag [to]. */
+    fun centeredRoomFor(size: PageSize, at: Point, to: Point? = null): Rect {
+        val right = roomFor(size, at, rightToLeft = false, to)
+        if (right.left < at.x || right.width < 2 * MIN_WIDTH) return right
+        val margin = minOf(PAGE_MARGIN, size.width / MARGIN_SHARE)
+        val half = minOf(DEFAULT_WIDTH / 2, at.x - margin, size.width - margin - at.x).coerceAtLeast(MIN_WIDTH / 2)
+        return right.copy(left = at.x - half, right = at.x + half)
     }
 
     /** Where a callout's box goes when it is dragged from [target] [to] there: on the side away from what it points to. */
@@ -308,13 +379,14 @@ internal class TypingGesture private constructor(
         if (from == null || size == null) return
         val dragged = to.takeIf { dragging }
         val draft = when {
-            typing.kind == TextBoxKind.Box -> TextBoxDraft(
+            typing.kind != TextBoxKind.Callout -> TextBoxDraft(
                 page,
                 typing.kind,
                 typing.style,
                 TextBoxRoom(
                     leftToRight = typing.roomFor(size, from, rightToLeft = false, dragged),
                     rightToLeft = typing.roomFor(size, from, rightToLeft = true, dragged),
+                    centered = typing.centeredRoomFor(size, from, dragged),
                 ),
                 layoutRightToLeft = typing.rightToLeft,
             )
@@ -388,7 +460,7 @@ internal fun DrawScope.drawPlacing(state: DocumentCanvasState, typing: CanvasTyp
             )
             drawLook(line, origin, scale, filter)
         }
-        TextBoxKind.Box -> {
+        TextBoxKind.Box, TextBoxKind.Page -> {
             val left = origin.x + minOf(from.x, to.x) * scale
             val top = origin.y + minOf(from.y, to.y) * scale
             val width = abs(to.x - from.x) * scale

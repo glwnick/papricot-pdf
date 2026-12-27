@@ -18,6 +18,7 @@ import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.DocumentSignature
 import eu.gn33.papricot.core.engine.api.DocumentSigner
 import eu.gn33.papricot.core.engine.api.DocumentSigning
+import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EditState
 import eu.gn33.papricot.core.engine.api.EngineDiedException
@@ -306,6 +307,12 @@ internal class RemoteSession(
         return remote.fillField(edit.page.value, action, edit.widget.value, value, values, answers)
     }
 
+    override suspend fun addFont(id: String, file: DocumentSource) {
+        val error = call { SourceTransfer.addFont(id, file, remote) }
+        if (error == EngineProtocol.ERROR_NOT_WRITTEN) throw IOException("The font cannot be read")
+        check(null, error)
+    }
+
     override suspend fun undo(): EditResult = editResult(null) { remote.undo() }
 
     override suspend fun redo(): EditResult = editResult(null) { remote.redo() }
@@ -327,7 +334,7 @@ internal class RemoteSession(
         }
         check(null, reply.error)
         target.close()
-        return decoded(null) { SaveReport(reply.incremental, reply.size) }
+        return decoded(null) { SaveReport(reply.incremental, reply.size, reply.settled?.map(::PageIndex).orEmpty()) }
     }
 
     /** The engine writes through its own copy of the file's descriptor. */

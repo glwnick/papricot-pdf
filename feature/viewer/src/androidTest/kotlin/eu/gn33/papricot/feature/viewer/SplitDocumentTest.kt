@@ -142,7 +142,7 @@ class SplitDocumentTest {
             files,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            ViewerSettings(BUDGET_BYTES, folders = MemoryFolders(files)),
+            ViewerSettings(BUDGET_BYTES, files = NewFiles(MemoryFolders(files))),
         )
         composeRule.runOnIdle { viewModel.open { document.asSource("report.pdf") } }
         composeRule.waitUntil(TIMEOUT_MS) { viewModel.state.value is ViewerUiState.Showing }

@@ -53,6 +53,17 @@ internal object SourceTransfer {
         throw DocumentDamagedException(null, e)
     } ?: throw DocumentDamagedException(null)
 
+    /** Has the document [remote] know the font in [file] as [id], and returns its error code. A file that is empty holds none. */
+    fun addFont(id: String, file: DocumentSource, remote: IEngineSession): Int =
+        send(file, remote.asBinder(), file = { remote.addFont(id, it, null) }, memory = { remote.addFont(id, null, it) })
+            ?: EngineProtocol.ERROR_NOT_WRITTEN
+
+    /** The engine's end of [send]: what was sent, as a file or in memory, which the caller closes. */
+    fun received(file: ParcelFileDescriptor?, memory: SharedMemory?): DocumentSource = when {
+        file != null -> FileDescriptorSource("sent", file.fileDescriptor, file)
+        else -> SharedMemorySource(requireNotNull(memory) { "Nothing was sent" })
+    }
+
     /** Copies [source] into memory the engine can read; an [IOException] if there is not enough for it. */
     private fun copyToSharedMemory(source: DocumentSource): SharedMemory {
         if (source.size > Int.MAX_VALUE) throw IOException("${source.name} is too large to copy into memory")

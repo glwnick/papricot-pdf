@@ -89,7 +89,7 @@ class CorpusCompressionTest {
         val estimates = LongArray(after.size)
         for (level in CompressionLevel.entries) {
             // Much the same is done at each level, so small files take only one of the two with loss.
-            if (file.length() < LARGE_BYTES && level.ordinal == 1 + compressed % 2) continue
+            if (file.length() < LARGE_BYTES && level.ordinal == 1 + turnOf(path) % 2) continue
             val size = withCompression(session) { compression ->
                 if (level.ordinal == 0) for (each in CompressionLevel.entries) estimates[each.ordinal] = compression.estimate(each)
                 writable(result).use { compression.write(level, it) }
@@ -105,7 +105,7 @@ class CorpusCompressionTest {
                 if (textsOf(now).toCount(texts.size) != texts) problems += "$what: reads differently"
                 for (difference in differences(looks, looksOf(now), level)) if (what !in EXPLAINED) problems += "$what: $difference"
             }
-            if (isForHost(file, level)) keep(path, level)
+            if (isForHost(path, file, level)) keep(path, level)
         }
         before[0] += file.length()
         compressed++
@@ -115,11 +115,14 @@ class CorpusCompressionTest {
         writable(work).use { file -> session.startCompressing(file).use { block(it) } }
 
     /** Every larger file at one level or another, and some of the others. */
-    private fun isForHost(file: File, level: CompressionLevel): Boolean {
-        val turn = if (file.length() > LARGE_BYTES) compressed else compressed / ONE_OF
-        val isOne = file.length() > LARGE_BYTES || compressed % ONE_OF == 0
-        return isOne && turn % after.size == level.ordinal
+    private fun isForHost(path: String, file: File, level: CompressionLevel): Boolean {
+        val turn = turnOf(path)
+        val isOne = file.length() > LARGE_BYTES || turn % ONE_OF == 0
+        return isOne && turn / ONE_OF % after.size == level.ordinal
     }
+
+    /** What decides which level a file gets: the same in every run, whichever other files there are. */
+    private fun turnOf(path: String): Int = path.hashCode() and Int.MAX_VALUE
 
     private fun keep(path: String, level: CompressionLevel) {
         val to = File(written, "$level/$path")
@@ -139,7 +142,8 @@ class CorpusCompressionTest {
             val old = before[page]
             val new = after.getOrNull(page)
             when {
-                old == null || new == null -> "page $page is damaged in one".takeIf { (old == null) != (new == null) }
+                old == null -> "page $page can be read only now".takeIf { new != null }
+                new == null -> "page $page can no longer be read"
                 old.size != new.size -> "page $page has another size"
                 old.contentEquals(new) -> null
                 level == CompressionLevel.Lossless -> "page $page looks different by ${mean(old, new)}"

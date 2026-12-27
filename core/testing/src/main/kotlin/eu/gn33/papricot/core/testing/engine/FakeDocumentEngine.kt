@@ -134,6 +134,11 @@ class FakeDocumentEngine : DocumentEngine {
     /** How many compressions are not closed. */
     private val openCompressions = AtomicInteger()
 
+    private val added = mutableListOf<String>()
+
+    /** The fonts documents were told of, in order. */
+    val addedFonts: List<String> get() = synchronized(lock) { added.toList() }
+
     /** Every render request received so far, in order, including failed and cancelled ones. */
     val renderRequests: List<RenderRequest> get() = synchronized(lock) { requests.toList() }
 
@@ -639,6 +644,11 @@ class FakeDocumentEngine : DocumentEngine {
                 throw DocumentDamagedException(null, e)
             }
             onFile = saved
+            // The text added to pages is part of them from now on.
+            val settled = synchronized(edits) {
+                pages = pages.mapIndexed { index, page -> page.copy(text = saved.pages[index].text) }
+                annotationsByPage.settleAs(saved)
+            }
             hiddenData = saved.hiddenData
             val incremental = !synchronized(edits) { state() }.savesInFull
             synchronized(edits) {
@@ -656,7 +666,14 @@ class FakeDocumentEngine : DocumentEngine {
             }
             earlier.forEach { it.close() }
             appendable = true
-            return SaveReport(incremental = incremental, size = target.size)
+            return SaveReport(incremental = incremental, size = target.size, settled = settled)
+        }
+
+        override suspend fun addFont(id: String, file: DocumentSource) {
+            currentCoroutineContext().ensureActive()
+            checkUsable()
+            if (file.read(0, ByteArray(1), 0, 1) != 1) throw IOException("The font cannot be read")
+            synchronized(lock) { added += id }
         }
 
         /** A file a save appends to has the document as it was too; one it writes in full has it only as it is. */
@@ -676,7 +693,9 @@ class FakeDocumentEngine : DocumentEngine {
                 outline = outline,
                 pageLabels = labels,
                 pages = pages.mapIndexed { i, page ->
-                    page.copy(annotations = annotationsByPage[i], boxes = page.boxes + flattenedByPage[i], widgets = widgetsByPage[i])
+                    FakePageTexts.settled(
+                        page.copy(annotations = annotationsByPage[i], boxes = page.boxes + flattenedByPage[i], widgets = widgetsByPage[i])
+                    )
                 },
             )
             // That the file has an earlier version now says nothing of what changed.
@@ -757,7 +776,11 @@ class FakeDocumentEngine : DocumentEngine {
                 if (annotation.id !in changes) return@mapNotNull annotation
                 areas += coverOf(annotation.content)
                 val content = changes[annotation.id] ?: return@mapNotNull null
-                val shaped = if (reshape(content)) shaped(content) else content.normalized()
+                val shaped = when {
+                    content.kind == AnnotationKind.PageText -> FakePageTexts.fitted(content, narrowed = false)
+                    reshape(content) -> shaped(content)
+                    else -> content.normalized()
+                }
                 areas += coverOf(shaped)
                 annotation.copy(content = shaped, modified = now)
             }
@@ -896,6 +919,7 @@ class FakeDocumentEngine : DocumentEngine {
                 kept.vertices + listOfNotNull(kept.line?.start, kept.line?.end)
             val bounds = when {
                 kept.kind == AnnotationKind.FreeText -> FakeTextBoxes.fitted(kept)
+                kept.kind == AnnotationKind.PageText -> FakePageTexts.fitted(kept).bounds
                 outline.isNotEmpty() -> boundsOf(outline, margin = 0f)
                 points.isEmpty() || kept.kind == AnnotationKind.Text -> kept.bounds
                 else -> boundsOf(points, margin = kept.borderWidth / 2)
@@ -1004,6 +1028,13 @@ class FakeDocumentEngine : DocumentEngine {
             return !goesOnBefore && !goesOnAfter
         }
     }
+}
+
+/** Gives the pages with text added to them the annotations they have in [saved], without it; returns those pages. */
+private fun MutableList<List<Annotation>>.settleAs(saved: FakeDocument): List<PageIndex> {
+    val settled = indices.filter { this[it].any(FakePageTexts::isPageText) }
+    for (index in settled) this[index] = saved.pages[index].annotations
+    return settled.map(::PageIndex)
 }
 
 private fun <T> MutableList<T>.replaceWith(items: List<T>) {

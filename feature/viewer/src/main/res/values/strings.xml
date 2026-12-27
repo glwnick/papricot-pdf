@@ -157,6 +157,7 @@
     <string name="viewer_annotations_separator">" · "</string>
     <string name="viewer_kind_note">Note</string>
     <string name="viewer_kind_text_box">Text box</string>
+    <string name="viewer_kind_page_text">Text on the page</string>
     <string name="viewer_kind_line">Line</string>
     <string name="viewer_kind_rectangle">Rectangle</string>
     <string name="viewer_kind_ellipse">Ellipse</string>
@@ -278,6 +279,7 @@
     <string name="viewer_save_copy">Save a copy…</string>
     <string name="viewer_saving">Saving…</string>
     <string name="viewer_saved">Saved</string>
+    <string name="viewer_saved_text_settled">Saved. The text you added is now part of the page.</string>
     <string name="viewer_edit_damaged">Page %1$d is damaged and can’t be changed.</string>
     <string name="viewer_edit_damaged_document">This document is damaged and can’t be changed.</string>
     <string name="viewer_unsaved_title">Save changes to %1$s?</string>
@@ -600,6 +602,26 @@
     <string name="viewer_certificate_trust_lost">The certificate couldn’t be saved as trusted. Your storage may be full.</string>
     <!-- Organizing pages (docs/adr/0066-organizing-pages.md). -->
     <string name="viewer_organize">Organize</string>
+    <!-- Editing what the pages show (docs/adr/0079-text-on-pages.md) -->
+    <string name="viewer_edit">Edit</string>
+    <string name="viewer_page_text">Add text</string>
+    <string name="viewer_page_text_style">Font and style</string>
+    <string name="viewer_page_select_hint">Tap added text to change it</string>
+    <string name="viewer_page_text_stand_in">Your font shows once you finish</string>
+    <string name="viewer_style_font">Font</string>
+    <string name="viewer_style_letters">Letters</string>
+    <string name="viewer_style_bold">Bold</string>
+    <string name="viewer_style_italic">Italic</string>
+    <string name="viewer_style_alignment">Alignment</string>
+    <string name="viewer_align_start">Start</string>
+    <string name="viewer_align_center">Center</string>
+    <string name="viewer_align_end">End</string>
+    <!-- The fonts of the app are named as they are: Noto Sans, Noto Serif, Noto Sans Mono -->
+    <string name="viewer_font_sans" translatable="false">Noto Sans</string>
+    <string name="viewer_font_serif" translatable="false">Noto Serif</string>
+    <string name="viewer_font_mono" translatable="false">Noto Sans Mono</string>
+    <!-- A font and which of its kinds, as "Garamond Bold" -->
+    <string name="viewer_font_name">%1$s %2$s</string>
     <string name="viewer_organize_done">Done organizing</string>
     <string name="viewer_organize_hint">Tap pages to select, hold to move</string>
     <plurals name="viewer_pages_selected">

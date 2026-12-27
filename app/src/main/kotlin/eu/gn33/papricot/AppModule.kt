@@ -29,12 +29,15 @@ import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.storage.HistoryFiles
 import eu.gn33.papricot.core.storage.HistoryMode
+import eu.gn33.papricot.core.storage.ImportedFonts
 import eu.gn33.papricot.core.storage.PapricotDatabase
 import eu.gn33.papricot.core.storage.ProvidedSharedFiles
 import eu.gn33.papricot.core.storage.RecentDocuments
 import eu.gn33.papricot.core.storage.ThumbnailStore
 import eu.gn33.papricot.core.storage.UnsavedEditStore
+import eu.gn33.papricot.feature.viewer.AddedFonts
 import eu.gn33.papricot.feature.viewer.BitmapPageImageFactory
+import eu.gn33.papricot.feature.viewer.NewFiles
 import eu.gn33.papricot.feature.viewer.ViewerSettings
 import eu.gn33.papricot.feature.viewer.canvas.ImageFactory
 import kotlinx.coroutines.CoroutineScope
@@ -80,7 +83,12 @@ abstract class AppModule {
 
         /** Rendered pages may take 40% of the memory Android gives the app (`PLAN.md` section 7). */
         @Provides
-        fun viewerSettings(@ApplicationContext context: Context, settings: SettingsRepository, checker: SignatureChecker): ViewerSettings {
+        fun viewerSettings(
+            @ApplicationContext context: Context,
+            settings: SettingsRepository,
+            checker: SignatureChecker,
+            fonts: ImportedFonts,
+        ): ViewerSettings {
             val memoryClassMb = context.getSystemService(ActivityManager::class.java).memoryClass
             val budget = memoryClassMb * BYTES_PER_MB * IMAGE_BUDGET_PERCENT / PERCENT
             return ViewerSettings(
@@ -88,8 +96,8 @@ abstract class AppModule {
                 settings.formScripts,
                 checker,
                 ContentPictureWriter(context),
-                ContentDocumentFolders(context),
-                ProvidedSharedFiles(context),
+                NewFiles(ContentDocumentFolders(context), ProvidedSharedFiles(context)),
+                AddedFonts.of(fonts),
             )
         }
 

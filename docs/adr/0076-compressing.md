@@ -14,6 +14,7 @@ A reader wants to know how small a document gets before anything is written, and
 - **Lossless** draws every page with the very same pixels.
 - **Balanced** gives pictures 150 pixels to the inch and JPEG quality 75.
 - **Smallest** gives them 100 and quality 50.
+- A picture shown much enlarged, with fewer than a third of the pixels a side should have, gets quality 90 at both, as what a JPEG spoils is enlarged with it.
 
 At every level fonts keep only the letters used, equal pictures, font files and color profiles become one, objects nothing uses are left out, small objects are packed together, and everything is compressed as well as it can be.
 Text is never made a picture.

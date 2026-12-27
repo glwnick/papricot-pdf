@@ -6,6 +6,9 @@ package eu.gn33.papricot.core.settings
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.NoteIcon
+import eu.gn33.papricot.core.model.PageFont
+import eu.gn33.papricot.core.model.PageTextStyle
+import eu.gn33.papricot.core.model.TextAlignment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -250,6 +253,12 @@ class SettingsRepositoryTest {
                 AnnotatingTool.Cloud to ToolStyle(0xD32F2F, 2f, 1f, fill = 0x000000),
                 AnnotatingTool.Callout to ToolStyle(0x000000, 2f, 1f, fill = 0xFFEB3B, lineStart = LineEnding.Circle, fontSize = 18f),
                 AnnotatingTool.Note to ToolStyle(0x4FC3F7, 1f, 1f, icon = NoteIcon.Key),
+                AnnotatingTool.PageText to ToolStyle(
+                    0x1565C0,
+                    1f,
+                    1f,
+                    text = PageTextStyle(PageFont.Added("0a1b"), bold = true, italic = true, TextAlignment.End),
+                ),
             ),
             textMark = AnnotatingTool.Underline,
             shape = AnnotatingTool.Cloud,

@@ -6,6 +6,7 @@ package eu.gn33.papricot.feature.viewer
 import eu.gn33.papricot.core.engine.api.DocumentDamagedException
 import eu.gn33.papricot.core.engine.api.DocumentSession
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
+import eu.gn33.papricot.core.engine.api.SaveReport
 import eu.gn33.papricot.core.storage.DocumentFiles
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -26,34 +27,34 @@ internal class PendingSave(
         private set
 
     /**
-     * Writes the document with every change into a new [file], replacing the one before; returns whether the engine wrote
-     * it. Throws [EngineDiedException][eu.gn33.papricot.core.engine.api.EngineDiedException] if the engine stopped.
-     * Whatever stops it, a file not written is closed and removed, so nothing is left behind.
+     * Writes the document with every change into a new [file], replacing the one before; returns what the engine says of
+     * it, or null if it did not write it. Throws
+     * [EngineDiedException][eu.gn33.papricot.core.engine.api.EngineDiedException] if the engine stopped. Whatever stops it,
+     * a file not written is closed and removed, so nothing is left behind.
      */
-    suspend fun write(): Boolean {
+    suspend fun write(): SaveReport? {
         val made = withContext(work) { files.newSaveFile() }
         var target: FileDescriptorFile? = null
-        var written = false
+        var written: SaveReport? = null
         try {
             val access = withContext(work) { RandomAccessFile(made, "rw") }
             target = FileDescriptorFile(made.name, access.fd, access)
             written = try {
                 session.save(target)
-                true
             } catch (expected: DocumentDamagedException) {
-                false
+                null
             } catch (expected: IllegalStateException) {
                 // Not a document the engine saves.
-                false
+                null
             }
         } finally {
-            if (!written) {
+            if (written == null) {
                 target?.close()
                 files.remove(made)
             }
         }
         // The session reads the document from the new file now, which has every change, and closes it itself.
-        if (written) {
+        if (written != null) {
             drop()
             file = made
         }

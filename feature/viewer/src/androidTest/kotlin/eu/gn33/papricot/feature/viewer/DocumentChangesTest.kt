@@ -6,8 +6,10 @@ package eu.gn33.papricot.feature.viewer
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.engine.api.ByteArraySource
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.DocumentSession
+import eu.gn33.papricot.core.engine.api.DocumentSource
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.EngineDiedException
 import eu.gn33.papricot.core.engine.api.FormScripts
@@ -16,11 +18,14 @@ import eu.gn33.papricot.core.engine.api.SaveReport
 import eu.gn33.papricot.core.engine.api.WritableDocumentFile
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.PageFont
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageTextStyle
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
+import eu.gn33.papricot.core.testing.engine.openOrFail
 import eu.gn33.papricot.core.testing.storage.MemoryFiles
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +39,7 @@ import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.io.IOException
 
 /** How the viewer saves a document's changes, and what it asks and tells (docs/adr/0036-saving.md). */
 @RunWith(AndroidJUnit4::class)
@@ -219,6 +225,66 @@ class DocumentChangesTest {
     }
 
     @Test
+    fun textOnThePageIsPartOfItOnceSavedAndTheScreenIsTold() = runBlocking {
+        edited()
+        changes.edit(DocumentEdit.AddAnnotation(PageIndex(1), TEXT))
+        val before = changes.steps
+        val firstPage = changes.pageVersions.of(0)
+        assertThat(changes.save()).isTrue()
+
+        assertThat(session.annotations(PageIndex(1))).isEmpty()
+        // The page is read again, as what was read of it still has the text among its annotations.
+        assertThat(changes.steps).isEqualTo(before + 1)
+        assertThat(changes.pageVersions.of(1)).isEqualTo(changes.steps)
+        assertThat(changes.pageVersions.of(0)).isEqualTo(firstPage)
+        assertThat(changes.settledText.take()).isTrue()
+        assertThat(changes.settledText.take()).isFalse()
+        changes.edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE))
+        assertThat(changes.save()).isTrue()
+        assertThat(changes.settledText.take()).isFalse()
+    }
+
+    @Test
+    fun textOnThePageOfASignedDocumentAsksAsChangingItsPagesDoes() = runBlocking {
+        val document = FakeDocument(listOf(FakePage()), signatureCount = 1, signedCount = 1)
+        engine.openOrFail(document.asSource("signed.pdf")).use { signed ->
+            val changes = DocumentChanges(signed, {}, files, REPORT, Dispatchers.IO)
+            changes.edit(DocumentEdit.AddAnnotation(PageIndex(0), NOTE))
+            val adding = DocumentEdit.AddAnnotation(PageIndex(0), TEXT)
+            assertThat(runCatching { changes.edit(adding) }.exceptionOrNull()).isInstanceOf(IllegalStateException::class.java)
+            changes.consent.startChangingPages {}
+            assertThat(changes.consent.asking).isEqualTo(SignatureQuestion.Pages)
+            changes.consent.allow()
+            assertThat(changes.edit(adding).added).isNotNull()
+            changes.close()
+        }
+    }
+
+    @Test
+    fun theDocumentIsGivenAFontOnceBeforeTheTextThatNeedsIt() = runBlocking {
+        val opened = mutableListOf<String>()
+        val fonts = object : AddedFonts by AddedFonts.None {
+            override fun open(id: String): DocumentSource {
+                opened += id
+                if (id == GONE) throw IOException("Removed")
+                return ByteArraySource(id, ByteArray(1))
+            }
+        }
+        val changes = DocumentChanges(session, {}, files, REPORT, Dispatchers.IO, EditTerms(fonts = fonts))
+        changes.edit(DocumentEdit.AddAnnotation(PageIndex(0), TEXT))
+        assertThat(opened).isEmpty()
+        repeat(2) { changes.edit(DocumentEdit.AddAnnotation(PageIndex(0), TEXT.copy(textStyle = PageTextStyle(PageFont.Added(ID))))) }
+        assertThat(opened).containsExactly(ID)
+        assertThat(engine.addedFonts).containsExactly(ID)
+        // One that was removed since does not keep the text from being written.
+        assertThat(
+            changes.edit(DocumentEdit.AddAnnotation(PageIndex(0), TEXT.copy(textStyle = PageTextStyle(PageFont.Added(GONE))))).added
+        ).isNotNull()
+        assertThat(engine.addedFonts).containsExactly(ID)
+        changes.close()
+    }
+
+    @Test
     fun aSaveThatTurnsOutToBreakSignaturesAsksFirstAndIsMadeAgainOnceAccepted() = runBlocking {
         val signed = (engine.open(FakeDocument(listOf(FakePage()), signatureCount = 1).asSource("signed.pdf")) as OpenResult.Opened).session
         // As if the engine repaired the document while reading it, after it opened.
@@ -323,6 +389,16 @@ class DocumentChangesTest {
     }
 
     private companion object {
+        const val ID = "0a1b"
+        const val GONE = "2c3d"
+        val TEXT =
+            AnnotationContent(
+                AnnotationKind.PageText,
+                Rect(50f, 50f, 250f, 70f),
+                text = "Typed",
+                fontSize = 12f,
+                textStyle = PageTextStyle()
+            )
         const val REPORT = "content://documents/report.pdf"
         const val COPY = "content://documents/copy.pdf"
         val ORIGINAL = byteArrayOf(1, 2, 3)

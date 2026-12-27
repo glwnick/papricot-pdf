@@ -14,12 +14,15 @@ import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.NoteIcon
 import eu.gn33.papricot.core.model.NoteState
+import eu.gn33.papricot.core.model.PageFont
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.PageTextStyle
 import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.TextAlignment
 import eu.gn33.papricot.core.model.WidgetId
 import java.io.DataInput
 import java.io.DataOutput
@@ -238,6 +241,8 @@ internal class EditWriter(private val output: DataOutput, private val hold: (Doc
         callout?.let(::point)
         text(icon.name)
         text(state?.name.orEmpty())
+        writeBoolean(textStyle != null)
+        textStyle?.let { textStyle(it) }
     }
 
     private fun rect(rect: Rect) {
@@ -354,6 +359,7 @@ internal class EditReader(private val input: DataInput, private val held: (name:
         callout = if (readBoolean()) point() else null,
         icon = NoteIcon.valueOf(text()),
         state = text().takeIf { it.isNotEmpty() }?.let(NoteState::valueOf),
+        textStyle = if (readBoolean()) textStyle() else null,
     )
 
     private fun picture(): ByteArray {
@@ -397,4 +403,17 @@ private fun kindOfEveryPage(edit: DocumentEdit): Int = when (edit) {
     DocumentEdit.ResetForm -> EDIT_RESET_FORM
     DocumentEdit.FlattenForm -> EDIT_FLATTEN_FORM
     else -> EDIT_FLATTEN_ALL
+}
+
+private fun EditWriter.textStyle(style: PageTextStyle) {
+    text(style.font.key)
+    writeBoolean(style.bold)
+    writeBoolean(style.italic)
+    text(style.alignment.name)
+}
+
+private fun EditReader.textStyle(): PageTextStyle {
+    val key = text()
+    val font = PageFont.of(key) ?: throw IOException("Unknown font $key")
+    return PageTextStyle(font, readBoolean(), readBoolean(), TextAlignment.valueOf(text()))
 }

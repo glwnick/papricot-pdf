@@ -57,9 +57,15 @@ internal object AnnotationValues {
     private const val CMYK = 4
     private const val BLACK = 3
 
-    fun kindOf(annotation: PDFAnnotation): AnnotationKind = KINDS[annotation.type] ?: AnnotationKind.Other
+    fun kindOf(annotation: PDFAnnotation): AnnotationKind {
+        val kind = KINDS[annotation.type] ?: AnnotationKind.Other
+        val isPageText = kind == AnnotationKind.Stamp && annotation.getObject().using(PageTexts::isPageText)
+        return if (isPageText) AnnotationKind.PageText else kind
+    }
 
-    fun typeOf(kind: AnnotationKind): Int = KINDS.entries.first { it.value == kind }.key
+    /** Text on the page is a stamp to MuPDF ([PageTexts]). */
+    fun typeOf(kind: AnnotationKind): Int =
+        if (kind == AnnotationKind.PageText) PDFAnnotation.TYPE_STAMP else KINDS.entries.first { it.value == kind }.key
 
     /** The line ending MuPDF numbers [style]; an unknown one is none. */
     fun endingOf(style: Int): LineEnding = ENDINGS[style] ?: LineEnding.None

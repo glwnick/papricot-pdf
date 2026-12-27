@@ -104,7 +104,7 @@ internal class PageExport(
     var result: ExportResult? by mutableStateOf(null)
         private set
 
-    private val whole = WholeFiles(tools.files, tools.settings.folders)
+    private val whole = WholeFiles(tools.files, tools.settings.files.folders)
     private var job: Job? = null
 
     /** Writes [pages] into [target], which the reader just made, or chose to have written over. Without any, the new file goes again. */
@@ -132,7 +132,7 @@ internal class PageExport(
 
     /** Makes the same pictures for another app; they are ready once the [result] has them. */
     fun sharePictures(pages: List<Int>, look: PictureLook, names: List<String>) {
-        val shared = tools.settings.shared
+        val shared = tools.settings.files.shared
         var folder: File? = null
         val files = pages.zip(names) { page, name ->
             suspend {

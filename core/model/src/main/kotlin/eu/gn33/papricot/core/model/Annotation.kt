@@ -51,6 +51,12 @@ enum class AnnotationKind {
     /** An area marked for redaction, not yet applied. */
     Redact,
     FileAttachment,
+
+    /**
+     * Text added to the page itself (docs/adr/0079-text-on-pages.md): no annotation to a reader, but handled as one until the
+     * document is saved, which makes it part of the page.
+     */
+    PageText,
     Other,
     ;
 
@@ -163,6 +169,10 @@ enum class LineEnding {
  *   top left of [bounds]. A reply ([inReplyTo]) is a note too; one with a [state] gives the note it answers that status
  *   and is hidden on the page. Other kinds have neither.
  *
+ * - For text on the page itself ([AnnotationKind.PageText]): [text] in [color] (black for none), [fontSize] points high,
+ *   written as [textStyle] says. An engine fits the box to the text as it does a text box's, but keeping the side, or the
+ *   middle, its lines stand at. It has no author, no opacity and nothing besides.
+ *
  * At most [MAX_TEXT] characters of text and author and [MAX_POINTS] points.
  * An engine reports, and keeps, only what the kind has: a border width or interior color given for a kind without one is
  * dropped.
@@ -189,6 +199,7 @@ data class AnnotationContent(
     val callout: Point? = null,
     val icon: NoteIcon = NoteIcon.Note,
     val state: NoteState? = null,
+    val textStyle: PageTextStyle? = null,
 ) {
     init {
         require(opacity in 0f..1f) { "Opacity must be in 0..1: $opacity" }
@@ -218,7 +229,7 @@ data class AnnotationContent(
         lineStart = if (kind.hasLineEndings) lineStart else LineEnding.None,
         lineEnd = if (kind.hasLineEndings) lineEnd else LineEnding.None,
         cloudiness = if (kind.canBeCloudy) cloudiness else 0f,
-    ).withTextBoxNormalized().withNoteNormalized()
+    ).withTextBoxNormalized().withNoteNormalized().withPageTextNormalized()
 
     /** A note has its icon, and a reply its status; other kinds have neither. */
     private fun withNoteNormalized(): AnnotationContent = copy(
@@ -231,14 +242,21 @@ data class AnnotationContent(
      * only a callout's line has an end, where it points. Other kinds have none of these.
      */
     private fun withTextBoxNormalized(): AnnotationContent = if (kind == AnnotationKind.FreeText) {
-        copy(
-            color = color ?: TEXT_BLACK,
-            fontSize = fontSize.takeIf { it > 0f } ?: DEFAULT_FONT_SIZE,
+        withTextLook().copy(
             lineStart = if (callout == null) LineEnding.None else lineStart,
             lineEnd = LineEnding.None,
         )
     } else {
-        copy(fontSize = 0f, callout = null)
+        copy(fontSize = if (kind == AnnotationKind.PageText) fontSize else 0f, callout = null)
+    }
+
+    private fun withTextLook() = copy(color = color ?: TEXT_BLACK, fontSize = fontSize.takeIf { it > 0f } ?: DEFAULT_FONT_SIZE)
+
+    /** Text on the page is all this says, and has a style; other kinds have none. */
+    private fun withPageTextNormalized(): AnnotationContent = if (kind == AnnotationKind.PageText) {
+        withTextLook().copy(opacity = 1f, author = "", inReplyTo = null, textStyle = textStyle ?: PageTextStyle())
+    } else {
+        copy(textStyle = null)
     }
 
     companion object {

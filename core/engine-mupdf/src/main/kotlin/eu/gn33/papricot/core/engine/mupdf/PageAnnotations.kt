@@ -29,7 +29,11 @@ import com.artifex.mupdf.fitz.Rect as FitzRect
  * a reader makes, and an annotation written straight into the page's list without an object of its own cannot be named,
  * so neither is reported. Called under the document lock.
  */
-internal class PageAnnotations(val page: PDFPage, private val origin: FitzRect = page.bounds) {
+internal class PageAnnotations(
+    val page: PDFPage,
+    private val origin: FitzRect = page.bounds,
+    private val fonts: PageFonts = PageFonts(),
+) {
     /**
      * The reported annotations, in the file's order, at most [limit]. One larger than [AnnotationContent.MAX_TEXT] or
      * [AnnotationContent.MAX_POINTS] allows is left out: no app makes one, and it could not pass between processes.
@@ -56,6 +60,11 @@ internal class PageAnnotations(val page: PDFPage, private val origin: FitzRect =
     fun <T> withAnnotation(id: AnnotationId, block: (PDFAnnotation) -> T): T = withAnnotations { annotations ->
         val annotation = requireNotNull(annotations.firstOrNull { idOf(it) == id }) { "No annotation $id on this page" }
         block(annotation)
+    }
+
+    /** The text added to the page. */
+    fun pageTexts(): List<AnnotationId> = withAnnotations { annotations ->
+        annotations.filter { kindOf(it) == AnnotationKind.PageText }.mapNotNull(::idOf)
     }
 
     /** The annotations that answer [id], and those that answer them, and so on: its thread, without it. */
@@ -105,6 +114,8 @@ internal class PageAnnotations(val page: PDFPage, private val origin: FitzRect =
         replyTo(document, annotation, kept.inReplyTo)
         if (textBox) {
             TextBoxes.write(annotation, kept, origin, fitted)
+        } else if (kept.kind == AnnotationKind.PageText) {
+            PageTexts(document, origin, fonts).write(annotation, kept, fitted)
         } else {
             writeShape(annotation, kept)
             writeLook(annotation, kept)
@@ -150,24 +161,6 @@ internal class PageAnnotations(val page: PDFPage, private val origin: FitzRect =
         }
     }
 
-    private fun replyTo(document: PDFDocument, annotation: PDFAnnotation, inReplyTo: AnnotationId?) {
-        val dictionary = annotation.getObject()
-        try {
-            if (inReplyTo == null) {
-                dictionary.delete(IN_REPLY_TO)
-            } else {
-                val target = document.newIndirect(inReplyTo.value, 0)
-                try {
-                    dictionary.put(IN_REPLY_TO, target)
-                } finally {
-                    target.destroy()
-                }
-            }
-        } finally {
-            dictionary.destroy()
-        }
-    }
-
     /** Runs [block] with the page's reported annotations, and destroys every annotation object afterwards. */
     private fun <T> withAnnotations(block: (List<PDFAnnotation>) -> T): T {
         val annotations = page.annotations.orEmpty().toList()
@@ -182,9 +175,7 @@ internal class PageAnnotations(val page: PDFPage, private val origin: FitzRect =
     fun contentOf(annotation: PDFAnnotation): AnnotationContent? {
         val text = annotation.contents.orEmpty()
         val author = if (annotation.hasAuthor()) annotation.author.orEmpty() else ""
-        val tooLarge = text.length + author.length > AnnotationContent.MAX_TEXT ||
-            AnnotationValues.pointCountOf(annotation) > AnnotationContent.MAX_POINTS
-        if (tooLarge) return null
+        if (text.length + author.length > AnnotationContent.MAX_TEXT || hasTooManyPoints(annotation)) return null
         val box = if (annotation.hasRect()) annotation.rect else annotation.bounds
         val borderWidth = if (annotation.hasBorder()) annotation.borderWidth else 0f
         val read = withShapeOf(
@@ -194,7 +185,7 @@ internal class PageAnnotations(val page: PDFPage, private val origin: FitzRect =
                 bounds = box.toModelOrNull(origin) ?: Rect(0f, 0f, 0f, 0f),
                 color = rgbOf(annotation.color),
                 interiorColor = if (annotation.hasInteriorColor()) rgbOf(annotation.interiorColor) else null,
-                opacity = annotation.opacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f,
+                opacity = opacityOf(annotation),
                 borderWidth = borderWidth.takeIf { it.isFinite() && it >= 0f } ?: 0f,
                 text = text,
                 author = author,
@@ -204,6 +195,7 @@ internal class PageAnnotations(val page: PDFPage, private val origin: FitzRect =
         return when (read.kind) {
             AnnotationKind.FreeText -> TextBoxes.read(annotation, read, origin)
             AnnotationKind.Text -> Notes.read(annotation, read)
+            AnnotationKind.PageText -> PageTexts.read(annotation, read)
             else -> read
         }
     }
@@ -236,22 +228,42 @@ internal class PageAnnotations(val page: PDFPage, private val origin: FitzRect =
         )
         else -> content
     }
+}
 
-    private fun replyOf(annotation: PDFAnnotation): AnnotationId? {
-        val dictionary = annotation.getObject()
-        try {
-            val target = dictionary.get(IN_REPLY_TO)
+private fun replyTo(document: PDFDocument, annotation: PDFAnnotation, inReplyTo: AnnotationId?) {
+    val dictionary = annotation.getObject()
+    try {
+        if (inReplyTo == null) {
+            dictionary.delete(IN_REPLY_TO)
+        } else {
+            val target = document.newIndirect(inReplyTo.value, 0)
             try {
-                return if (target.isIndirect) target.asIndirect().takeIf { it > 0 }?.let(::AnnotationId) else null
+                dictionary.put(IN_REPLY_TO, target)
             } finally {
                 target.destroy()
             }
-        } finally {
-            dictionary.destroy()
         }
-    }
-
-    private companion object {
-        const val IN_REPLY_TO = "IRT"
+    } finally {
+        dictionary.destroy()
     }
 }
+
+private fun replyOf(annotation: PDFAnnotation): AnnotationId? {
+    val dictionary = annotation.getObject()
+    try {
+        val target = dictionary.get(IN_REPLY_TO)
+        try {
+            return if (target.isIndirect) target.asIndirect().takeIf { it > 0 }?.let(::AnnotationId) else null
+        } finally {
+            target.destroy()
+        }
+    } finally {
+        dictionary.destroy()
+    }
+}
+
+private fun hasTooManyPoints(annotation: PDFAnnotation) = AnnotationValues.pointCountOf(annotation) > AnnotationContent.MAX_POINTS
+
+private fun opacityOf(annotation: PDFAnnotation) = annotation.opacity.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 1f
+
+private const val IN_REPLY_TO = "IRT"

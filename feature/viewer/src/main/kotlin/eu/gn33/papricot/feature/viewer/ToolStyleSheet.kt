@@ -5,23 +5,16 @@ package eu.gn33.papricot.feature.viewer
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -33,7 +26,6 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -47,8 +39,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -135,15 +125,8 @@ internal fun ToolStyleSheet(mode: AnnotateMode, onDismiss: () -> Unit) {
                 WidthGroup(ToolPresets.widths(styleTool), style, onChange, R.string.viewer_eraser_size)
                 return@Column
             }
-            Group(R.string.viewer_style_color) {
-                for ((color, name) in ToolPresets.colors) {
-                    val label = stringResource(name)
-                    Choice(label, selected = style.color == color, onSelect = { onChange { it.copy(color = color) } }) {
-                        ColorDot(color, 1f, STYLE_SWATCH_SIZE)
-                    }
-                }
-            }
-            if (styleTool.writesText) FontSizeGroup(style, onChange)
+            ColorGroup(style.color) { color -> onChange { it.copy(color = color) } }
+            if (styleTool.writesText) FontSizeGroup(style.fontSize) { size -> onChange { it.copy(fontSize = size) } }
             if (styleTool.hasFill) FillGroup(style, onChange)
             val widths = ToolPresets.widths(styleTool)
             if (widths.isNotEmpty()) WidthGroup(widths, style, onChange)
@@ -248,43 +231,6 @@ private fun EraseSample(partly: Boolean) {
     )
 }
 
-/** A titled group of [choices], one of which is selected. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun Group(@StringRes title: Int, choices: @Composable () -> Unit) {
-    Text(
-        text = stringResource(title),
-        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp).semantics { heading() },
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-    )
-    FlowRow(
-        Modifier.selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        choices()
-    }
-}
-
-/** One choice, shown by [sample] and named by [label] for TalkBack, ringed when it is [selected]. */
-@Composable
-internal fun Choice(label: String, selected: Boolean, onSelect: () -> Unit, sample: @Composable () -> Unit) {
-    Box(
-        modifier = Modifier
-            .heightIn(min = CHOICE_SIZE)
-            .widthIn(min = CHOICE_SIZE)
-            .clip(RoundedCornerShape(CHOICE_SIZE / 2))
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            .semantics { contentDescription = label }
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        sample()
-    }
-}
-
 /** A short line [height] high, in [style]'s color. */
 @Composable
 private fun WidthSample(height: Dp, style: ToolStyle) {
@@ -347,7 +293,7 @@ private const val THIRDS = 3
 private const val GONE_ALPHA = 0.2f
 private val SAMPLE_TEXT_SIZE = 18.dp
 private val SAMPLE_LINE_HEIGHT = 24.dp
-private val CHOICE_SIZE = 48.dp
+internal val CHOICE_SIZE = 48.dp
 internal val STYLE_SAMPLE_LENGTH: Dp = 40.dp
 
 /** A page 840 dp wide at zoom 1 is a letter page's 612 points: about 1.37 dp a point. */

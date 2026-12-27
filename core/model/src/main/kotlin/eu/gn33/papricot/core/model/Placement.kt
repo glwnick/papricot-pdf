@@ -86,4 +86,5 @@ private val RESTYLED = setOf(
     AnnotationKind.Squiggly,
     AnnotationKind.StrikeOut,
     AnnotationKind.Ink,
+    AnnotationKind.PageText,
 )

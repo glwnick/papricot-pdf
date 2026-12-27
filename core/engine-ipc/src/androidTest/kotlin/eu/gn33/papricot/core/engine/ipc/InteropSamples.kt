@@ -11,13 +11,17 @@ import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.Stamp
 import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
+import eu.gn33.papricot.core.model.BundledFont
 import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.NoteIcon
+import eu.gn33.papricot.core.model.PageFont
 import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageTextStyle
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.TextAlignment
 import java.io.ByteArrayOutputStream
 import kotlin.math.hypot
 
@@ -30,7 +34,8 @@ internal object InteropSamples {
 
     /** The edits of each sample, by the name of its file. */
     val all: Map<String, List<DocumentEdit>> by lazy {
-        inks + marks + shapes + endings + textBoxes + notes + stamps + flattened + ("scripts" to scripts)
+        inks + marks + shapes + endings + textBoxes + notes + stamps + flattened + ("scripts" to scripts) +
+            pageTexts.mapValues { listOf(DocumentEdit.AddAnnotation(PAGE, it.value)) }
     }
 
     /** A line in each script people write in most, for what the fonts of the app and of Android bring to a page. */
@@ -44,6 +49,28 @@ internal object InteropSamples {
         "日本語のテキスト",
         "中文文本",
         "한국어 텍스트",
+    )
+
+    /** Text written on the page in Edit mode, in each font of the app and way of writing: part of the page once saved. */
+    val pageTexts: Map<String, AnnotationContent> by lazy {
+        mapOf(
+            "pagetext-sans" to pageText("Office affairs, fluently", PageTextStyle()),
+            "pagetext-serif" to
+                pageText("Office affairs, fluently", PageTextStyle(PageFont.Bundled(BundledFont.Serif), bold = true, italic = true)),
+            "pagetext-mono" to pageText("Ten lines of code", PageTextStyle(PageFont.Bundled(BundledFont.Mono))),
+            "pagetext-lines" to pageText("Two lines\nin the middle", PageTextStyle(alignment = TextAlignment.Center)),
+            "pagetext-hebrew" to pageText("שלום עולם", PageTextStyle()),
+            "pagetext-japanese" to pageText("日本語のテキスト", PageTextStyle()),
+        )
+    }
+
+    private fun pageText(text: String, style: PageTextStyle) = AnnotationContent(
+        AnnotationKind.PageText,
+        Rect(100f, 200f, 500f, 230f),
+        color = BLUE,
+        text = text,
+        fontSize = 2 * FONT_SIZE,
+        textStyle = style,
     )
 
     /** They all are text of the page, as other programs read it out again. */

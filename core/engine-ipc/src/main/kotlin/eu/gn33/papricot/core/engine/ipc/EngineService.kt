@@ -23,6 +23,7 @@ import eu.gn33.papricot.core.engine.api.OpenResult
 import eu.gn33.papricot.core.engine.mupdf.MuPdfDocumentEngine
 import eu.gn33.papricot.core.engine.mupdf.MuPdfFontReader
 import eu.gn33.papricot.core.engine.mupdf.MuPdfSession
+import eu.gn33.papricot.core.fonts.BundledFonts
 import eu.gn33.papricot.core.model.DocumentInfo
 import eu.gn33.papricot.core.model.DocumentPermission
 import kotlinx.coroutines.runBlocking
@@ -33,7 +34,10 @@ import java.util.concurrent.CountDownLatch
  * The app talks to it only through [RemoteDocumentEngine].
  */
 class EngineService : Service() {
-    private val engine = MuPdfDocumentEngine(scriptLimit = ScriptWatchdog::watched)
+    private val engine = MuPdfDocumentEngine(
+        scriptLimit = ScriptWatchdog::watched,
+        bundledFonts = { font, bold, italic -> BundledFonts(assets).read(font, bold, italic) },
+    )
     private val fonts = MuPdfFontReader()
 
     private val binder = object : IEngineService.Stub() {

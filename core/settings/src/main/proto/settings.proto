@@ -82,6 +82,12 @@ message ToolStyle {
   // The icon a note is drawn as, by the names of NoteIcon in the app's model; empty or unknown is the tool's shipped one
   // (Phase 2 task 9).
   string icon = 9;
+  // How text on the page is written (Phase 4 task 16, docs/adr/0079-text-on-pages.md): the font by the key the app's model
+  // gives it, empty or unknown for the tool's shipped one, and where its lines stand, by the names of TextAlignment.
+  string font = 10;
+  bool bold = 11;
+  bool italic = 12;
+  string alignment = 13;
 }
 
 enum Theme {

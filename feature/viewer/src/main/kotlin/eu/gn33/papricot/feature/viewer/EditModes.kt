@@ -19,19 +19,24 @@ import eu.gn33.papricot.feature.viewer.canvas.CanvasDrawing
 import eu.gn33.papricot.feature.viewer.canvas.DocumentCanvasState
 
 /**
- * The modes a document is changed in, one at a time: annotating it (docs/adr/0038-annotate-mode.md), filling in its
+ * The modes a document is changed in, one at a time: annotating it (docs/adr/0038-annotate-mode.md), editing what its pages
+ * themselves show (docs/adr/0079-text-on-pages.md), filling in its
  * form (docs/adr/0050-fill-mode.md), going through its fields with a [tour] of them, and organizing its pages
  * (docs/adr/0066-organizing-pages.md).
  */
 @Stable
-internal class EditModes(val annotate: AnnotateMode, val tour: FieldTour, val organize: OrganizeMode) {
+internal class EditModes(val annotate: AnnotateMode, val pageEdit: PageEditMode, val tour: FieldTour, val organize: OrganizeMode) {
     val fill: FillMode get() = tour.mode
 
     /** Whether one of them is on, which keeps the bars and turns links and text selection off. */
-    val isOn: Boolean get() = annotate.isOn || fill.isOn || organize.isOn
+    val isOn: Boolean get() = hasToolBar || fill.isOn || organize.isOn
+
+    /** Whether the one on has a tool bar. */
+    val hasToolBar: Boolean get() = annotate.isOn || pageEdit.isOn
 
     fun pagesMoved(pages: MovedPages) {
         annotate.pagesMoved(pages)
+        pageEdit.pagesMoved(pages)
         fill.pagesMoved(pages)
     }
 }
@@ -52,10 +57,11 @@ internal fun rememberEditModes(
     searching: () -> Boolean,
 ): EditModes {
     val annotate = rememberAnnotateMode(document, annotating.value, annotating.change, onStart = selection::clear)
+    val pageEdit = rememberPageEditMode(document, annotating, onStart = selection::clear)
     val fill = rememberFillMode(document, onStart = selection::clear)
     val organize = rememberOrganizeMode(document, messages, onStart = selection::clear)
-    FormNotice(document, fill, messages) { annotate.isOn || fill.isOn || organize.isOn || searching() }
-    return EditModes(annotate, rememberFieldTour(document, fill, canvas, canvasFocus), organize)
+    FormNotice(document, fill, messages) { annotate.isOn || pageEdit.isOn || fill.isOn || organize.isOn || searching() }
+    return EditModes(annotate, pageEdit, rememberFieldTour(document, fill, canvas, canvasFocus), organize)
 }
 
 /**
@@ -71,7 +77,7 @@ internal fun rememberModeOn(document: ShownDocument, allowed: SignatureConsent.(
 
 /** The keys of the modes drawn over the pages. */
 internal fun Modifier.modeKeys(modes: EditModes): Modifier =
-    annotateKeys(modes.annotate).fillKeys(modes.fill).fieldKeys(modes.tour)
+    annotateKeys(modes.annotate).pageEditKeys(modes.pageEdit).fillKeys(modes.fill).fieldKeys(modes.tour)
 
 /** What pointers do on the pages in the mode on: draw, select and erase, or in Fill & Sign mode move the signature selected. */
 @Composable
@@ -80,7 +86,7 @@ internal fun EditModes.drawing(notes: NoteCommands, screens: SigningScreens): Ca
         return fill.signing.boxDrawing(screens.onDigital)
             ?: fill.signing.drawing { AnnotationMenu(fill.signing.placed) {} }
     }
-    return annotate.drawing(LocalResources.current) {
+    return pageEdit.drawing { PageTextMenu(pageEdit.select) } ?: annotate.drawing(LocalResources.current) {
         AnnotationMenu(annotate.select) { note ->
             notes.notes.ofPages.values.flatten().firstOrNull { it.id == note.id }?.let(notes::open)
         }
@@ -100,6 +106,7 @@ internal fun BoxScope.EditControls(
     onFieldList: () -> Unit,
 ) {
     AnnotateControls(modes.annotate)
+    PageEditControls(modes.pageEdit)
     if (modes.fill.signing.drawing) {
         SigningBoxBar(modes.fill.signing, canvas, screens.onDigital)
     } else {
@@ -113,7 +120,7 @@ internal fun BoxScope.EditControls(
     ChooseSignature(modes.fill.signing, annotating, screens)
 }
 
-/** The top bar of the mode on: annotate mode's, Fill & Sign mode's, search's, or else the reading one, [reading]. */
+/** The top bar of the mode on: annotate mode's, Edit mode's, Fill & Sign mode's, search's, or else the reading one, [reading]. */
 @Composable
 internal fun ModeTopBar(
     modes: EditModes,
@@ -126,6 +133,7 @@ internal fun ModeTopBar(
 ) {
     when {
         modes.annotate.isOn -> AnnotateTopBar(modes.annotate, document, canvas, height)
+        modes.pageEdit.isOn -> AnnotateTopBar(modes.pageEdit, document, canvas, height)
         modes.fill.isOn -> FillTopBar(modes.tour, document, canvas, height)
         // The organizer covers it with its own.
         modes.organize.isOn -> Unit

@@ -10,6 +10,7 @@ dependencies {
     api(projects.core.signing)
     api(projects.core.storage)
     api(projects.core.settings)
+    implementation(projects.core.fonts)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.ink.authoring)

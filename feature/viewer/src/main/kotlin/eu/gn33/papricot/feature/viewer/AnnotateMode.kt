@@ -118,7 +118,7 @@ internal class AnnotateMode(
     kept: KeptAnnotateMode = KeptAnnotateMode(),
     private val rightToLeft: () -> Boolean = { false },
     private val onStart: () -> Unit = {},
-) {
+) : BarMode {
     var isOn: Boolean by kept.on
         private set
 
@@ -166,12 +166,12 @@ internal class AnnotateMode(
      * Whether there is something to take back (a text box being written, a shape's corner, or an edit), or something
      * taken back to make again (in the text being written, or an edit).
      */
-    val canUndo: Boolean get() = textBoxes.draft != null || !shapes.draft.isEmpty || document.changes.editState.canUndo
-    val canRedo: Boolean
+    override val canUndo: Boolean get() = textBoxes.draft != null || !shapes.draft.isEmpty || document.changes.editState.canUndo
+    override val canRedo: Boolean
         get() = textBoxes.text?.undoState?.canRedo ?: document.changes.editState.canRedo
 
     /** What to tap next, with the shape tool or the text box tool; null when it goes without saying. */
-    val hint: Int?
+    override val hint: Int?
         get() = when (tool) {
             AnnotateTool.Shape -> shapes.hint
             AnnotateTool.TextBox -> textBoxes.hint
@@ -200,7 +200,7 @@ internal class AnnotateMode(
     }
 
     /** Back to reading, with the shape being drawn and the text box written finished. */
-    fun done() {
+    override fun done() {
         finishAll()
         isOn = false
     }
@@ -233,12 +233,12 @@ internal class AnnotateMode(
     fun setErasePartly(partly: Boolean) = settings.change { it.copy(erasePartly = partly) }
 
     /** Takes back the last change to the text being written, or the last corner of the shape being drawn, or else the last edit. */
-    fun undo() {
+    override fun undo() {
         if (!textBoxes.undo() && !shapes.takeBackCorner()) change { document.file.undo() }
     }
 
     /** Makes again what was taken back in the text being written, while one is; else the last edit taken back. */
-    fun redo() {
+    override fun redo() {
         if (textBoxes.draft == null) {
             change { document.file.redo() }
         } else {

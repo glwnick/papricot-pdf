@@ -82,7 +82,7 @@ internal class AnnotationChanges(
             annotations.withAnnotation(id) { annotation ->
                 val content = contentWithOutline(annotation)
                 // A text box keeps its look while it only moves: another app's may be styled in ways the app does not write.
-                if (content.kind in KEPT_LOOK || (content.kind == AnnotationKind.FreeText && !placement.resizes)) {
+                if (content.kind in KEPT_LOOK || (content.kind in TEXTS && !placement.resizes)) {
                     areas += listOfNotNull(annotations.coverOf(annotation))
                     moveInDictionary(annotation, placement)
                     areas += listOfNotNull(annotations.coverOf(annotation))
@@ -186,6 +186,9 @@ internal class AnnotationChanges(
     private companion object {
         /** Kinds whose appearance comes from their app, not from their values. */
         val KEPT_LOOK = setOf(AnnotationKind.Stamp, AnnotationKind.Caret, AnnotationKind.FileAttachment, AnnotationKind.Other)
+
+        /** Kinds that keep their look while they only move. */
+        val TEXTS = setOf(AnnotationKind.FreeText, AnnotationKind.PageText)
         const val RECT = "Rect"
         const val CALLOUT = "CL"
     }

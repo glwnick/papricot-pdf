@@ -28,11 +28,17 @@ import kotlinx.coroutines.ensureActive
  * In the app it runs only inside the isolated engine process (`:core:engine-ipc`), never in the UI process.
  * It opens PDF files only: MuPDF can read other formats, but those are added deliberately in a later phase.
  * Sessions it returns are [MuPdfSession]s.
+ *
+ * [bundledFonts] gives the files of the fonts that come with the app, for text written on pages; without them that text is
+ * written in MuPDF's own.
  */
 class MuPdfDocumentEngine(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val scriptLimit: ScriptLimit = { it() },
+    scriptLimit: ScriptLimit = { it() },
+    bundledFonts: BundledFontFiles? = null,
 ) : DocumentEngine {
+    private val setup = SessionSetup(dispatcher, scriptLimit, bundledFonts)
+
     override suspend fun open(source: DocumentSource, password: DocumentPassword?): OpenResult {
         currentCoroutineContext().ensureActive()
         // Parsing cannot be interrupted, and a session created after cancellation must not leak.
@@ -93,7 +99,7 @@ class MuPdfDocumentEngine(
             fields.signed,
             fields.certification,
         )
-        return OpenResult.Opened(MuPdfSession(document, info, source, dispatcher, password = password, scriptLimit = scriptLimit))
+        return OpenResult.Opened(MuPdfSession(document, info, source, setup, password))
     }
 
     /** The widgets of the document's form; none where the form cannot be read, which then has no usable fields either. */
@@ -145,3 +151,6 @@ class MuPdfDocumentEngine(
 
 /** What MuPDF is told a document is: Papricot opens PDF files only. */
 internal const val PDF_MAGIC = "application/pdf"
+
+/** What every session of an engine is given: where it runs, what stops scripts that do not end, and the app's fonts. */
+internal class SessionSetup(val dispatcher: CoroutineDispatcher, val scriptLimit: ScriptLimit, val bundledFonts: BundledFontFiles?)

@@ -11,7 +11,6 @@ import eu.gn33.papricot.core.engine.api.DocumentPassword
 import eu.gn33.papricot.core.engine.api.DocumentSignature
 import eu.gn33.papricot.core.engine.api.EditResult
 import eu.gn33.papricot.core.engine.api.FileDescriptorFile
-import eu.gn33.papricot.core.engine.api.FileDescriptorSource
 import eu.gn33.papricot.core.engine.api.FormScripts
 import eu.gn33.papricot.core.engine.api.PageAreaKind
 import eu.gn33.papricot.core.engine.api.PixelRegion
@@ -312,12 +311,11 @@ internal class EngineSessionBinder(val session: MuPdfSession, private val source
         }
 
     override fun insertPages(file: ParcelFileDescriptor?, memory: SharedMemory?, count: Int, before: Int): EditReply {
-        val source = when {
-            file != null -> FileDescriptorSource("pages", file.fileDescriptor, file)
-            else -> SharedMemorySource(requireNotNull(memory) { "No pages to insert" })
-        }
-        return source.use { editReply { session.edit(DocumentEdit.InsertPages(it, count, before)) } }
+        return SourceTransfer.received(file, memory).use { editReply { session.edit(DocumentEdit.InsertPages(it, count, before)) } }
     }
+
+    override fun addFont(id: String, file: ParcelFileDescriptor?, memory: SharedMemory?): Int =
+        SourceTransfer.received(file, memory).use { call { session.addFont(id, it) } }
 
     override fun undo(): EditReply = stepReply { session.undo() }
 
@@ -357,6 +355,7 @@ internal class EngineSessionBinder(val session: MuPdfSession, private val source
                 val report = session.save(file)
                 saved = true
                 reply.incremental = report.incremental
+                reply.settled = report.settled.map { it.value }.toIntArray()
                 reply.size = report.size
             }
         } catch (expected: IllegalStateException) {

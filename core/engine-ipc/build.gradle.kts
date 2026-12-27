@@ -12,9 +12,9 @@ android {
 dependencies {
     api(projects.core.engineApi)
     implementation(projects.core.engineMupdf)
+    implementation(projects.core.fonts)
     implementation(libs.kotlinx.coroutines.core)
 
     androidTestImplementation(projects.core.signing)
-    androidTestImplementation(projects.core.fonts)
     androidTestImplementation(projects.core.testing)
 }

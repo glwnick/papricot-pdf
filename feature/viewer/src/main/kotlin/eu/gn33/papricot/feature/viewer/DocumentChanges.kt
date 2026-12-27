@@ -222,6 +222,13 @@ internal class DocumentChanges(
     var everEdited: Boolean = false
         private set
 
+    /** The fonts the reader added, which text on the pages is written in. */
+    val fonts: AddedFonts = terms.fonts
+    private val documentFonts = DocumentFonts(session, terms.fonts, work)
+
+    /** Whether a save made text that was added part of its page, for the message that says so. */
+    val settledText = SettledText()
+
     /** Files whose pages were put in, open while an edit waits to be kept (docs/adr/0037-unsaved-edits.md). */
     private val inserted = ArrayList<SharedFile>()
 
@@ -267,6 +274,7 @@ internal class DocumentChanges(
 
     private suspend fun editNow(edit: DocumentEdit, make: suspend () -> FormScriptTalk.Made): EditResult {
         check(consent.allows(edit)) { "The edit would break the signatures, which the reader has not accepted" }
+        documentFonts.readyFor(edit)
         val made = make()
         if (made.result.changedAnything) missing.made(edit)
         // An edit that changed nothing (an eraser that reached no ink, a value the form refused) is no step.
@@ -376,8 +384,14 @@ internal class DocumentChanges(
     private suspend fun savedDocument(again: (() -> Unit)? = null): File? {
         if (again != null && consent.saveWaits(again)) return null
         if (pending.file == null || editState.hasUnsavedChanges) {
-            if (pending.write()) {
+            val report = pending.write()
+            if (report != null) {
                 keeper.record(EditStep.SavedAside)
+                if (report.settled.isNotEmpty()) {
+                    steps++
+                    pageVersions.changed(report.settled.map { it.value }, steps)
+                    settledText.settled()
+                }
                 editState = session.editState()
             } else {
                 val _ = prompts.failed(SaveProblem.NotWritten)
@@ -464,10 +478,14 @@ internal fun DocumentChanges.leave(then: () -> Unit) {
 }
 
 /**
- * What edits are made on: [edits] keeps those not saved, and [formScripts] is whether the scripts of a form run while it is
- * filled in (docs/adr/0053-form-scripts.md).
+ * What edits are made on: [edits] keeps those not saved, [formScripts] is whether the scripts of a form run while it is
+ * filled in (docs/adr/0053-form-scripts.md), and [fonts] are the reader's own to write in.
  */
-internal class EditTerms(val edits: UnsavedEdits = UnsavedEdits.None, val formScripts: Flow<Boolean> = flowOf(true))
+internal class EditTerms(
+    val edits: UnsavedEdits = UnsavedEdits.None,
+    val formScripts: Flow<Boolean> = flowOf(true),
+    val fonts: AddedFonts = AddedFonts.None,
+)
 
 /**
  * The step of [DocumentChanges] at which each page last changed (docs/adr/0045-annotation-list.md), 0 for one that has
@@ -487,4 +505,16 @@ internal class PageVersions {
     fun changed(pages: List<Int>, step: Int) {
         if (pages.isEmpty()) all = step else for (page in pages) this.pages[page] = step
     }
+}
+
+/** Whether text added to a page became part of it (docs/adr/0079-text-on-pages.md). */
+internal class SettledText {
+    private var isNew = false
+
+    fun settled() {
+        isNew = true
+    }
+
+    /** Whether some did since this was last asked. */
+    fun take(): Boolean = isNew.also { isNew = false }
 }

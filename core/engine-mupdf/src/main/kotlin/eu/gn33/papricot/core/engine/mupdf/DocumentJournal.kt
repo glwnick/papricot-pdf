@@ -33,6 +33,7 @@ internal class DocumentJournal(
     private val formFlattenedBefore: Boolean = false,
     /** Whether the document has signatures, which only a save that appends keeps whole. */
     private val isSigned: Boolean = false,
+    private val fonts: PageFonts = PageFonts(),
 ) {
     /**
      * Whether a save may append to the file the document is read from (ADR 0036): not once the document was written in full,
@@ -47,7 +48,7 @@ internal class DocumentJournal(
 
     /** Whether MuPDF takes the document for saved, though it was only written ([writing]). */
     var unsavedThoughWritten = false
-    private val steps = JournalSteps(document)
+    val steps = JournalSteps(document)
     private val pageObjects = PageObjects(document)
     private val scriptRunner = ScriptRunner(document, scriptsGivenUp)
 
@@ -75,7 +76,7 @@ internal class DocumentJournal(
 
     /** Makes [edit] on [page], the edit's page, loaded, as one operation; one that fails is taken back whole. */
     fun edit(page: PDFPage, edit: DocumentEdit.PageEdit): EditResult {
-        val annotations = PageAnnotations(page)
+        val annotations = PageAnnotations(page, fonts = fonts)
         val areas = mutableListOf<Rect>()
         val changes = AnnotationChanges(document, page, annotations, Date(), areas)
         // Checked before the operation begins, so a refused edit leaves no trace in the journal.

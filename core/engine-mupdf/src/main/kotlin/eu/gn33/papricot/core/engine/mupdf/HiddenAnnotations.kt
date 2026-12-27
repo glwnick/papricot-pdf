@@ -74,7 +74,8 @@ internal class HiddenAnnotations(private val document: PDFDocument, private val 
             null, "Widget", "Popup", "PrinterMark", "TrapNet", "Watermark", "Screen", "Movie", "3D", "RichMedia" -> null
             "Link" -> HiddenData.Links
             "FileAttachment" -> HiddenData.Attachments
-            else -> HiddenData.Comments
+            // Text added to the page is no comment, though a stamp until it is saved.
+            else -> HiddenData.Comments.takeUnless { PageTexts.isPageText(annotation) }
         }
 
     /** Whether [annotation] is the window of one of [kinds], or of none, which nobody can open. */

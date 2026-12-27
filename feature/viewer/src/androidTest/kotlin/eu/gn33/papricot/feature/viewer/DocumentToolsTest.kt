@@ -147,7 +147,16 @@ class DocumentToolsTest {
     @Test
     fun onlyWhatTheDocumentCanTakeIsOffered() {
         open()
-        assertOffered(Tool.Organize, Tool.Split, Tool.SaveAsPictures, Tool.Protect, Tool.HiddenData, Tool.Details, Tool.FlattenAnnotations)
+        assertOffered(
+            Tool.Organize,
+            Tool.Split,
+            Tool.SaveAsPictures,
+            Tool.Compress,
+            Tool.Protect,
+            Tool.HiddenData,
+            Tool.Details,
+            Tool.FlattenAnnotations,
+        )
     }
 
     @Test
@@ -156,6 +165,7 @@ class DocumentToolsTest {
         assertOffered(
             Tool.Organize,
             Tool.SaveAsPictures,
+            Tool.Compress,
             Tool.Protect,
             Tool.HiddenData,
             Tool.Details,

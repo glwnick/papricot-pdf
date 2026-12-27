@@ -97,12 +97,12 @@ class MuPdfSession internal constructor(
     override val info: DocumentInfo,
     /** What the document was opened from, which whoever opened it closes. */
     private val source: DocumentSource,
-    private val dispatcher: CoroutineDispatcher,
+    private val setup: SessionSetup,
     /** Opens what a save wrote (ADR 0036); held in memory only, for as long as the session is open. */
     private val password: DocumentPassword? = null,
-    /** Runs an edit with scripts, and stops it if they do not end. */
-    private val scriptLimit: ScriptLimit = { it() },
 ) : DocumentSession {
+    private val dispatcher = setup.dispatcher
+
     /** The document, which a save replaces by the file it wrote (ADR 0036). Only touched under [mutex]. */
     private var document: Document = document
     private val mutex = Mutex()
@@ -138,9 +138,16 @@ class MuPdfSession internal constructor(
     override val pageCount: Int get() = currentPageCount
     private var targets = LinkTargets(document, info.pageCount)
 
+    /** Writes the document with the text added to its pages part of them. Only used under [mutex]. */
+    private val settled: SettledDocument
+        get() = SettledDocument(checkNotNull(document as? PDFDocument) { NOT_EDITABLE }, editableJournal, saves, pages)
+
+    /** The fonts text is written on pages in. Only touched under [mutex]. */
+    private val fonts = PageFonts(setup.bundledFonts)
+
     /** The edits of a PDF document (ADR 0035); only used under [mutex]. Other documents cannot be edited. */
     private var journal = (document as? PDFDocument)?.let {
-        DocumentJournal(it, appendable = !info.savedInFull, isSigned = info.signedCount > 0)
+        DocumentJournal(it, appendable = !info.savedInFull, isSigned = info.signedCount > 0, fonts = fonts)
     }
 
     /** Pages edited since the last save, and what earlier saves left. Only touched under [mutex]. */
@@ -372,7 +379,7 @@ class MuPdfSession internal constructor(
             if (edit is DocumentEdit.PagesEdit) pages.letGo()
             val make = { journal.edit(edit, scripts, pageCount) { pages.toEdit(document, it) } }
             // Limited only now that the edit has the document to itself: what it waited for is not the scripts' time.
-            (if (scripts == FormScripts.Off) make() else scriptLimit(make)).also { result ->
+            (if (scripts == FormScripts.Off) make() else setup.scriptLimit(make)).also { result ->
                 result.changes.forEach { displayLists.retire(it.page.value) }
                 // The pages loaded still list the fields, or the annotations, that went.
                 if (edit is DocumentEdit.FlattenForm || edit is DocumentEdit.RemoveHiddenData) pages.letGo()
@@ -380,6 +387,8 @@ class MuPdfSession internal constructor(
             }
         }
     }
+
+    override suspend fun addFont(id: String, file: DocumentSource) = access(cancellable = false) { fonts.add(id, file) }
 
     /** MuPDF applies an undo or redo to the whole document, so every display list is built again. */
     override suspend fun undo(): EditResult = access(cancellable = false) {
@@ -404,7 +413,7 @@ class MuPdfSession internal constructor(
         val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
         val formFlattened = editableJournal.state().formFlattened
         val (saved, report) = try {
-            editableJournal.writeChecked(current, target, password, saves)
+            settled.writeChecked(target, password)
         } catch (e: IOException) {
             throw DocumentDamagedException(null, e)
         } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
@@ -417,7 +426,7 @@ class MuPdfSession internal constructor(
         document = saved
         targets = LinkTargets(saved, pageCount)
         // MuPDF wrote it from its header on, or appended to a file it could append to.
-        journal = DocumentJournal(saved, appendable = true, editableJournal.scriptsGivenUp, formFlattened, info.signedCount > 0)
+        journal = DocumentJournal(saved, appendable = true, editableJournal.scriptsGivenUp, formFlattened, info.signedCount > 0, fonts)
         saves.destroyReplaced(inUse, ::closeQuietly)
         report
     }
@@ -427,7 +436,7 @@ class MuPdfSession internal constructor(
             val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
             try {
                 DocumentProtector.mayProtect(current, password, owner).also { allowed ->
-                    if (allowed) DocumentProtector.write(editableJournal, current, target, protection, saves)
+                    if (allowed) settled.protect(target, protection)
                 }
             } catch (e: IOException) {
                 throw DocumentDamagedException(null, e)
@@ -443,7 +452,7 @@ class MuPdfSession internal constructor(
             access(cancellable = false) {
                 val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
                 writing {
-                    val (copy, _) = editableJournal.writeChecked(current, work, password, saves)
+                    val (copy, _) = settled.writeChecked(work, password)
                     started = MuPdfCompression(copy, work, password, dispatcher)
                 }
             }
@@ -460,14 +469,14 @@ class MuPdfSession internal constructor(
         access(cancellable = true) { abort ->
             DocumentSession.requireExtractable(pages, pageCount)
             val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
-            writing { PagesFile.extract(current, pages.map { it.value }, target) { abort.requested } }
+            writing { settled.reading { PagesFile.extract(current, pages.map { it.value }, target) { abort.requested } } }
         }
     }
 
     /** Runs [block] with the PDF, to copy from, until the function given with it says to stop. Throws as [writing] does. */
     internal suspend fun <T> read(block: (document: PDFDocument, stop: () -> Boolean) -> T): T = access(cancellable = true) { abort ->
         val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
-        writing { block(current) { abort.requested } }
+        writing { settled.reading { block(current) { abort.requested } } }
     }
 
     /**
@@ -481,7 +490,7 @@ class MuPdfSession internal constructor(
             DocumentSigning.requireAllowed(info.certification, signature.place)
             val current = checkNotNull(document as? PDFDocument) { NOT_EDITABLE }
             try {
-                val (copy, _) = editableJournal.writeChecked(current, target, password, saves)
+                val (copy, _) = settled.writeChecked(target, password)
                 try {
                     val signedPage = setOf(page.value)
                     SignatureWriter(copy, target).sign(signature, signer) {
@@ -673,6 +682,7 @@ class MuPdfSession internal constructor(
             pages.clear()
             saves.destroyReplaced(inUse = false, ::closeQuietly)
             document.destroy()
+            fonts.close()
             saves.closeCurrent(::closeQuietly)
             destroyed()
         }
@@ -835,7 +845,7 @@ private fun requireInside(page: PageIndex, pageCount: Int) =
     require(page.value < pageCount) { "$page is outside the document ($pageCount pages)" }
 
 /** Page [index] of [document], loaded and kept among these, for an edit. Called under the document lock. */
-private fun MutableMap<Int, Page>.toEdit(document: Document, index: Int): PDFPage {
+internal fun MutableMap<Int, Page>.toEdit(document: Document, index: Int): PDFPage {
     val loaded = try {
         this[index] ?: document.loadPage(index).also { this[index] = it }
     } catch (@Suppress("TooGenericExceptionCaught") e: RuntimeException) {
@@ -862,7 +872,7 @@ private inline fun MutableMap<Int, Page>.keptOverStep(document: Document, step: 
 private fun isAskedToDraw(document: Document): Boolean = document is PDFDocument && AskedDrawings.isAsked(document)
 
 /** Lets go of loaded pages, which are loaded again when needed. */
-private fun MutableMap<Int, Page>.letGo() {
+internal fun MutableMap<Int, Page>.letGo() {
     values.forEach { it.destroy() }
     clear()
 }

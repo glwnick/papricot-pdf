@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EngineException
 import eu.gn33.papricot.core.model.Annotation
+import eu.gn33.papricot.core.model.AnnotationContent
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.Placement
@@ -38,7 +39,21 @@ import kotlinx.coroutines.launch
  * selection. Only used on the main thread.
  */
 @Stable
-internal class AnnotateSelect(private val document: ShownDocument, private val scope: CoroutineScope) : SelectionChanges {
+internal class AnnotateSelect(
+    private val document: ShownDocument,
+    private val scope: CoroutineScope,
+    private val takes: Takes = Takes.Annotations,
+) : SelectionChanges {
+    /** What can be selected: annotations, or text added to the page, which is one only until the document is saved. */
+    enum class Takes {
+        Annotations,
+        PageTexts,
+        ;
+
+        fun of(annotations: List<Annotation>): List<Annotation> =
+            annotations.filter { (it.content.kind == AnnotationKind.PageText) == (this == PageTexts) }
+    }
+
     /** What was selected last, whether it is still there or not. */
     internal var chosen: AnnotationSelection? by mutableStateOf(null)
 
@@ -52,9 +67,16 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
 
     /** The text box whose text is being written again, if any. */
     var editingText: Annotation? by mutableStateOf(null)
-        private set
 
-    private val annotationsOn: (Int) -> List<Annotation>? get() = document.contents.notes::annotationsOn
+    /** What it takes of each page, with what that was taken from: the canvas asks for each frame. */
+    private val taken = HashMap<Int, Pair<List<Annotation>, List<Annotation>>>()
+
+    private val annotationsOn: (Int) -> List<Annotation>? = { page ->
+        document.contents.notes.annotationsOn(page)?.let { all ->
+            val known = taken[page]?.takeIf { it.first === all } ?: (all to takes.of(all)).also { taken[page] = it }
+            known.second
+        }
+    }
 
     /**
      * What is selected now, as the page was last read; null for nothing, or once it is all gone. While an edit of it is
@@ -80,7 +102,7 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
 
     /** The one text box or note selected, whose text can be written again; null for anything else. */
     val withText: Annotation?
-        get() = selected.singleOrNull()?.takeIf { it.content.kind == AnnotationKind.FreeText || it.content.kind == AnnotationKind.Text }
+        get() = selected.singleOrNull()?.takeIf { it.content.kind in WITH_TEXT }
 
     /** What to do, while nothing is selected. */
     @get:StringRes
@@ -149,7 +171,7 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
      */
     private fun withAnnotations(page: Int, block: (List<Annotation>) -> Unit) {
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            block(document.contents.notes.annotationsNow(page, document.changes.steps))
+            block(takes.of(document.contents.notes.annotationsNow(page, document.changes.steps)))
         }
     }
 
@@ -185,11 +207,7 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
 
     /** Starts writing the selected text box's text again. */
     fun startEditingText() {
-        editingText = withText?.takeIf { it.content.kind == AnnotationKind.FreeText }
-    }
-
-    fun stopEditingText() {
-        editingText = null
+        editingText = withText?.takeIf { it.content.kind != AnnotationKind.Text }
     }
 
     /** Writes [text] as the text of the text box being edited. */
@@ -198,6 +216,13 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
         val page = selection?.page ?: return
         editingText = null
         edit(page) { DocumentEdit.ChangeAnnotation(PageIndex(page), box.id, box.content.copy(text = text)) }
+    }
+
+    /** Makes the one annotation selected what [change] makes of it. */
+    fun rewrite(change: (AnnotationContent) -> AnnotationContent) {
+        val page = selection?.page ?: return
+        val one = selected.singleOrNull() ?: return
+        edit(page) { DocumentEdit.ChangeAnnotation(PageIndex(page), one.id, change(one.content)) }
     }
 
     /** Erases ink along [path] on [page], reaching [radius] points: in part, or each stroke it touches whole. */
@@ -236,6 +261,9 @@ internal class AnnotateSelect(private val document: ShownDocument, private val s
         }
     }
 }
+
+/** The kinds of annotations whose text can be written again. */
+private val WITH_TEXT = setOf(AnnotationKind.FreeText, AnnotationKind.Text, AnnotationKind.PageText)
 
 /** The pages moved: the selection goes with its page, or away with it; what is drawn over the pages for a moment goes. */
 internal fun AnnotateSelect.pagesMoved(pages: MovedPages) {

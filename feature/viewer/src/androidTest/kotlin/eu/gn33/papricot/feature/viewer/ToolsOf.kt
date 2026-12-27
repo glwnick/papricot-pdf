@@ -20,6 +20,6 @@ internal fun toolsOf(
     FakeDocumentEngine(),
     DocumentSources { throw IOException("No $it") },
     files,
-    ViewerSettings(imageBudgetBytes = 0, folders = folders, shared = shared),
+    ViewerSettings(imageBudgetBytes = 0, files = NewFiles(folders, shared)),
     Dispatchers.IO,
 )

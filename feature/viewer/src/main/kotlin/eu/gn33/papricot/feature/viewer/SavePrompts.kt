@@ -127,7 +127,8 @@ private fun SaveMessages(changes: DocumentChanges, messages: SnackbarHostState) 
     LaunchedEffect(changes.saves) {
         if (changes.saves == 0) return@LaunchedEffect
         messages.currentSnackbarData?.dismiss()
-        messages.showSnackbar(resources.getString(R.string.viewer_saved))
+        val text = if (changes.settledText.take()) R.string.viewer_saved_text_settled else R.string.viewer_saved
+        messages.showSnackbar(resources.getString(text))
     }
     LaunchedEffect(changes.refused.last) {
         val notMade = changes.refused.last ?: return@LaunchedEffect

@@ -69,7 +69,8 @@ internal object AnnotationRows {
         val replies = answers.filter { it.content.state == null }.groupingBy { NoteThreads.rootOf(it, byId) }.eachCount()
         val answerIds = answers.mapTo(HashSet()) { it.id }
         return annotations
-            .filter { it.id !in answerIds }
+            // Text added to the page is no annotation to the reader.
+            .filter { it.id !in answerIds && it.content.kind != AnnotationKind.PageText }
             .map { annotation ->
                 val content = annotation.content
                 ListedAnnotation(

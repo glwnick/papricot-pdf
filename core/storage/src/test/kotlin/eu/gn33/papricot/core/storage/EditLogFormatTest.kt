@@ -16,12 +16,15 @@ import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.LineSegment
 import eu.gn33.papricot.core.model.NoteIcon
 import eu.gn33.papricot.core.model.NoteState
+import eu.gn33.papricot.core.model.PageFont
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.PageTextStyle
 import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.TextAlignment
 import eu.gn33.papricot.core.model.WidgetId
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -149,6 +152,7 @@ class EditLogFormatTest {
             quads = listOf(Quad(Point(1f, 2f), Point(3f, 4f), Point(5f, 6f), Point(7f, 8f))),
             ink = listOf(listOf(Point(1f, 1f), Point(2f, 2f)), emptyList(), listOf(Point(3f, 3f))),
             vertices = listOf(Point(9f, 9f)),
+            textStyle = PageTextStyle(PageFont.Added("0a1b"), bold = true, italic = true, TextAlignment.Center),
             line = LineSegment(Point(0f, 0f), Point(10f, 10f)),
             lineStart = LineEnding.ReversedClosedArrow,
             lineEnd = LineEnding.Slash,

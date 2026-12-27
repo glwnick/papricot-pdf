@@ -59,7 +59,39 @@ internal const val SELECTION_STYLE_SHEET_TAG: String = "selection_style_sheet"
  * them.
  */
 @Composable
-internal fun AnnotationMenu(select: AnnotateSelect, onOpenNote: (Annotation) -> Unit) {
+internal fun AnnotationMenu(select: AnnotateSelect, onOpenNote: (Annotation) -> Unit) = SelectionMenuBar {
+    val first = select.selected.firstOrNull()?.content
+    if (select.canRestyle && first != null) {
+        MenuButton(stringResource(R.string.viewer_selection_style), onClick = { select.styling = true }) {
+            ColorDot(first.color ?: 0, first.opacity, SWATCH_SIZE)
+        }
+    }
+    val withText = select.withText
+    when (withText?.content?.kind) {
+        AnnotationKind.FreeText ->
+            MenuIcon(UiR.drawable.ic_edit_24, stringResource(R.string.viewer_selection_edit_text), select::startEditingText)
+        AnnotationKind.Text ->
+            MenuIcon(UiR.drawable.ic_sticky_note_2_24, stringResource(R.string.viewer_selection_open_note)) { onOpenNote(withText) }
+        else -> Unit
+    }
+    MenuIcon(UiR.drawable.ic_layers_24, stringResource(R.string.viewer_selection_flatten), select::flatten)
+    MenuIcon(UiR.drawable.ic_delete_24, stringResource(R.string.viewer_selection_delete), select::delete)
+}
+
+/** What can be done with the text on the page [select] has selected (docs/adr/0079-text-on-pages.md): how one is written, and its words. */
+@Composable
+internal fun PageTextMenu(select: AnnotateSelect) = SelectionMenuBar {
+    select.withText?.let { text ->
+        MenuButton(stringResource(R.string.viewer_page_text_style), onClick = { select.styling = true }) {
+            ColorDot(text.content.color ?: 0, 1f, SWATCH_SIZE)
+        }
+        MenuIcon(UiR.drawable.ic_edit_24, stringResource(R.string.viewer_selection_edit_text), select::startEditingText)
+    }
+    MenuIcon(UiR.drawable.ic_delete_24, stringResource(R.string.viewer_selection_delete), select::delete)
+}
+
+@Composable
+private fun SelectionMenuBar(actions: @Composable () -> Unit) {
     val label = stringResource(R.string.viewer_selection_menu)
     Surface(
         modifier = Modifier
@@ -71,22 +103,7 @@ internal fun AnnotationMenu(select: AnnotateSelect, onOpenNote: (Annotation) -> 
         border = BorderStroke(DividerDefaults.Thickness, MaterialTheme.colorScheme.outlineVariant),
     ) {
         Row(Modifier.padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            val first = select.selected.firstOrNull()?.content
-            if (select.canRestyle && first != null) {
-                MenuButton(stringResource(R.string.viewer_selection_style), onClick = { select.styling = true }) {
-                    ColorDot(first.color ?: 0, first.opacity, SWATCH_SIZE)
-                }
-            }
-            val withText = select.withText
-            when (withText?.content?.kind) {
-                AnnotationKind.FreeText ->
-                    MenuIcon(UiR.drawable.ic_edit_24, stringResource(R.string.viewer_selection_edit_text), select::startEditingText)
-                AnnotationKind.Text ->
-                    MenuIcon(UiR.drawable.ic_sticky_note_2_24, stringResource(R.string.viewer_selection_open_note)) { onOpenNote(withText) }
-                else -> Unit
-            }
-            MenuIcon(UiR.drawable.ic_layers_24, stringResource(R.string.viewer_selection_flatten), select::flatten)
-            MenuIcon(UiR.drawable.ic_delete_24, stringResource(R.string.viewer_selection_delete), select::delete)
+            actions()
         }
     }
 }
@@ -126,7 +143,7 @@ internal fun SelectionDialogs(select: AnnotateSelect) {
         start = box.content.text,
         save = R.string.viewer_note_save,
         onSave = select::writeText,
-        onDismiss = select::stopEditingText,
+        onDismiss = { select.editingText = null },
     )
 }
 

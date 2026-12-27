@@ -15,6 +15,7 @@ import eu.gn33.papricot.core.model.Placement
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.WidgetId
+import java.io.IOException
 
 /**
  * How a [DocumentSession] reads the annotations of a document and changes it (ADR 0035), with the errors and threading
@@ -43,6 +44,13 @@ interface DocumentEditing {
 
     /** Whether there is something to undo or redo, and whether the document has unsaved changes. */
     suspend fun editState(): EditState
+
+    /**
+     * Has this document know the font the reader added as [id], which [file] holds, so that text can be written on its pages
+     * in it (docs/adr/0079-text-on-pages.md); text in a font it does not know is written in one of the app's. The file is read
+     * now, and not kept. Throws [IOException] if it cannot be.
+     */
+    suspend fun addFont(id: String, file: DocumentSource)
 
     companion object {
         /** Most annotations one [annotations] call returns; a real page has far fewer. */
@@ -394,6 +402,7 @@ object AnnotationKinds {
         AnnotationKind.Squiggly,
         AnnotationKind.StrikeOut,
         AnnotationKind.Ink,
+        AnnotationKind.PageText,
     )
 }
 

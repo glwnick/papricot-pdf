@@ -6,9 +6,12 @@ package eu.gn33.papricot.feature.viewer.canvas
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.LineEnding
+import eu.gn33.papricot.core.model.PageFont
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.PageTextStyle
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
+import eu.gn33.papricot.core.model.TextAlignment
 import org.junit.Test
 
 class CanvasTypingTest {
@@ -41,14 +44,14 @@ class CanvasTypingTest {
         val leftToRight = typing.roomFor(LETTER, at, rightToLeft = false)
         val rightToLeft = typing.roomFor(LETTER, at, rightToLeft = true)
         val draft = TextBoxDraft(0, TextBoxKind.Box, STYLE, TextBoxRoom(leftToRight, rightToLeft), layoutRightToLeft = true)
-        assertThat(draft.room).isEqualTo(rightToLeft)
-        assertThat(draft.keepsRight).isTrue()
+        assertThat(draft.room()).isEqualTo(rightToLeft)
+        assertThat(draft.keeps()).isEqualTo(KeptSide.Right)
         draft.text.edit { replace(0, length, "Note") }
-        assertThat(draft.room).isEqualTo(leftToRight)
-        assertThat(draft.keepsRight).isFalse()
+        assertThat(draft.room()).isEqualTo(leftToRight)
+        assertThat(draft.keeps()).isEqualTo(KeptSide.Left)
         draft.text.edit { replace(0, length, "שלום") }
-        assertThat(draft.room).isEqualTo(rightToLeft)
-        assertThat(draft.keepsRight).isTrue()
+        assertThat(draft.room()).isEqualTo(rightToLeft)
+        assertThat(draft.keeps()).isEqualTo(KeptSide.Right)
     }
 
     @Test
@@ -56,8 +59,8 @@ class CanvasTypingTest {
         val room = Rect(36f, 300f, 250f, 316f)
         val draft = TextBoxDraft(0, TextBoxKind.Callout, STYLE, TextBoxRoom(room, keptSide = true), Point(400f, 100f))
         draft.text.edit { replace(0, length, "Note") }
-        assertThat(draft.keepsRight).isTrue()
-        assertThat(draft.room).isEqualTo(room)
+        assertThat(draft.keeps()).isEqualTo(KeptSide.Right)
+        assertThat(draft.room()).isEqualTo(room)
     }
 
     @Test
@@ -123,7 +126,7 @@ class CanvasTypingTest {
     fun aDraftWritesItsTextFittedFromTheSideItStartsOnWithItsStyle() {
         val draft = TextBoxDraft(0, TextBoxKind.Box, STYLE.copy(fill = YELLOW), TextBoxRoom(Rect(100f, 300f, 316f, 316f)))
         draft.text.edit { replace(0, length, "Check this\r\n") }
-        draft.shown = Rect(100f, 300f, 160f, 318f)
+        draft.size = PageSize(60f, 18f)
         val content = checkNotNull(draft.content("Ana"))
         assertThat(content.kind).isEqualTo(AnnotationKind.FreeText)
         // Trailing space and lines are left out.
@@ -145,7 +148,7 @@ class CanvasTypingTest {
     fun aRightToLeftDraftKeepsItsRightSide() {
         val draft = TextBoxDraft(0, TextBoxKind.Box, STYLE, TextBoxRoom(Rect(100f, 300f, 316f, 316f)))
         draft.text.edit { replace(0, length, "שלום") }
-        draft.shown = Rect(280f, 300f, 316f, 318f)
+        draft.size = PageSize(36f, 18f)
         val bounds = checkNotNull(draft.content("")).bounds
         assertThat(bounds.right).isEqualTo(316f)
         assertThat(bounds.left).isLessThan(280f)
@@ -167,6 +170,60 @@ class CanvasTypingTest {
         assertThat(content.callout).isEqualTo(Point(100f, 100f))
         assertThat(content.lineStart).isEqualTo(LineEnding.OpenArrow)
         assertThat(content.borderWidth).isEqualTo(1f)
+    }
+
+    @Test
+    fun textOnThePageKeepsTheSideItsLinesStandAt() {
+        val typing = typing(TextBoxKind.Page)
+        val at = Point(300f, 300f)
+        val rooms = TextBoxRoom(
+            typing.roomFor(LETTER, at, rightToLeft = false),
+            typing.roomFor(LETTER, at, rightToLeft = true),
+            centered = typing.centeredRoomFor(LETTER, at),
+        )
+        fun draft(text: String, alignment: TextAlignment) =
+            TextBoxDraft(0, TextBoxKind.Page, STYLE.copy(page = PageTextStyle(alignment = alignment)), rooms).apply {
+                this.text.edit { replace(0, length, text) }
+            }
+        for ((text, alignment) in listOf("abc" to TextAlignment.Start, "שלום" to TextAlignment.End)) {
+            val draft = draft(text, alignment)
+            assertThat(draft.keeps()).isEqualTo(KeptSide.Left)
+            assertThat(draft.room().left).isEqualTo(at.x)
+        }
+        for ((text, alignment) in listOf("abc" to TextAlignment.End, "שלום" to TextAlignment.Start)) {
+            val draft = draft(text, alignment)
+            assertThat(draft.keeps()).isEqualTo(KeptSide.Right)
+            assertThat(draft.room().right).isEqualTo(at.x)
+        }
+        val centered = draft("abc", TextAlignment.Center)
+        assertThat(centered.keeps()).isEqualTo(KeptSide.Middle)
+        assertThat((centered.room().left + centered.room().right) / 2).isWithin(0.01f).of(at.x)
+        centered.size = PageSize(40f, 17f)
+        val content = checkNotNull(centered.content("Ana"))
+        assertThat((content.bounds.left + content.bounds.right) / 2).isWithin(0.01f).of(at.x)
+        assertThat(content.kind).isEqualTo(AnnotationKind.PageText)
+        assertThat(content.author).isEmpty()
+    }
+
+    @Test
+    fun anAlignmentChosenWhileWritingMovesTheBoxAtOnce() {
+        val rooms = TextBoxRoom(Rect(300f, 300f, 516f, 317f), Rect(84f, 300f, 300f, 317f), centered = Rect(192f, 300f, 408f, 317f))
+        val draft = TextBoxDraft(0, TextBoxKind.Page, STYLE.copy(page = PageTextStyle()), rooms)
+        draft.text.edit { replace(0, length, "abc") }
+        draft.size = PageSize(40f, 17f)
+        assertThat(draft.shown()).isEqualTo(Rect(300f, 300f, 340f, 317f))
+        fun shown(alignment: TextAlignment) = draft.shown(STYLE.copy(page = PageTextStyle(alignment = alignment)))
+        assertThat(shown(TextAlignment.End)).isEqualTo(Rect(260f, 300f, 300f, 317f))
+        assertThat(shown(TextAlignment.Center)).isEqualTo(Rect(280f, 300f, 320f, 317f))
+    }
+
+    @Test
+    fun textInAFontOnlyTheEngineOpensHasAllItsRoom() {
+        val style = STYLE.copy(page = PageTextStyle(PageFont.Added("0a1b")))
+        val draft = TextBoxDraft(0, TextBoxKind.Page, style, TextBoxRoom(Rect(100f, 300f, 316f, 316f)))
+        draft.text.edit { replace(0, length, "Wide") }
+        draft.size = PageSize(30f, 17f)
+        assertThat(checkNotNull(draft.content("")).bounds.right).isEqualTo(316f)
     }
 
     @Test

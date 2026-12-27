@@ -8,7 +8,7 @@ import androidx.compose.ui.res.stringResource
 import eu.gn33.papricot.feature.viewer.canvas.CanvasTap
 
 /**
- * What a tap on the pages does: nothing while annotating (it draws, or with a stylus only does nothing), closing the field
+ * What a tap on the pages does: nothing while annotating or editing pages (it draws, or with a stylus only does nothing), closing the field
  * being filled in, giving up the selection of a signature or of text, showing or hiding the bars ([barsShown],
  * [showBars]), or putting search's keyboard away. The bars stay while a document is changed or searched.
  */
@@ -22,7 +22,7 @@ internal fun canvasTap(
 ): CanvasTap? {
     val fill = modes.fill
     return when {
-        modes.annotate.isOn -> null
+        modes.hasToolBar -> null
         fill.open != null -> CanvasTap(stringResource(R.string.viewer_fill_close), CanvasTap.Links.All, fill::close)
         fill.signing.placed.selection != null ->
             CanvasTap(stringResource(R.string.viewer_selection_clear), CanvasTap.Links.All, fill.signing::clear)

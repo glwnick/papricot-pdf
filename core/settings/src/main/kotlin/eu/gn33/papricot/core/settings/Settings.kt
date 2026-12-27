@@ -12,6 +12,9 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.google.protobuf.InvalidProtocolBufferException
 import eu.gn33.papricot.core.model.LineEnding
 import eu.gn33.papricot.core.model.NoteIcon
+import eu.gn33.papricot.core.model.PageFont
+import eu.gn33.papricot.core.model.PageTextStyle
+import eu.gn33.papricot.core.model.TextAlignment
 import eu.gn33.papricot.core.settings.proto.StoredSettings
 import eu.gn33.papricot.core.settings.proto.StoredSettingsOrBuilder
 import kotlinx.coroutines.CoroutineScope
@@ -181,6 +184,14 @@ private fun StoredToolStyle.toStyle(shipped: ToolStyle) = ToolStyle(
     lineEnd = endingOf(lineEnd) ?: shipped.lineEnd,
     fontSize = fontSize.takeIf { it.isFinite() && it in ToolStyle.FONT_SIZES } ?: shipped.fontSize,
     icon = NoteIcon.entries.firstOrNull { it.name == icon } ?: shipped.icon,
+    text = toTextStyle(shipped.text),
+)
+
+private fun StoredToolStyle.toTextStyle(shipped: PageTextStyle) = PageTextStyle(
+    font = PageFont.of(font) ?: shipped.font,
+    bold = bold,
+    italic = italic,
+    alignment = TextAlignment.entries.firstOrNull { it.name == alignment } ?: shipped.alignment,
 )
 
 private fun endingOf(name: String): LineEnding? = LineEnding.entries.firstOrNull { it.name == name }
@@ -193,6 +204,10 @@ private val ToolStyle.stored: StoredToolStyle
         .setLineEnd(lineEnd.name)
         .setFontSize(fontSize)
         .setIcon(icon.name)
+        .setFont(text.font.key)
+        .setBold(text.bold)
+        .setItalic(text.italic)
+        .setAlignment(text.alignment.name)
         .build()
 
 private const val ALPHA_SHIFT = 24

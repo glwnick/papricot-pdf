@@ -39,12 +39,11 @@ internal object DocumentProtector {
     /**
      * Writes [document], which has the edits [saves] knows of, into [target] with [protection], and checks it there.
      * Without the objects nothing refers to any more: the old protection is one of them. Throws as
-     * [DocumentJournal.writeChecked] does.
+     * [DocumentJournal.writeChecked] does. Called while the document is [writing].
      */
-    fun write(journal: DocumentJournal, document: PDFDocument, target: WritableDocumentFile, protection: Protection, saves: SessionSaves) {
-        journal.writing { DocumentWriter.write(document, target, optionsFor(protection)) }
-        journal.writtenInFull()
+    fun write(document: PDFDocument, target: WritableDocumentFile, protection: Protection, saves: SessionSaves) {
         val passwords = protection as? Protection.Passwords
+        DocumentWriter.write(document, target, optionsFor(protection))
         val written = WrittenDocumentCheck.reopen(target, passwords?.open, document, saves.editedPages, saves.pagesChanged)
         try {
             if (securityOf(written) != securityIn(protection)) throw IOException("The written document has another protection")

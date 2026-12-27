@@ -41,8 +41,11 @@ interface DocumentSaving {
     suspend fun extractPages(pages: List<PageIndex>, target: WritableDocumentFile)
 }
 
-/** What a save wrote: only the changes after the original bytes ([incremental]), or the whole file again; [size] in bytes. */
-data class SaveReport(val incremental: Boolean, val size: Long) {
+/**
+ * What a save wrote: only the changes after the original bytes ([incremental]), or the whole file again; [size] in bytes.
+ * [settled] are the pages whose added text became part of the page (docs/adr/0079-text-on-pages.md).
+ */
+data class SaveReport(val incremental: Boolean, val size: Long, val settled: List<PageIndex> = emptyList()) {
     init {
         require(size > 0) { "A saved document has bytes: $size" }
     }

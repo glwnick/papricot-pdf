@@ -112,6 +112,9 @@ interface IEngineSession {
      */
     EditReply insertPages(in @nullable ParcelFileDescriptor file, in @nullable SharedMemory memory, int count, int before);
 
+    /** The font the reader added as id, for text on pages (docs/adr/0079-text-on-pages.md): read as insertPages reads a file. */
+    int addFont(String id, in @nullable ParcelFileDescriptor file, in @nullable SharedMemory memory);
+
     EditReply undo();
 
     EditReply redo();

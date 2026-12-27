@@ -140,7 +140,7 @@ class SavePicturesTest {
             files,
             DocumentHistory.None,
             BitmapPageImageFactory,
-            ViewerSettings(BUDGET_BYTES, folders = MemoryFolders(files), shared = shared),
+            ViewerSettings(BUDGET_BYTES, files = NewFiles(MemoryFolders(files), shared)),
         )
         composeRule.runOnIdle { viewModel.open { document.asSource("report.pdf") } }
         composeRule.waitUntil(TIMEOUT_MS) { viewModel.state.value is ViewerUiState.Showing }

@@ -377,7 +377,7 @@ private fun Document(
     val annotate = modes.annotate
     val fill = modes.fill
     // Also while the bars are hidden, so the end of the document does not move as they come and go.
-    val toolBarCover = if (readingModes(modes, document).isEmpty() || modes.isOn) room.underAnnotating(annotate) else BOTTOM_BAR_COVER
+    val toolBarCover = if (readingModes(modes, document).isEmpty() || modes.isOn) room.underToolBar(modes) else BOTTOM_BAR_COVER
     val editing = modes.isOn
     DocumentCanvas(
         pageSizes = document.pageSizes,
@@ -467,12 +467,12 @@ private class BarRoom(val top: Dp, val bottom: Dp, val rowHeight: Dp) {
     fun underPill(): Dp = keyboard() + SearchResultsBar.HEIGHT + SearchResultsBar.MARGIN * 2
 
     /**
-     * What covers the document at the bottom while [annotate] mode is on: the tool bar along the bottom, which the end of
+     * What covers the document at the bottom while one of the [modes] with a tool bar is on: the bar along the bottom, which the end of
      * the document can scroll clear of, and while a text box is written, the keyboard the tool bar rides on.
      */
     @Composable
-    fun underAnnotating(annotate: AnnotateMode): Dp {
-        if (!annotate.isOn) return 0.dp
+    fun underToolBar(modes: EditModes): Dp {
+        if (!modes.hasToolBar) return 0.dp
         return keyboard() + if (ToolBarPlace.current() == ToolBarPlace.Bottom) TOOL_BAR_COVER else 0.dp
     }
 

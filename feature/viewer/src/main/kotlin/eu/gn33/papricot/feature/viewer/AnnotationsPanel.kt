@@ -280,6 +280,7 @@ private val KIND_NAMES = mapOf(
     AnnotationKind.Caret to R.string.viewer_kind_caret,
     AnnotationKind.Ink to R.string.viewer_kind_ink,
     AnnotationKind.Redact to R.string.viewer_kind_redact,
+    AnnotationKind.PageText to R.string.viewer_kind_page_text,
     AnnotationKind.FileAttachment to R.string.viewer_kind_attachment,
     AnnotationKind.Other to R.string.viewer_kind_other,
 )

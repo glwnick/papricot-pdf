@@ -6,6 +6,7 @@ package eu.gn33.papricot.e2e
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Until
 import com.google.common.truth.Truth.assertThat
 import eu.gn33.papricot.core.fonts.BundledFonts
 import eu.gn33.papricot.core.model.BundledFont
@@ -47,7 +48,8 @@ class FontsEndToEndTest {
         openFonts()
         app.find(removal()).click()
         app.find(By.text(app.string("fonts_removed")))
-        assertThat(app.shows(removal())).isFalse()
+        // The message may be there a moment before the list is without it.
+        assertThat(app.device.wait(Until.gone(removal()), TIMEOUT_MS)).isTrue()
 
         app.forceStop()
         openFonts()
@@ -74,5 +76,9 @@ class FontsEndToEndTest {
         app.find(By.text(app.string("home_settings"))).click()
         app.scrolledTo(By.text(app.string("settings_fonts"))).click()
         app.find(By.text(app.string("fonts_title")))
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 5_000L
     }
 }

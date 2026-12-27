@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -71,7 +70,7 @@ internal enum class ToolBarPlace {
 @Composable
 internal fun AnnotateControls(mode: AnnotateMode) {
     var styling by rememberSaveable { mutableStateOf(false) }
-    if (mode.isOn) ToolBar(mode, ToolBarPlace.current()) { styling = true }
+    if (mode.isOn) ToolBar(annotateTools(mode) { styling = true }, ToolBarPlace.current())
     if (styling && mode.isOn && mode.tool.hasStyle) ToolStyleSheet(mode) { styling = false }
     if (mode.isOn) SelectionDialogs(mode.select)
     AnnotateBackHandler(mode)
@@ -80,12 +79,9 @@ internal fun AnnotateControls(mode: AnnotateMode) {
 /** What the tool bar along the bottom edge covers of the document above the navigation bar: its row and hairline. */
 internal val TOOL_BAR_COVER: Dp = BOTTOM_BAR_COVER
 
-/**
- * Annotate mode's tools over the document, at their [place]: the tools, the current one's color and width, which
- * [onStyle] opens, and drawing with a stylus only. It floats, so the page does not move (ADR 0013).
- */
+/** A mode's tools, [items], over the document, at their [place]. They float, so the page does not move (ADR 0013). */
 @Composable
-internal fun ToolBar(mode: AnnotateMode, place: ToolBarPlace, onStyle: () -> Unit) {
+internal fun ToolBar(items: ToolBarItems, place: ToolBarPlace) {
     Box(Modifier.fillMaxSize()) {
         when (place) {
             ToolBarPlace.Bottom -> Column(
@@ -108,8 +104,8 @@ internal fun ToolBar(mode: AnnotateMode, place: ToolBarPlace, onStyle: () -> Uni
                 ) {
                     // Centered, with less room between the items where the window is narrow; where even that is too wide,
                     // the tools scroll sideways and the style and "Stylus only" stay in reach at the end.
-                    if (fitsAll(maxWidth)) {
-                        val gap = bottomGap(maxWidth)
+                    if (fitsAll(items.count, maxWidth)) {
+                        val gap = bottomGap(items.count, maxWidth)
                         Row(
                             Modifier
                                 .fillMaxSize()
@@ -117,7 +113,7 @@ internal fun ToolBar(mode: AnnotateMode, place: ToolBarPlace, onStyle: () -> Uni
                             horizontalArrangement = Arrangement.spacedBy(gap, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ToolItems(mode, onStyle, vertical = false, gap = gap)
+                            ToolItems(items, vertical = false, gap = gap)
                         }
                     } else {
                         Row(
@@ -127,14 +123,14 @@ internal fun ToolBar(mode: AnnotateMode, place: ToolBarPlace, onStyle: () -> Uni
                             horizontalArrangement = Arrangement.spacedBy(SCROLLED_GAP),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ScrolledTools(mode, Modifier.weight(1f))
+                            ScrolledTools(items, Modifier.weight(1f))
                             VerticalDivider(Modifier.height(DIVIDER_LENGTH))
-                            ToolSettings(mode, onStyle)
+                            items.settings()
                         }
                     }
                 }
             }
-            ToolBarPlace.Side -> SideToolBar(mode, onStyle)
+            ToolBarPlace.Side -> SideToolBar(items)
         }
     }
 }
@@ -145,9 +141,9 @@ internal fun ToolBar(mode: AnnotateMode, place: ToolBarPlace, onStyle: () -> Uni
  * tool and its style are.
  */
 @Composable
-private fun SideToolBar(mode: AnnotateMode, onStyle: () -> Unit) {
+private fun SideToolBar(items: ToolBarItems) {
     val scroll = rememberScrollState()
-    val writing = mode.textBoxes.draft != null
+    val writing = items.isWriting
     LaunchedEffect(writing, scroll.maxValue) {
         if (writing) scroll.animateScrollTo(scroll.maxValue)
     }
@@ -172,22 +168,21 @@ private fun SideToolBar(mode: AnnotateMode, onStyle: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(TOOL_GAP),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ToolItems(mode, onStyle, vertical = true)
+                ToolItems(items, vertical = true)
             }
         }
     }
 }
 
-/**
- * The room between the bottom tool bar's items, and at its ends, in a bar [width] wide: [TOOL_GAP], or less for every
- * item to fit; none where they fit only so, and scroll where they do not.
- */
-/** Whether every button fits a bottom bar [width] wide, with no room between them. */
-private fun fitsAll(width: Dp): Boolean =
-    width >= BUTTON_SIZE * (AnnotateTool.entries.size + OTHER_BUTTONS) + DividerDefaults.Thickness
+/** Whether the buttons of [tools] tools and the others fit a bottom bar [width] wide, with no room between them. */
+private fun fitsAll(tools: Int, width: Dp): Boolean = width >= BUTTON_SIZE * (tools + OTHER_BUTTONS) + DividerDefaults.Thickness
 
-private fun bottomGap(width: Dp): Dp {
-    val buttons = AnnotateTool.entries.size + OTHER_BUTTONS
+/**
+ * The room between the bottom tool bar's items, [tools] tools and the others, and at its ends, in a bar [width] wide:
+ * [TOOL_GAP], or less for every item to fit.
+ */
+private fun bottomGap(tools: Int, width: Dp): Dp {
+    val buttons = tools + OTHER_BUTTONS
     // Between the buttons, around the divider, and at both ends.
     val gaps = buttons + 2
     val left = width - BUTTON_SIZE * buttons - DividerDefaults.Thickness

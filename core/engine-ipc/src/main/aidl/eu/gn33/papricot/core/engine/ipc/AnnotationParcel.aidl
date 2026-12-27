@@ -8,7 +8,8 @@ package eu.gn33.papricot.core.engine.ipc;
  * colors as 0xRRGGBB, -1 for none; points as x, y pairs; quads as 8 floats each (upper-left, upper-right, lower-left,
  * lower-right); inkSizes the points of each stroke, outlineSizes those of each shape of the outline; line 4 floats or none;
  * lineStart and lineEnd by the ordinal of LineEnding; callout 2 floats or none; icon by the ordinal of NoteIcon; state by
- * the ordinal of NoteState, -1 for none; dates in milliseconds, Long.MIN_VALUE for none.
+ * the ordinal of NoteState, -1 for none; font, the key of the PageFont text on the page is written in, null for other kinds,
+ * with alignment by the ordinal of TextAlignment; dates in milliseconds, Long.MIN_VALUE for none.
  */
 parcelable AnnotationParcel {
     int id;
@@ -38,6 +39,10 @@ parcelable AnnotationParcel {
     @nullable float[] callout;
     int icon;
     int state;
+    @nullable String font;
+    boolean bold;
+    boolean italic;
+    int alignment;
     long created;
     long modified;
 }
