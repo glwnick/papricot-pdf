@@ -18,7 +18,8 @@ Its content filter also moves what follows a letter it takes out of a stretched,
 
 A mark is a Redact annotation, as in other programs, so marks made elsewhere can be applied here and the other way round.
 It is black where it says no color, and what it says to write over the area (`/OverlayText`, `/RO`) is not written.
-`DocumentContents.pendingRedactions()` counts the marks, their pages and the titles that repeat what is under them.
+`DocumentContents.pendingRedactions()` counts the marks and their pages, and with `withTitles` also the titles that repeat what is under them, which takes reading every marked page.
+Only the question before the marks are applied asks for the titles; every save asks for the number alone (ADR 0082).
 `DocumentEdit.ApplyRedactions` applies them all in one journal step.
 Until the document is saved the step can be undone, as any other; the save that follows writes the document in full, without the objects nothing refers to, also when it is signed (ADR 0075).
 

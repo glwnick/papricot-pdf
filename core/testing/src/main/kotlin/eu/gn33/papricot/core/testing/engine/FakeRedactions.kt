@@ -31,10 +31,10 @@ internal class FakeRedactions(val pages: FakePages, val metadata: DocumentMetada
     private fun textsUnderMarks(page: FakePage): List<String> =
         marksOn(page).flatMap { mark -> page.text.mapNotNull { textUnder(it, mark) } }
 
-    fun pending(): PendingRedactions = PendingRedactions(
+    fun pending(withTitles: Boolean): PendingRedactions = PendingRedactions(
         count,
         settled.count { page -> page.annotations.any(::isMark) },
-        if (count == 0) 0 else titlesIn(pages.outline) + details().count { it != null && words.leftOutOf(it) != null },
+        if (count == 0 || !withTitles) 0 else titlesIn(pages.outline) + details().count { it != null && words.leftOutOf(it) != null },
     )
 
     fun applied(edit: DocumentEdit.ApplyRedactions): Made? {

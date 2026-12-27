@@ -88,7 +88,7 @@ internal class UnappliedMarks(
     private suspend fun countUntold(): Int {
         val count = try {
             // Not asked again while nothing changes them: the engine may still be ending something else the reader stopped.
-            known?.takeIf { underWay == 0 } ?: turns.withLock { session.pendingRedactions().marks.also { known = it } }
+            known?.takeIf { underWay == 0 } ?: turns.withLock { session.pendingRedactions(withTitles = false).marks.also { known = it } }
         } catch (expected: DocumentDamagedException) {
             // It never keeps the reader from saving.
             0

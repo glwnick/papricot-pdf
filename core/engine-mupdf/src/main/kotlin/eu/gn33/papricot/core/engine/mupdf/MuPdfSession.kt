@@ -52,6 +52,7 @@ import eu.gn33.papricot.core.model.OutlineItem
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
 import kotlinx.coroutines.CancellationException
@@ -315,7 +316,7 @@ class MuPdfSession internal constructor(
     override suspend fun textLayout(page: PageIndex): TextLayout = onPage(page, damagedIsFatal = true) { loaded, abort ->
         val origin = loaded.bounds
         val structured = isStructureReadable ?: StructureNames.areReadable(document) { abort.requested }?.also { isStructureReadable = it }
-        TextLayoutReader(structured == true, { abort.requested }, { it.toModel(origin) }).read(loaded)
+        TextLayoutReader(structured == true, { abort.requested }, Point(origin.x0, origin.y0)).read(loaded)
     }
 
     override suspend fun search(page: PageIndex, query: SearchQuery): List<SearchHit> =
@@ -350,9 +351,9 @@ class MuPdfSession internal constructor(
         readingAll { HiddenDataRemoval(pdf, pageCount, editableJournal.earlierVersions) { pages.toEdit(pdf, it) }.find() }
     }
 
-    override suspend fun pendingRedactions(): PendingRedactions = access(cancellable = true) {
+    override suspend fun pendingRedactions(withTitles: Boolean): PendingRedactions = access(cancellable = true) {
         val pdf = document as? PDFDocument ?: return@access PendingRedactions.None
-        readingAll { Redactions(pdf, pageCount) { pages.toEdit(pdf, it) }.pending() }
+        readingAll { Redactions(pdf, pageCount) { pages.toEdit(pdf, it) }.pending(withTitles) }
     }
 
     override suspend fun pageLabels(): PageLabels = access(cancellable = true) { abort ->

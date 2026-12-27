@@ -6,6 +6,7 @@ package eu.gn33.papricot.core.engine.mupdf
 import com.artifex.mupdf.fitz.PDFDocument
 import com.artifex.mupdf.fitz.PDFObject
 import com.artifex.mupdf.fitz.PDFPage
+import com.artifex.mupdf.fitz.StructuredText
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.PageChange
 import eu.gn33.papricot.core.model.AnnotationContent
@@ -15,7 +16,6 @@ import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.model.TextLayout
 import java.util.Date
-import com.artifex.mupdf.fitz.Rect as FitzRect
 
 /**
  * A mark for redaction (docs/adr/0080-redaction.md): the [corners] of its parts in the page's own space, four each, and the
@@ -121,10 +121,7 @@ internal object MarkedText {
      * middle is. Both the letters drawn and the words that stand for them (`/ActualText`) count.
      */
     fun under(marks: List<RedactionMark>, page: PDFPage): List<String> {
-        val origin = FitzRect(0f, 0f, 0f, 0f)
-        val layouts = listOf(true, false).map { asDrawn ->
-            TextLayoutReader(structured = false, { false }, { it.toModel(origin) }, asDrawn).read(page)
-        }
+        val layouts = layoutsOf(page)
         val toPage = page.transform
         return marks.flatMap { mark ->
             val corners = mark.corners.map { corner ->
@@ -134,26 +131,54 @@ internal object MarkedText {
         }
     }
 
-    private fun piecesIn(layout: TextLayout, parts: List<List<Point>>): List<String> {
+    /** The page's letters as drawn, and as words stand for them if that is something else, which it is on few pages. */
+    private fun layoutsOf(page: PDFPage): List<TextLayout> {
+        val texts = mutableListOf<StructuredText>()
+        try {
+            for (asDrawn in listOf(true, false)) texts += page.toStructuredText(TextLayoutReader.optionsFor(structured = false, asDrawn))
+            val (drawn, spoken) = texts
+            return (if (drawn.asText() == spoken.asText()) listOf(drawn) else texts).map {
+                TextLayoutReader(structured = false, { false }, Point(0f, 0f)).read(it)
+            }
+        } finally {
+            texts.forEach { it.destroy() }
+        }
+    }
+
+    private fun piecesIn(layout: TextLayout, corners: List<List<Point>>): List<String> {
+        val parts = corners.map(::Part)
         val pieces = mutableListOf(StringBuilder())
+        var hasLetters = false
         for (index in 0 until layout.length) {
             val char = layout.text[index]
             val quad = layout.quad(index)
             val middle = Point((quad.upperLeft.x + quad.lowerRight.x) / 2, (quad.upperLeft.y + quad.lowerRight.y) / 2)
             when {
                 char.isWhitespace() -> pieces.last().append(' ')
-                parts.any { holds(it, middle) } -> pieces.last().append(char)
-                pieces.last().isNotBlank() -> pieces += StringBuilder()
+                parts.any { middle in it } -> {
+                    pieces.last().append(char)
+                    hasLetters = true
+                }
+                hasLetters -> {
+                    pieces += StringBuilder()
+                    hasLetters = false
+                }
             }
         }
         return pieces.map { it.trim().toString() }.filter { it.isNotEmpty() }
     }
 
-    /** Whether [point] is between the four [corners], in whatever order they are: in the triangle of any three. */
-    private fun holds(corners: List<Point>, point: Point): Boolean = corners.indices.any { left ->
-        val (a, b, c) = corners.filterIndexed { index, _ -> index != left }
-        val sides = listOf(side(a, b, point), side(b, c, point), side(c, a, point))
-        side(a, b, c) != 0f && (sides.all { it >= 0f } || sides.all { it <= 0f })
+    /** A part of a mark, between four [corners] in whatever order they are. */
+    private class Part(private val corners: List<Point>) {
+        private val across = corners.map { it.x }.let { it.min()..it.max() }
+        private val down = corners.map { it.y }.let { it.min()..it.max() }
+
+        /** Whether [point] is in it: in the triangle of any three corners. Most of a page's letters are nowhere near. */
+        operator fun contains(point: Point): Boolean = point.x in across && point.y in down && corners.indices.any { left ->
+            val (a, b, c) = corners.filterIndexed { index, _ -> index != left }
+            val sides = listOf(side(a, b, point), side(b, c, point), side(c, a, point))
+            side(a, b, c) != 0f && (sides.all { it >= 0f } || sides.all { it <= 0f })
+        }
     }
 
     private fun side(a: Point, b: Point, p: Point): Float = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)

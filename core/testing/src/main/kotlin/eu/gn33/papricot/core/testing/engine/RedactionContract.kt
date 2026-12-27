@@ -76,8 +76,9 @@ abstract class RedactionContract {
 
     @Test
     fun marksAreCountedWithTheTitlesThatRepeatThem() = runTest {
-        assertThat(marked().pendingRedactions()).isEqualTo(RedactDocument.PENDING)
-        assertThat(smoke().pendingRedactions()).isEqualTo(PendingRedactions.None)
+        assertThat(marked().pendingRedactions(withTitles = true)).isEqualTo(RedactDocument.PENDING)
+        assertThat(marked().pendingRedactions(withTitles = false)).isEqualTo(RedactDocument.PENDING.copy(titles = 0))
+        assertThat(smoke().pendingRedactions(withTitles = true)).isEqualTo(PendingRedactions.None)
     }
 
     @Test
@@ -87,7 +88,7 @@ abstract class RedactionContract {
         assertThat(result.hiddenDataRemoved).isTrue()
         assertThat(result.changes.map { it.page }).containsExactlyElementsIn(session.info.pages())
         assertThat(result.state).isEqualTo(EditState(canUndo = true, hasUnsavedChanges = true, savesInFull = true))
-        assertThat(session.pendingRedactions()).isEqualTo(PendingRedactions.None)
+        assertThat(session.pendingRedactions(withTitles = true)).isEqualTo(PendingRedactions.None)
         assertHoldsNothingMarked(session)
 
         val saved = savedAndOpened(session)
@@ -149,7 +150,7 @@ abstract class RedactionContract {
         assertThat(undone.state.canUndo).isFalse()
         assertThat(undone.state.savesInFull).isFalse()
         assertThat(undone.hiddenDataRemoved).isTrue()
-        assertThat(session.pendingRedactions()).isEqualTo(RedactDocument.PENDING)
+        assertThat(session.pendingRedactions(withTitles = true)).isEqualTo(RedactDocument.PENDING)
         assertThat(session.contents()).isEqualTo(before)
 
         assertThat(session.redo().hiddenDataRemoved).isTrue()
@@ -181,7 +182,7 @@ abstract class RedactionContract {
         val saved = savedAndOpened(session)
         assertThat(saved.text(ONE)).doesNotContain("Added")
         assertThat(saved.text(ONE).trim()).isEqualTo(text.replace("Added words", "").trim())
-        session.pendingRedactions().let { assertThat(it).isEqualTo(PendingRedactions.None) }
+        session.pendingRedactions(withTitles = true).let { assertThat(it).isEqualTo(PendingRedactions.None) }
     }
 
     @Test
@@ -189,7 +190,7 @@ abstract class RedactionContract {
         val session = smoke()
         val area = Rect(200f, 500f, 260f, 540f)
         mark(session, area)
-        assertThat(session.pendingRedactions()).isEqualTo(PendingRedactions(marks = 1, pages = 1, titles = 0))
+        assertThat(session.pendingRedactions(withTitles = true)).isEqualTo(PendingRedactions(marks = 1, pages = 1, titles = 0))
         session.edit(DocumentEdit.ApplyRedactions())
         val size = session.pageSize(ONE)
         val width = size.width.toInt()
@@ -220,13 +221,13 @@ abstract class RedactionContract {
         )
         val result = session.edit(DocumentEdit.MarkForRedaction(areas))
         assertThat(result.changes.map { it.page }).containsExactly(FOUR, ONE)
-        assertThat(session.pendingRedactions().marks).isEqualTo(RedactDocument.PENDING.marks + areas.size)
+        assertThat(session.pendingRedactions(withTitles = true).marks).isEqualTo(RedactDocument.PENDING.marks + areas.size)
         assertThat(session.info.pages().map { session.annotations(it).size - before[it.value] }).containsExactly(2, 0, 0, 1).inOrder()
         assertThat(session.annotations(ONE).takeLast(2).map { it.content.quads }).containsExactly(passage, passage.take(1)).inOrder()
 
         val undone = session.undo()
         assertThat(undone.state.canUndo).isFalse()
-        assertThat(session.pendingRedactions()).isEqualTo(RedactDocument.PENDING)
+        assertThat(session.pendingRedactions(withTitles = true)).isEqualTo(RedactDocument.PENDING)
 
         session.redo()
         session.edit(DocumentEdit.ApplyRedactions())
@@ -241,7 +242,7 @@ abstract class RedactionContract {
         val session = smoke()
         val areas = listOf(DocumentEdit.RedactionArea(ONE), DocumentEdit.RedactionArea(PageIndex(session.pageCount)))
         assertThrowsSuspending<IllegalArgumentException> { session.edit(DocumentEdit.MarkForRedaction(areas)) }
-        assertThat(session.pendingRedactions()).isEqualTo(PendingRedactions.None)
+        assertThat(session.pendingRedactions(withTitles = true)).isEqualTo(PendingRedactions.None)
     }
 
     /** They wait to be applied: taken for comments, they would go and leave what they mark. */
@@ -252,7 +253,7 @@ abstract class RedactionContract {
         session.edit(DocumentEdit.MarkForRedaction(listOf(DocumentEdit.RedactionArea(ONE))))
         assertThat(session.hiddenData()[HiddenData.Comments]).isEqualTo(before)
         session.edit(DocumentEdit.RemoveHiddenData(HiddenData.entries.toSet()))
-        assertThat(session.pendingRedactions().marks).isEqualTo(1)
+        assertThat(session.pendingRedactions(withTitles = true).marks).isEqualTo(1)
     }
 
     /** Drawn into the page, a mark would still be seen, but would hide nothing and could not be applied any more. */
@@ -260,7 +261,7 @@ abstract class RedactionContract {
     fun flatteningLeavesTheMarks() = runTest {
         val session = marked()
         assertThat(session.edit(DocumentEdit.FlattenAllAnnotations).changedAnything).isTrue()
-        assertThat(session.pendingRedactions().marks).isEqualTo(RedactDocument.PENDING.marks)
+        assertThat(session.pendingRedactions(withTitles = true).marks).isEqualTo(RedactDocument.PENDING.marks)
         assertThat(session.annotations(THREE).map { it.content.kind }.toSet()).containsExactly(AnnotationKind.Redact)
 
         val ids = session.annotations(THREE).map { it.id }

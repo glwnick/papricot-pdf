@@ -31,6 +31,7 @@ Automated runs have only emulators; real phones give real values at the phase ch
   The CPU time per frame (P50 and P90 of all frames) is gated against baselines; frame overrun is checked only against the jank target, on real devices (see the gate below).
 - **`ThumbnailsBenchmark.flingThroughThumbnails`** (added with the thumbnails panel, ADR 0020): the same flings through the page thumbnails of the same document, gated the same way.
 - **`OrganizeBenchmark.dragAPage`** (added with the organizer, ADR 0066): a page of the same document dragged over the others and held at the bottom edge while they scroll on, gated the same way.
+  Its first pictures come less than 10 seconds after the ones before: after a longer pause, all graphics of the Android 17 emulator, the system's own too, stop for a second, and every frame after that waits for one more refresh (18 ms instead of 2, seen in its traces 2026-12-27).
 - **`InkBenchmark.drawStrokes`** (added with ink, ADR 0040): opens the 1,000-page document and starts annotate mode (not measured), then draws six zigzag strokes across the first page with the pen, each becoming an annotation, gated as the flings are.
 - **`FillBenchmark.typeIntoField`** (added with Fill & Sign, ADR 0050): opens `form-10.pdf` (ten pages of 60 text fields), starts filling and opens the first field (not measured), then types a line key by key, gated as the flings are, with a frame overrun target of 0 at P99 on the phone emulator as well as on real devices.
   `fillFieldsOfLargeForm`, `fillFieldsWithCalculations` and `flingThroughMarkedFields` (ADR 0056) fill in four fields with the Next button, with the app's trace section from leaving a field to its page drawn again (`fieldFilledAverageMs`, `fieldFilledMaxMs`), and fling through 6,000 marked fields.
@@ -47,6 +48,7 @@ Automated runs have only emulators; real phones give real values at the phase ch
   Its target, 25 ms on the phone emulator, was set from its first measurement (9 ms there, 14 ms on Android 9).
   `EditBenchmark` (added for editing, ADR 0048) measures the first edit, an edit, undo, redo, an undo with the render of what it changed, and saving in full, each against one frame (16 ms) but the save (25 ms).
   `FormBenchmark` (added for forms, ADR 0056) measures opening a form of 6,000 fields, reading a page's fields, and filling in a field with and without calculations.
+  `DocumentToolsBenchmark` (added for the tools, ADR 0082) measures what they do to the 1,000-page document: moving, turning and deleting pages, splitting, merging, compressing, looking for hidden data, and marking and redacting.
 - **Gate**: `scripts/check-benchmarks.py` compares each metric's median with its baseline for that device in `benchmark/baselines.json`, and with the targets in the same file.
   A metric slower than its baseline by more than the tolerance fails; so does a median above a target, on any device.
   Every device with baselines must have results and every result must have a baseline, so a benchmark that did not run cannot pass.

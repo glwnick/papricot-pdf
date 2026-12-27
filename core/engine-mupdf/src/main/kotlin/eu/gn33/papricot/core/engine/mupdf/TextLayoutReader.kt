@@ -3,18 +3,12 @@
 
 package eu.gn33.papricot.core.engine.mupdf
 
-import com.artifex.mupdf.fitz.Font
-import com.artifex.mupdf.fitz.Image
-import com.artifex.mupdf.fitz.Matrix
 import com.artifex.mupdf.fitz.Page
-import com.artifex.mupdf.fitz.StructuredTextWalker
+import com.artifex.mupdf.fitz.StructuredText
 import eu.gn33.papricot.core.model.Point
 import eu.gn33.papricot.core.model.Quad
 import eu.gn33.papricot.core.model.TextLayout
 import kotlin.math.hypot
-import com.artifex.mupdf.fitz.Point as FitzPoint
-import com.artifex.mupdf.fitz.Quad as FitzQuad
-import com.artifex.mupdf.fitz.Rect as FitzRect
 
 /** A character of a line, a code point, and where it is, in points from the page's top left. */
 internal class LineChar(val code: Int, val quad: Quad)
@@ -22,49 +16,52 @@ internal class LineChar(val code: Int, val quad: Quad)
 /**
  * Reads a page's text with the place of each character (ADR 0023), until it is [aborted]. A tagged page is read in the order
  * of its structure tree if it is [structured] (ADR 0024), which its author gave it for screen readers; other pages column by
- * column, as for text blocks. [toModel] turns MuPDF's places into the page's.
+ * column, as for text blocks. [origin] is the page's top left, where MuPDF has it.
  */
 internal class TextLayoutReader(
     private val structured: Boolean,
     private val aborted: () -> Boolean,
-    private val toModel: (FitzQuad) -> Quad,
-    /** Whether to read the letters as drawn, rather than the words that stand for them. */
-    private val asDrawn: Boolean = false,
-) : StructuredTextWalker {
+    private val origin: Point,
+) : NativeLetters.Reader {
     private val layout = TextLayout.Builder()
     private val line = mutableListOf<LineChar>()
     private var isVertical = false
-    private var direction = FitzPoint(1f, 0f)
+    private var direction = Point(1f, 0f)
 
     fun read(page: Page): TextLayout {
-        val text = page.toStructuredText((if (structured) STRUCTURED else SEGMENTED) + if (asDrawn) AS_DRAWN else "")
-        try {
-            text.walk(this)
-            writeLine()
+        val text = page.toStructuredText(optionsFor(structured, asDrawn = false))
+        return try {
+            read(text)
         } finally {
             text.destroy()
         }
+    }
+
+    /** The same of a [text] already taken from a page, with [optionsFor]. */
+    fun read(text: StructuredText): TextLayout {
+        NativeLetters.walk(text, TextLayout.MAX_LENGTH, this)
+        writeLine()
         return layout.build()
     }
 
-    override fun beginLine(bbox: FitzRect?, wmode: Int, dir: FitzPoint) {
+    override fun beginLine(mode: Int, direction: Point) {
         // MuPDF makes a line of every character of a vertical one, which are joined again here.
-        if (!isVertical || wmode != VERTICAL) writeLine()
-        isVertical = wmode == VERTICAL
-        direction = dir
+        if (!isVertical || mode != VERTICAL) writeLine()
+        isVertical = mode == VERTICAL
+        this.direction = direction
     }
 
-    override fun onChar(c: Int, origin: FitzPoint?, font: Font?, size: Float, q: FitzQuad, argb: Int, flags: Int, bidi: Int) {
+    override fun letter(code: Int, places: FloatArray, at: Int) {
         // A file can put a character nowhere.
-        if (layout.isFull || aborted() || !q.isFinite()) return
-        val code = when {
-            !Character.isValidCodePoint(c) || Character.getType(c) == Character.SURROGATE.toInt() -> UNKNOWN
-            Character.isWhitespace(c) || Character.isISOControl(c) -> ' '.code
-            else -> c
+        if (layout.isFull || aborted() || !NativeLetters.isSomewhere(places, at)) return
+        val shown = when {
+            !Character.isValidCodePoint(code) || Character.getType(code) == Character.SURROGATE.toInt() -> UNKNOWN
+            Character.isWhitespace(code) || Character.isISOControl(code) -> ' '.code
+            else -> code
         }
-        val quad = toModel(q).let { if (isVertical) it.inVerticalLine().lowerOnTheRight() else it }
+        val quad = NativeLetters.quad(places, at, origin.x, origin.y).let { if (isVertical) it.inVerticalLine().lowerOnTheRight() else it }
         if (isVertical && line.isNotEmpty() && !quad.continues(line.last().quad)) writeLine()
-        line += LineChar(code, quad)
+        line += LineChar(shown, quad)
     }
 
     /** MuPDF takes the advance of most vertical fonts the wrong way round, which puts a character where the next one is. */
@@ -93,10 +90,6 @@ internal class TextLayoutReader(
         return hypot(upperLeft.x - last.upperRight.x, upperLeft.y - last.upperRight.y) < size * MAX_GAP
     }
 
-    override fun endLine() {
-        if (!isVertical) writeLine()
-    }
-
     private fun writeLine() {
         if (line.isEmpty()) return
         val chars = if (isVertical) line else ReadingOrder.of(line, direction.x, direction.y)
@@ -105,32 +98,22 @@ internal class TextLayoutReader(
         line.clear()
     }
 
-    private fun FitzQuad.isFinite() = listOf(ul_x, ul_y, ur_x, ur_y, ll_x, ll_y, lr_x, lr_y).all { it.isFinite() }
+    companion object {
+        /** How MuPDF is asked for the text this reads. */
+        fun optionsFor(structured: Boolean, asDrawn: Boolean): String =
+            (if (structured) STRUCTURED else SEGMENTED) + if (asDrawn) AS_DRAWN else ""
 
-    override fun beginTextBlock(bbox: FitzRect?, flags: Int) = Unit
-
-    override fun endTextBlock() = Unit
-
-    override fun onImageBlock(bbox: FitzRect?, transform: Matrix?, image: Image?) = Unit
-
-    override fun beginStruct(standard: String?, raw: String?, index: Int) = Unit
-
-    override fun endStruct() = Unit
-
-    override fun onVector(bbox: FitzRect?, info: StructuredTextWalker.VectorInfo?, argb: Int) = Unit
-
-    private companion object {
-        const val SEGMENTED = "segment"
-        const val AS_DRAWN = ",ignore-actualtext"
+        private const val SEGMENTED = "segment"
+        private const val AS_DRAWN = ",ignore-actualtext"
 
         /** MuPDF segments only pages without structure. */
-        const val STRUCTURED = "structured,segment"
-        const val VERTICAL = 1
+        private const val STRUCTURED = "structured,segment"
+        private const val VERTICAL = 1
 
         /** Between the characters of a vertical line, as a share of their size. */
-        const val MAX_GAP = 0.5f
+        private const val MAX_GAP = 0.5f
 
         /** What Unicode has for a character that is not known. */
-        const val UNKNOWN = 0xFFFD
+        private const val UNKNOWN = 0xFFFD
     }
 }

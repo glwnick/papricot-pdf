@@ -33,11 +33,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.waitUntilNodeCount
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.model.Link
+import eu.gn33.papricot.core.model.LinkTarget
+import eu.gn33.papricot.core.model.PageIndex
+import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.testing.engine.FakeDocument
@@ -214,6 +220,22 @@ class OrganizePagesTest {
         tapNamed(R.string.viewer_organize_done)
         composeRule.waitUntilDoesNotExist(hasTestTag(ORGANIZE_GRID_TAG), TIMEOUT_MS)
         composeRule.onNodeWithTag(ORGANIZE_BUTTON_TAG).assertIsDisplayed()
+    }
+
+    /** The document is drawn behind the organizer: what stands on its pages asked for the place of one that was gone. */
+    @Test
+    fun aPageOnScreenWithLinksIsDeleted() {
+        val links = listOf(Link(Rect(10f, 10f, 200f, 100f), LinkTarget.Page(PageIndex(0))))
+        open(FakeDocument(List(3) { FakePage(PageSize(600f, 200f), links = links) }))
+        composeRule.waitUntilNodeCount(hasContentDescription(context.getString(R.string.viewer_link_to_page, "1")), 3, TIMEOUT_MS)
+        organize()
+        page(2).performClick()
+        page(3).performClick()
+        tap(ORGANIZE_DELETE_TAG)
+        assertOrder(1)
+        tapNamed(R.string.viewer_undo)
+        composeRule.waitUntil(TIMEOUT_MS) { document.pageCount == 3 }
+        composeRule.waitForIdle()
     }
 
     @Test

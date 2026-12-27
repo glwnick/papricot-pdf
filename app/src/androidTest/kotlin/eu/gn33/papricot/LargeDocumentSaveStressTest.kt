@@ -3,8 +3,6 @@
 
 package eu.gn33.papricot
 
-import android.graphics.Bitmap
-import android.graphics.Color
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
@@ -12,7 +10,6 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.core.graphics.createBitmap
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -37,9 +34,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.ByteArrayOutputStream
 import java.io.File
-import kotlin.random.Random
 import eu.gn33.papricot.feature.home.R as HomeR
 import eu.gn33.papricot.feature.viewer.R as ViewerR
 
@@ -162,37 +157,12 @@ class LargeDocumentSaveStressTest {
         return TEXT_PAGES
     }
 
-    /** A 1 GB scan of grainy paper, as `LargeDocumentsStressTest` writes it, with [prefix] before its header. */
-    private fun scan(target: File, prefix: ByteArray): Int {
-        val random = Random(SEED)
-        val jpegs = List(DISTINCT_IMAGES) { scannedPage(random) }
-        return StressDocuments.scan(target, GIGABYTE, StressDocuments.Scans(jpegs, SCAN_WIDTH, SCAN_HEIGHT), prefix)
-    }
-
-    private fun scannedPage(random: Random): ByteArray {
-        val pixels = IntArray(SCAN_WIDTH * SCAN_HEIGHT) {
-            val grain = PAPER - random.nextInt(GRAIN)
-            Color.rgb(grain, grain, grain - random.nextInt(GRAIN))
-        }
-        val bitmap = createBitmap(SCAN_WIDTH, SCAN_HEIGHT)
-        try {
-            bitmap.setPixels(pixels, 0, SCAN_WIDTH, 0, 0, SCAN_WIDTH, SCAN_HEIGHT)
-            return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }.toByteArray()
-        } finally {
-            bitmap.recycle()
-        }
-    }
+    /** A 1 GB scan with [prefix] before its header. */
+    private fun scan(target: File, prefix: ByteArray): Int =
+        StressDocuments.scan(target, GrainyScans.GIGABYTE, GrainyScans.make(), prefix)
 
     private companion object {
         const val TEXT_PAGES = 1_000
-        const val GIGABYTE = 1L shl 30
-        const val SEED = 48
-        const val DISTINCT_IMAGES = 4
-        const val SCAN_WIDTH = 1654
-        const val SCAN_HEIGHT = 2339
-        const val PAPER = 250
-        const val GRAIN = 40
-        const val JPEG_QUALITY = 90
         const val HEAD_BYTES = 4096
         const val TAIL_BYTES = 1 shl 20
         const val KB = 1024L

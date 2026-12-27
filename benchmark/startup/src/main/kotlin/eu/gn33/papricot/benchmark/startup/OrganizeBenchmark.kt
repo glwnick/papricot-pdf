@@ -45,7 +45,8 @@ class OrganizeBenchmark {
         val across = Point(grid.right - grid.width() / COLUMN, grid.centerY())
         val edge = Point(grid.centerX(), grid.bottom - 1)
         // A segment between the same two points holds the finger there.
-        check(device.swipe(arrayOf(from, from, across, edge, edge, edge, edge), SEGMENT_STEPS)) { "The page could not be dragged" }
+        val path = arrayOf(from, from, across, edge) + Array(EDGE_SEGMENTS) { edge }
+        check(device.swipe(path, SEGMENT_STEPS)) { "The page could not be dragged" }
         device.waitFor(By.desc("Undo").enabled(true))
         device.waitForIdle()
     }
@@ -59,8 +60,15 @@ class OrganizeBenchmark {
         const val COLUMN = 6
         const val ROW = 8
 
-        /** Steps of a few milliseconds each: longer than a long press for each segment. */
-        const val SEGMENT_STEPS = 120
+        /**
+         * Each segment is longer than a long press, and those before the pages scroll take less than 10 seconds together: the
+         * first picture after as long without one stops all graphics of the Android 17 emulator for a second, and every
+         * frame after that waits for one more refresh.
+         */
+        const val SEGMENT_STEPS = 40
+
+        /** How long the finger stays at the edge, in segments. */
+        const val EDGE_SEGMENTS = 9
         const val DRAG_ITERATIONS = 10
     }
 }

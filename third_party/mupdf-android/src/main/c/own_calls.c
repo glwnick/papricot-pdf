@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Papricot Authors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// What the app's own functions called from Java have in common (compressing.c, font_files.c), the only ones it has besides
+// What the app's own functions called from Java have in common (such as compressing.c and font_files.c), the only ones it has besides
 // MuPDF's binding.
 //
 // MuPDF needs a context on each thread, and the binding keeps its own to itself. So the first one it makes is remembered

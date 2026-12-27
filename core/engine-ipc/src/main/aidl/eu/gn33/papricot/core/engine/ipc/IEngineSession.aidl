@@ -41,8 +41,8 @@ interface IEngineSession {
     /** Fills counts, one for each HiddenData, with how much there is of it; returns an error code. */
     int hiddenData(out int[] counts);
 
-    /** Fills counts with the marks for redaction, the pages that have any, and the titles that repeat a marked text; returns an error code. */
-    int pendingRedactions(out int[] counts);
+    /** Fills counts with the marks for redaction, the pages that have any, and, if asked, the titles that repeat a marked text; returns an error code. */
+    int pendingRedactions(boolean withTitles, out int[] counts);
 
     PageSizeReply pageSize(int page);
 

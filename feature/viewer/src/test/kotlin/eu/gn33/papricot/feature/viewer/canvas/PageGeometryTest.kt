@@ -5,6 +5,7 @@ package eu.gn33.papricot.feature.viewer.canvas
 
 import androidx.compose.ui.unit.IntRect
 import com.google.common.truth.Truth.assertThat
+import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.Rect
 import org.junit.Test
 
@@ -38,6 +39,15 @@ class PageGeometryTest {
     fun aCoverOnWholePixelsTakesNoMore() {
         // A rounding error in points must not add a pixel the image does not reach.
         assertThat(geometry.coverOf(Rect(10.000001f, 20f, 99.99999f, 50f))).isEqualTo(IntRect(55, 50, 190, 95))
+    }
+
+    @Test
+    fun aPageTheLayoutLostIsNowhere() {
+        val frame = LayoutFrame(readingWidth = 1000, margin = 20, gap = 10)
+        val layout = DocumentLayout.arrange(listOf(PageSize(600f, 800f)), LayoutMode(), frame)
+        val viewport = Viewport(width = 1040, height = 1400)
+        assertThat(PageGeometry.of(layout, Camera(1f, 0.0, 0.0), viewport, page = 0).pageWidth).isEqualTo(1000)
+        assertThat(PageGeometry.of(layout, Camera(1f, 0.0, 0.0), viewport, page = 1)).isEqualTo(PageGeometry.NONE)
     }
 
     @Test

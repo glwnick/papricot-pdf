@@ -94,9 +94,9 @@ internal class RemoteSession(
         return HiddenData.entries.associateWith { counts[it.ordinal] }.filterValues { it > 0 }
     }
 
-    override suspend fun pendingRedactions(): PendingRedactions {
+    override suspend fun pendingRedactions(withTitles: Boolean): PendingRedactions {
         val counts = IntArray(EngineProtocol.REDACTION_COUNTS)
-        check(null, call { remote.pendingRedactions(counts) })
+        check(null, call { remote.pendingRedactions(withTitles, counts) })
         val (marks, pages, titles) = counts
         return PendingRedactions(marks, pages, titles)
     }

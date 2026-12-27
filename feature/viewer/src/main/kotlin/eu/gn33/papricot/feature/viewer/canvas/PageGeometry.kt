@@ -58,7 +58,9 @@ internal data class PageGeometry(
     companion object {
         val NONE = PageGeometry(0, 0, 0, 0, 0, 0, 0, 0, 1f, 1f)
 
+        /** Where [page] is; [NONE] for one that is gone, which stays composed for a moment after the [layout] lost it. */
         fun of(layout: DocumentLayout, camera: Camera, viewport: Viewport, page: Int): PageGeometry {
+            if (page >= layout.pageCount) return NONE
             val left = camera.screenX(layout.left(page).toDouble()).roundToLong()
             val top = camera.screenY(layout.top(page).toDouble()).roundToLong()
             val right = camera.screenX(layout.right(page).toDouble()).roundToLong()

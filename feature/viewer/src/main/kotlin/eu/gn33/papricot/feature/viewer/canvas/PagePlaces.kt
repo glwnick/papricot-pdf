@@ -35,8 +35,9 @@ internal fun DocumentCanvasState.pagePointAt(place: Offset): Pair<Int, Point>? {
     return page to Point(((x - layout.left(page)) / scale).toFloat(), ((y - layout.top(page)) / scale).toFloat())
 }
 
-/** Screen pixels per point of [page]. */
-internal fun DocumentCanvasState.pointScale(page: Int): Float = (layout?.fitZoom(page) ?: 1f) * camera.zoom
+/** Screen pixels per point of [page]; of a page that is gone, as of one not laid out yet. */
+internal fun DocumentCanvasState.pointScale(page: Int): Float =
+    (layout?.takeIf { page < it.pageCount }?.fitZoom(page) ?: 1f) * camera.zoom
 
 /** Scrolls by ([dx], [dy]) screen pixels, in paged flow without leaving the row on screen; returns how far it moved. */
 internal fun DocumentCanvasState.scrollWithinRow(dx: Float, dy: Float): Offset {

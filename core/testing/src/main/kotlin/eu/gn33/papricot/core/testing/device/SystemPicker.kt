@@ -41,10 +41,11 @@ class SystemPicker(private val device: UiDevice) {
         openDownloads()
         val field = By.pkg(DOCUMENTS_UI_PACKAGE_PATTERN).clazz("android.widget.EditText")
         checkNotNull(device.wait(Until.findObject(field), PICKER_TIMEOUT_MS)) { "The system picker asks for no name" }.text = name
-        // Android 9's ignores Save while its list of roots still slides away.
+        // Android 9's ignores Save while its list of roots still slides away, and notes the new file in a database before it
+        // closes, which takes long while the disk still writes what a test made before.
         val saved = (1..SAVE_TRIES).any {
             val _ = click(By.res("android", "button1").enabled(true), SHORT_TIMEOUT_MS)
-            device.wait(Until.gone(By.pkg(DOCUMENTS_UI_PACKAGE_PATTERN)), SHORT_TIMEOUT_MS)
+            device.wait(Until.gone(By.pkg(DOCUMENTS_UI_PACKAGE_PATTERN)), PICKER_TIMEOUT_MS)
         }
         check(saved) { "The system picker did not save $name" }
     }
@@ -99,8 +100,19 @@ class SystemPicker(private val device: UiDevice) {
     }
 
     private fun openDownloads() {
-        device.findObject(By.desc(SHOW_ROOTS_PATTERN))?.click()
-        val _ = click(By.text(DOWNLOADS_PATTERN), SHORT_TIMEOUT_MS)
+        if (!device.hasObject(By.desc(SHOW_ROOTS_PATTERN))) {
+            val _ = click(By.text(DOWNLOADS_PATTERN), SHORT_TIMEOUT_MS)
+            return
+        }
+        // Android 9's ignores a click while it still loads a folder, or while its list of roots slides in.
+        val list = By.res(ROOTS_LIST_PATTERN)
+        val opened = (1..SAVE_TRIES).any {
+            if (!device.hasObject(list)) {
+                val _ = click(By.desc(SHOW_ROOTS_PATTERN), LOOK_MS)
+            }
+            click(By.text(DOWNLOADS_PATTERN).hasAncestor(list), SHORT_TIMEOUT_MS) && device.wait(Until.gone(list), SHORT_TIMEOUT_MS)
+        }
+        check(opened) { "The system picker does not open Downloads" }
     }
 
     /**
@@ -134,6 +146,7 @@ class SystemPicker(private val device: UiDevice) {
         // AOSP ships com.android.documentsui; some builds use com.google.android.documentsui.
         val DOCUMENTS_UI_PACKAGE_PATTERN = Regex(".*documentsui").toPattern()
         val DIRECTORY_LIST_PATTERN = Regex(".*:id/dir_list").toPattern()
+        val ROOTS_LIST_PATTERN = Regex(".*:id/roots_list").toPattern()
         val SHOW_ROOTS_PATTERN = Regex("Show roots").toPattern()
         val DOWNLOADS_PATTERN = Regex("Downloads?").toPattern()
     }

@@ -201,7 +201,7 @@ internal class DocumentContents(
 
     /** How many marks for redaction there are, and what they are on; null if that can no longer be read. */
     suspend fun readPendingRedactions(): PendingRedactions? = try {
-        session.pendingRedactions()
+        session.pendingRedactions(withTitles = true)
     } catch (expected: EngineException) {
         // If the engine stopped, the viewer says so.
         null

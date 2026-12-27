@@ -474,10 +474,10 @@ class FakeDocumentEngine : DocumentEngine {
 
         private val redactions: FakeRedactions get() = FakeRedactions(pagesWithFlattened, metadata)
 
-        override suspend fun pendingRedactions(): PendingRedactions {
+        override suspend fun pendingRedactions(withTitles: Boolean): PendingRedactions {
             currentCoroutineContext().ensureActive()
             checkUsable()
-            return synchronized(edits) { redactions.pending() }
+            return synchronized(edits) { redactions.pending(withTitles) }
         }
 
         private val holds: FakeHiddenData

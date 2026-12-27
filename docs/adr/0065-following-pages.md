@@ -18,6 +18,8 @@ Opening the document again after each change would lose undo and flash the scree
   Text, links, notes, fields and lists start anew (`DocumentContents`), and a search looks again from its current match without moving the reader.
 - **What is read while pages move is never taken for another page's** (`SettledSession`, through which everything reads the document's pages).
   A read starts once no edit that may move pages is on its way and ends the same way; if pages moved meanwhile it fails as for a damaged page, and whoever asked, told of the move by then, asks again.
+- **What stands on a page may ask for its place once more after the page is gone**, as Compose lets go of it only with the next composition.
+  `PageGeometry.of` and `pointScale` answer for such a page as for one not laid out yet; until 2026-12-27 they ended the app when a page with links on it was deleted while on screen.
 - **An edit that waited goes to the page it was meant for** (`DocumentEdit.following`), and is not made if that is gone.
   A change of the pages themselves that waited for another is not made, as it was chosen looking at other pages.
 - **The canvas keeps its view** when the pages on screen moved as one; else the reader's page is shown from its top where it went.

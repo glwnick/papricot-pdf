@@ -6,10 +6,7 @@ package eu.gn33.papricot
 import android.app.ActivityManager
 import android.content.ComponentCallbacks2
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Color
 import android.net.Uri
-import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.core.app.ActivityScenario
@@ -28,9 +25,7 @@ import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.ByteArrayOutputStream
 import java.io.File
-import kotlin.random.Random
 import eu.gn33.papricot.feature.viewer.R as ViewerR
 
 /**
@@ -66,9 +61,7 @@ class LargeDocumentsStressTest {
 
     @Test
     fun aOneGigabyteScanOpensScrollsAndJumpsWithinMemory() {
-        val random = Random(SEED)
-        val jpegs = List(DISTINCT_IMAGES) { scannedPage(random) }
-        val pages = StressDocuments.scan(file, GIGABYTE, StressDocuments.Scans(jpegs, SCAN_WIDTH, SCAN_HEIGHT))
+        val pages = StressDocuments.scan(file, GrainyScans.GIGABYTE, GrainyScans.make())
         read(pages) { scroll(pages) }
     }
 
@@ -262,33 +255,8 @@ class LargeDocumentsStressTest {
     private fun waitFor(selector: androidx.test.uiautomator.BySelector, timeout: Long = TIMEOUT_MS): UiObject2 =
         checkNotNull(device.wait(Until.findObject(selector), timeout)) { "Not found within $timeout ms: $selector" }
 
-    /** A page as a scanner makes it: paper grain everywhere, which JPEG keeps poorly, so the file is large. */
-    private fun scannedPage(random: Random): ByteArray {
-        val pixels = IntArray(SCAN_WIDTH * SCAN_HEIGHT) {
-            val grain = PAPER - random.nextInt(GRAIN)
-            Color.rgb(grain, grain, grain - random.nextInt(GRAIN))
-        }
-        val bitmap = createBitmap(SCAN_WIDTH, SCAN_HEIGHT)
-        try {
-            bitmap.setPixels(pixels, 0, SCAN_WIDTH, 0, 0, SCAN_WIDTH, SCAN_HEIGHT)
-            return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, it) }.toByteArray()
-        } finally {
-            bitmap.recycle()
-        }
-    }
-
     private companion object {
         const val TEXT_PAGES = 5_000
-        const val GIGABYTE = 1L shl 30
-        const val SEED = 26
-        const val DISTINCT_IMAGES = 4
-
-        /** A4 at 200 dpi. */
-        const val SCAN_WIDTH = 1654
-        const val SCAN_HEIGHT = 2339
-        const val PAPER = 250
-        const val GRAIN = 40
-        const val JPEG_QUALITY = 90
         const val FLINGS = 10
         const val FLING_STEPS = 4
         const val TIMEOUT_MS = 10_000L

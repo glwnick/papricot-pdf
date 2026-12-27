@@ -15,6 +15,7 @@ import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import com.google.common.collect.Range
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import eu.gn33.papricot.core.testing.device.SystemPicker
@@ -30,8 +31,8 @@ import eu.gn33.papricot.feature.organize.R as OrganizeR
 import eu.gn33.papricot.feature.viewer.R as ViewerR
 
 /**
- * Fifty files of 5,000 pages in all, merged in the real app with the real engine (docs/adr/0070-merging.md): neither process runs
- * out of memory, and a merge that is cancelled leaves nothing behind.
+ * Fifty files of 5,000 pages in all, and a gigabyte of scans, merged in the real app with the real engine
+ * (docs/adr/0070-merging.md): neither process runs out of memory, and a merge that is cancelled leaves nothing behind.
  */
 @RunWith(AndroidJUnit4::class)
 class MergeStressTest {
@@ -47,9 +48,8 @@ class MergeStressTest {
     private val merged = "$DOWNLOADS/$name"
 
     @Before
-    fun writeTheFiles() {
+    fun makeTheFolder() {
         assertThat(folder.mkdirs()).isTrue()
-        repeat(FILES) { StressDocuments.text(File(folder, "part-${it + 1}.pdf"), PAGES_EACH) }
     }
 
     @After
@@ -58,8 +58,8 @@ class MergeStressTest {
         device.executeShellCommand("rm -f $merged")
     }
 
-    private fun find(selector: BySelector): UiObject2 {
-        val found = device.wait(Until.findObject(selector), TIMEOUT_MS)
+    private fun find(selector: BySelector, timeout: Long = TIMEOUT_MS): UiObject2 {
+        val found = device.wait(Until.findObject(selector), timeout)
         return checkNotNull(found) { "Not shown: $selector" }
     }
 
@@ -70,12 +70,30 @@ class MergeStressTest {
 
     @Test
     fun fiftyFilesAndFiveThousandPagesBecomeOneDocument() {
-        val uris = List(FILES) { Uri.fromFile(File(folder, "part-${it + 1}.pdf")) }
+        val files = List(FILES) { File(folder, "part-${it + 1}.pdf") }
+        files.forEach { StressDocuments.text(it, PAGES_EACH) }
+        merge(files, FILES * PAGES_EACH)
+    }
+
+    /** The same scan of half a gigabyte twice, as Android 9's emulator has no room for two beside what they become. */
+    @Test
+    fun aGigabyteOfScansBecomesOneDocument() {
+        val scan = File(folder, "scan.pdf")
+        val pages = StressDocuments.scan(scan, GrainyScans.GIGABYTE / 2, GrainyScans.make())
+        merge(listOf(scan, scan), 2 * pages)
+        val size = device.executeShellCommand("stat -c %s $merged").trim().toLong()
+        val twice = 2 * scan.length()
+        assertWithMessage("bytes merged").that(size).isIn(Range.closed(twice - twice / 10, twice + twice / 10))
+    }
+
+    /** Shares [files], of [count] pages in all, to the app, stops one merge and lets the next come to its end. */
+    private fun merge(files: List<File>, count: Int) {
         val request = Intent(Intent.ACTION_SEND_MULTIPLE).setType("application/pdf")
-            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris)).setClass(context, MainActivity::class.java)
+            .putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(files.map(Uri::fromFile)))
+            .setClass(context, MainActivity::class.java)
         ActivityScenario.launch<MainActivity>(request).use {
             // Once all are read.
-            val pages = context.resources.getQuantityString(OrganizeR.plurals.merge_pages, FILES * PAGES_EACH, FILES * PAGES_EACH)
+            val pages = context.resources.getQuantityString(OrganizeR.plurals.merge_pages, count, count)
             find(By.textContains(pages))
             val engine = probe.enginePid()
             val heapBefore = probe.usedHeap()
@@ -92,7 +110,7 @@ class MergeStressTest {
 
             val start = SystemClock.elapsedRealtime()
             merge()
-            find(By.desc(context.getString(ViewerR.string.viewer_page_of, 1, FILES * PAGES_EACH)))
+            find(By.desc(context.getString(ViewerR.string.viewer_page_of, 1, count)), MERGE_TIMEOUT_MS)
             probe.report("merged and opened after ms, with the picker", SystemClock.elapsedRealtime() - start)
             probe.report("engine PSS kB", probe.pss(engine))
             assertWithMessage("engine process").that(probe.enginePid()).isEqualTo(engine)
@@ -106,6 +124,7 @@ class MergeStressTest {
         const val PAGES_EACH = 100
         const val DOWNLOADS = "/storage/emulated/0/Download"
         const val TIMEOUT_MS = 60_000L
+        const val MERGE_TIMEOUT_MS = 300_000L
         const val MAX_HEAP_GROWTH = 64L * 1024 * 1024
     }
 }

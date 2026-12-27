@@ -119,7 +119,7 @@ class MergeFilesEndToEndTest {
             app.find(By.desc(app.string("viewer_page_of", 1, SmokeDocument.PAGE_COUNT * 2)))
             // Back to the tools, where it began, and from there home, which lists it.
             app.device.pressBack()
-            app.find(By.text(app.string("ui_tool_details")))
+            app.find(By.text(app.string("ui_tool_organize")))
             app.device.pressBack()
             app.find(By.text(name))
         } finally {

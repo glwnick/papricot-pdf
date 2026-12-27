@@ -137,7 +137,7 @@ class CorpusRedactionTest {
             val opened = engine.open(source) as? OpenResult.Opened ?: return problems + "$path: does not open"
             opened.session.use { saved ->
                 if (saved.info.repaired) problems += "$path: damaged"
-                if (saved.pendingRedactions() != PendingRedactions.None) problems += "$path: still has marks"
+                if (saved.pendingRedactions(withTitles = false) != PendingRedactions.None) problems += "$path: still has marks"
                 problems += lettersUnder(saved.textLayout(page), marks).map { "$path: \"$it\" is left in the file" }
             }
         }

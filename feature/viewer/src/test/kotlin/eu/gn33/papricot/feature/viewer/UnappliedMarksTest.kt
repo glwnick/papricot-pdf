@@ -32,7 +32,11 @@ class UnappliedMarksTest {
     private var count: Int? = 2
 
     private val session = object : DocumentSession by opened {
-        override suspend fun pendingRedactions() = PendingRedactions(count ?: throw DocumentDamagedException(null), 1, 0)
+        override suspend fun pendingRedactions(withTitles: Boolean): PendingRedactions {
+            // Before a save, only their number is asked for, which takes no reading of pages.
+            assertThat(withTitles).isFalse()
+            return PendingRedactions(count ?: throw DocumentDamagedException(null), 1, 0)
+        }
     }
     private val prompts = ChangesPrompts()
     private val turns = Mutex()

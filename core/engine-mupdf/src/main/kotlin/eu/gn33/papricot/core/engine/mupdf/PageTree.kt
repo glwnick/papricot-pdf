@@ -20,7 +20,9 @@ internal class PageTree(private val document: PDFDocument) : AutoCloseable {
     }
 
     /** A page, as the list of its [parent] refers to it. */
-    private class Leaf(val reference: PDFObject, var parent: Node)
+    private class Leaf(val reference: PDFObject, var parent: Node) {
+        val number = if (reference.isIndirect) reference.asIndirect() else 0
+    }
 
     private val objects = mutableListOf<PDFObject>()
     private val leaves = mutableListOf<Leaf>()
@@ -38,8 +40,11 @@ internal class PageTree(private val document: PDFDocument) : AutoCloseable {
         }
     }
 
-    /** The number of each page's object, in order; 0 for one written into the tree itself. */
-    val numbers: List<Int> get() = leaves.map { if (it.reference.isIndirect) it.reference.asIndirect() else 0 }
+    /** The number of each page's object, in order, as they are now; 0 for one written into the tree itself. */
+    val numbers: List<Int> get() = leaves.map { it.number }
+
+    /** The one of page [index] of [numbers], without going through all pages. */
+    fun numberOf(index: Int): Int = leaves[index].number
 
     /** Whether a page is listed whose object the file does not have, or not as a page. */
     val hasUnreadablePages: Boolean get() = leaves.any { it.reference.isIndirect && !it.reference.isDictionary }

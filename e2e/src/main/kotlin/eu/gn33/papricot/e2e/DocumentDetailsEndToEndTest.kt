@@ -46,7 +46,8 @@ class DocumentDetailsEndToEndTest {
         app.shell("rm -f $FOR_HOST/$savedAs")
         app.start()
         app.find(By.desc(app.string("ui_tools"))).click()
-        app.find(By.text(app.string("ui_tool_details"))).click()
+        app.find(By.text(app.string("ui_tool_organize")))
+        app.scrolledTo(By.text(app.string("ui_tool_details"))).click()
         SystemPicker(app.device).pick(file.name)
 
         app.find(By.text(app.string("viewer_details_title")))

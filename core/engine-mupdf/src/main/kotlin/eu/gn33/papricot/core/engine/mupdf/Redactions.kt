@@ -28,8 +28,8 @@ internal class Redactions(private val document: PDFDocument, private val pageCou
     private val marks: Map<Int, List<RedactionMark>> =
         listing.associateWith { RedactionMark.on(document, it) }.filterValues { it.isNotEmpty() }
 
-    fun pending(): PendingRedactions =
-        PendingRedactions(marks.values.sumOf { it.size }, marks.size, if (marks.isEmpty()) 0 else RedactedTitles(document, words()).count())
+    fun pending(withTitles: Boolean): PendingRedactions =
+        PendingRedactions(marks.values.sumOf { it.size }, marks.size, if (marks.isEmpty() || !withTitles) 0 else titles().count())
 
     /**
      * What makes [edit] inside a journal operation; null if there are no marks. What else of the document's hidden data goes,
@@ -37,7 +37,8 @@ internal class Redactions(private val document: PDFDocument, private val pageCou
      */
     fun applying(edit: DocumentEdit.ApplyRedactions, removing: (Set<HiddenData>) -> (() -> Step)?): (() -> Step)? {
         if (marks.isEmpty()) return null
-        val titles = if (edit.titles) RedactedTitles(document, words()) else null
+        // The words are read now, as they are gone from the pages once these are redacted.
+        val titles = if (edit.titles) titles().takeIf { it.count() > 0 } else null
         val removal = if (edit.hidden.isEmpty()) null else removing(edit.hidden)
         return {
             val changes = redact()
@@ -53,7 +54,9 @@ internal class Redactions(private val document: PDFDocument, private val pageCou
         }
     }
 
-    private fun words() = RedactedWords(marks.flatMap { (index, marks) -> MarkedText.under(marks, pageAt(index)) })
+    private fun titles() = RedactedTitles(document) {
+        RedactedWords(marks.flatMap { (index, marks) -> MarkedText.under(marks, pageAt(index)) })
+    }
 
     private fun redact(): List<PageChange> {
         val work = NativeRedaction.newRedaction(document)
@@ -127,8 +130,10 @@ internal class Redactions(private val document: PDFDocument, private val pageCou
     }
 }
 
-/** What the titles in [document]'s outline and its details repeat of the redacted [words]. */
-internal class RedactedTitles(private val document: PDFDocument, private val words: RedactedWords) {
+/** What the titles in [document]'s outline and its details repeat of the redacted words, which [read] finds if there are any titles. */
+internal class RedactedTitles(private val document: PDFDocument, read: () -> RedactedWords) {
+    private val words by lazy(LazyThreadSafetyMode.NONE, read)
+
     /** How many titles, and details, repeat any. */
     fun count(): Int {
         var count = details().size
@@ -161,7 +166,7 @@ internal class RedactedTitles(private val document: PDFDocument, private val wor
             Detail.Subject to now.subject,
             Detail.Keywords to now.keywords,
         )
-        return buildMap { for ((detail, text) in texts) text?.let(words::leftOutOf)?.let { put(detail, it) } }
+        return buildMap { for ((detail, text) in texts) text?.let { words.leftOutOf(it) }?.let { put(detail, it) } }
     }
 
     /** Runs [block] with every entry of the outline that repeats any, and what is left of its title. */
@@ -178,7 +183,7 @@ internal class RedactedTitles(private val document: PDFDocument, private val wor
                 document.newIndirect(waiting.removeFirst(), 0).using { entry ->
                     note(entry)
                     val title = entry.get(TITLE).using { if (it.isString) it.asString() else null }
-                    title?.let(words::leftOutOf)?.let { block(entry, it) }
+                    title?.let { words.leftOutOf(it) }?.let { block(entry, it) }
                 }
             }
         }

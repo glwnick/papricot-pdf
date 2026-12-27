@@ -43,7 +43,7 @@ internal class PageEdits(
         val done = HashSet<Int>()
         for (index in turned.sorted()) {
             // A page the document shows in two places is one object; only the one here turns.
-            val number = tree.numbers[index]
+            val number = tree.numberOf(index)
             if (number in others || !done.add(number)) tree.replace(index, PageCopies(document).plainCopyOf(tree.page(index)))
             val page = tree.page(index)
             val now = page.getInheritable(ROTATE).using { if (it.isNumber) it.asInteger() else 0 }
