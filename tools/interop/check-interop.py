@@ -19,6 +19,7 @@ Usage: check-interop.py   (devices from `adb devices`; run after the device test
 """
 
 import concurrent.futures
+import json
 import os
 import shutil
 import subprocess
@@ -166,13 +167,17 @@ def unread_lines(pdf, expected):
     """The lines of the file [expected] that Poppler or PDFium does not read in the page's text of [pdf]."""
     with open(expected, encoding="utf-8") as file:
         lines = file.read().splitlines()
+    by_pdfium = run(sys.executable, "-I", os.path.join(HERE, "text-pdfium.py"), "1",
+                    text_in=json.dumps([{"path": pdf, "password": None}]), stderr=subprocess.PIPE)
+    if by_pdfium.returncode != 0:
+        return [f"pdfium: its text could not be read: {by_pdfium.stderr}"]
     readers = {
-        "poppler": run("pdftotext", "-enc", "UTF-8", pdf, "-"),
-        "pdfium": run(sys.executable, "-I", os.path.join(HERE, "text-pdfium.py"), pdf),
+        "poppler": run("pdftotext", "-enc", "UTF-8", pdf, "-").stdout,
+        "pdfium": "".join(json.loads(by_pdfium.stdout)[0] or []),
     }
     problems = []
-    for reader, result in readers.items():
-        read = letters(result.stdout)
+    for reader, text in readers.items():
+        read = letters(text)
         problems += [f"{reader}: does not read {line!r}" for line in lines if letters(line) not in read]
     return problems
 

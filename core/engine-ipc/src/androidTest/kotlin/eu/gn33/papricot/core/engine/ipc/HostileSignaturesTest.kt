@@ -114,10 +114,9 @@ class HostileSignaturesTest {
     @Test
     fun longTextsAreCutShort() {
         val long = "x".repeat(MANY * MANY)
-        val fields = List(DocumentSignature.MAX_IN_DOCUMENT) {
-            field(signature("[0 10 20 30]", more = "/Name($long)/Reason($long)/Location($long)/M($long)"))
-        }
-        val found = checked("texts", fields)
+        // One text for all of them: the document alone takes 64 MB of the test's memory.
+        val field = field(signature("[0 10 20 30]", more = "/Name($long)/Reason($long)/Location($long)/M($long)"))
+        val found = checked("texts", List(DocumentSignature.MAX_IN_DOCUMENT) { field })
         assertThat(found).hasSize(DocumentSignature.MAX_IN_DOCUMENT)
         assertThat(found.first().signature.claims.name).hasLength(DocumentSignature.MAX_TEXT)
     }

@@ -168,17 +168,20 @@ class CorpusPagesTest {
         const val MIN_FILES = 3_000
         val MAX_EDIT = 5.seconds
 
-        /** Files whose page tree counts pages it does not have, or goes round in a loop: their pages stay as they are. */
+        /**
+         * Files whose page tree counts pages it does not have, or goes round in a loop, and one with a page MuPDF cannot read, which
+         * writing the file would lose: their pages stay as they are.
+         */
         val DAMAGED = setOf(
             "pdfium/bug_216.pdf",
             "pdfium/bug_544880.pdf",
             "pdfium/bug_680376.pdf",
-            "pdfium/bug_757705.pdf",
             "pdfium/document_aactions.pdf",
             "pdfium/named_dests_old_style.pdf",
             "pdfium/unsupported_feature.pdf",
             "qpdf/qpdf/deep-pages.pdf",
             "qpdf/qpdf/pages-loop.pdf",
+            "qpdf/qpdf/xref-compressed-in-compressed.pdf",
         )
     }
 }

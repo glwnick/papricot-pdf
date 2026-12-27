@@ -105,8 +105,8 @@ def limit_node():
     resource.setrlimit(resource.RLIMIT_DATA, (NODE_MEMORY_LIMIT_BYTES, NODE_MEMORY_LIMIT_BYTES))
 
 
-def run(*args, stderr=subprocess.DEVNULL, limit=limit_child):
-    return subprocess.run(args, stdout=subprocess.PIPE, stderr=stderr, text=True, errors="replace",
+def run(*args, stderr=subprocess.DEVNULL, limit=limit_child, text_in=None):
+    return subprocess.run(args, input=text_in, stdout=subprocess.PIPE, stderr=stderr, text=True, errors="replace",
                           timeout=TIMEOUT_SECONDS, preexec_fn=limit)
 
 
