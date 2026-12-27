@@ -39,7 +39,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.EngineException
@@ -143,8 +142,7 @@ private fun DetailField(
         enabled = enabled,
         inputTransformation = InputTransformation.maxLengthTrim(DocumentMetadata.MAX_TEXT),
         lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = MAX_LINES),
-        // The document's own words keep their direction.
-        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+        textStyle = MaterialTheme.typography.bodyLarge,
         label = { Text(stringResource(label)) },
         supportingText = hint?.let { { Text(stringResource(it)) } },
         keyboardOptions = KeyboardOptions(capitalization = capitalization, imeAction = ImeAction.Default),

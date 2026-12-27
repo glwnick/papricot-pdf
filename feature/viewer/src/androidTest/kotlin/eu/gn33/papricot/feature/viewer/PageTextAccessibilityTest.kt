@@ -14,8 +14,13 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -169,6 +174,18 @@ class PageTextAccessibilityTest {
             context.getString(R.string.viewer_page_of, 2, 2),
             SECOND_PAGE,
         ).inOrder()
+    }
+
+    @Test
+    fun aNoteCanBeAddedOnAPassage() {
+        open()
+        composeRule.onNodeWithTag(ANNOTATE_BUTTON_TAG).performClick()
+        composeRule.onNodeWithContentDescription(context.getString(R.string.viewer_tool_note)).performScrollTo().performClick()
+        val passage = accessibilityNode("a passage to add a note on") { node ->
+            node.text?.toString() == RIGHT && node.actionList.any { it.label == context.getString(R.string.viewer_place_here) }
+        }
+        assertThat(passage.performAction(AccessibilityNodeInfo.ACTION_CLICK)).isTrue()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(NOTE_FIELD_TAG), TIMEOUT_MS)
     }
 
     @Test

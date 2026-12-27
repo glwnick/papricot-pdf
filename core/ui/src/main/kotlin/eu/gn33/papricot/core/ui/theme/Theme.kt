@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -14,6 +15,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 
 // Brand fallback palette (used when dynamic color is unavailable or turned off).
 // Tones follow Material 3 roles for an apricot: seed #F5A05A, the launcher icon's background, at its own chroma.
@@ -88,6 +94,35 @@ private val DarkColors = darkColorScheme(
 )
 
 /**
+ * Texts run the way their own words do, not the way the screen is laid out: an English sentence in a right-to-left screen, or a
+ * Hebrew file name in an English one, would otherwise have its full stop on the wrong side. They still begin on the side where
+ * the screen's lines do ([start]).
+ */
+private fun Typography.asWritten(start: TextAlign): Typography {
+    fun TextStyle.asWritten(start: TextAlign) = copy(textDirection = TextDirection.Content, textAlign = start)
+    return copy(
+        displayLarge = displayLarge.asWritten(start),
+        displayMedium = displayMedium.asWritten(start),
+        displaySmall = displaySmall.asWritten(start),
+        headlineLarge = headlineLarge.asWritten(start),
+        headlineMedium = headlineMedium.asWritten(start),
+        headlineSmall = headlineSmall.asWritten(start),
+        titleLarge = titleLarge.asWritten(start),
+        titleMedium = titleMedium.asWritten(start),
+        titleSmall = titleSmall.asWritten(start),
+        bodyLarge = bodyLarge.asWritten(start),
+        bodyMedium = bodyMedium.asWritten(start),
+        bodySmall = bodySmall.asWritten(start),
+        labelLarge = labelLarge.asWritten(start),
+        labelMedium = labelMedium.asWritten(start),
+        labelSmall = labelSmall.asWritten(start),
+    )
+}
+
+private val LeftToRightTypography by lazy(LazyThreadSafetyMode.NONE) { Typography().asWritten(TextAlign.Left) }
+private val RightToLeftTypography by lazy(LazyThreadSafetyMode.NONE) { Typography().asWritten(TextAlign.Right) }
+
+/**
  * The app-wide Material 3 theme.
  *
  * @param darkTheme whether to use the dark color scheme; follows the system setting by default.
@@ -107,5 +142,6 @@ fun PapricotTheme(
         darkTheme -> DarkColors
         else -> LightColors
     }
-    MaterialTheme(colorScheme = colorScheme, content = content)
+    val typography = if (LocalLayoutDirection.current == LayoutDirection.Rtl) RightToLeftTypography else LeftToRightTypography
+    MaterialTheme(colorScheme = colorScheme, typography = typography, content = content)
 }

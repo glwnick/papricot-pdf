@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.ui.BitmapIcon
@@ -116,7 +115,7 @@ private fun <T : Any> FilterMenu(label: String, all: String, choices: List<Choic
 @Composable
 private fun MenuChoice(name: String, count: Int?, isChosen: Boolean, onClick: () -> Unit) {
     DropdownMenuItem(
-        text = { Text(name, style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content)) },
+        text = { Text(name, style = MaterialTheme.typography.bodyLarge) },
         onClick = onClick,
         leadingIcon = {
             // Every item keeps the room, so the names start in one line.

@@ -3,7 +3,6 @@
 
 package eu.gn33.papricot.feature.viewer
 
-import android.text.BidiFormatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,16 +40,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.model.Annotation
 import eu.gn33.papricot.core.model.AnnotationContent
@@ -58,6 +52,7 @@ import eu.gn33.papricot.core.model.NoteState
 import eu.gn33.papricot.core.ui.BitmapIcon
 import eu.gn33.papricot.core.ui.PlainButton
 import eu.gn33.papricot.core.ui.TonalButton
+import eu.gn33.papricot.core.ui.isolated
 import eu.gn33.papricot.feature.viewer.canvas.NoteStyle
 import eu.gn33.papricot.feature.viewer.canvas.NoteThread
 import java.text.DateFormat
@@ -162,7 +157,7 @@ private fun NoteHeader(entry: Annotation, heading: Boolean, icon: AnnotationCont
             Text(
                 text = author.ifBlank { stringResource(if (heading) R.string.viewer_note else R.string.viewer_note_reply) },
                 modifier = if (heading) Modifier.semantics { heading() } else Modifier,
-                style = documentText(if (heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall),
+                style = if (heading) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
             )
             (entry.modified ?: entry.created)?.let { time ->
                 Text(
@@ -188,16 +183,9 @@ private fun NoteText(text: String) {
         )
     } else {
         SelectionContainer(Modifier.padding(top = 4.dp)) {
-            Text(text, Modifier.fillMaxWidth(), style = documentText(MaterialTheme.typography.bodyLarge))
+            Text(text, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge)
         }
     }
-}
-
-/** [style] for text from the document, which keeps its own direction but starts where the sheet's text does. */
-@Composable
-private fun documentText(style: TextStyle): TextStyle {
-    val start = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
-    return style.copy(textDirection = TextDirection.Content, textAlign = start)
 }
 
 /** The review [state] set last, and by whom. */
@@ -217,7 +205,7 @@ private fun StatusLabel(state: NoteState, by: String) {
                 stringResource(
                     R.string.viewer_note_state_by,
                     name,
-                    BidiFormatter.getInstance().unicodeWrap(by)
+                    isolated(by)
                 )
             },
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),

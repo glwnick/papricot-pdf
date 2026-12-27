@@ -32,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -41,11 +40,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.model.FieldKind
 import eu.gn33.papricot.core.model.PageLabels
@@ -167,7 +163,6 @@ private fun RowList(rows: List<ListedField>, labels: PageLabels, startPage: Int,
 private fun FieldRow(row: ListedField, labels: PageLabels, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val resources = LocalResources.current
-    val start = if (LocalLayoutDirection.current == LayoutDirection.Ltr) TextAlign.Left else TextAlign.Right
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -180,17 +175,14 @@ private fun FieldRow(row: ListedField, labels: PageLabels, onClick: () -> Unit) 
         Column(Modifier.weight(1f)) {
             Text(
                 text = FieldSpeech.nameOf(row, resources),
-                // In the form's language, whatever the app's.
-                style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
-                textAlign = start,
+                style = MaterialTheme.typography.bodyLarge,
                 color = colors.onSurface,
                 maxLines = MAX_NAME_LINES,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = stateText(row, resources),
-                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
-                textAlign = start,
+                style = MaterialTheme.typography.bodyMedium,
                 color = if (row.isMissing) colors.primary else colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

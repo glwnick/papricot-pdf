@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.engine.api.DocumentEdit
@@ -264,8 +263,7 @@ private fun LazyListScope.matches(finder: RedactionFinder, labels: PageLabels, i
             Text(
                 stringResource(R.string.viewer_search_count, chosen, finder.found.size),
                 Modifier.padding(start = 16.dp),
-                // It starts with a number, which says nothing about its direction.
-                style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                style = MaterialTheme.typography.bodyMedium,
             )
         }
     }
@@ -287,8 +285,7 @@ private fun MatchRow(match: FoundToMark, finder: RedactionFinder, labels: PageLa
         Text(
             text = remember(match) { match.excerpt.withMatchInBold() },
             modifier = Modifier.weight(1f).padding(start = 16.dp),
-            // In the document's language, whatever the app's.
-            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = if (LocalDensity.current.fontScale >= LARGE_TEXT) MAX_LINES * 2 else MAX_LINES,
             overflow = TextOverflow.Ellipsis,

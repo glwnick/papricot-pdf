@@ -17,15 +17,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.LineBreak
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.signing.CertificateTrust
 import eu.gn33.papricot.core.signing.CheckedSignature
@@ -55,7 +51,7 @@ internal fun SignatureRow(signature: CheckedSignature, isOpen: Boolean, onClick:
         Column(Modifier.weight(1f)) {
             Text(
                 words.signer(signature),
-                style = givenText(),
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -114,18 +110,11 @@ private fun Fact(fact: SignatureFact) {
         Text(stringResource(fact.label), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             fact.value,
-            style = if (fact.isGiven) givenText() else MaterialTheme.typography.bodyLarge.copy(lineBreak = LineBreak.Paragraph),
+            style = with(MaterialTheme.typography.bodyLarge) { if (fact.isGiven) this else copy(lineBreak = LineBreak.Paragraph) },
             color = MaterialTheme.colorScheme.onSurface,
         )
     }
 }
-
-/** Text the document gives keeps its direction, but starts where the panel's text does. */
-@Composable
-private fun givenText() = MaterialTheme.typography.bodyLarge.copy(
-    textDirection = TextDirection.Content,
-    textAlign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left,
-)
 
 private val SignatureVerdict.icon: Int
     get() = when (this) {

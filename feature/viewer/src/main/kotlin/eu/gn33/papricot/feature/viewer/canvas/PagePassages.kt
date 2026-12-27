@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setSelection
 import androidx.compose.ui.semantics.text
@@ -120,10 +121,16 @@ internal fun rememberPassages(
 /**
  * The passages of [page], each where the page shows it ([geometry]), in the page's reading order: TalkBack reads them,
  * moves through them by letter, word and line, and selects in them with its own selection, which becomes the [selection].
- * They draw nothing and take no touch.
+ * They draw nothing and take no touch; with a tool that places something, [place] puts it in the middle of one.
  */
 @Composable
-internal fun PagePassages(page: Int, onScreen: PassagesOnScreen, selection: TextSelection?, geometry: () -> PageGeometry) {
+internal fun PagePassages(
+    page: Int,
+    onScreen: PassagesOnScreen,
+    selection: TextSelection?,
+    place: CanvasPlace?,
+    geometry: () -> PageGeometry,
+) {
     val passages = onScreen.ofPages[page].orEmpty()
     if (passages.isEmpty()) return
     val areas by remember(
@@ -131,7 +138,7 @@ internal fun PagePassages(page: Int, onScreen: PassagesOnScreen, selection: Text
         geometry
     ) { derivedStateOf { geometry().let { current -> passages.map { current.areaOf(it.bounds) } } } }
     Layout(
-        content = { passages.forEachIndexed { index, passage -> PassageNode(page, index, passage, onScreen, selection) } },
+        content = { passages.forEachIndexed { index, passage -> PassageNode(page, index, passage, onScreen, selection, place) } },
         modifier = Modifier.fillMaxSize(),
     ) { measurables, constraints ->
         val placeables = measurables.zip(areas) { node, area -> node.measure(Constraints.fixed(area.width, area.height)) }
@@ -142,7 +149,14 @@ internal fun PagePassages(page: Int, onScreen: PassagesOnScreen, selection: Text
 }
 
 @Composable
-private fun PassageNode(page: Int, index: Int, passage: Passage, onScreen: PassagesOnScreen, selection: TextSelection?) {
+private fun PassageNode(
+    page: Int,
+    index: Int,
+    passage: Passage,
+    onScreen: PassagesOnScreen,
+    selection: TextSelection?,
+    place: CanvasPlace?,
+) {
     val key = page to index
     val range = selection?.selected?.let { passage.selectedPart(page, it) } ?: TextRange(onScreen.cursors[key] ?: 0)
     val selectLabel = stringResource(R.string.viewer_selection_passage)
@@ -151,6 +165,13 @@ private fun PassageNode(page: Int, index: Int, passage: Passage, onScreen: Passa
             text = AnnotatedString(passage.text)
             traversalIndex = index.toFloat()
             textSelectionRange = range
+            if (place != null) {
+                onClick(place.label) {
+                    val bounds = passage.bounds
+                    place.place(page, Point((bounds.left + bounds.right) / 2, (bounds.top + bounds.bottom) / 2))
+                    true
+                }
+            }
             if (selection != null) {
                 setSelection { start, end, _ ->
                     onScreen.cursors[key] = end.coerceIn(0, passage.text.length)

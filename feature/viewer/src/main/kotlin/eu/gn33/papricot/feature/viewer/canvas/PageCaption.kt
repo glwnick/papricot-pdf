@@ -14,9 +14,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.core.text.BidiFormatter
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageLabels
+import eu.gn33.papricot.core.ui.isolated
 import eu.gn33.papricot.feature.viewer.R
 
 /** Where a page is, as a bar says it: in [full], or in [short] where that does not fit, as at a large font. */
@@ -68,7 +68,7 @@ internal fun pageCaption(page: Int, labels: PageLabels): String {
         stringResource(R.string.viewer_page_of, number, labels.pageCount)
     } else {
         // The label keeps its own direction inside a sentence of the other ("A-3" in a right-to-left language).
-        stringResource(R.string.viewer_page_label_of, BidiFormatter.getInstance().unicodeWrap(label), number, labels.pageCount)
+        stringResource(R.string.viewer_page_label_of, isolated(label), number, labels.pageCount)
     }
 }
 
@@ -84,4 +84,4 @@ internal fun ownLabel(page: Int, labels: PageLabels): String? {
 
 /** What the document calls [page] (an index), or its number; in a sentence, it keeps its own direction. */
 internal fun pageName(page: Int, labels: PageLabels): String =
-    labels.label(PageIndex(page)).ifEmpty { (page + 1).toString() }.let(BidiFormatter.getInstance()::unicodeWrap)
+    labels.label(PageIndex(page)).ifEmpty { (page + 1).toString() }.let(::isolated)

@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -36,12 +35,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.engine.api.SearchExcerpt
 import eu.gn33.papricot.core.model.PageLabels
@@ -64,7 +60,7 @@ internal fun rememberSearchResultsPanel(document: ShownDocument, mode: SearchMod
                 Text(
                     text = results.countText(),
                     modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 ResultList(results, document.pageLabels, bottom) {
@@ -116,9 +112,7 @@ private fun ResultRow(found: FoundHit, labels: PageLabels, isCurrent: Boolean, o
         Text(
             text = remember(excerpt) { excerpt.withMatchInBold() },
             modifier = Modifier.weight(1f),
-            // In the document's language, whatever the app's.
-            style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
-            textAlign = if (LocalLayoutDirection.current == LayoutDirection.Ltr) TextAlign.Left else TextAlign.Right,
+            style = MaterialTheme.typography.bodyMedium,
             color = if (isCurrent) colors.onSecondaryContainer else colors.onSurface,
             maxLines = MAX_LINES,
             overflow = TextOverflow.Ellipsis,

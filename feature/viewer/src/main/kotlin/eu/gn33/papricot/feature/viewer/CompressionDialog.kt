@@ -3,7 +3,6 @@
 
 package eu.gn33.papricot.feature.viewer
 
-import android.text.format.Formatter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +27,7 @@ import eu.gn33.papricot.core.engine.api.CompressionLevel
 import eu.gn33.papricot.core.ui.DialogButtons
 import eu.gn33.papricot.core.ui.PlainButton
 import eu.gn33.papricot.core.ui.RadioChoice
+import eu.gn33.papricot.core.ui.fileSizeText
 
 /** Test tag of the dialog that makes a document smaller. */
 internal const val COMPRESSION_DIALOG_TAG: String = "compression_dialog"
@@ -116,4 +116,4 @@ private fun hintOf(level: CompressionLevel, compression: DocumentCompression): S
 }
 
 @Composable
-internal fun sizeText(bytes: Long): String = Formatter.formatShortFileSize(LocalContext.current, bytes)
+internal fun sizeText(bytes: Long): String = fileSizeText(LocalContext.current, bytes)

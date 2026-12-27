@@ -230,6 +230,7 @@ A dialog's field takes focus when the dialog opens, so the keyboard comes up at 
 
 - Use `start` and `end`, never `left` and `right`, in layouts and padding.
 - The UI mirrors in right-to-left languages; document pages, page order controls and the document's own text keep the direction of the document.
+- Every text runs in the direction of its own words and starts on the side where the screen's lines do: `PapricotTheme` puts both into the typography, so a style is taken from there and never sets a direction, except for text that is always left to right (addresses, code, licenses).
 - Strings never build sentences by concatenation; every sentence is one resource with placeholders.
 
 ## 11. Privacy in the interface

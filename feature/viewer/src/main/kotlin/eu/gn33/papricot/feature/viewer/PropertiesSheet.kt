@@ -8,7 +8,6 @@ import android.icu.text.DateFormat
 import android.icu.util.LocaleData
 import android.icu.util.ULocale
 import android.text.format.DateUtils
-import android.text.format.Formatter
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,19 +28,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.model.DocumentSecurity
 import eu.gn33.papricot.core.model.EncryptionMethod
 import eu.gn33.papricot.core.model.PageSize
 import eu.gn33.papricot.core.model.XfaForm
+import eu.gn33.papricot.core.ui.fileSizeText
 import eu.gn33.papricot.feature.viewer.canvas.pageName
 import java.text.NumberFormat
 import java.time.ZoneId
@@ -91,11 +87,8 @@ internal fun PropertiesSheet(document: ShownDocument, page: () -> Int, onEdit: (
 /** A titled group of properties. */
 private class PropertySection(val title: Int, val rows: List<Property>)
 
-/**
- * A row: its [label], its [value], and a [note] under it, if any. A value the document gives ([isDocumentText]) keeps its
- * own direction, as the document's text does everywhere (docs/design.md section 10).
- */
-private class Property(val label: Int, val value: String, val note: String? = null, val isDocumentText: Boolean = false)
+/** A row: its [label], its [value], and a [note] under it, if any. */
+private class Property(val label: Int, val value: String, val note: String? = null)
 
 @Composable
 private fun propertySections(document: ShownDocument, page: Int): List<PropertySection> {
@@ -103,7 +96,7 @@ private fun propertySections(document: ShownDocument, page: Int): List<PropertyS
     val locale = LocalConfiguration.current.locales[0]
     val info = document.properties.info
     val metadata = detailsOf(document)
-    val text = { label: Int, value: String? -> value.nonBlank()?.let { Property(label, it, isDocumentText = true) } }
+    val text = { label: Int, value: String? -> value.nonBlank()?.let { Property(label, it) } }
     val date = { label: Int, value: String? -> value.nonBlank()?.let { readableDate(label, it, context, locale) } }
     val described = listOfNotNull(
         text(R.string.viewer_properties_title, metadata.title),
@@ -116,7 +109,7 @@ private fun propertySections(document: ShownDocument, page: Int): List<PropertyS
         text(R.string.viewer_properties_producer, metadata.producer),
     )
     val file = listOfNotNull(
-        Property(R.string.viewer_properties_file_name, document.name, isDocumentText = true),
+        Property(R.string.viewer_properties_file_name, document.name),
         Property(R.string.viewer_properties_file_size, fileSize(document.properties.fileSize, context, locale)),
         info.version?.let { Property(R.string.viewer_properties_version, it.toString()) },
         when (info.xfa) {
@@ -145,9 +138,6 @@ private fun Section(section: PropertySection) {
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
     )
-    // The document's own text keeps its direction, but starts where the sheet's text does.
-    val start = if (LocalLayoutDirection.current == LayoutDirection.Rtl) TextAlign.Right else TextAlign.Left
-    val documentText = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content, textAlign = start)
     for (row in section.rows) {
         // Read as one: the label, then its value.
         Column(
@@ -159,7 +149,7 @@ private fun Section(section: PropertySection) {
             Text(stringResource(row.label), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
                 row.value,
-                style = if (row.isDocumentText) documentText else MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             row.note?.let {
@@ -174,7 +164,7 @@ private fun Section(section: PropertySection) {
  * of January), or as the document writes it if it is not a date.
  */
 private fun readableDate(label: Int, raw: String, context: Context, locale: Locale): Property {
-    val date = PdfDate.parse(raw, ZoneId.systemDefault()) ?: return Property(label, raw, isDocumentText = true)
+    val date = PdfDate.parse(raw, ZoneId.systemDefault()) ?: return Property(label, raw)
     val dayFlags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_YEAR
     val text = when (date.precision) {
         PdfDate.Precision.Time -> DateUtils.formatDateTime(context, date.epochMillis, dayFlags or DateUtils.FORMAT_SHOW_TIME)
@@ -194,7 +184,7 @@ private fun fileSize(bytes: Long, context: Context, locale: Locale): String {
         NumberFormat.getIntegerInstance(locale).format(bytes),
     )
     if (bytes < BYTES_SHOWN_ALONE) return exact
-    return context.getString(R.string.viewer_properties_file_size_value, Formatter.formatFileSize(context, bytes), exact)
+    return context.getString(R.string.viewer_properties_file_size_value, fileSizeText(context, bytes, short = false), exact)
 }
 
 /**

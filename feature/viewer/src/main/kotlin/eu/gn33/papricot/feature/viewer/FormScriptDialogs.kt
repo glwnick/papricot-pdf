@@ -9,13 +9,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.engine.api.ScriptButton
@@ -124,11 +122,10 @@ private fun Refusal(expected: String, messages: List<ScriptMessage>) {
     }
 }
 
-/** What the document says, each message in the direction of its own language, whatever the app's. */
+/** What the document says. */
 @Composable
 private fun Messages(messages: List<ScriptMessage>) {
-    val ownDirection = LocalTextStyle.current.copy(textDirection = TextDirection.Content)
-    messages.forEach { Text(it.text, style = ownDirection) }
+    messages.forEach { Text(it.text) }
 }
 
 /** What [widget] takes, in the app's words. */

@@ -247,6 +247,34 @@ class CanvasTyping(
         return Rect(left, top, right, top + style.lineBoxHeight)
     }
 
+    /**
+     * The box opened [from] there on [page], of [size], by a tap or a drag to [dragged]; null for a callout that was not
+     * dragged, as it has nowhere to point.
+     */
+    fun draftFrom(page: Int, size: PageSize, from: Point, dragged: Point?): TextBoxDraft? = when {
+        kind != TextBoxKind.Callout -> TextBoxDraft(
+            page,
+            kind,
+            style,
+            TextBoxRoom(
+                leftToRight = roomFor(size, from, rightToLeft = false, dragged),
+                rightToLeft = roomFor(size, from, rightToLeft = true, dragged),
+                centered = centeredRoomFor(size, from, dragged),
+            ),
+            layoutRightToLeft = rightToLeft,
+        )
+        // A callout's box keeps the side towards what it points to, whichever way its text goes.
+        dragged != null -> TextBoxDraft(
+            page,
+            kind,
+            style,
+            TextBoxRoom(calloutRoomFor(size, from, dragged), keptSide = dragged.x < from.x),
+            callout = from,
+            layoutRightToLeft = rightToLeft,
+        )
+        else -> null
+    }
+
     private companion object {
         /** A box opened by a tap is this wide at most, and any box at least this wide, in points. */
         const val DEFAULT_WIDTH = 216f
@@ -377,30 +405,7 @@ internal class TypingGesture private constructor(
             return
         }
         if (from == null || size == null) return
-        val dragged = to.takeIf { dragging }
-        val draft = when {
-            typing.kind != TextBoxKind.Callout -> TextBoxDraft(
-                page,
-                typing.kind,
-                typing.style,
-                TextBoxRoom(
-                    leftToRight = typing.roomFor(size, from, rightToLeft = false, dragged),
-                    rightToLeft = typing.roomFor(size, from, rightToLeft = true, dragged),
-                    centered = typing.centeredRoomFor(size, from, dragged),
-                ),
-                layoutRightToLeft = typing.rightToLeft,
-            )
-            // A callout's box keeps the side towards what it points to, whichever way its text goes.
-            dragged != null -> TextBoxDraft(
-                page,
-                typing.kind,
-                typing.style,
-                TextBoxRoom(typing.calloutRoomFor(size, from, dragged), keptSide = dragged.x < from.x),
-                callout = from,
-                layoutRightToLeft = typing.rightToLeft,
-            )
-            else -> null
-        }
+        val draft = typing.draftFrom(page, size, from, to.takeIf { dragging })
         if (draft == null) typing.placing.tappedCallout() else typing.placing.open(draft)
     }
 

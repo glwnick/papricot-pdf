@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.model.PageLabels
 import eu.gn33.papricot.feature.viewer.SearchResults.Progress
@@ -108,8 +107,7 @@ private fun Count(results: SearchResults, labels: PageLabels, modifier: Modifier
                 contentDescription = spoken
                 liveRegion = LiveRegionMode.Polite
             },
-        // It starts with a number, which says nothing about its direction.
-        style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+        style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
     )

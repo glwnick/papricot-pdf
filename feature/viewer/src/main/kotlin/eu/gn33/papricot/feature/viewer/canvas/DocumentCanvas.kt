@@ -203,6 +203,8 @@ private fun Pages(
     val touches = remember { TouchRecord() }
     val pageLinks = rememberPageLinks(over.links, renderer, state, visible, tap, touches, focus)
     val passages = rememberPassages(over.texts, renderer, visible, rememberIsAccessibilityOn())
+    val placing = placingWithoutTouch(state, drawing, pageSizes)
+    val press = tap ?: placing?.inMiddle
     val paint = rememberPagePaint(over.colors, over.pictures, visible)
     ReadPageNotes(over.notes, renderer, visible)
     ReadPageFields(over.fields, renderer, visible)
@@ -217,7 +219,7 @@ private fun Pages(
                 key(page) {
                     val drawing = PageDrawing(page, pageSizes.size, pageSizes[page], paint)
                     Page(drawing, renderer, state, shadow, over.marks, over.selection) { geometry ->
-                        PagePassages(page, passages, over.selection, geometry)
+                        PagePassages(page, passages, over.selection, placing?.here, geometry)
                         PageLinks(page, pageLinks, pageLabels, geometry) { passages.traversalIndexOf(page, it) }
                         over.notes?.let { notes -> PageNotes(page, notes, touches, geometry) { passages.traversalIndexOf(page, it) } }
                         over.fields?.let { fields -> PageFields(page, fields, touches, geometry) { passages.traversalIndexOf(page, it) } }
@@ -240,9 +242,9 @@ private fun Pages(
                 )
             }
             .pointerInput(state) { mouseWheel(state, scrollFactor) { currentOnMove() } }
-            .keyboardFocus(state, tap, focus)
+            .keyboardFocus(state, press, focus)
             .testTag(DOCUMENT_CANVAS_TAG)
-            .scrollSemantics(state, position, tap),
+            .scrollSemantics(state, position, press),
         measurePolicy = remember(state) { pagePlacement(state) },
     )
 }

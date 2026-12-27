@@ -33,7 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -43,11 +42,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.storage.Bookmark
 import eu.gn33.papricot.core.ui.BitmapIcon
@@ -200,9 +196,7 @@ private fun BookmarkRow(
         Text(
             text = title,
             modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-            // A name reads in its own language, whatever the app's.
-            style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
-            textAlign = if (LocalLayoutDirection.current == LayoutDirection.Ltr) TextAlign.Left else TextAlign.Right,
+            style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (isCurrent) FontWeight.Medium else null,
             color = onRow,
             maxLines = MAX_TITLE_LINES,

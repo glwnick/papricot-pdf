@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -45,11 +44,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.model.AnnotationKind
 import eu.gn33.papricot.core.model.PageLabels
@@ -197,7 +193,6 @@ private fun AnnotationRow(row: ListedAnnotation, labels: PageLabels, onClick: ()
         if (row.replies > 0) pluralStringResource(R.plurals.viewer_note_replies, row.replies, row.replies) else null,
         row.state?.let { stringResource(stateName(it)) },
     ).joinToString(stringResource(R.string.viewer_annotations_separator))
-    val start = if (LocalLayoutDirection.current == LayoutDirection.Ltr) TextAlign.Left else TextAlign.Right
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -211,9 +206,7 @@ private fun AnnotationRow(row: ListedAnnotation, labels: PageLabels, onClick: ()
         Column(Modifier.weight(1f).padding(start = 16.dp)) {
             Text(
                 text = title,
-                // In the document's language, whatever the app's.
-                style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
-                textAlign = start,
+                style = MaterialTheme.typography.bodyLarge,
                 color = colors.onSurface,
                 maxLines = MAX_TEXT_LINES,
                 overflow = TextOverflow.Ellipsis,
@@ -221,8 +214,7 @@ private fun AnnotationRow(row: ListedAnnotation, labels: PageLabels, onClick: ()
             if (details.isNotEmpty()) {
                 Text(
                     text = details,
-                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
-                    textAlign = start,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

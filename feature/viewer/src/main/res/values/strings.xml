@@ -454,6 +454,9 @@
     <string name="viewer_text_box_hint_callout">Drag from the point to where the text goes</string>
     <string name="viewer_text_box_hint_drag">Drag, rather than tap, to point the callout</string>
     <string name="viewer_text_box_field">Text box</string>
+    <string name="viewer_text_box_finish">Finish the text</string>
+    <string name="viewer_place_here">Add here</string>
+    <string name="viewer_place_in_middle">Add in the middle of the screen</string>
     <string name="viewer_text_box_placeholder">Type here</string>
     <string name="viewer_tool_note">Note</string>
     <string name="viewer_tool_style_note">Icon and color</string>
@@ -628,7 +631,7 @@
     <!-- A font and which of its kinds, as "Garamond Bold" -->
     <string name="viewer_font_name">%1$s %2$s</string>
     <string name="viewer_organize_done">Done organizing</string>
-    <string name="viewer_organize_hint">Tap pages to select, hold to move</string>
+    <string name="viewer_organize_hint">Tap to select, hold to move</string>
     <plurals name="viewer_pages_selected">
         <item quantity="one">%1$,d page selected</item>
         <item quantity="other">%1$,d pages selected</item>

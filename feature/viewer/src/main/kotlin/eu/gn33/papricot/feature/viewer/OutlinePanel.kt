@@ -38,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -48,11 +47,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.gn33.papricot.core.model.LinkTarget
 import eu.gn33.papricot.core.model.PageLabels
@@ -226,8 +222,7 @@ private fun EntryTitle(entry: OutlineEntry, isMarked: Boolean, modifier: Modifie
     Text(
         text = entry.title.ifEmpty { stringResource(R.string.viewer_outline_untitled) },
         modifier = modifier,
-        style = style.copy(textDirection = TextDirection.Content),
-        textAlign = if (LocalLayoutDirection.current == LayoutDirection.Ltr) TextAlign.Left else TextAlign.Right,
+        style = style,
         fontWeight = if (isMarked) FontWeight.Medium else null,
         color = if (isMarked) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
         maxLines = MAX_TITLE_LINES,

@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -107,8 +106,7 @@ private fun Where(tour: FieldTour, modifier: Modifier) {
                 contentDescription = spoken
                 liveRegion = LiveRegionMode.Polite
             },
-        // In the form's language, whatever the app's.
-        style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.Content),
+        style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurface,
         textAlign = TextAlign.Center,
         maxLines = 1,

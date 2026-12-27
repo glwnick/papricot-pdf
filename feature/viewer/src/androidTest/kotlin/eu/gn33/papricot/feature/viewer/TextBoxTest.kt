@@ -9,8 +9,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -21,8 +26,12 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
@@ -46,6 +55,7 @@ import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
 import eu.gn33.papricot.core.ui.theme.PapricotTheme
+import eu.gn33.papricot.feature.viewer.canvas.DOCUMENT_CANVAS_TAG
 import eu.gn33.papricot.feature.viewer.canvas.TEXT_BOX_FIELD_TAG
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -152,6 +162,32 @@ class TextBoxTest {
         // The tap that finished it opened no other box.
         composeRule.waitForIdle()
         assertThat(fieldIsOpen()).isFalse()
+    }
+
+    @Test
+    fun enterOpensABoxInTheMiddleOfTheScreenAndTheCanvasFinishesIt() {
+        val canvas = composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG)
+        canvas.requestFocus()
+        canvas.performKeyInput { pressKey(Key.Enter) }
+        awaitField().performTextInput(NOTE)
+        // As TalkBack and Switch Access do.
+        canvas.assert(hasClickLabel(string(R.string.viewer_text_box_finish))).performSemanticsAction(SemanticsActions.OnClick)
+        val written = awaitAnnotations(1).single().content
+        assertThat(written.text).isEqualTo(NOTE)
+        assertNear(written.bounds.left, A4_WIDTH / 2)
+    }
+
+    @Test
+    fun aCalloutCanBeAddedWithoutDraggingToo() {
+        openStyleSheet()
+        choose(string(R.string.viewer_text_box_callout))
+        closeStyleSheet()
+        val canvas = composeRule.onNodeWithTag(DOCUMENT_CANVAS_TAG)
+        canvas.assert(hasClickLabel(string(R.string.viewer_place_in_middle))).performSemanticsAction(SemanticsActions.OnClick)
+        awaitField().performTextInput(NOTE)
+        canvas.performSemanticsAction(SemanticsActions.OnClick)
+        val target = checkNotNull(awaitAnnotations(1).single().content.callout)
+        assertNear(target.x, A4_WIDTH / 2)
     }
 
     @Test
@@ -282,6 +318,10 @@ class TextBoxTest {
             val nodes = composeRule.onAllNodesWithTag(TEXT_BOX_FIELD_TAG).fetchSemanticsNodes()
             nodes.singleOrNull()?.config?.getOrElseNullable(SemanticsProperties.EditableText) { null }?.text == text
         }
+    }
+
+    private fun hasClickLabel(label: String) = SemanticsMatcher("clicking it does \"$label\"") { node ->
+        node.config.getOrNull(SemanticsActions.OnClick)?.label == label
     }
 
     private fun openStyleSheet() {
