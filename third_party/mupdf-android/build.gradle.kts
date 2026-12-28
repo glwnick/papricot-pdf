@@ -33,6 +33,7 @@ val ownSources =
         "own_calls.c",
         "own_journal.c",
         "page_letters.c",
+        "page_tree.c",
         "passwords.c",
         "pictures.c",
         "redacting.c",

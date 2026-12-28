@@ -30,21 +30,36 @@ internal class JournalSteps(private val document: PDFDocument) {
     /** What a step takes out so that nothing of it may be left in the file ([DocumentJournal.savesWithoutRemains]). */
     enum class Removal { Pages, HiddenData }
 
-    /** What each step of the journal changed: step `n` (from 1) at `n - 1`; null for a step MuPDF made itself. */
-    private val steps = mutableListOf<Step?>()
+    /**
+     * A [step] of the journal, null for one MuPDF made itself, with what all steps up to it did together: looking through them
+     * all after each edit would make every edit slower than the one before.
+     */
+    private class Made(val step: Step?, before: Made?) {
+        val flattensForm: Boolean = before?.flattensForm == true || step?.flattensForm == true
+        val removes: Set<Removal> = before?.removes.orEmpty().let { if (step?.removes == null) it else it + step.removes }
+    }
+
+    /** Step `n` of the journal (from 1) at `n - 1`. */
+    private val steps = mutableListOf<Made>()
     private var journaling = false
     private val danglingReferences = DanglingReferences(document)
     private val information = InformationReference(document)
 
-    /** The steps made and not taken back. */
-    val inEffect: List<Step> get() = if (journaling) steps.take(document.undoRedoPosition()).filterNotNull() else emptyList()
+    /** The last step made and not taken back. */
+    private val last: Made? get() = if (journaling) steps.getOrNull(document.undoRedoPosition() - 1) else null
+
+    /** Whether a step made and not taken back flattened the form. */
+    val formFlattened: Boolean get() = last?.flattensForm == true
+
+    /** What the steps made and not taken back took out for good. */
+    val removals: Set<Removal> get() = last?.removes.orEmpty()
 
     val canUndo: Boolean get() = journaling && document.canUndo()
 
     val canRedo: Boolean get() = journaling && document.canRedo()
 
     /** The step an undo, or [redo], goes over next; null if there is none. */
-    fun next(redo: Boolean): Step? = if (journaling) steps.getOrNull(document.undoRedoPosition() - if (redo) 0 else 1) else null
+    fun next(redo: Boolean): Step? = if (journaling) steps.getOrNull(document.undoRedoPosition() - if (redo) 0 else 1)?.step else null
 
     fun undo(): Step? = next(redo = false).also { move(document::undo) }
 
@@ -79,8 +94,8 @@ internal class JournalSteps(private val document: PDFDocument) {
         if (after > before) {
             // MuPDF dropped the steps that could have been redone.
             while (steps.size >= after) steps.removeAt(steps.lastIndex)
-            while (steps.size < after - 1) steps += null
-            steps += step
+            while (steps.size < after - 1) steps += Made(null, steps.lastOrNull())
+            steps += Made(step, steps.lastOrNull())
         }
         information.stepped(after)
         return step

@@ -46,9 +46,6 @@ internal class PageTree(private val document: PDFDocument) : AutoCloseable {
     /** The one of page [index] of [numbers], without going through all pages. */
     fun numberOf(index: Int): Int = leaves[index].number
 
-    /** Whether a page is listed whose object the file does not have, or not as a page. */
-    val hasUnreadablePages: Boolean get() = leaves.any { it.reference.isIndirect && !it.reference.isDictionary }
-
     private fun read(node: Node, seen: MutableSet<Int>, depth: Int) {
         check(depth < MAX_DEPTH) { "A page tree too deep" }
         node.reference.get(KIDS).using { kids ->

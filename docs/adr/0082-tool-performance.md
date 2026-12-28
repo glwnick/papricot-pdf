@@ -29,6 +29,10 @@ They require that the engine is never started again, that the app's Java heap do
 - **A page's letters came one at a time.**
   MuPDF's binding calls back for each letter, with four new objects each time.
   `NativeLetters` (`page_letters.c`) fetches the codes and the corners of all letters as two arrays, for text selection too.
+- Two older operations had become slower on the way, seen by measuring 0.3.5 and this code one after the other: filling in a field by 12 to 30%, and saving a document of 1,000 pages in full by 15%.
+  Each edit looked through all steps before it for what a save must leave out, so `JournalSteps` now keeps that with every step.
+  The look for pages that cannot be read, which a save in full would lose, went through the binding for every page, and is now one call (`page_tree.c`).
+  Filling in a field is as fast as before again, and the save 3 to 8% slower, for a check it did not make then.
   It was compared with the old reader on 8,542 readings of pages of the test corpus on both emulators, without a difference.
 - **A page under marks was read twice**, once as drawn and once with the words that stand for its letters (`/ActualText`).
   Both are still asked for, but the letters of the second are looked at only if its text is another.

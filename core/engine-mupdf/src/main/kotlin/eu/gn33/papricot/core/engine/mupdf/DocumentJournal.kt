@@ -56,13 +56,13 @@ internal class DocumentJournal(
     val scriptsGivenUp: Boolean get() = scriptRunner.givenUp
 
     /** Whether hidden data was taken out, which the file has until a save writes it anew. */
-    private val removesHiddenData: Boolean get() = steps.inEffect.any { it.removes == Removal.HiddenData }
+    private val removesHiddenData: Boolean get() = Removal.HiddenData in steps.removals
 
     /**
      * Whether the document has edits that took something out for good, so a save must write it anew without what that held:
      * hidden data, or pages. For pages alone, a signed document is only ever appended to: its earlier version is what was signed.
      */
-    val savesWithoutRemains: Boolean get() = removesHiddenData || !isSigned && steps.inEffect.any { it.removes == Removal.Pages }
+    val savesWithoutRemains: Boolean get() = removesHiddenData || !isSigned && Removal.Pages in steps.removals
 
     /**
      * How many earlier versions of the document its file will have once it is saved: those it has now, and the one before edits not
@@ -236,7 +236,7 @@ internal class DocumentJournal(
         canRedo = steps.canRedo,
         hasUnsavedChanges = unsavedThoughWritten || document.hasUnsavedChanges(),
         savesInFull = !appendable || savesWithoutRemains || !document.canBeSavedIncrementally(),
-        formFlattened = formFlattenedBefore || steps.inEffect.any { it.flattensForm },
+        formFlattened = formFlattenedBefore || steps.formFlattened,
     )
 
     /** Makes [edit] inside its operation, adding the areas it changes to [areas]; returns the id of an added annotation. */

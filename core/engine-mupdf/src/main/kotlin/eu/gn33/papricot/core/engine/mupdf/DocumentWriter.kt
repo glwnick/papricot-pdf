@@ -63,15 +63,8 @@ internal object DocumentWriter {
      * other readers may find something in it.
      */
     fun write(document: PDFDocument, target: WritableDocumentFile, options: String) {
-        if (document.hasUnreadablePages()) throw IOException("A page cannot be read, and would be lost")
+        if (NativePageTree.hasUnreadablePages(document)) throw IOException("A page cannot be read, and would be lost")
         save(document, target, options)
-    }
-
-    private fun PDFDocument.hasUnreadablePages(): Boolean = try {
-        PageTree(this).use { it.hasUnreadablePages }
-    } catch (@Suppress("TooGenericExceptionCaught") expected: RuntimeException) {
-        // A tree only MuPDF finds its way through; what is written is still checked for its pages.
-        false
     }
 
     private fun save(document: PDFDocument, target: WritableDocumentFile, options: String) {

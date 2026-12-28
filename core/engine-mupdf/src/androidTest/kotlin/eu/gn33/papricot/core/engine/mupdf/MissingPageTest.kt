@@ -56,7 +56,15 @@ class MissingPageTest {
     /** Written in full, the page tree would no longer list it, and what a better reader finds in it would be gone. */
     @Test
     fun aPageThatCannotBeReadKeepsTheDocumentFromBeingWrittenAnew() = runTest {
-        MuPdfDocumentEngine().openOrFail(ByteArraySource("broken-page.pdf", BROKEN_PAGE)).use { session ->
+        keepsItsPages(BROKEN_PAGE)
+        // The same page further down in the tree.
+        keepsItsPages(BROKEN_PAGE.replaced("/Kids [3 0 R 4 0 R]", "/Kids [3 0 R 5 0 R]").replaced("trailer", "$DEEPER trailer"))
+    }
+
+    private fun ByteArray.replaced(old: String, new: String) = decodeToString().replace(old, new).encodeToByteArray()
+
+    private suspend fun keepsItsPages(document: ByteArray) {
+        MuPdfDocumentEngine().openOrFail(ByteArraySource("broken-page.pdf", document)).use { session ->
             val broken = PageIndex(1)
             val whole = RenderRequest.wholePage(broken, session.pageSize(broken), 1f)
             session.render(whole).close()
@@ -94,6 +102,8 @@ class MissingPageTest {
             trailer << /Root 1 0 R >>
             %%EOF
         """.trimIndent().encodeToByteArray()
+
+        const val DEEPER = "5 0 obj << /Type /Pages /Parent 2 0 R /Kids [4 0 R] /Count 1 >> endobj"
 
         /** One page object, but a page tree that counts two; MuPDF repairs the missing cross-reference table. */
         val PROMISES_TWO_PAGES = """
