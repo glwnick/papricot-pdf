@@ -133,7 +133,7 @@
       "engine SignatureBenchmark.signLargeDocument[local] timeNs": 45997497.5,
       "engine SignatureBenchmark.signLargeDocument[remote] timeNs": 47594920.0,
       "startup AnnotatedScrollBenchmark.flingPastTenThousandAnnotations frameDurationCpuMs P50": 5.2,
-      "startup AnnotatedScrollBenchmark.flingPastTenThousandAnnotations frameDurationCpuMs P90": 6.8,
+      "startup AnnotatedScrollBenchmark.flingPastTenThousandAnnotations frameDurationCpuMs P90": 20.1,
       "startup FillBenchmark.fillFieldsOfLargeForm fieldFilledAverageMs": 56.2,
       "startup FillBenchmark.fillFieldsOfLargeForm frameDurationCpuMs P50": 5.8,
       "startup FillBenchmark.fillFieldsOfLargeForm frameDurationCpuMs P90": 7.7,
@@ -351,6 +351,13 @@
       "reason": "Baseline from the benchmarks' first single run (ef802c5, 2026-12-18), never from a full gate run; the edit path is unchanged since, and on 2026-12-19 ef802c5's own code measured editLargeDocument[remote] 4.37 and 4.58 ms on ol_phone_api37, while redoInLargeDocument[local] on ol_lowend_api28 lands at 0.76 or about 1.0 ms and at 0.95 ms in both full gate runs",
       "changes": [
         "ol_phone_api37(AVD) - 17: engine EditBenchmark.editLargeDocument[remote] timeNs: 3.75 ms -> 4.53 ms"
+      ]
+    },
+    {
+      "date": "2027-01-01",
+      "reason": "Not the app: on the Android 9 emulator the first frames of a fling wait for a free screen buffer (dequeueBuffer, 95 of 105 ms in the slow frames), as in the plain text scroll; 0.3.5 measured beside it gives 19.8 and 17.9 ms; approved by the maintainer, 2027-01-01",
+      "changes": [
+        "ol_lowend_api28(AVD) - 9: startup AnnotatedScrollBenchmark.flingPastTenThousandAnnotations frameDurationCpuMs P90: 6.8 ms -> 20.1 ms"
       ]
     }
   ]
