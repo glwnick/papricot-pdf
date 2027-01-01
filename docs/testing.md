@@ -115,7 +115,7 @@ One row for each feature `PLAN.md`, section 2, requires for 1.0 (P0).
 | Pictures to PDF (JPEG, PNG, WebP, HEIC) | `MergeFilesTest`, `MergeFilesEndToEndTest`, `PicturePagesTest` |
 | PDF to pictures | `SavePicturesTest`, `SavePicturesEndToEndTest` |
 
-TIFF pictures are the one part of these rows that is not there: Android cannot read them.
+TIFF pictures are not in 1.0: Android cannot read them.
 
 ### Files
 

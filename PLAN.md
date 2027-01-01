@@ -148,7 +148,8 @@ Priority legend: **P0** = required for 1.0, **P1** = shortly after 1.0, **P2** =
 | Camera document scanner: edge detection, perspective correction, filters, multi-page | P1 | CameraX plus OpenCV, no Google ML Kit |
 | OCR to searchable PDF (invisible text layer), per-page or whole document | P1 | Tesseract via the engine, on-device |
 | OCR language packs: bundled core set, import additional `.traineddata` files | P1 | No in-app download, see [privacy](#4-privacy-and-security-design) |
-| Images (JPEG/PNG/WebP/HEIC/TIFF) to PDF | P0 | |
+| Images (JPEG/PNG/WebP/HEIC) to PDF | P0 | |
+| TIFF images to PDF | P1 | Left out of 1.0 (2027-01-01): Android cannot read them, the engine could |
 | PDF to images (PNG/JPEG, chosen DPI) | P0 | |
 | PDF to plain text / Markdown / HTML | P1 | |
 | PDF to DOCX, Office to PDF | Out of scope for now | No mature on-device open-source path, Office to PDF would need LibreOffice (hundreds of MB), revisit later |

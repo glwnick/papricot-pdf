@@ -23,7 +23,7 @@ Photos are large, lie on their side with a note that says so, and carry where an
 ## Alternatives
 
 - **TIFF** cannot be read by Android.
-  MuPDF has a reader for it, which this build leaves out with all other formats that are not PDF; adding it means new native code to keep safe, a new engine call and a larger app, so it waits for a decision.
+  MuPDF has a reader for it, which this build leaves out with all other formats that are not PDF; adding it means new native code to keep safe, a new engine call and a larger app, so 1.0 goes without it (decided 2027-01-01).
 - **A screen of its own** would repeat the list and its handling of files that other apps lend.
 
 ## Consequences
