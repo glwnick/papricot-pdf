@@ -41,7 +41,10 @@ A profile showed three causes:
   - 100 ms on average from leaving a field to its page drawn with the new values, and 150 ms for the slowest of an iteration, the first, which reads the document's objects once (ADR 0047).
     The reader is in the next field by then, and sees the value they typed all along.
   - 300 ms for opening the large form to its first page, as for any typical file.
-  - No late frames at P99 while filling in fields and flinging through marked ones, on real devices (ADR 0009).
+  - No late frames at P99 while flinging through marked fields, on real devices (ADR 0009); while typing into and filling in fields, at most 8 ms late (maintainer's decision, 2027-01-01).
+    Measured on a phone for the first time then (Zenfone 10, Android 15, 60 Hz): 0.8 ms typing, 6.0 ms filling in the large form and 5.5 ms the one with calculations.
+    Of 169 late frames in the traces of filling in, 127 had the touch animation of the Next button, which Android draws on its render thread, in the same refresh, so the app's picture waited for the next one, and in 40 the graphics chip was waking up from a pause (`QueueSubmit`, up to 15 ms).
+    The app's own work took 11.4 ms at most in all but one of them.
 - **A form of 10,000 fields** (`LargeFormStressTest` in `:app`, written by `StressDocuments.form`): opened from Downloads through the system picker, 300 fields filled in over 30 pages, flung through with every field marked and saved from the menu.
   The last fields take no longer than twice what the first do, the engine that opened the form saves it, the app's Java heap does not grow with it, and the file has the values and the total.
 

@@ -3,6 +3,7 @@
 
 package eu.gn33.papricot.benchmark.startup
 
+import android.graphics.Point
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.benchmark.macro.ExperimentalMetricApi
@@ -13,6 +14,7 @@ import androidx.benchmark.macro.TraceSectionMetric
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
 import eu.gn33.papricot.benchmark.common.BenchmarkDocument
 import org.junit.After
@@ -80,30 +82,33 @@ class FillBenchmark {
      * tells UI Automator of each new text only after 2 s; what is on screen is checked once, at the end.
      */
     @OptIn(ExperimentalMetricApi::class)
-    private fun fillFields(document: BenchmarkDocument, first: String) = rule.measureRepeated(
-        packageName = TARGET_PACKAGE,
-        metrics = listOf(
-            FrameTimingMetric(),
-            TraceSectionMetric(SECTION, TraceSectionMetric.Mode.Average, label = "fieldFilled", targetPackageOnly = true),
-            TraceSectionMetric(SECTION, TraceSectionMetric.Mode.Max, label = "fieldFilled", targetPackageOnly = true),
-        ),
-        compilationMode = USER_COMPILATION,
-        startupMode = StartupMode.WARM,
-        iterations = FEWER_ITERATIONS,
-        setupBlock = {
-            startFilling(document)
-            openField(first)
-        },
-    ) {
-        val next = device.waitFor(By.desc(NEXT)).visibleCenter
-        repeat(FIELDS_FILLED) {
-            device.pressKeyCode(KeyEvent.KEYCODE_7)
-            SystemClock.sleep(KEY_MS)
-            device.click(next.x, next.y)
-            SystemClock.sleep(FILL_MS)
+    private fun fillFields(document: BenchmarkDocument, first: String) {
+        var next = Point()
+        rule.measureRepeated(
+            packageName = TARGET_PACKAGE,
+            metrics = listOf(
+                FrameTimingMetric(),
+                TraceSectionMetric(SECTION, TraceSectionMetric.Mode.Average, label = "fieldFilled", targetPackageOnly = true),
+                TraceSectionMetric(SECTION, TraceSectionMetric.Mode.Max, label = "fieldFilled", targetPackageOnly = true),
+            ),
+            compilationMode = USER_COMPILATION,
+            startupMode = StartupMode.WARM,
+            iterations = FEWER_ITERATIONS,
+            setupBlock = {
+                startFilling(document)
+                openField(first)
+                next = stillCenterOf(By.desc(NEXT))
+            },
+        ) {
+            repeat(FIELDS_FILLED) {
+                device.pressKeyCode(KeyEvent.KEYCODE_7)
+                SystemClock.sleep(KEY_MS)
+                device.click(next.x, next.y)
+                SystemClock.sleep(FILL_MS)
+            }
+            // The field gone to is empty.
+            device.waitFor(By.res(EDITOR_ID).text(""))
         }
-        // The field gone to is empty.
-        device.waitFor(By.res(EDITOR_ID).text(""))
     }
 
     /** Flinging through the form of 6,000 fields with every field marked. */
@@ -137,6 +142,23 @@ class FillBenchmark {
         device.waitForIdle()
     }
 
+    /** The middle of what [selector] finds once it stands still: the bar with the Next button moves up with the keyboard. */
+    private fun MacrobenchmarkScope.stillCenterOf(selector: BySelector): Point {
+        var center = device.waitFor(selector).visibleCenter
+        var stillSince = SystemClock.uptimeMillis()
+        val deadline = stillSince + TIMEOUT_MS
+        while (SystemClock.uptimeMillis() - stillSince < STILL_MS) {
+            check(SystemClock.uptimeMillis() < deadline) { "$selector does not come to rest" }
+            SystemClock.sleep(STILL_STEP_MS)
+            val now = device.waitFor(selector).visibleCenter
+            if (now != center) {
+                center = now
+                stillSince = SystemClock.uptimeMillis()
+            }
+        }
+        return center
+    }
+
     /**
      * Flings the pages between the bars, and lets them come to rest. A plain swipe, as UI Automator's own fling waits 5 s
      * for a scroll event that the pages do not send.
@@ -159,6 +181,10 @@ class FillBenchmark {
         const val FIELDS_FILLED = 4
         const val IDLE_TIMEOUT_MS = 100L
         const val FLINGS_DOWN = 3
+
+        /** How long the Next button keeps its place before it counts as standing still, and how often that is looked at. */
+        const val STILL_MS = 500L
+        const val STILL_STEP_MS = 50L
 
         /** Between a key and the Next button, and until the next field is typed into: several times what a fill takes. */
         const val KEY_MS = 200L

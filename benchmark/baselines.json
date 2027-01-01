@@ -46,7 +46,8 @@
     "startup InkBenchmark\\.drawStrokes frameOverrunMs P99": 0,
     "startup UndoBenchmark\\.undoAndRedo frameOverrunMs P99": 0,
     "startup AnnotatedScrollBenchmark\\.flingPastTenThousandAnnotations frameOverrunMs P99": 0,
-    "startup FillBenchmark\\.(typeIntoField|fillFields.*|flingThroughMarkedFields) frameOverrunMs P99": 0
+    "startup FillBenchmark\\.flingThroughMarkedFields frameOverrunMs P99": 0,
+    "startup FillBenchmark\\.(typeIntoField|fillFields.*) frameOverrunMs P99": 8
   },
   "devices": {
     "ol_lowend_api28(AVD) - 9": {
