@@ -22,9 +22,11 @@ import com.google.common.truth.Truth.assertWithMessage
 import eu.gn33.papricot.core.engine.api.DocumentEdit
 import eu.gn33.papricot.core.model.PageIndex
 import eu.gn33.papricot.core.model.PageSize
+import eu.gn33.papricot.core.model.Rect
 import eu.gn33.papricot.core.storage.DocumentHistory
 import eu.gn33.papricot.core.storage.DocumentSources
 import eu.gn33.papricot.core.testing.engine.AnnotationsDocument
+import eu.gn33.papricot.core.testing.engine.FakeBox
 import eu.gn33.papricot.core.testing.engine.FakeDocument
 import eu.gn33.papricot.core.testing.engine.FakeDocumentEngine
 import eu.gn33.papricot.core.testing.engine.FakePage
@@ -71,7 +73,8 @@ class FollowingPagesTest {
             BitmapPageImageFactory,
             ViewerSettings(BUDGET_BYTES),
         )
-        val pages = COLORS.map { FakePage(paperColor = it) }
+        val band = FakeBox(Rect(0f, 0f, FakePage.A4.width, BAND_HEIGHT), BAND)
+        val pages = COLORS.mapIndexed { page, color -> FakePage(paperColor = color, boxes = if (page == 0) listOf(band) else emptyList()) }
         composeRule.runOnIdle { viewModel.open { FakeDocument(pages).asSource("colors.pdf") } }
         composeRule.setContent {
             PapricotTheme {
@@ -100,8 +103,8 @@ class FollowingPagesTest {
 
     private fun shownPage() = canvas.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
 
-    /** Waits until the reader is on [page] and the middle of the screen has the page's own [color]. */
-    private fun assertOn(page: Int, color: Int) {
+    /** Waits until the reader is on [page] and the pages on screen are drawn; returns what the canvas says then. */
+    private fun awaitOn(page: Int): String {
         val expected = context.getString(R.string.viewer_page_of, page + 1, document.pageCount)
         try {
             composeRule.waitUntil(TIMEOUT_MS) { shownPage() == expected && composeRule.runOnUiThread { document.renderer.isViewComplete } }
@@ -109,6 +112,12 @@ class FollowingPagesTest {
             throw AssertionError("On ${shownPage()}, not on $expected", e)
         }
         composeRule.waitForIdle()
+        return expected
+    }
+
+    /** Waits until the reader is on [page] and the middle of the screen has the page's own [color]. */
+    private fun assertOn(page: Int, color: Int) {
+        val expected = awaitOn(page)
         val pixels = canvas.captureToImage().toPixelMap()
         val shown = pixels[pixels.width / 2, pixels.height / 2].toArgb()
         val apart = listOf(16, 8, 0).maxOf { abs((shown shr it and 0xFF) - (color shr it and 0xFF)) }
@@ -137,6 +146,29 @@ class FollowingPagesTest {
     }
 
     @Test
+    fun aTurnedPageIsDrawnTurned() {
+        assertThat(bandIsUpright()).isFalse()
+        edit(DocumentEdit.RotatePages(listOf(PageIndex(0)), quarterTurns = 1))
+        val _ = awaitOn(page = 0)
+        assertThat(bandIsUpright()).isTrue()
+        undo()
+        val _ = awaitOn(page = 0)
+        assertThat(bandIsUpright()).isFalse()
+        redo()
+        val _ = awaitOn(page = 0)
+        assertThat(bandIsUpright()).isTrue()
+    }
+
+    /** Whether the band along the top of the first page is seen along a side of it, as on a page turned once. */
+    private fun bandIsUpright(): Boolean {
+        val pixels = canvas.captureToImage().toPixelMap()
+        val columns = (0 until pixels.width).filter { x -> (0 until pixels.height).any { pixels[x, it].toArgb() == BAND } }
+        val rows = (0 until pixels.height).filter { y -> (0 until pixels.width).any { pixels[it, y].toArgb() == BAND } }
+        assertWithMessage("The band is not on the screen").that(columns).isNotEmpty()
+        return rows.last() - rows.first() > columns.last() - columns.first()
+    }
+
+    @Test
     fun theNextPageShowsWhereTheReadersPageIsDeleted() {
         edit(DocumentEdit.DeletePages(listOf(PageIndex(0), PageIndex(1))))
         assertOn(page = 0, COLORS[2])
@@ -158,6 +190,8 @@ class FollowingPagesTest {
     private companion object {
         const val TIMEOUT_MS = 10_000L
         const val BUDGET_BYTES = 64L * 1024 * 1024
+        const val BAND_HEIGHT = 60f
+        const val BAND = 0xFF202124.toInt()
         val COLORS = listOf(
             0xFFE57373,
             0xFF81C784,

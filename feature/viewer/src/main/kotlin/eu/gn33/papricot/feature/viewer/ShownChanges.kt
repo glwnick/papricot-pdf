@@ -57,7 +57,9 @@ internal class ShownChanges(private val scope: CoroutineScope, private val trace
         val shown = shown ?: return
         val pages = MovedPages(before, now)
         shown.sizes.pagesMoved(change)
-        shown.renderer.movePages(shown.sizes.known(), pages::of)
+        // The images of a turned page show it as it was, and none of the new ones covers them for sure.
+        val turned = change.turned.mapTo(HashSet()) { it.value }
+        shown.renderer.movePages(shown.sizes.known()) { page -> pages.of(page)?.takeUnless { it in turned } }
         shown.previews.forgetPages()
         shown.thumbnail.tookOut()
         shown.bookmarks.pagesMoved(pages, now)

@@ -15,6 +15,7 @@ Opening the document again after each change would lose undo and flash the scree
 - **Everything is told at once** (`ShowsChanges.pagesMoved`), on the main thread and before anything is drawn or a tap is taken: the sizes, the renderer, the previews, the bookmarks, then the document and what is on screen (`FollowPages`).
 - **What is expensive or the reader's own moves; the rest is read again.**
   Images, sizes, the place, the way back, the selected annotation, the open note, drafts and the open field go with their page.
+  Only the images of a turned page are let go of: until 2027-01-01 the upright one stayed, at a larger zoom than the new one and so drawn over it.
   Text, links, notes, fields and lists start anew (`DocumentContents`), and a search looks again from its current match without moving the reader.
 - **What is read while pages move is never taken for another page's** (`SettledSession`, through which everything reads the document's pages).
   A read starts once no edit that may move pages is on its way and ends the same way; if pages moved meanwhile it fails as for a damaged page, and whoever asked, told of the move by then, asks again.
@@ -37,7 +38,7 @@ Opening the document again after each change would lose undo and flash the scree
 ## Tests
 
 `PageIdsTest`, `QueuedEditsTest`, `SettledSessionTest` and the tests of each holder run on the JVM.
-`FollowingPagesTest` gives every page a color and mixes edits, page changes, undo and redo on a device; `UnsavedEditsTest` restores page changes between other edits.
+`FollowingPagesTest` gives every page a color and mixes edits, page changes, undo and redo on a device, and looks at a turned page; `UnsavedEditsTest` restores page changes between other edits.
 
 ## Alternatives
 
